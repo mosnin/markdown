@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Restore the approved engineering snapshot locally, into a new checkout.
+set -euo pipefail
+umask 077
+
+expected_digest=11cd1cda20f5d2f0d85af322cf9c3680c6a6d96320466e01164aea28f2995033
+expected_commit=5190912f10d0b2e63f75472c8788014f6f19852f
+if [[ $# != 2 || ! -f "$1" || ! -d "$2" ]]; then
+  echo 'Usage: restore-duo BUNDLE EXISTING_PARENT_DIRECTORY' >&2
+  exit 2
+fi
+
+parent=$(cd -- "$2" && pwd -P)
+stage=$(mktemp -d -- "$parent/poggle-duo.XXXXXXXX")
+cleanup() {
+  if [[ -n "$stage" ]]; then rm -rf -- "$stage"; fi
+}
+trap cleanup EXIT
+cp -- "$1" "$stage/source.bundle"
+digest=$(sha256sum < "$stage/source.bundle")
+if [[ ${digest%% *} != "$expected_digest" ]]; then
+  echo 'Recovery bundle checksum mismatch.' >&2
+  exit 1
+fi
+
+# A fresh repository also detects bundles that require missing prerequisites.
+repo="$stage/checkout"
+git init --quiet --template= "$repo"
+git -C "$repo" bundle verify "$stage/source.bundle" >/dev/null
+git -C "$repo" bundle unbundle "$stage/source.bundle" >/dev/null
+git -C "$repo" cat-file -e "$expected_commit^{commit}"
+git -C "$repo" -c core.hooksPath=/dev/null checkout --quiet -b staging/poggle-duo "$expected_commit"
+[[ $(git -C "$repo" rev-parse HEAD) == "$expected_commit" ]]
+rm -- "$stage/source.bundle"
+stage=''
+printf 'Restored commit %s in %s\n' "$expected_commit" "$repo"
