@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { getRequestContext } from "@/server/auth/get_request_context";
+import { hostedSignIn } from "@/server/auth/identity";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { AuthPanel } from "./sign_in_form";
 import Link from "next/link";
 import { Check } from "lucide-react";
@@ -28,6 +31,8 @@ export default async function SignInPage({
 
   const { error, mode } = await searchParams;
   const callbackError = error === "auth_callback_failed";
+  const hostedError = error === "sign_in_failed";
+  const hosted = hostedSignIn();
   const defaultMode = mode === "signup" ? "signup" : "signin";
 
   return (
@@ -104,9 +109,11 @@ export default async function SignInPage({
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               Welcome back
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Sign in or create your free account below.
-            </p>
+            {!hosted && (
+              <p className="text-sm text-muted-foreground">
+                Sign in or create your free account below.
+              </p>
+            )}
           </div>
 
           {/* Callback error */}
@@ -116,8 +123,21 @@ export default async function SignInPage({
             </div>
           )}
 
-          {/* Auth form (login / signup toggle) */}
-          <AuthPanel defaultMode={defaultMode} />
+          {hostedError && (
+            <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">
+              Couldn&apos;t sign you in. Try again.
+            </div>
+          )}
+
+          {/* Auth form (login / signup toggle), or the hosted provider's one button */}
+          {hosted ? (
+            // A plain anchor, not <Link>: the route starts a sign-in and must never be prefetched.
+            <a href={hosted.path} className={cn(buttonVariants(), "w-full")}>
+              {hosted.label}
+            </a>
+          ) : (
+            <AuthPanel defaultMode={defaultMode} />
+          )}
 
           <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
             By continuing, you agree to our{" "}

@@ -1,0 +1,145 @@
+/**
+ * Sign in with Admetos: what happens to Poggle's own records once the tokens
+ * are verified. Pure: no Next.js, no network. The production repository
+ * (`./supabase_repo.ts`) and the in-memory one the tests use implement the same
+ * interface, so linking and revocation are decided in one place.
+ *
+ * Linking: on a subject's FIRST sign-in, and only then, it is linked to an
+ * existing Poggle account whose email matches the verified email, and only when
+ * exactly one account matches. Linking ends every earlier session and
+ * credential of that account (Supabase sessions and password, earlier Admetos
+ * sessions, agent connections and their tokens) in the same transaction, so
+ * nothing issued before Admetos vouched for the address outlives the link.
+ * Every later sign-in resolves by subject alone; an email change at Admetos
+ * neither moves nor breaks the link.
+ */
+
+export type AdmetosRole = "owner" | "admin" | "member";
+
+export type OrgClaim = { id: string; slug: string; name: string; role: AdmetosRole };
+
+export const ACCOUNT_LINKED_ELSEWHERE = "account_linked_elsewhere";
+export const ACCOUNT_AMBIGUOUS = "account_ambiguous";
+export const EMAIL_UNVERIFIED = "email_unverified";
+export const IDENTITY_CONFLICT = "identity_conflict";
+
+export type SessionRow = {
+  id: string;
+  userId: string;
+  issuer: string;
+  subject: string;
+  sid: string | null;
+  expiresAt: number;
+  revokedAt: number | null;
+};
+
+export type LinkResult = "linked" | "identity_exists" | typeof ACCOUNT_LINKED_ELSEWHERE;
+
+export interface AdmetosRepo {
+  findIdentity(issuer: string, subject: string): Promise<{ userId: string } | null>;
+  /** Existing accounts with this email, compared case-insensitively. */
+  usersByEmail(email: string): Promise<string[]>;
+  /**
+   * Atomically: links the subject to the account and ends every earlier
+   * session and credential of it. Refuses when another subject holds the
+   * account, or when this subject was linked meanwhile.
+   */
+  linkExisting(issuer: string, subject: string, userId: string): Promise<LinkResult>;
+  /** A new account for a subject no existing account matched. */
+  createUser(user: { email: string; name: string }): Promise<string>;
+  /** False when the subject or the account is already linked. */
+  insertIdentity(row: { issuer: string; subject: string; userId: string }): Promise<boolean>;
+  /** Records the org of the subject's latest sign-in, role included. */
+  syncOrg(userId: string, org: OrgClaim, now: number): Promise<void>;
+  insertSession(row: Omit<SessionRow, "id" | "revokedAt"> & { tokenHash: string }): Promise<string>;
+  sessionByTokenHash(tokenHash: string): Promise<SessionRow | null>;
+  revokeSession(id: string, now: number): Promise<void>;
+  /**
+   * Revokes active sessions of the issuer: those with this `sid` when one is
+   * given (and of this subject, when that is given too), else every session of
+   * the subject.
+   */
+  revokeSessions(match: { issuer: string; sid: string | null; subject: string | null }, now: number): Promise<number>;
+  /** Records a logout token id; false when it was already recorded. */
+  consumeJti(row: { issuer: string; jti: string; expiresAt: number }, now: number): Promise<boolean>;
+}
+
+export type SignInInput = {
+  issuer: string;
+  subject: string;
+  email: string;
+  emailVerified: boolean;
+  name: string | null;
+  sid: string | null;
+  org: OrgClaim;
+  expiresAt: number;
+  /** SHA-256 of the session cookie's token. */
+  tokenHash: string;
+};
+
+export type SignInOutcome =
+  | { ok: true; sessionId: string; userId: string; linked: boolean; created: boolean }
+  | { ok: false; reason: string };
+
+async function resolveAccount(
+  repo: AdmetosRepo,
+  input: SignInInput
+): Promise<{ ok: true; userId: string; linked: boolean; created: boolean } | { ok: false; reason: string }> {
+  const known = await repo.findIdentity(input.issuer, input.subject);
+  if (known) return { ok: true, userId: known.userId, linked: false, created: false };
+
+  // First sign-in of this subject. Only a verified address may claim an account.
+  if (!input.emailVerified) return { ok: false, reason: EMAIL_UNVERIFIED };
+  const matches = await repo.usersByEmail(input.email);
+
+  if (matches.length === 1) {
+    const result = await repo.linkExisting(input.issuer, input.subject, matches[0]);
+    if (result === "linked") return { ok: true, userId: matches[0], linked: true, created: false };
+    if (result === "identity_exists") {
+      // A concurrent first sign-in won the race; resolve by subject like any later one.
+      const raced = await repo.findIdentity(input.issuer, input.subject);
+      return raced ? { ok: true, userId: raced.userId, linked: false, created: false } : { ok: false, reason: IDENTITY_CONFLICT };
+    }
+    return { ok: false, reason: ACCOUNT_LINKED_ELSEWHERE };
+  }
+  if (matches.length > 1) return { ok: false, reason: ACCOUNT_AMBIGUOUS };
+
+  const name = input.name ?? input.email.split("@")[0];
+  const userId = await repo.createUser({ email: input.email, name });
+  if (!(await repo.insertIdentity({ issuer: input.issuer, subject: input.subject, userId }))) {
+    return { ok: false, reason: IDENTITY_CONFLICT };
+  }
+  return { ok: true, userId, linked: false, created: true };
+}
+
+export async function signIn(repo: AdmetosRepo, input: SignInInput, now: number): Promise<SignInOutcome> {
+  const account = await resolveAccount(repo, input);
+  if (!account.ok) return account;
+  await repo.syncOrg(account.userId, input.org, now);
+  const sessionId = await repo.insertSession({
+    userId: account.userId,
+    issuer: input.issuer,
+    subject: input.subject,
+    sid: input.sid,
+    expiresAt: input.expiresAt,
+    tokenHash: input.tokenHash,
+  });
+  return { ok: true, sessionId, userId: account.userId, linked: account.linked, created: account.created };
+}
+
+/** The session when it is active; null when revoked, expired or unknown. */
+export async function activeSession(repo: AdmetosRepo, tokenHash: string, now: number): Promise<SessionRow | null> {
+  const row = await repo.sessionByTokenHash(tokenHash);
+  if (!row || row.revokedAt !== null || row.expiresAt <= now) return null;
+  return row;
+}
+
+/** Back-channel logout: by `sid` when the token has one, else every session of `sub`. */
+export async function revoke(
+  repo: AdmetosRepo,
+  input: { issuer: string; sid: string | null; sub: string | null },
+  now: number
+): Promise<number> {
+  if (!input.sid && !input.sub) return 0;
+  return repo.revokeSessions({ issuer: input.issuer, sid: input.sid, subject: input.sub }, now);
+}

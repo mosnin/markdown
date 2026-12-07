@@ -191,6 +191,60 @@ See `src/server/auth/get_connection_context.ts` and `docs/connections_v1.md` for
 
 ---
 
+## Sign in with Admetos (optional)
+
+Set `ADMETOS_ISSUER`, `ADMETOS_CLIENT_ID` and `ADMETOS_CLIENT_SECRET` (all
+three) and Admetos becomes the **only** human sign-in. Leave any one unset and
+nothing changes. `SUPABASE_JWT_SECRET` (the project's JWT secret) is also
+required when it is on.
+
+**One seam.** `src/server/auth/identity.ts` answers who is signed in
+(`getSignedInUser`), updates profile metadata, signs out, and says what the
+sign-in page shows (`hostedSignIn`) and whether passwords exist
+(`identityCapabilities`). `createClient()` in `src/lib/supabase/server.ts`
+picks the right token. Pages and components never check the provider.
+
+**Flow** (`src/lib/admetos/`, routes under `/api/auth/admetos/*`): code flow +
+PKCE S256 + state + nonce, `resource=urn:admetos:app:poggle` on the authorize
+and token requests, discovery whose `issuer` must match, ES256 only. The ID
+token is checked for iss, aud, exp, azp and nonce; the access token for
+`at+jwt`, the app audience, one `org` object with a person's role (`app` is
+refused) and the same `sub`.
+
+**Sessions.** The cookie holds a random token; `admetos_sessions` stores its
+SHA-256. Each request mints a 5-minute HS256 token for Supabase
+(`iss = poggle:admetos`, `session_id`). The browser gets one from
+`/api/auth/admetos/token` for Realtime.
+
+**Supabase Auth is refused end to end.** The sign-in, sign-up, reset and
+callback flows redirect away; its cookies are never read or refreshed; and
+migration `20261207000001_admetos_identity.sql` adds a restrictive
+`identity_gate` policy to every table and to `storage.objects`. Once the app
+sets `identity_settings.admetos_only` (at boot and on every sign-in), the
+database accepts only tokens minted for an active, unrevoked, unexpired session
+of a user who is not suspended. A token Supabase Auth issued reads nothing.
+New tables must call `public.apply_identity_gate('public.<table>')`; a test
+enforces it. Turning Admetos off again needs
+`update identity_settings set admetos_only = false;`.
+
+**Linking.** On a subject's first sign-in only, it links to an existing account
+whose email matches the verified email, and only when exactly one matches (more
+than one: refused). Linking runs in one transaction and revokes, never
+deletes: Supabase refresh tokens and sessions, the password (disabled),
+earlier Admetos sessions, and every connection and connection token. Later
+sign-ins resolve by subject alone.
+
+**Org.** Workspaces are single-owner, so the `org` claim (id, slug, name, role)
+is recorded on the user's link in `admetos_identities` and refreshed on every
+sign-in.
+
+**Back-channel logout** (`POST /api/auth/admetos/backchannel-logout`): a
+`logout+jwt` with the back-channel event, no nonce, at most 5 minutes old; a
+replayed `jti` is refused. It revokes by `sid`, else every session of `sub`.
+
+**Manifest:** `public/.well-known/admetos-app.json` (`id: "poggle"`). Replace
+the placeholder domain before registering the app.
+
 ## Future extensions
 
 | Feature | Where to add |

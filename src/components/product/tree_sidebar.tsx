@@ -25,7 +25,7 @@ import {
 } from "hugeicons-react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
-import { createClient } from "@/lib/supabase/browser";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
 import { FileCreateDialog } from "@/components/product/file_create_dialog";
 import { AgentCreateDialog } from "@/components/product/agent_create_dialog";
 import { AttachReusableDialog } from "@/components/product/attach_reusable_dialog";
@@ -1036,6 +1036,7 @@ export function TreeSidebar({
   onNavigate,
 }: TreeSidebarProps) {
   const router = useRouter();
+  const supabase = useSupabaseBrowserClient();
   const [expandedBoxIds, setExpandedBoxIds] = useState<Set<string>>(new Set());
   const [treeData, setTreeData] = useState<Map<string, BoxTreeData>>(new Map());
   const [loading, setLoading] = useState<Set<string>>(new Set());
@@ -1081,8 +1082,6 @@ export function TreeSidebar({
   // Supabase Realtime subscription — keeps the sidebar tree up to date without refresh
   useEffect(() => {
     if (!workspaceId) return;
-
-    const supabase = createClient();
 
     const handleContentChange = (
       newRecord: Record<string, unknown>,
@@ -1144,7 +1143,7 @@ export function TreeSidebar({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [workspaceId, scheduleTreeRefetch, router]);
+  }, [workspaceId, scheduleTreeRefetch, router, supabase]);
 
   // Cleanup pending debounce timers on unmount
   useEffect(() => {

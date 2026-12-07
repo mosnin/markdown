@@ -2,6 +2,16 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { hostedSignIn } from "@/server/auth/identity";
+
+/**
+ * When a hosted provider owns sign-in (Sign in with Admetos), the in-app
+ * password flows are refused: every one of them sends the browser to it.
+ */
+function refuseWhenHosted(): void {
+  const hosted = hostedSignIn();
+  if (hosted) redirect(hosted.path);
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -16,6 +26,7 @@ export async function signIn(
   _prevState: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  refuseWhenHosted();
   const email = (formData.get("email") as string | null)?.trim();
   const password = formData.get("password") as string | null;
 
@@ -47,6 +58,7 @@ export async function requestPasswordReset(
   _prevState: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  refuseWhenHosted();
   const email = (formData.get("email") as string | null)?.trim();
 
   if (!email) {
@@ -89,6 +101,7 @@ export async function updatePassword(
   _prevState: UpdatePasswordState,
   formData: FormData
 ): Promise<UpdatePasswordState> {
+  refuseWhenHosted();
   const password = formData.get("password") as string | null;
   const confirmPassword = formData.get("confirmPassword") as string | null;
 
@@ -123,6 +136,7 @@ export async function signUp(
   _prevState: AuthState,
   formData: FormData
 ): Promise<AuthState> {
+  refuseWhenHosted();
   const email = (formData.get("email") as string | null)?.trim();
   const password = formData.get("password") as string | null;
   const confirmPassword = formData.get("confirmPassword") as string | null;

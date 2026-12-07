@@ -14,13 +14,13 @@ const NAV_ITEMS = [
   { id: "security", label: "Security", icon: Shield },
 ];
 
-export function SettingsMobileNav() {
+export function SettingsMobileNav({ hidden = [] }: { hidden?: string[] }) {
   return (
     <nav
       aria-label="Settings sections"
       className="flex gap-1 overflow-x-auto border-b border-border px-4 py-2 md:hidden"
     >
-      {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+      {NAV_ITEMS.filter(({ id }) => !hidden.includes(id)).map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           onClick={() => {

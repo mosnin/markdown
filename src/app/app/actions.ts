@@ -1,16 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { signOutSignedInUser } from "@/server/auth/identity";
 
 /**
  * Server action: sign the current user out.
  *
- * Clears the Supabase session cookie and redirects to /sign_in.
+ * Ends the session with whichever provider is active and redirects to
+ * /sign_in (or the provider's end-session page).
  * Call this from a Client Component form or button.
  */
 export async function signOut(): Promise<never> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
-  redirect("/sign_in");
+  redirect(await signOutSignedInUser());
 }

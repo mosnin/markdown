@@ -1,4 +1,5 @@
-import { type NextRequest } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { refreshSession } from "@/lib/supabase/proxy";
 
 /**
@@ -14,6 +15,9 @@ import { refreshSession } from "@/lib/supabase/proxy";
  * `src/lib/supabase/proxy.ts`.
  */
 export async function middleware(request: NextRequest) {
+  // With Sign in with Admetos on, Supabase Auth sessions are never refreshed:
+  // its cookies are ignored everywhere and its tokens refused by the database.
+  if (isAdmetosEnabled()) return NextResponse.next({ request });
   return refreshSession(request);
 }
 

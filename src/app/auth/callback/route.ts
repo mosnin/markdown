@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { hostedSignIn } from "@/server/auth/identity";
 
 /**
  * Auth callback handler.
@@ -19,6 +20,10 @@ import { createClient } from "@/lib/supabase/server";
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
+
+  // A hosted provider owns sign-in: Supabase Auth links and codes are refused.
+  const hosted = hostedSignIn();
+  if (hosted) return NextResponse.redirect(new URL("/sign_in", origin));
   const code = searchParams.get("code");
   // Allow a `next` override so future flows can deep-link after auth.
   // Default to /welcome so the intro animation plays on first sign-in.

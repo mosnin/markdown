@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getSignedInUser } from "@/server/auth/identity";
 import { type User } from "@supabase/supabase-js";
 
 /**
@@ -7,8 +7,8 @@ import { type User } from "@supabase/supabase-js";
  *
  * "Admin" is defined as having an email address listed in the ADMIN_EMAILS
  * environment variable (comma-separated, whitespace-trimmed). The check uses
- * the Supabase server client so the session is verified against Supabase's
- * servers — safe to trust for authorization decisions.
+ * the identity seam, which verifies the session server-side — safe to trust
+ * for authorization decisions.
  *
  * Behavior when access is denied:
  *   - Not authenticated → redirects to /sign_in
@@ -23,10 +23,7 @@ import { type User } from "@supabase/supabase-js";
  * ```
  */
 export async function requireAdmin(): Promise<User> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSignedInUser();
 
   if (!user) {
     redirect("/sign_in");

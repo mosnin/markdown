@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ConnectionsPanel } from "@/components/product/connections_panel";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
+import { identityCapabilities } from "@/server/auth/identity";
 import { createClient } from "@/lib/supabase/server";
 import { listBoxesByWorkspace } from "@/server/repositories/box_repository";
 import { listConnectionsWithScopes } from "@/server/services/connection_service";
@@ -82,6 +83,9 @@ function DangerZoneSection() {
 export default async function SettingsPage() {
   const ctx = await requireAuthenticatedUser();
   const supabase = await createClient();
+  // Without a password this app manages, the Security section has nothing to offer.
+  const hiddenSections = identityCapabilities().passwords ? [] : ["security"];
+  const navItems = settingsNav.filter(({ id }) => !hiddenSections.includes(id));
 
   const [boxes, connections, workspace, plan, subscriptionStatus, noteLimit, boxLimit] =
     await Promise.all([
@@ -114,7 +118,7 @@ export default async function SettingsPage() {
       </div>
 
       {/* Mobile section nav — horizontal scrollable strip */}
-      <SettingsMobileNav />
+      <SettingsMobileNav hidden={hiddenSections} />
 
       <div className="flex flex-1 overflow-hidden">
         {/* Settings sidebar nav — desktop only */}
@@ -122,7 +126,7 @@ export default async function SettingsPage() {
           aria-label="Settings sections"
           className="hidden w-52 shrink-0 flex-col gap-0.5 border-r border-border p-3 md:flex"
         >
-          {settingsNav.map(({ id, label, icon: Icon }) => (
+          {navItems.map(({ id, label, icon: Icon }) => (
             <a
               key={id}
               href={`#settings-${id}`}
@@ -178,7 +182,7 @@ export default async function SettingsPage() {
               />
             </div>
 
-            <SecuritySection />
+            {!hiddenSections.includes("security") && <SecuritySection />}
 
             <DangerZoneSection />
           </div>

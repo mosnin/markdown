@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { identityCapabilities } from "@/server/auth/identity";
 import { ResetPasswordForm } from "./reset_password_form";
 
 export const metadata = {
@@ -14,7 +17,11 @@ export const metadata = {
  * in the "recovery" token scope — they must set a new password to get full
  * access.
  */
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage() {
+  // Decided per request: the identity provider is runtime configuration.
+  await connection();
+  if (!identityCapabilities().passwords) redirect("/sign_in");
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6 py-12">
       <div className="w-full max-w-sm space-y-6">

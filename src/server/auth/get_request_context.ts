@@ -1,5 +1,6 @@
 import { type User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { getSignedInUser } from "@/server/auth/identity";
 import { type WorkspaceContext } from "@/server/domain/types/workspace";
 import { getOrCreateDefaultWorkspace } from "@/server/services/workspace_bootstrap/get_or_create_default_workspace";
 
@@ -35,8 +36,8 @@ export interface RequestContext {
  * Resolves the request context for the current server render.
  *
  * Use this in Server Components, Server Actions, and Route Handlers.
- * It calls `supabase.auth.getUser()` which verifies the JWT with the
- * Supabase server — safe to trust for authorization decisions.
+ * The user comes from the identity seam (`getSignedInUser`), which verifies
+ * the session server-side — safe to trust for authorization decisions.
  *
  * For authenticated users, the workspace is loaded (or bootstrapped on
  * first access). This ensures all downstream code can safely assume
@@ -50,14 +51,13 @@ export interface RequestContext {
  * ```
  */
 export async function getRequestContext(): Promise<RequestContext> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSignedInUser();
 
   if (!user) {
     return { user: null, isAuthenticated: false, workspace: null };
   }
+
+  const supabase = await createClient();
 
   const workspace = await getOrCreateDefaultWorkspace(supabase, user.id);
 

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://admetos.com/schemas/admetos.app.schema.json",
+  "manifestVersion": 1,
+  "id": "poggle",
+  "name": "Poggle",
+  "description": "Structured, markdown-native context for people and AI agents.",
+  "homepage": "https://poggle.example.com",
+  "publisher": {
+    "name": "Poggle",
+    "url": "https://poggle.example.com",
+    "firstParty": false
+  },
+  "auth": {
+    "redirectUris": [
+      "https://poggle.example.com/api/auth/admetos/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "https://poggle.example.com/"
+    ],
+    "backchannelLogoutUri": "https://poggle.example.com/api/auth/admetos/backchannel-logout",
+    "scopes": [
+      "openid",
+      "profile",
+      "email",
+      "org:read"
+    ]
+  },
+  "categories": [
+    "Productivity"
+  ]
+}

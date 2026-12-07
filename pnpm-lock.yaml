@@ -53,6 +53,9 @@ importers:
       hugeicons-react:
         specifier: ^0.4.0
         version: 0.4.0(react@19.2.4)
+      jose:
+        specifier: ^6.2.2
+        version: 6.2.2
       lucide-react:
         specifier: ^1.7.0
         version: 1.7.0(react@19.2.4)
