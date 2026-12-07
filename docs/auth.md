@@ -286,6 +286,35 @@ configured. Poggle access tokens (`cso_a_`) are unchanged.
   `relay:write`. Neither grants `context:generate` or `context:branch`: an
   agent from another app writes through review.
 
+### Person tokens on MCP
+
+`/api/mcp` also accepts a person's Admetos access token: what the org's MCP
+gateway sends after its token exchange, or what any MCP client a person signed
+in at Accounts holds. It is checked offline in `src/lib/admetos/person_token.ts`:
+ES256, issuer, `typ: at+jwt`, Poggle's audience among the token's audiences
+(userinfo may sit beside it; the gateway's and the bus's audiences are
+refused), a lifetime of at most five minutes, one org whose role is `owner`,
+`admin` or `member`, and a `client_id` that is not the subject. Agent tokens,
+machine tokens (`role: app`) and delegated tokens (`act`) are refused here.
+`/api/mcp` picks the verifier by the token's shape; both verify fully.
+
+- **As whom.** The Poggle account linked to the token's subject when that
+  person signed in with Admetos (`admetos_identities`). Never signed in: 403
+  `not_linked`. Suspended: 403 `account_suspended`.
+- **Where.** The workspaces of the token's org (as for agents), narrowed to
+  those where the person holds a live role. None: 403 `no_workspace`; more
+  than one: 403 `ambiguous_workspace`.
+- **With what.** Their live role there, so viewers cannot write. Scopes:
+  `context:read` gives read, search, bundles and relay reads; `context:write`
+  adds propose, generate, branch and relay writes, each kept only if the
+  role could consent to it on Poggle's own consent screen. Client id
+  `admetos:<client_id>` for attribution and the write budget.
+- **Gateway listing.** `tools/list` tags each tool with
+  `_meta["com.admetos/scopes"]` (`context:read` or `context:write`), so the
+  gateway lists write tools only to tokens that can use them. The manifest's
+  `mcp.url` is what declares the endpoint; a test parses the manifest with the
+  Admetos contract when that checkout is present.
+
 ### Shared model and events
 
 Poggle's nouns in the Admetos model (`src/lib/admetos/objects.ts`, the

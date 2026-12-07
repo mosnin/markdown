@@ -8,11 +8,19 @@ import {
   type AgentMcpContext,
   type WorkspacesForOrg,
 } from "@/lib/admetos/agent_token";
+import {
+  admetosTokenKind,
+  admitPersonToken,
+  type AccountForSubject,
+  type PersonMcpContext,
+  type RoleInWorkspace,
+} from "@/lib/admetos/person_token";
+import { getWorkspaceRole } from "@/server/repositories/workspace_membership_repository";
 
 /**
- * The /api/mcp side of Admetos agent tokens: the live issuer and the
- * org -> workspace lookup against the database. The rules live in
- * src/lib/admetos/agent_token.ts.
+ * The /api/mcp side of Admetos tokens, agents' and people's: the live issuer
+ * and the lookups against the database. The rules live in
+ * src/lib/admetos/agent_token.ts and src/lib/admetos/person_token.ts.
  */
 
 export function workspacesForOrgFrom(admin: SupabaseClient): WorkspacesForOrg {
@@ -37,20 +45,57 @@ export function workspacesForOrgFrom(admin: SupabaseClient): WorkspacesForOrg {
   };
 }
 
-export async function resolveAdmetosAgent(
+/** The Poggle account linked to an Admetos subject at sign-in, and whether it is suspended. */
+export function accountForSubjectFrom(admin: SupabaseClient): AccountForSubject {
+  return async (issuer, subject) => {
+    const { data, error } = await admin
+      .from("admetos_identities")
+      .select("user_id")
+      .eq("issuer", issuer)
+      .eq("subject", subject)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const userId = (data as { user_id: string }).user_id;
+    const { data: user, error: userError } = await admin.auth.admin.getUserById(userId);
+    if (userError || !user.user) throw new Error(userError?.message ?? "user lookup failed");
+    const until = (user.user as { banned_until?: string | null }).banned_until;
+    return { userId, suspended: !!until && Date.parse(until) > Date.now() };
+  };
+}
+
+export function roleInWorkspaceFrom(admin: SupabaseClient): RoleInWorkspace {
+  return (workspaceId, userId) => getWorkspaceRole(admin, workspaceId, userId);
+}
+
+/**
+ * An Admetos access token on /api/mcp: an agent's (ADR 0011) or a person's
+ * (through the org's MCP gateway or their own MCP client). Off unless Sign in
+ * with Admetos is configured.
+ */
+export async function resolveAdmetosBearer(
   token: string,
-): Promise<{ ok: true; ctx: AgentMcpContext } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; ctx: AgentMcpContext | PersonMcpContext } | { ok: false; status: number; error: string }> {
   const config = admetosConfig();
   if (!config) {
-    return { ok: false, status: 401, error: "This deployment does not accept Admetos agent tokens" };
+    return { ok: false, status: 401, error: "This deployment does not accept Admetos tokens" };
   }
   try {
     const discovery = await discover(config.issuer);
-    const ctx = await admitAgentToken(token, {
-      jwks: remoteJwks(discovery.jwks_uri),
-      issuer: discovery.issuer,
-      workspacesForOrg: workspacesForOrgFrom(createAdminClient()),
-    });
+    const admin = createAdminClient();
+    const jwks = remoteJwks(discovery.jwks_uri);
+    const workspacesForOrg = workspacesForOrgFrom(admin);
+    const ctx =
+      admetosTokenKind(token) === "agent"
+        ? await admitAgentToken(token, { jwks, issuer: discovery.issuer, workspacesForOrg })
+        : await admitPersonToken(token, {
+            jwks,
+            // Accounts verified the subject; Poggle keys identities by the configured issuer.
+            issuer: discovery.issuer,
+            accountForSubject: (_issuer, subject) => accountForSubjectFrom(admin)(config.issuer, subject),
+            workspacesForOrg,
+            roleInWorkspace: roleInWorkspaceFrom(admin),
+          });
     return { ok: true, ctx };
   } catch (err) {
     if (err instanceof AgentTokenRefusal) return { ok: false, status: err.status, error: err.message };

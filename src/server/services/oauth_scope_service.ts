@@ -264,7 +264,7 @@ export function canAccessBox(granted: OAuthScope[] | string, boxId: string): boo
 }
 
 /** Compare roles: is `have` at least `need`? */
-function roleCanGrant(
+export function roleCanGrant(
   have: "owner" | "admin" | "member" | "viewer",
   need: "viewer" | "member" | "admin"
 ): boolean {

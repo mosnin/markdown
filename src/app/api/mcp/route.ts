@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { looksLikeJwt } from "@/lib/admetos/agent_token";
-import { resolveAdmetosAgent } from "@/server/auth/admetos_agent_auth";
+import { admetosScopeForTool } from "@/lib/admetos/person_token";
+import { resolveAdmetosBearer } from "@/server/auth/admetos_agent_auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   parseBearerAccessToken,
@@ -582,10 +583,11 @@ interface McpCallContext {
 async function resolveMcpContext(req: NextRequest): Promise<
   { ok: true; ctx: McpCallContext } | { ok: false; status: number; error: string }
 > {
-  // An Admetos agent token (a JWT) instead of a Poggle access token.
+  // An Admetos access token (a JWT), an agent's or a person's, instead of a
+  // Poggle access token.
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/)?.[1];
   if (looksLikeJwt(bearer)) {
-    return resolveAdmetosAgent(bearer!);
+    return resolveAdmetosBearer(bearer!);
   }
   const parsed = parseBearerAccessToken(req.headers.get("authorization"));
   if (!parsed) {
@@ -1637,6 +1639,9 @@ export async function POST(req: NextRequest) {
             name: t.name,
             description: t.description,
             inputSchema: t.inputSchema,
+            // The Admetos MCP gateway lists a tool only when the token it
+            // holds for the caller carries this scope.
+            _meta: { "com.admetos/scopes": [admetosScopeForTool([t.scope, ...(t.extraScopes ?? [])])] },
           })),
       });
 
