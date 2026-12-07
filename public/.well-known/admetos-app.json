@@ -1,5 +1,5 @@
 {
-  "$schema": "https://admetos.com/schemas/admetos.app.schema.json",
+  "$schema": "https://admetos.org/schemas/admetos.app.schema.json",
   "manifestVersion": 1,
   "id": "poggle",
   "name": "Poggle",
