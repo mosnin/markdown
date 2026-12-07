@@ -327,13 +327,24 @@ and log entries) or shows the note read-only.
 With `ADMETOS_EVENTS_URL` set as well as the three sign-in variables, Poggle
 publishes `com.admetos.poggle.session.started`, `session.ended`,
 `log_entry.created` (only entries of importance 5: decisions, blockers,
-checkpoints, limits) and `note.created`. The service that made the change hands
-it to Inngest (`admetos/publish`, fire and forget); the function reads the
-record, builds a CloudEvent whose id is derived from the change, mints an org
-machine token (`events:publish`) and posts it. Transient failures retry in
-Inngest; refusals are logged and dropped. The event's org is the one the
-workspace owner signed in with; a workspace whose owner never did publishes
-nothing. Cards carry labels only: a session's title, a log entry's type
+checkpoints, limits) and `note.created`. Each of those changes writes a row to
+`admetos_outbox` from a trigger, in the same transaction as the change
+(`supabase/migrations/20261211000001_admetos_outbox.sql`), so a crash after the
+commit delays the event and never loses it. The service that made the change
+then takes the fast path: it keeps the request's `traceparent` on the row and
+hands it to Inngest (`admetos/publish`), which sends that row at once. Every
+minute the `drain-admetos-outbox` function sends whatever is due: rows the fast
+path never reached and rows whose send failed. Each send first claims its row
+with a conditional update, so no row is sent twice at once; the function reads
+the record, builds a CloudEvent whose id is derived from the change's event,
+record and time (the same on every resend), mints an org machine token
+(`events:publish`) and posts it. A transient failure backs off exponentially
+(30 seconds, doubling, at most 6 hours); after 8 attempts the row stays as a
+dead letter and an error is logged naming it. A refusal settles the row
+unsent, with the reason in `last_error`. Sent rows are pruned after 7 days;
+unsent rows are kept (`src/server/services/admetos_outbox_service.ts`).
+The event's org is the one the workspace owner signed in with; a workspace
+whose owner never did publishes nothing. Cards carry labels only: a session's title, a log entry's type
 ("Decision"), a note's title. Never a summary, a note body, a payload or a
 file path. A resumed session links `from` the one it continued; a log entry is
 `part_of` its session.

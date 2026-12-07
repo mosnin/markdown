@@ -37,8 +37,7 @@ import {
   poggleScopesFor,
   verifyAgentToken,
 } from "@/lib/admetos/agent_token";
-import { admetosSnapshot, scheduleAdmetosEvent } from "@/server/services/admetos_bus_service";
-import { inngest } from "@/lib/inngest/client";
+import { admetosSnapshot } from "@/server/services/admetos_bus_service";
 import { continuingTrace, traceIdOf, tracingFetch } from "@/lib/admetos/trace";
 
 /**
@@ -215,52 +214,10 @@ describe("snapshot", () => {
   });
 });
 
-describe("scheduling", () => {
-  const busEnv = () => {
-    vi.stubEnv("ADMETOS_EVENTS_URL", "https://events.admetos.test");
-    vi.stubEnv("ADMETOS_ISSUER", "https://accounts.admetos.test");
-    vi.stubEnv("ADMETOS_CLIENT_ID", "poggle-web");
-    vi.stubEnv("ADMETOS_CLIENT_SECRET", "placeholder");
-  };
-
-  it("is inert unless the bus is configured, and awaits the hand-off when it is", async () => {
-    const send = vi.mocked(inngest.send);
-    send.mockClear();
-    vi.stubEnv("ADMETOS_EVENTS_URL", "");
-    expect(await scheduleAdmetosEvent({ workspaceId: WS, event: "note.created", recordId: NOTE })).toBe(false);
-    expect(send).not.toHaveBeenCalled();
-    busEnv();
-    expect(await scheduleAdmetosEvent({ workspaceId: WS, event: "note.created", recordId: NOTE })).toBe(true);
-    expect(send).toHaveBeenCalledWith({ name: "admetos/publish", data: { workspaceId: WS, event: "note.created", recordId: NOTE } });
-    vi.unstubAllEnvs();
-  });
-
-  it("tries the hand-off again once, and never throws when Inngest is down", async () => {
-    const send = vi.mocked(inngest.send);
-    send.mockClear();
-    busEnv();
-    send.mockRejectedValueOnce(new Error("ingest down"));
-    expect(await scheduleAdmetosEvent({ workspaceId: WS, event: "note.created", recordId: NOTE })).toBe(true);
-    expect(send).toHaveBeenCalledTimes(2);
-    send.mockClear();
-    send.mockRejectedValueOnce(new Error("ingest down")).mockRejectedValueOnce(new Error("ingest down"));
-    expect(await scheduleAdmetosEvent({ workspaceId: WS, event: "note.created", recordId: NOTE })).toBe(false);
-    expect(send).toHaveBeenCalledTimes(2);
-    vi.unstubAllEnvs();
-  });
-
-  it("carries the request's traceparent to the publish, which continues it", async () => {
-    const send = vi.mocked(inngest.send);
-    send.mockClear();
-    busEnv();
+describe("trace continuation", () => {
+  // The fast path and the drain are in admetos_outbox.test.ts.
+  it("a publish continues the traceparent it was given", async () => {
     const parent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-    await scheduleAdmetosEvent({ workspaceId: WS, event: "note.created", recordId: NOTE, traceparent: parent });
-    expect(send).toHaveBeenCalledWith({
-      name: "admetos/publish",
-      data: { workspaceId: WS, event: "note.created", recordId: NOTE, traceparent: parent },
-    });
-    vi.unstubAllEnvs();
-
     const seen: string[] = [];
     const inner = tracingFetch(async (input) => {
       seen.push(new Request(input).headers.get("traceparent") ?? "");

@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inngest } from "@/lib/inngest/client";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { attachTraceparent, pendingOutboxRow } from "@/server/services/admetos_outbox_service";
 import {
   POGGLE_EVENTS,
   admetosBusConfig,
@@ -20,18 +22,20 @@ import {
 /**
  * Poggle on the Admetos event bus.
  *
- * A service that changes a core record awaits `scheduleAdmetosEvent()`. That
- * is a no-op unless the bus is configured, and otherwise hands the change to
- * Inngest. Once Inngest has accepted the event it is durable: the Inngest
- * function (src/lib/inngest/functions/publish_admetos_event.ts) reads the
- * record as it is now, builds a deterministic envelope, publishes it, and
- * retries transient failures. The hand-off itself is awaited and tried twice,
- * so a blip at Inngest does not silently drop the event; if both tries fail
- * it is logged as an error and the request still succeeds, because a change
- * must never fail because of the bus.
+ * Every publishable change is first a row in the Admetos outbox, written by a
+ * trigger in the same transaction as the change
+ * (supabase/migrations/20261211000001_admetos_outbox.sql), so a crash after
+ * the commit delays the event and never loses it. The outbox is the source of
+ * truth (src/server/services/admetos_outbox_service.ts).
  *
- * The request's `traceparent`, when it has one, travels with the event, so
- * the publish continues the trace of the request that made the change.
+ * A service that changes a core record still awaits `scheduleAdmetosEvent()`.
+ * That is the fast path: it is a no-op unless the bus is configured, finds the
+ * change's outbox row, keeps the request's `traceparent` on it so the publish
+ * continues the request's trace, and hands it to Inngest
+ * (src/lib/inngest/functions/publish_admetos_event.ts), which sends that row
+ * now. If any of that fails, the drain
+ * (src/lib/inngest/functions/drain_admetos_outbox.ts) sends the row within a
+ * minute or two. It never throws: a change must never fail because of the bus.
  *
  * The event's org is the Admetos org the workspace owner signed in with
  * (`admetos_identities.org_id`). Poggle workspaces are single-owner, so there
@@ -48,8 +52,6 @@ export type AdmetosPublishRequest = {
 /** Log entries this salient (the ones every brief carries) are published. */
 export const PUBLISHED_LOG_IMPORTANCE = 5;
 
-const SEND_ATTEMPTS = 2;
-
 /** The incoming request's traceparent, when this runs inside one. */
 async function requestTraceparent(): Promise<string | undefined> {
   try {
@@ -61,34 +63,38 @@ async function requestTraceparent(): Promise<string | undefined> {
 }
 
 /**
- * Hand a change to Inngest for publishing. Resolves true once Inngest has it,
- * false when the bus is off or both tries failed. Never throws.
+ * The fast path for one change. Resolves true when the change is queued in
+ * the outbox (it will be published, now or by the drain), false when the bus
+ * is off or there is nothing to publish (the workspace has no Admetos org, the
+ * change was not queued). Never throws.
  */
 export async function scheduleAdmetosEvent(
   req: AdmetosPublishRequest & { traceparent?: string },
 ): Promise<boolean> {
   if (!(req.event in POGGLE_EVENTS) || !admetosBusConfig()) return false;
-  const traceparent = req.traceparent ?? (await requestTraceparent());
-  const data = {
-    workspaceId: req.workspaceId,
-    event: req.event,
-    recordId: req.recordId,
-    ...(traceparent ? { traceparent } : {}),
-  };
-  let lastError = "";
-  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
-    try {
-      await inngest.send({ name: "admetos/publish", data });
-      return true;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    }
+  const traceparent = (req.traceparent ?? (await requestTraceparent()))?.trim().toLowerCase();
+  const fields = { event: req.event, workspaceId: req.workspaceId, recordId: req.recordId };
+
+  try {
+    const admin = createAdminClient();
+    const row = await pendingOutboxRow(admin, req);
+    if (!row) return false;
+    if (traceparent && !row.traceparent) await attachTraceparent(admin, row.id, traceparent);
+  } catch (err) {
+    logger.error({ ...fields, err: err instanceof Error ? err.message : String(err) }, "admetos bus: outbox unreadable");
+    return false;
   }
-  logger.error(
-    { event: req.event, workspaceId: req.workspaceId, recordId: req.recordId, err: lastError },
-    "admetos bus: could not schedule",
-  );
-  return false;
+
+  try {
+    await inngest.send({
+      name: "admetos/publish",
+      data: { workspaceId: req.workspaceId, event: req.event, recordId: req.recordId, ...(traceparent ? { traceparent } : {}) },
+    });
+  } catch (err) {
+    // Queued all the same: the drain sends it.
+    logger.warn({ ...fields, err: err instanceof Error ? err.message : String(err) }, "admetos bus: left to the outbox drain");
+  }
+  return true;
 }
 
 /** The Admetos org a workspace publishes under, or null. */

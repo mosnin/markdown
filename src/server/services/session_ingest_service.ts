@@ -333,8 +333,8 @@ export async function ingestEvents(
   if (inserted.length > 0) {
     fanOutEvents(client, workspaceId, session, inserted);
     // On the Admetos bus only the lines every brief carries: a decision, a
-    // blocker, a checkpoint, a limit. Never the summary itself. Awaited so
-    // the hand-off to Inngest is not lost; it never throws.
+    // blocker, a checkpoint, a limit. Never the summary itself. The outbox
+    // row was written with the entry; this is the fast path and never throws.
     for (const event of inserted) {
       if (event.importance >= PUBLISHED_LOG_IMPORTANCE) {
         await scheduleAdmetosEvent({ workspaceId, event: "log_entry.created", recordId: event.id });

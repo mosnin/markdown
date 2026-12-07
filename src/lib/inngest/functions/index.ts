@@ -14,6 +14,7 @@ import { executeWorkflow } from "./execute_workflow";
 import { publishAdmetosEvent } from "./publish_admetos_event";
 import { ensureAdmetosSubscriptions } from "./ensure_admetos_subscriptions";
 import { retryContentWebhooks } from "./retry_content_webhooks";
+import { drainAdmetosOutbox } from "./drain_admetos_outbox";
 
 export const allFunctions = [
   executeManualTrigger,
@@ -24,6 +25,7 @@ export const allFunctions = [
   publishAdmetosEvent,
   ensureAdmetosSubscriptions,
   retryContentWebhooks,
+  drainAdmetosOutbox,
 ];
 
 export {
@@ -35,5 +37,6 @@ export {
   publishAdmetosEvent,
   ensureAdmetosSubscriptions,
   retryContentWebhooks,
+  drainAdmetosOutbox,
 };
 export { runAgentExecution } from "./run_agent_execution";
