@@ -1,0 +1,203 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { inngest } from "@/lib/inngest/client";
+import { logger } from "@/lib/logger";
+import {
+  POGGLE_EVENTS,
+  admetosBusConfig,
+  type PoggleChange,
+  type PoggleEvent,
+} from "@/lib/admetos/bus";
+import {
+  link,
+  logEntryCard,
+  noteCard,
+  poggleUrn,
+  sessionCard,
+  sessionTitle,
+  type Link,
+} from "@/lib/admetos/objects";
+
+/**
+ * Poggle on the Admetos event bus.
+ *
+ * A service that changes a core record calls `scheduleAdmetosEvent()`. That
+ * is a no-op unless the bus is configured, and otherwise only hands the
+ * change to Inngest (fire and forget, the same contract as content
+ * webhooks), so a request never waits on, or fails because of, the bus. The
+ * Inngest function (src/lib/inngest/functions/publish_admetos_event.ts) reads
+ * the record as it is now, builds a deterministic envelope, publishes it, and
+ * lets Inngest retry transient failures.
+ *
+ * The event's org is the Admetos org the workspace owner signed in with
+ * (`admetos_identities.org_id`). Poggle workspaces are single-owner, so there
+ * is no team to mirror an org onto; a workspace whose owner never signed in
+ * with Admetos publishes nothing.
+ */
+
+export type AdmetosPublishRequest = {
+  workspaceId: string;
+  event: PoggleEvent;
+  recordId: string;
+};
+
+/** Log entries this salient (the ones every brief carries) are published. */
+export const PUBLISHED_LOG_IMPORTANCE = 5;
+
+export function scheduleAdmetosEvent(req: AdmetosPublishRequest): void {
+  if (!(req.event in POGGLE_EVENTS) || !admetosBusConfig()) return;
+  void inngest
+    .send({ name: "admetos/publish", data: req })
+    .catch((err: unknown) => {
+      logger.warn(
+        { event: req.event, workspaceId: req.workspaceId, err: err instanceof Error ? err.message : String(err) },
+        "admetos bus: could not schedule",
+      );
+    });
+}
+
+/** The Admetos org a workspace publishes under, or null. */
+export async function admetosOrgForWorkspace(
+  admin: SupabaseClient,
+  workspaceId: string,
+): Promise<string | null> {
+  const { data: ws } = await admin
+    .from("workspaces")
+    .select("owner_id")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  const ownerId = (ws as { owner_id?: string } | null)?.owner_id;
+  if (!ownerId) return null;
+  const { data: identity } = await admin
+    .from("admetos_identities")
+    .select("org_id")
+    .eq("user_id", ownerId)
+    .maybeSingle();
+  return (identity as { org_id?: string | null } | null)?.org_id ?? null;
+}
+
+function ms(value: string | null | undefined, fallback: number): number {
+  const t = value ? Date.parse(value) : NaN;
+  return Number.isFinite(t) ? t : fallback;
+}
+
+type SessionRow = {
+  id: string;
+  workspace_id: string;
+  title: string | null;
+  agent_tool: string;
+  status: string;
+  started_at: string;
+  ended_at: string | null;
+  resumed_from_session_id: string | null;
+};
+
+const SESSION_COLUMNS =
+  "id, workspace_id, title, agent_tool, status, started_at, ended_at, resumed_from_session_id";
+
+/**
+ * The change as it reads now, or null when the record is gone, has left the
+ * workspace, or no longer matches the event (a session that has not ended
+ * does not publish `session.ended`).
+ */
+export async function admetosSnapshot(
+  admin: SupabaseClient,
+  req: AdmetosPublishRequest,
+): Promise<PoggleChange | null> {
+  const now = Date.now();
+  switch (req.event) {
+    case "session.started":
+    case "session.ended": {
+      const { data } = await admin
+        .from("agent_sessions")
+        .select(SESSION_COLUMNS)
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const s = data as SessionRow | null;
+      if (!s || s.workspace_id !== req.workspaceId) return null;
+      if (req.event === "session.ended" && s.status !== "ended") return null;
+      const links: Link[] = [];
+      if (s.resumed_from_session_id) {
+        const { data: prev } = await admin
+          .from("agent_sessions")
+          .select(SESSION_COLUMNS)
+          .eq("id", s.resumed_from_session_id)
+          .maybeSingle();
+        const p = prev as SessionRow | null;
+        if (p && p.workspace_id === s.workspace_id) {
+          links.push(link("from", "session", p.id, "thread", sessionTitle(p)));
+        }
+      }
+      return {
+        event: req.event,
+        recordId: s.id,
+        at: req.event === "session.ended" ? ms(s.ended_at, now) : ms(s.started_at, now),
+        subject: poggleUrn("session", s.id),
+        object: sessionCard(s),
+        links,
+        ids: { sessionId: s.id },
+      };
+    }
+    case "log_entry.created": {
+      const { data } = await admin
+        .from("session_events")
+        .select("id, workspace_id, session_id, event_type, importance, occurred_at")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const e = data as {
+        id: string;
+        workspace_id: string;
+        session_id: string;
+        event_type: string;
+        importance: number;
+        occurred_at: string;
+      } | null;
+      if (!e || e.workspace_id !== req.workspaceId) return null;
+      if (e.importance < PUBLISHED_LOG_IMPORTANCE) return null;
+      const { data: sess } = await admin
+        .from("agent_sessions")
+        .select(SESSION_COLUMNS)
+        .eq("id", e.session_id)
+        .maybeSingle();
+      const s = sess as SessionRow | null;
+      const links: Link[] =
+        s && s.workspace_id === e.workspace_id
+          ? [link("part_of", "session", s.id, "thread", sessionTitle(s))]
+          : [];
+      return {
+        event: req.event,
+        recordId: e.id,
+        at: ms(e.occurred_at, now),
+        subject: poggleUrn("log_entry", e.id),
+        object: logEntryCard(e),
+        links,
+        ids: { logEntryId: e.id, sessionId: e.session_id },
+      };
+    }
+    case "note.created": {
+      const { data } = await admin
+        .from("notes")
+        .select("id, title, status, created_at, boxes!inner(workspace_id)")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const n = data as {
+        id: string;
+        title: string;
+        status: string;
+        created_at: string;
+        boxes: { workspace_id: string } | { workspace_id: string }[];
+      } | null;
+      if (!n || n.status === "trashed") return null;
+      const box = Array.isArray(n.boxes) ? n.boxes[0] : n.boxes;
+      if (box?.workspace_id !== req.workspaceId) return null;
+      return {
+        event: req.event,
+        recordId: n.id,
+        at: ms(n.created_at, now),
+        subject: poggleUrn("note", n.id),
+        object: noteCard(n),
+        links: [],
+        ids: { noteId: n.id },
+      };
+    }
+  }
+}

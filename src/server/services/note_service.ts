@@ -1,4 +1,5 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
+import { scheduleAdmetosEvent } from "@/server/services/admetos_bus_service";
 import { type Note } from "@/server/domain/types/note";
 import { type NoteVersion } from "@/server/domain/types/note_version";
 import { getNoteById, listNotesByBox } from "@/server/repositories/note_repository";
@@ -227,6 +228,7 @@ export async function createNote(
   }
 
   await auditNoteCreated(supabase, workspaceId, userId, result.note.id, result.note.title, boxId, kind);
+  scheduleAdmetosEvent({ workspaceId, event: "note.created", recordId: result.note.id });
   return result.note;
 }
 

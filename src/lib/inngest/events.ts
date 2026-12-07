@@ -52,9 +52,20 @@ export interface WorkflowRunEvent {
   };
 }
 
+// ─── Admetos event bus ──────────────────────────────────────────────────
+export interface AdmetosPublishEvent {
+  name: "admetos/publish";
+  data: {
+    workspaceId: string;
+    event: "session.started" | "session.ended" | "log_entry.created" | "note.created";
+    recordId: string;
+  };
+}
+
 export type AppEvents = {
   "note.created": NoteCreatedEvent;
   "note.updated": NoteUpdatedEvent;
   "agent_trigger.manual": AgentTriggerManualEvent;
   "workflow.run": WorkflowRunEvent;
+  "admetos/publish": AdmetosPublishEvent;
 };

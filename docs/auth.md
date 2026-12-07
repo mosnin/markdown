@@ -242,8 +242,52 @@ sign-in.
 `logout+jwt` with the back-channel event, no nonce, at most 5 minutes old; a
 replayed `jti` is refused. It revokes by `sid`, else every session of `sub`.
 
-**Manifest:** `public/.well-known/admetos-app.json` (`id: "poggle"`). Replace
-the placeholder domain before registering the app.
+**Manifest:** `public/.well-known/admetos-app.json` (`id: "poggle"`), on
+`https://poggle.xyz`, the marketing site's canonical host.
+
+### Agent tokens on MCP
+
+`/api/mcp` also accepts an Admetos agent token (Admetos ADR 0011): a
+five-minute ES256 `at+jwt` with `aud` = `urn:admetos:app:poggle`, an
+`agent:<agt_id>` subject and `org.role` = `agent`. It is checked offline in
+`src/lib/admetos/agent_token.ts` (issuer, audience, `typ`, lifetime, agent
+shape; a person's token is refused by name), only when Sign in with Admetos is
+configured. Poggle access tokens (`cso_a_`) are unchanged.
+
+- **Which workspace.** The one owned by someone who signed in with Admetos in
+  the token's org as its owner or admin (`admetos_identities.org_id`,
+  `org_role`). None is a 403 `no_workspace`; more than one is a 403
+  `ambiguous_workspace`. A member's personal workspace is never reachable.
+- **As whom.** Role `member`, client id `admetos:<agt_id>`, so writes are
+  attributed to the agent and share the per-client write budget.
+- **Scopes.** The manifest declares `context:read` and `context:write` under
+  `auth.agents.scopes`. Read maps to `context:read`, `context:search`,
+  `context:bundles` and `relay:read`; write adds `context:propose` and
+  `relay:write`. Neither grants `context:generate` or `context:branch`: an
+  agent from another app writes through review.
+
+### Shared model and events
+
+Poggle's nouns in the Admetos model (`src/lib/admetos/objects.ts`, the
+manifest's `objects`): `session` is a `thread`, `log_entry` is a `message`,
+`note` is a `document`. Each is named `urn:admetos:poggle:<kind>:<id>` and
+opens at `https://poggle.xyz/app/o/<kind>/<id>`, which checks the record
+against the signed-in workspace and redirects to the project page (sessions
+and log entries) or shows the note read-only.
+
+With `ADMETOS_EVENTS_URL` set as well as the three sign-in variables, Poggle
+publishes `com.admetos.poggle.session.started`, `session.ended`,
+`log_entry.created` (only entries of importance 5: decisions, blockers,
+checkpoints, limits) and `note.created`. The service that made the change hands
+it to Inngest (`admetos/publish`, fire and forget); the function reads the
+record, builds a CloudEvent whose id is derived from the change, mints an org
+machine token (`events:publish`) and posts it. Transient failures retry in
+Inngest; refusals are logged and dropped. The event's org is the one the
+workspace owner signed in with; a workspace whose owner never did publishes
+nothing. Cards carry labels only: a session's title, a log entry's type
+("Decision"), a note's title. Never a summary, a note body, a payload or a
+file path. A resumed session links `from` the one it continued; a log entry is
+`part_of` its session.
 
 ## Future extensions
 

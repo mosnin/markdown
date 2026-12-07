@@ -588,7 +588,8 @@ describe("manifest", () => {
 
   it("is poggle's, with https URLs that match the routes", () => {
     expect(manifest.id).toBe("poggle");
-    expect(manifest.auth.scopes).toEqual(["openid", "profile", "email", "org:read"]);
+    // Sign-in asks for these; the rest (bus, agent tokens) are the app's own.
+    expect(manifest.auth.scopes.slice(0, 4)).toEqual(["openid", "profile", "email", "org:read"]);
     expect(new URL(manifest.auth.redirectUris[0]).pathname).toBe(ADMETOS_CALLBACK_PATH);
     expect(new URL(manifest.auth.backchannelLogoutUri).pathname).toBe(ADMETOS_BACKCHANNEL_PATH);
     for (const u of [...manifest.auth.redirectUris, manifest.auth.backchannelLogoutUri, manifest.homepage]) expect(new URL(u).protocol).toBe("https:");

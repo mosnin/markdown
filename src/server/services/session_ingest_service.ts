@@ -1,5 +1,9 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
+import {
+  PUBLISHED_LOG_IMPORTANCE,
+  scheduleAdmetosEvent,
+} from "@/server/services/admetos_bus_service";
 import { ValidationError } from "@/server/domain/errors";
 import {
   type AgentSession,
@@ -281,6 +285,7 @@ export async function openOrResumeSession(
       title: session.title,
       goal: session.goal,
     });
+    scheduleAdmetosEvent({ workspaceId, event: "session.started", recordId: session.id });
   }
 
   return { project, session, created };
@@ -412,6 +417,12 @@ function fanOutEvents(
         account_label: session.account_label,
       });
     }
+
+    // On the Admetos bus only the lines every brief carries: a decision, a
+    // blocker, a checkpoint, a limit. Never the summary itself.
+    if (event.importance >= PUBLISHED_LOG_IMPORTANCE) {
+      scheduleAdmetosEvent({ workspaceId, event: "log_entry.created", recordId: event.id });
+    }
   }
 }
 
@@ -452,6 +463,7 @@ export async function endSession(
     account_label: closed.account_label,
     event_count: closed.event_count,
   });
+  scheduleAdmetosEvent({ workspaceId, event: "session.ended", recordId: closed.id });
 
   if (endReason === "usage_capped") {
     dispatchEvent(client, workspaceId, "session.capped", {

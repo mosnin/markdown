@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { looksLikeJwt } from "@/lib/admetos/agent_token";
+import { resolveAdmetosAgent } from "@/server/auth/admetos_agent_auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   parseBearerAccessToken,
@@ -580,6 +582,11 @@ interface McpCallContext {
 async function resolveMcpContext(req: NextRequest): Promise<
   { ok: true; ctx: McpCallContext } | { ok: false; status: number; error: string }
 > {
+  // An Admetos agent token (a JWT) instead of a Poggle access token.
+  const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/)?.[1];
+  if (looksLikeJwt(bearer)) {
+    return resolveAdmetosAgent(bearer!);
+  }
   const parsed = parseBearerAccessToken(req.headers.get("authorization"));
   if (!parsed) {
     return { ok: false, status: 401, error: "Authorization: Bearer <access_token> header required" };
