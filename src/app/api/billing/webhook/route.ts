@@ -1,5 +1,7 @@
 import { Webhook } from "@creem_io/nextjs";
 import { type SupabaseClient } from "@supabase/supabase-js";
+import type { NextRequest } from "next/server";
+import { verifyWebhookSignature } from "@/lib/creem";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { planFromProductId } from "@/server/services/subscription_service";
 
@@ -8,9 +10,9 @@ export const runtime = "nodejs";
 /**
  * POST /api/billing/webhook
  *
- * Receives and processes Creem webhook events using the @creem_io/nextjs
- * adapter, which handles HMAC-SHA256 signature verification via the
- * `creem-signature` header before invoking any callbacks.
+ * Receives Creem webhook events. The signature is checked here (see
+ * Signature below); the @creem_io/nextjs adapter then parses the event and
+ * invokes the matching callback.
  *
  * Handled events:
  *   checkout.completed    → plan from product id, status='active' (via onCheckoutCompleted)
@@ -28,86 +30,96 @@ export const runtime = "nodejs";
  *   plan/status write rather than let a later Creem event clobber the
  *   override. See `isManuallyOverridden`.
  *
+ * Signature:
+ *   `POST` checks the `creem-signature` header itself, constant-time, before
+ *   the adapter sees the request: no secret configured is a 500, a missing or
+ *   wrong signature is a 401. (The adapter checks again with a plain string
+ *   compare; ours runs first so that compare never decides anything.)
+ *
  * Idempotency / replay protection:
- *   Creem retries failed deliveries and may redeliver old events, so a stale
- *   event (e.g. an old `subscription.canceled` redelivered after a renewal)
- *   could clobber current plan/status. Every flat callback payload carries a
- *   unique `webhookId`; at the start of each handler we record it in
- *   `processed_webhook_events` (PRIMARY KEY) via the admin client. If the id
- *   was already recorded the event is a replay and the handler no-ops. See
- *   `markWebhookProcessed`.
+ *   Creem retries failed deliveries and may redeliver old events. Every flat
+ *   callback payload carries a unique `webhookId`. Each handler runs through
+ *   `processOnce`: skip if the id is already in `processed_webhook_events`,
+ *   otherwise apply, and only then record the id. A failed apply throws (500)
+ *   and leaves no record, so Creem's retry applies it. A crash between the
+ *   apply and the record means the retry applies again, which is safe: the
+ *   apply is an upsert of the same values.
  */
-function getWebhookHandler() {
+export async function POST(request: NextRequest): Promise<Response> {
   const secret = process.env.CREEM_WEBHOOK_SECRET;
   if (!secret) {
-    return async () => new Response("Webhook secret not configured", { status: 500 });
+    return new Response("Webhook secret not configured", { status: 500 });
   }
+  const raw = await request.clone().text();
+  const signature = request.headers.get("creem-signature");
+  if (!signature || !verifyWebhookSignature(raw, signature)) {
+    return Response.json({ error: "Invalid signature" }, { status: 401 });
+  }
+  return webhookHandler(secret)(request);
+}
+
+function webhookHandler(secret: string) {
   return Webhook({
     webhookSecret: secret,
 
   // ── checkout.completed ─────────────────────────────────────────────────────
   onCheckoutCompleted: async ({ id, webhookId, webhookEventType, product, customer, subscription, metadata }) => {
     const adminClient = createAdminClient();
+    await processOnce(adminClient, webhookId, webhookEventType, async () => {
+      const workspaceId = typeof metadata?.workspace_id === 'string' ? metadata.workspace_id : null;
 
-    // Replay guard: a redelivered, signature-valid event must not be processed
-    // twice. Skip if we have already recorded this webhook id.
-    if (!(await markWebhookProcessed(adminClient, webhookId, webhookEventType))) {
-      return;
-    }
+      if (!workspaceId) {
+        console.warn(
+          `Creem webhook [checkout.completed]: no workspace_id in metadata`,
+          { checkoutId: id }
+        );
+        return;
+      }
 
-    const workspaceId = typeof metadata?.workspace_id === 'string' ? metadata.workspace_id : null;
+      // Admin-comped workspaces are pinned by `manually_overridden`; a later
+      // Creem checkout must not silently downgrade/clobber them.
+      if (await isManuallyOverridden(adminClient, workspaceId)) {
+        console.info(
+          "Creem webhook [checkout.completed]: workspace is manually_overridden; skipping plan/status write",
+          { workspaceId, checkoutId: id }
+        );
+        return;
+      }
 
-    if (!workspaceId) {
-      console.warn(
-        `Creem webhook [checkout.completed]: no workspace_id in metadata`,
-        { checkoutId: id }
+      // Derive the tier from the purchased product so Business buyers aren't
+      // under-provisioned as Pro. `product` is the expanded ProductEntity.
+      const plan = planFromProductId(
+        product && typeof product === "object" && "id" in product
+          ? product.id
+          : null
       );
-      return;
-    }
 
-    // Admin-comped workspaces are pinned by `manually_overridden`; a later
-    // Creem checkout must not silently downgrade/clobber them.
-    if (await isManuallyOverridden(adminClient, workspaceId)) {
-      console.info(
-        "Creem webhook [checkout.completed]: workspace is manually_overridden; skipping plan/status write",
-        { workspaceId, checkoutId: id }
-      );
-      return;
-    }
+      const upsert: Record<string, unknown> = {
+        workspace_id: workspaceId,
+        plan,
+        status: "active",
+      };
 
-    // Derive the tier from the purchased product so Business buyers aren't
-    // under-provisioned as Pro. `product` is the expanded ProductEntity.
-    const plan = planFromProductId(
-      product && typeof product === "object" && "id" in product
-        ? product.id
-        : null
-    );
+      if (subscription && typeof subscription === "object" && "id" in subscription) {
+        upsert.creem_subscription_id = subscription.id;
+      }
 
-    const upsert: Record<string, unknown> = {
-      workspace_id: workspaceId,
-      plan,
-      status: "active",
-    };
+      if (customer && typeof customer === "object" && "id" in customer) {
+        upsert.creem_customer_id = customer.id;
+      }
 
-    if (subscription && typeof subscription === "object" && "id" in subscription) {
-      upsert.creem_subscription_id = subscription.id;
-    }
+      const { error } = await adminClient
+        .from("workspace_subscriptions")
+        .upsert(upsert, { onConflict: "workspace_id" });
 
-    if (customer && typeof customer === "object" && "id" in customer) {
-      upsert.creem_customer_id = customer.id;
-    }
-
-    const { error } = await adminClient
-      .from("workspace_subscriptions")
-      .upsert(upsert, { onConflict: "workspace_id" });
-
-    if (error) {
-      console.error(
-        "Creem webhook [checkout.completed]: failed to upsert workspace_subscriptions",
-        error
-      );
-      throw error; // causes the handler to return 500 so Creem retries
-    }
+      if (error) {
+        console.error(
+          "Creem webhook [checkout.completed]: failed to upsert workspace_subscriptions",
+          error
+        );
+        throw error; // causes the handler to return 500 so Creem retries
+      }
+    });
   },
 
   // ── subscription.active ────────────────────────────────────────────────────
@@ -228,8 +240,6 @@ function getWebhookHandler() {
   });
 }
 
-export const POST = getWebhookHandler();
-
 // ── Shared upsert helper ─────────────────────────────────────────────────────
 
 interface UpsertSubscriptionOptions {
@@ -254,14 +264,22 @@ async function upsertSubscription({
   metadata,
 }: UpsertSubscriptionOptions): Promise<void> {
   const adminClient = createAdminClient();
+  await processOnce(adminClient, webhookId, webhookEventType, () =>
+    applySubscription(adminClient, { subscriptionId, customerId, periodEnd, plan, status, metadata }),
+  );
+}
 
-  // Replay guard: a redelivered, signature-valid event must not be processed
-  // twice (e.g. a stale `subscription.canceled` redelivered after a renewal
-  // would otherwise downgrade the workspace). Skip if already recorded.
-  if (!(await markWebhookProcessed(adminClient, webhookId, webhookEventType))) {
-    return;
-  }
-
+async function applySubscription(
+  adminClient: SupabaseClient,
+  {
+    subscriptionId,
+    customerId,
+    periodEnd,
+    plan,
+    status,
+    metadata,
+  }: Omit<UpsertSubscriptionOptions, "webhookId" | "webhookEventType">,
+): Promise<void> {
   const workspaceId = typeof metadata?.workspace_id === 'string' ? metadata.workspace_id : null;
 
   if (!workspaceId) {
@@ -313,49 +331,52 @@ async function upsertSubscription({
 // ── Idempotency / replay guard ───────────────────────────────────────────────
 
 /**
- * Records a webhook event the first time it is seen, returning whether the
- * caller should proceed.
+ * Applies a webhook event at most once per `webhookId`, and at least once.
  *
- * The Creem adapter has already verified the signature, but Creem retries
- * failed deliveries and may redeliver stale events; a replayed
- * `subscription.canceled` arriving after a renewal would otherwise clobber the
- * workspace back to free/cancelled. We dedup on the adapter-supplied unique
- * `webhookId` by inserting it into `processed_webhook_events` (PRIMARY KEY).
+ *   - Already recorded in `processed_webhook_events` → a replay; no-op.
+ *   - Otherwise apply. A throw propagates (500, Creem retries) and nothing is
+ *     recorded, so the retry applies.
+ *   - Then record the id. A duplicate (a concurrent delivery got there first)
+ *     is fine; any other error throws so Creem retries, and the retry's apply
+ *     is the same idempotent upsert.
  *
- *   - Insert succeeds → first time we've seen this event; returns true (proceed).
- *   - Unique violation (23505) → already processed; returns false (no-op).
- *   - Any other error → re-thrown so the handler returns 500 and Creem retries;
- *     we never silently process (or skip) an event whose dedup state is unknown.
+ * A read error on the guard throws too: we never apply (or skip) an event
+ * whose dedup state is unknown.
  */
-async function markWebhookProcessed(
+async function processOnce(
   adminClient: SupabaseClient,
   webhookId: string,
-  eventType: string
-): Promise<boolean> {
-  const { error } = await adminClient
+  eventType: string,
+  apply: () => Promise<void>,
+): Promise<void> {
+  const { data, error } = await adminClient
     .from("processed_webhook_events")
-    .insert({ webhook_id: webhookId, event_type: eventType });
-
-  if (!error) return true;
-
-  // Postgres unique-violation: this event id is already recorded, so it is a
-  // replay. Swallow it and tell the caller to no-op.
-  if (
-    (error as { code?: string }).code === "23505" ||
-    /duplicate key|unique/i.test(error.message ?? "")
-  ) {
-    console.info(
-      "Creem webhook: duplicate event ignored (replay protection)",
-      { webhookId, eventType }
-    );
-    return false;
+    .select("webhook_id")
+    .eq("webhook_id", webhookId)
+    .maybeSingle();
+  if (error) {
+    console.error("Creem webhook: failed to read processed event id", { webhookId, eventType, error });
+    throw error;
+  }
+  if (data) {
+    console.info("Creem webhook: duplicate event ignored (replay protection)", { webhookId, eventType });
+    return;
   }
 
-  console.error(
-    "Creem webhook: failed to record processed event id",
-    { webhookId, eventType, error }
-  );
-  throw error; // causes the handler to return 500 so Creem retries
+  await apply();
+
+  const { error: insertError } = await adminClient
+    .from("processed_webhook_events")
+    .insert({ webhook_id: webhookId, event_type: eventType });
+  if (!insertError) return;
+  if (
+    (insertError as { code?: string }).code === "23505" ||
+    /duplicate key|unique/i.test(insertError.message ?? "")
+  ) {
+    return;
+  }
+  console.error("Creem webhook: failed to record processed event id", { webhookId, eventType, error: insertError });
+  throw insertError; // causes the handler to return 500 so Creem retries
 }
 
 // ── Admin-override guard ─────────────────────────────────────────────────────
