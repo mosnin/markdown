@@ -286,7 +286,7 @@ export async function openOrResumeSession(
       title: session.title,
       goal: session.goal,
     });
-    scheduleAdmetosEvent({ workspaceId, event: "session.started", recordId: session.id });
+    await scheduleAdmetosEvent({ workspaceId, event: "session.started", recordId: session.id });
   }
 
   return { project, session, created };
@@ -332,6 +332,14 @@ export async function ingestEvents(
 
   if (inserted.length > 0) {
     fanOutEvents(client, workspaceId, session, inserted);
+    // On the Admetos bus only the lines every brief carries: a decision, a
+    // blocker, a checkpoint, a limit. Never the summary itself. Awaited so
+    // the hand-off to Inngest is not lost; it never throws.
+    for (const event of inserted) {
+      if (event.importance >= PUBLISHED_LOG_IMPORTANCE) {
+        await scheduleAdmetosEvent({ workspaceId, event: "log_entry.created", recordId: event.id });
+      }
+    }
   }
 
   const lastSequence = inserted.length
@@ -419,11 +427,6 @@ function fanOutEvents(
       });
     }
 
-    // On the Admetos bus only the lines every brief carries: a decision, a
-    // blocker, a checkpoint, a limit. Never the summary itself.
-    if (event.importance >= PUBLISHED_LOG_IMPORTANCE) {
-      scheduleAdmetosEvent({ workspaceId, event: "log_entry.created", recordId: event.id });
-    }
   }
 }
 
@@ -464,7 +467,7 @@ export async function endSession(
     account_label: closed.account_label,
     event_count: closed.event_count,
   });
-  scheduleAdmetosEvent({ workspaceId, event: "session.ended", recordId: closed.id });
+  await scheduleAdmetosEvent({ workspaceId, event: "session.ended", recordId: closed.id });
 
   if (endReason === "usage_capped") {
     dispatchEvent(client, workspaceId, "session.capped", {

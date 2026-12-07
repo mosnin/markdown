@@ -59,6 +59,8 @@ export interface AdmetosPublishEvent {
     workspaceId: string;
     event: "session.started" | "session.ended" | "log_entry.created" | "note.created";
     recordId: string;
+    /** The W3C traceparent of the request that made the change, when it had one. */
+    traceparent?: string;
   };
 }
 

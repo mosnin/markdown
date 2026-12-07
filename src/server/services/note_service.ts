@@ -228,7 +228,7 @@ export async function createNote(
   }
 
   await auditNoteCreated(supabase, workspaceId, userId, result.note.id, result.note.title, boxId, kind);
-  scheduleAdmetosEvent({ workspaceId, event: "note.created", recordId: result.note.id });
+  await scheduleAdmetosEvent({ workspaceId, event: "note.created", recordId: result.note.id });
   return result.note;
 }
 

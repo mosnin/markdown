@@ -20,13 +20,18 @@ import {
 /**
  * Poggle on the Admetos event bus.
  *
- * A service that changes a core record calls `scheduleAdmetosEvent()`. That
- * is a no-op unless the bus is configured, and otherwise only hands the
- * change to Inngest (fire and forget, the same contract as content
- * webhooks), so a request never waits on, or fails because of, the bus. The
- * Inngest function (src/lib/inngest/functions/publish_admetos_event.ts) reads
- * the record as it is now, builds a deterministic envelope, publishes it, and
- * lets Inngest retry transient failures.
+ * A service that changes a core record awaits `scheduleAdmetosEvent()`. That
+ * is a no-op unless the bus is configured, and otherwise hands the change to
+ * Inngest. Once Inngest has accepted the event it is durable: the Inngest
+ * function (src/lib/inngest/functions/publish_admetos_event.ts) reads the
+ * record as it is now, builds a deterministic envelope, publishes it, and
+ * retries transient failures. The hand-off itself is awaited and tried twice,
+ * so a blip at Inngest does not silently drop the event; if both tries fail
+ * it is logged as an error and the request still succeeds, because a change
+ * must never fail because of the bus.
+ *
+ * The request's `traceparent`, when it has one, travels with the event, so
+ * the publish continues the trace of the request that made the change.
  *
  * The event's org is the Admetos org the workspace owner signed in with
  * (`admetos_identities.org_id`). Poggle workspaces are single-owner, so there
@@ -43,16 +48,47 @@ export type AdmetosPublishRequest = {
 /** Log entries this salient (the ones every brief carries) are published. */
 export const PUBLISHED_LOG_IMPORTANCE = 5;
 
-export function scheduleAdmetosEvent(req: AdmetosPublishRequest): void {
-  if (!(req.event in POGGLE_EVENTS) || !admetosBusConfig()) return;
-  void inngest
-    .send({ name: "admetos/publish", data: req })
-    .catch((err: unknown) => {
-      logger.warn(
-        { event: req.event, workspaceId: req.workspaceId, err: err instanceof Error ? err.message : String(err) },
-        "admetos bus: could not schedule",
-      );
-    });
+const SEND_ATTEMPTS = 2;
+
+/** The incoming request's traceparent, when this runs inside one. */
+async function requestTraceparent(): Promise<string | undefined> {
+  try {
+    const { headers } = await import("next/headers");
+    return (await headers()).get("traceparent") ?? undefined;
+  } catch {
+    return undefined; // not in a request (a script, the MCP stdio server, a test)
+  }
+}
+
+/**
+ * Hand a change to Inngest for publishing. Resolves true once Inngest has it,
+ * false when the bus is off or both tries failed. Never throws.
+ */
+export async function scheduleAdmetosEvent(
+  req: AdmetosPublishRequest & { traceparent?: string },
+): Promise<boolean> {
+  if (!(req.event in POGGLE_EVENTS) || !admetosBusConfig()) return false;
+  const traceparent = req.traceparent ?? (await requestTraceparent());
+  const data = {
+    workspaceId: req.workspaceId,
+    event: req.event,
+    recordId: req.recordId,
+    ...(traceparent ? { traceparent } : {}),
+  };
+  let lastError = "";
+  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+    try {
+      await inngest.send({ name: "admetos/publish", data });
+      return true;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  logger.error(
+    { event: req.event, workspaceId: req.workspaceId, recordId: req.recordId, err: lastError },
+    "admetos bus: could not schedule",
+  );
+  return false;
 }
 
 /** The Admetos org a workspace publishes under, or null. */

@@ -2,7 +2,8 @@
  * Publish one Poggle change to the Admetos event bus.
  *
  * Sent by `scheduleAdmetosEvent` (src/server/services/admetos_bus_service.ts)
- * only when the bus is configured. Reads the record as it is now, so the card
+ * only when the bus is configured, with the originating request's
+ * traceparent when it had one: every call here is a child span of it. Reads the record as it is now, so the card
  * never carries a stale title, re-reads the workspace's org so a record never
  * goes out under an org its owner has left, and builds an envelope whose id
  * is derived from the change: a retry is a no-op on the bus.
@@ -14,7 +15,7 @@
 import { inngest } from "@/lib/inngest/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
-import { admetosFetch } from "@/lib/admetos/trace";
+import { continuingTrace } from "@/lib/admetos/trace";
 import {
   BusTokenCache,
   admetosBusConfig,
@@ -45,7 +46,9 @@ export const publishAdmetosEvent = inngest.createFunction(
     if (!change) return { skipped: "record gone or not publishable" };
 
     const envelope = await buildEnvelope(change, orgId);
-    const outcome = await publishToBus(envelope, cfg, { fetch: admetosFetch, now: Date.now, cache: tokens });
+    // Continue the trace of the request that made the change, when it had one.
+    const fetch = continuingTrace(event.data.traceparent);
+    const outcome = await publishToBus(envelope, cfg, { fetch, now: Date.now, cache: tokens });
     if (outcome.kind === "retry") {
       throw new Error(`admetos bus: ${outcome.reason}`);
     }

@@ -62,3 +62,18 @@ export function tracingFetch(inner?: typeof fetch, log: LogSink = logger): typeo
 
 /** The fetch Poggle uses for Admetos: traced and logged. */
 export const admetosFetch: typeof fetch = tracingFetch();
+
+/**
+ * A fetch whose requests continue `parent` (a traceparent captured from an
+ * earlier request, carried in an Inngest event) unless the call already has
+ * its own. `inner` is normally `admetosFetch`, which then makes each call a
+ * child span of `parent`. With no valid parent it is `inner` unchanged.
+ */
+export function continuingTrace(parent: string | null | undefined, inner: typeof fetch = admetosFetch): typeof fetch {
+  if (!parent || !TRACEPARENT.test(parent.trim().toLowerCase())) return inner;
+  return (input, init) => {
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!headers.has("traceparent")) headers.set("traceparent", parent.trim().toLowerCase());
+    return inner(input, { ...init, headers });
+  };
+}
