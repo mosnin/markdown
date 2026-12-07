@@ -27,7 +27,7 @@ Sign in flow:
 
 | File | Purpose |
 |---|---|
-| `middleware.ts` | Next.js middleware entry point. Runs on all non-static requests. Delegates to `proxy.ts`. |
+| `src/proxy.ts` | Next.js proxy (formerly middleware). Runs on all non-static requests: CSP nonce, then delegates to `src/lib/supabase/proxy.ts`. It must sit beside `src/app`; at the repo root Next never ran it. |
 | `src/lib/supabase/proxy.ts` | Session refresh logic. Creates a Supabase client wired to request cookies and calls `getUser()` to refresh expired JWTs. |
 | `src/lib/supabase/browser.ts` | Browser-side Supabase client factory. Use in Client Components only. |
 | `src/lib/supabase/server.ts` | Server-side Supabase client factory. Use in Server Components, Server Actions, Route Handlers. |

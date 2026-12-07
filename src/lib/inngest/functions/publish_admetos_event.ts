@@ -14,6 +14,7 @@
 import { inngest } from "@/lib/inngest/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logger } from "@/lib/logger";
+import { admetosFetch } from "@/lib/admetos/trace";
 import {
   BusTokenCache,
   admetosBusConfig,
@@ -44,7 +45,7 @@ export const publishAdmetosEvent = inngest.createFunction(
     if (!change) return { skipped: "record gone or not publishable" };
 
     const envelope = await buildEnvelope(change, orgId);
-    const outcome = await publishToBus(envelope, cfg, { fetch, now: Date.now, cache: tokens });
+    const outcome = await publishToBus(envelope, cfg, { fetch: admetosFetch, now: Date.now, cache: tokens });
     if (outcome.kind === "retry") {
       throw new Error(`admetos bus: ${outcome.reason}`);
     }

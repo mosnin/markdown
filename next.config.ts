@@ -1,46 +1,12 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
+
+import { SECURITY_HEADERS } from "./src/lib/security/csp";
 
 // ─── Security headers ────────────────────────────────────────────────────────
 //
-// Content-Security-Policy is set dynamically per-request in middleware.ts using a
-// nonce-based policy. Only non-CSP security headers are defined here as static
-// headers (they don't need per-request nonces).
-
-const securityHeaders = [
-  // Prevent the browser from MIME-sniffing a response away from the declared content-type.
-  {
-    key: "X-Content-Type-Options",
-    value: "nosniff",
-  },
-  // Block clickjacking by refusing to render in frames from other origins.
-  // Belt-and-suspenders alongside CSP frame-src 'none'.
-  {
-    key: "X-Frame-Options",
-    value: "DENY",
-  },
-  // Enable basic XSS filter in older browsers.
-  {
-    key: "X-XSS-Protection",
-    value: "1; mode=block",
-  },
-  // Do not send Referer when navigating away from the app.
-  {
-    key: "Referrer-Policy",
-    value: "strict-origin-when-cross-origin",
-  },
-  // Limit browser feature usage.
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=()",
-  },
-  // Enforce HTTPS for this origin and all subdomains, and mark the domain
-  // as eligible for the HSTS preload list.
-  {
-    key: "Strict-Transport-Security",
-    value: "max-age=31536000; includeSubDomains; preload",
-  },
-];
+// The Content-Security-Policy needs a per-request nonce, so proxy.ts sets it.
+// Everything else is static and comes from the same module.
 
 const nextConfig: NextConfig = {
   async headers() {
@@ -48,7 +14,7 @@ const nextConfig: NextConfig = {
       {
         // Apply security headers to all routes.
         source: "/(.*)",
-        headers: securityHeaders,
+        headers: [...SECURITY_HEADERS],
       },
       // ── Stable API / discovery endpoints ───────────────────────────────
       {

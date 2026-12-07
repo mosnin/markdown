@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { isAdmetosEnabled } from "@/lib/admetos/config";
 import { refreshSession } from "@/lib/supabase/proxy";
+import { buildCsp } from "@/lib/security/csp";
 
 // ─── Nonce-based Content Security Policy ─────────────────────────────────────
 //
@@ -9,48 +10,12 @@ import { refreshSession } from "@/lib/supabase/proxy";
 // framework-generated script tags, enabling strict nonce-based CSP on every
 // dynamically-rendered page.
 //
-// Pages MUST be dynamically rendered for nonces to work — static pages are
+// Pages MUST be dynamically rendered for nonces to work: static pages are
 // built at build time when no request exists, so no nonce can be injected.
 // Marketing pages guarantee this via `await connection()` in their component.
 //
-// Directive rationale:
-//
-// script-src 'nonce-...' 'strict-dynamic'
-//   The nonce authorises Next.js-injected inline scripts; 'strict-dynamic'
-//   propagates trust to dynamically loaded sub-resources (code-split chunks).
-//   'unsafe-eval' is added in development because React uses eval for enhanced
-//   server-error debugging.
-//
-// style-src 'unsafe-inline'
-//   Tailwind CSS v4 and next-themes inject inline styles at runtime.
-//
-// img-src data: https:
-//   Markdown content may embed data: URIs; external images are https only.
-//
-// connect-src https://*.supabase.co wss://*.supabase.co
-//   Supabase REST, Realtime WebSocket, Storage, and auth.
-//
-// frame-src / object-src 'none'
-//   No iframes or plugin content used anywhere in the app.
-
-function buildCsp(nonce: string): string {
-  const isDev = process.env.NODE_ENV === "development";
-
-  const directives = [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https:",
-    "font-src 'self'",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io",
-    "frame-src 'none'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-  ];
-
-  return directives.join("; ");
-}
+// The policy itself, and why each source is in it, lives in
+// src/lib/security/csp.ts.
 
 /**
  * Next.js 16 proxy — nonce-based CSP + Supabase session refresh.

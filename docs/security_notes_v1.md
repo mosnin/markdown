@@ -179,53 +179,69 @@ multi-author paths.
 
 ## Security headers
 
-Set on all routes via `next.config.ts`:
+One module, `src/lib/security/csp.ts`, holds the policy and the headers.
+`next.config.ts` sends the static headers on every route; `src/proxy.ts` builds the
+CSP per request with a fresh nonce. The proxy must sit beside `src/app`: until
+December 2026 it lived at the repo root, where Next built it and never ran it, so
+no response carried a CSP and Supabase sessions were never refreshed there. The
+root layout reads the nonce (`x-nonce`) and gives it to next-themes, whose
+pre-paint script is the one inline script the app writes itself; reading it
+makes every page dynamic, which a nonce needs anyway.
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | See below |
+| `Content-Security-Policy` | See below (per request) |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` |
 | `X-Content-Type-Options` | `nosniff` |
-| `X-Frame-Options` | `DENY` |
-| `X-XSS-Protection` | `1; mode=block` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
-| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `X-Frame-Options` | `DENY` (legacy twin of `frame-ancestors 'none'`) |
+| `Permissions-Policy` | `camera=(), microphone=(self), geolocation=(), payment=(), usb=()` |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+
+`microphone=(self)` is what lets voice notes record; the earlier
+`microphone=()` blocked them. `X-XSS-Protection` is gone: browsers removed the
+filter and the CSP covers it.
 
 ### Content Security Policy
 
 ```
 default-src 'self'
-script-src 'self' 'unsafe-inline'
+script-src 'self' 'nonce-<per request>' 'strict-dynamic'
 style-src 'self' 'unsafe-inline'
-img-src 'self' data: https:
+img-src 'self' data: blob: https:
 font-src 'self'
-connect-src 'self' https://*.supabase.co wss://*.supabase.co
+connect-src 'self' <Supabase URL, https and wss> https://*.supabase.co wss://*.supabase.co
+            <Sentry DSN host> https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io
+worker-src 'self' blob:
+manifest-src 'self'
 frame-src 'none'
+frame-ancestors 'none'
 object-src 'none'
 base-uri 'self'
 form-action 'self'
+upgrade-insecure-requests
 ```
 
-**Allowances and rationale:**
+- Scripts run only by nonce; `'strict-dynamic'` extends trust to the chunks
+  they load. Development adds `'unsafe-eval'` for React's error overlay.
+- `style-src 'unsafe-inline'` stays: Tailwind v4 and next-themes write inline
+  styles.
+- Supabase's origin comes from `NEXT_PUBLIC_SUPABASE_URL`, so a custom domain
+  works for REST, Storage and Realtime; Sentry's ingest host comes from the
+  DSN (regional hosts are not matched by `*.ingest.sentry.io`).
+- Inngest is server to server and needs no browser source. Sign in with
+  Admetos leaves by top-level navigation, which no fetch directive governs.
+- `frame-ancestors 'none'` refuses every embedding of Poggle.
 
-- `script-src 'unsafe-inline'` — Required by Next.js App Router; inline scripts
-  are injected by the framework. A nonce-based CSP (which removes this) requires
-  per-request nonce infrastructure; deferred to V2.
-- `style-src 'unsafe-inline'` — Required by Tailwind CSS and component styling.
-- `connect-src *.supabase.co wss://*.supabase.co` — Supabase REST and realtime
-  connections to the project's hosted instance.
-- `font-src 'self'` — Geist font is bundled with the app; no external CDN needed.
-- `frame-src 'none'` / `object-src 'none'` — Hard blocks on embedding content.
+`src/tests/unit/security_headers.test.ts` pins all of this.
 
-**Meaningful protections provided by this policy:**
-- `base-uri 'self'` — Prevents base tag hijacking even if XSS occurs
-- `form-action 'self'` — Prevents form exfiltration attacks
-- `frame-src 'none'` — Prevents clickjacking via nested frames
-- `object-src 'none'` — Blocks Flash/plugin vectors entirely
-- Restricted `connect-src` — Limits exfiltration targets even if XSS fires
+### Tracing calls to Admetos
 
-**V1 known limitation:** `'unsafe-inline'` in script-src and style-src reduces
-the XSS-mitigation value of the CSP. This is mitigated by `sanitize-html` in the
-rendering pipeline. A nonce-based CSP is the V2 target.
+Every outbound call to Admetos (discovery, keys, token endpoint, event bus)
+goes through `admetosFetch` (`src/lib/admetos/trace.ts`): it sends a W3C
+`traceparent` (continuing the caller's trace when it has one) and logs one
+`admetos_call` line with the trace id, method, host, path, status and
+duration. Query strings, headers and bodies are never logged.
 
 ---
 

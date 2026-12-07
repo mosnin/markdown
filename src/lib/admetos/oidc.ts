@@ -1,5 +1,6 @@
 import {
   createRemoteJWKSet,
+  customFetch,
   jwtVerify,
   type JWTPayload,
   type JWTVerifyGetKey,
@@ -7,6 +8,7 @@ import {
 import { z } from "zod";
 
 import type { OrgClaim } from "./core";
+import { admetosFetch } from "./trace";
 
 /**
  * The OpenID Connect half of "Sign in with Admetos": discovery, PKCE, the
@@ -70,7 +72,7 @@ const DISCOVERY_TTL_MS = 60 * 60 * 1000;
  */
 export async function discover(
   issuer: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = admetosFetch,
 ): Promise<Discovery> {
   const hit = discoveryCache.get(issuer);
   if (hit && Date.now() - hit.at < DISCOVERY_TTL_MS) return hit.value;
@@ -90,7 +92,7 @@ export async function discover(
 export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
   let jwks = jwksCache.get(jwksUri);
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(jwksUri));
+    jwks = createRemoteJWKSet(new URL(jwksUri), { [customFetch]: admetosFetch });
     jwksCache.set(jwksUri, jwks);
   }
   return jwks;
@@ -154,7 +156,7 @@ export async function exchangeCode(opts: {
   );
   let res: Response;
   try {
-    res = await (opts.fetchImpl ?? fetch)(opts.tokenEndpoint, {
+    res = await (opts.fetchImpl ?? admetosFetch)(opts.tokenEndpoint, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
