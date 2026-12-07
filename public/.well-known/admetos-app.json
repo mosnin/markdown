@@ -24,6 +24,7 @@
       "email",
       "org:read",
       "events:publish",
+      "events:subscribe",
       "context:read",
       "context:write"
     ],
@@ -53,7 +54,16 @@
         "description": "A note was created."
       }
     ],
-    "subscribes": []
+    "subscribes": [
+      {
+        "filter": "com.admetos.accounts.member.removed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.role_changed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      }
+    ]
   },
   "mcp": {
     "url": "https://poggle.xyz/api/mcp"

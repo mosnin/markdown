@@ -338,6 +338,33 @@ nothing. Cards carry labels only: a session's title, a log entry's type
 file path. A resumed session links `from` the one it continued; a log entry is
 `part_of` its session.
 
+### Leaving an org
+
+With `ADMETOS_WEBHOOK_SECRET_KEY` set as well as the bus variables, Poggle
+consumes `com.admetos.accounts.member.removed` and `member.role_changed`
+(`src/lib/admetos/inbound.ts`). An hourly Inngest function makes one bus
+subscription per type for every org an identity link records, with an
+`events:subscribe` machine token, and keeps the signing secret sealed
+(AES-256-GCM, bound to its org and subscription). `POST /api/webhooks/admetos`
+verifies `admetos-signature` (HMAC-SHA256 over `t.body`, constant time, five
+minutes either way; every refusal is 401) and ignores an event unless it comes
+from Accounts, its `data.org` is the envelope's org and its subject is the
+person's URN. One SQL function (`admetos_apply_member_event`) then records
+`(org, event id)` and applies the change in the same transaction, so a
+redelivery changes nothing.
+
+Poggle workspaces are single-owner, and an org reaches them through the
+workspaces its owners and admins own (the rule Admetos agent and person tokens
+already follow). A removal deletes the person's memberships in those
+workspaces, except one they own. When their Poggle sign-in was for that org,
+it also clears the org from their identity link (so their own workspace stops
+being the org's) and revokes their Admetos sessions, which the database's
+identity gate then refuses at once. Their person tokens find no workspace in
+the org and are refused. A role change sets the org role on an existing link,
+as signing in would; it never creates a link or a membership and never changes
+a role Poggle granted in a workspace. Both write a `member.removed` or
+`member.role_changed` audit event by the system actor `admetos`.
+
 ## Future extensions
 
 | Feature | Where to add |

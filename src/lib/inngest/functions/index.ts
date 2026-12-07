@@ -12,6 +12,7 @@ import { executeScheduledTriggers } from "./execute_scheduled_triggers";
 import { clearStuckTriggerRuns } from "./clear_stuck_trigger_runs";
 import { executeWorkflow } from "./execute_workflow";
 import { publishAdmetosEvent } from "./publish_admetos_event";
+import { ensureAdmetosSubscriptions } from "./ensure_admetos_subscriptions";
 
 export const allFunctions = [
   executeManualTrigger,
@@ -20,6 +21,7 @@ export const allFunctions = [
   clearStuckTriggerRuns,
   executeWorkflow,
   publishAdmetosEvent,
+  ensureAdmetosSubscriptions,
 ];
 
 export {
@@ -29,5 +31,6 @@ export {
   clearStuckTriggerRuns,
   executeWorkflow,
   publishAdmetosEvent,
+  ensureAdmetosSubscriptions,
 };
 export { runAgentExecution } from "./run_agent_execution";
