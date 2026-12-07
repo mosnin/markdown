@@ -25,7 +25,7 @@ export default async function AdminLayout({
   const adminEmail = user.email ?? "";
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div className="flex size-full overflow-hidden">
       {/* ── Left sidebar — dark, always visible ────────────────────────── */}
       <aside className="flex h-full w-60 shrink-0 flex-col bg-gray-900 text-white">
         {/* Sidebar header */}

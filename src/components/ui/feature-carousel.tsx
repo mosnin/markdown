@@ -469,7 +469,7 @@ function Steps({
                       scale: isCurrent ? 1.2 : 1,
                     }}
                     className={cn(
-                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-full duration-300",
+                      "flex size-4 shrink-0 items-center justify-center rounded-full duration-300",
                       isCompleted &&
                         "bg-brand-400 text-white dark:bg-brand-400",
                       isCurrent &&
@@ -580,7 +580,7 @@ export function FeatureCarousel({
            */
           return (
             <motion.div
-              className="relative w-full h-full"
+              className="relative size-full"
               onAnimationComplete={handleAnimationComplete}
             >
               <AnimatedStepImage
@@ -610,7 +610,7 @@ export function FeatureCarousel({
            */
           return (
             <motion.div
-              className="relative w-full h-full"
+              className="relative size-full"
               onAnimationComplete={handleAnimationComplete}
             >
               <AnimatedStepImage
@@ -683,7 +683,7 @@ export function FeatureCarousel({
         <motion.div
           key={step}
           {...ANIMATION_PRESETS.fadeInScale}
-          className="w-full h-full absolute"
+          className="size-full absolute"
         >
           {content()}
         </motion.div>
@@ -698,12 +698,12 @@ export function FeatureCarousel({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.2 }}
-        className="absolute left-[12rem] top-5 z-50 h-full w-full cursor-pointer md:left-0"
+        className="absolute left-[12rem] top-5 z-50 size-full cursor-pointer md:left-0"
       >
         <Steps current={step} onChange={() => {}} steps={steps} />
       </motion.div>
       <motion.div
-        className="absolute right-0 top-0 z-50 h-full w-full cursor-pointer md:left-0"
+        className="absolute right-0 top-0 z-50 size-full cursor-pointer md:left-0"
         onClick={handleIncrement}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}

@@ -26,7 +26,7 @@ export default function AppError({
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
+      <div className="flex size-12 items-center justify-center rounded-full bg-destructive/10">
         <AlertCircle className="h-6 w-6 text-destructive" aria-hidden="true" />
       </div>
 

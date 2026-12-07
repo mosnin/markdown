@@ -13,7 +13,7 @@ const glassButtonVariants = cva(
         default: "text-base font-medium",
         sm: "text-sm font-medium",
         lg: "text-lg font-medium",
-        icon: "h-10 w-10",
+        icon: "size-10",
       },
     },
     defaultVariants: {
@@ -30,7 +30,7 @@ const glassButtonTextVariants = cva(
         default: "px-6 py-3.5",
         sm: "px-4 py-2",
         lg: "px-8 py-4",
-        icon: "flex h-10 w-10 items-center justify-center",
+        icon: "flex size-10 items-center justify-center",
       },
     },
     defaultVariants: {

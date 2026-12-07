@@ -67,7 +67,7 @@ NoiseSVG.displayName = "NoiseSVG"
 
 const NoiseOverlay: React.FC<{ opacity: number }> = ({ opacity }) => (
   <div
-    className="absolute inset-0 h-full w-full mix-blend-overlay"
+    className="absolute inset-0 size-full mix-blend-overlay"
     style={{ opacity }}
   >
     <NoiseSVG />
@@ -169,7 +169,7 @@ const Gradient: React.FC<{
   }, [controls, gradients, animationDuration])
 
   return (
-    <motion.div className="absolute inset-0 h-full w-full" animate={controls} />
+    <motion.div className="absolute inset-0 size-full" animate={controls} />
   )
 })
 
@@ -320,7 +320,7 @@ const DotCanvas: React.FC<{
     return (
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full bg-gray-100"
+        className="absolute inset-0 size-full bg-gray-100"
         style={{ mixBlendMode: "multiply" }}
       />
     )
@@ -335,7 +335,7 @@ const MouseGlow: React.FC<{
 }> = React.memo(({ glowColor, mousePos }) => (
   <>
     <div
-      className="absolute w-40 h-40 rounded-full pointer-events-none"
+      className="absolute size-40 rounded-full pointer-events-none"
       style={{
         background: `radial-gradient(circle, ${glowColor.replace(
           "1)",
@@ -348,7 +348,7 @@ const MouseGlow: React.FC<{
       }}
     />
     <div
-      className="absolute w-20 h-20 rounded-full pointer-events-none"
+      className="absolute size-20 rounded-full pointer-events-none"
       style={{
         background: `radial-gradient(circle, ${glowColor.replace(
           "1)",
@@ -460,7 +460,7 @@ export function CanvasFractalGrid({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 1.5, ease: "easeOut" }}
-        className="absolute inset-0 overflow-hidden w-full h-full"
+        className="absolute inset-0 overflow-hidden size-full"
       >
         {enableGradient && (
           <Gradient
@@ -470,7 +470,7 @@ export function CanvasFractalGrid({
         )}
         {enableGradient && (
           <motion.div
-            className="absolute inset-0 h-full w-full"
+            className="absolute inset-0 size-full"
             style={{
               background: "radial-gradient(circle, transparent, #FFFFFF)",
               backgroundSize: "100% 100%",

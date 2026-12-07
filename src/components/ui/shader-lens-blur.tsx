@@ -362,7 +362,7 @@ export function ShaderLensBlur() {
         borderRadius: "8px",
       }}
     >
-      <canvas ref={canvasRef} className="w-full h-full touch-none" />
+      <canvas ref={canvasRef} className="size-full touch-none" />
       <div
         className={`absolute bottom-4 left-4 text-sm ${
           theme === "dark" ? "text-neutral-300" : "text-neutral-200"

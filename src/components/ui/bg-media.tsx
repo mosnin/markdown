@@ -73,7 +73,7 @@ export const BackgroundMedia: React.FC<BackgroundMediaProps> = ({
           ref={mediaRef}
           aria-hidden="true"
           muted
-          className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 pointer-events-none"
+          className="absolute inset-0 size-full object-cover transition-opacity duration-300 pointer-events-none"
           autoPlay
           playsInline
         >
@@ -86,7 +86,7 @@ export const BackgroundMedia: React.FC<BackgroundMediaProps> = ({
         <img
           src={src}
           alt={alt}
-          className="absolute inset-0 h-full w-full object-cover rounded-br-[88px]"
+          className="absolute inset-0 size-full object-cover rounded-br-[88px]"
           loading="eager"
         />
       )

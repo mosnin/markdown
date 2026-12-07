@@ -55,7 +55,7 @@ export default async function UserProfilePage({ params }: PageProps) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
       <div className="mb-8">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-muted text-lg font-semibold text-foreground">
+        <div className="flex size-12 items-center justify-center rounded-xl border border-border bg-muted text-lg font-semibold text-foreground">
           {workspace.name[0]?.toUpperCase() ?? "?"}
         </div>
         <h1 className="mt-3 text-xl font-semibold text-foreground">{workspace.name}</h1>

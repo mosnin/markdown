@@ -244,7 +244,7 @@ export default async function AuthorizePage({ searchParams }: PageProps) {
                 className="rounded-lg"
               />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-accent text-xl font-semibold text-accent-foreground">
+              <div className="flex size-14 items-center justify-center rounded-lg bg-accent text-xl font-semibold text-accent-foreground">
                 {client!.name.slice(0, 1).toUpperCase()}
               </div>
             )}
@@ -490,7 +490,7 @@ function AuthorizeErrorPage({
   return (
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-6 text-center">
-        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
+        <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-destructive/10">
           <ShieldAlert
             className="h-5 w-5 text-destructive"
             aria-hidden="true"

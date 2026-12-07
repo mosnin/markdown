@@ -224,7 +224,7 @@ export const BorderGlow = React.forwardRef<HTMLDivElement, BorderGlowProps>(
           data-gradient-type={gradientType}
         />
 
-        <div className="relative z-10 h-full w-full p-4">{children}</div>
+        <div className="relative z-10 size-full p-4">{children}</div>
       </div>
     )
   }

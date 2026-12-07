@@ -116,7 +116,7 @@ function ClickBurst({ className }: { className?: string }) {
       data-burst=""
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute inline-block h-[3cqi] w-[3cqi]",
+        "pointer-events-none absolute inline-block size-[3cqi]",
         "before:absolute before:inset-[35%] before:rounded-full before:bg-current",
         "after:absolute after:inset-0 after:rounded-full",
         "after:bg-[conic-gradient(from_0deg,transparent_0_8%,currentColor_8%_12%,transparent_12%_33%,currentColor_33%_37%,transparent_37%_58%,currentColor_58%_62%,transparent_62%_83%,currentColor_83%_87%,transparent_87%)]",
@@ -179,16 +179,16 @@ export default function CollabCard({
 
       <header className="absolute inset-x-[5cqi] top-[4cqi] z-10 flex items-center justify-between gap-[2cqi]">
         <span className="flex min-w-0 items-center gap-[1.4cqi] text-[2.4cqi] font-medium leading-none tracking-tight text-white/75">
-          <span className="relative inline-flex h-[1.7cqi] w-[1.7cqi] shrink-0">
+          <span className="relative inline-flex size-[1.7cqi] shrink-0">
             <span className="collab-live-ping absolute inset-0 rounded-full bg-emerald-400/70" />
-            <span className="relative inline-block h-full w-full rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" />
+            <span className="relative inline-block size-full rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" />
           </span>
           <span className="truncate tabular-nums leading-snug">{liveLabel}</span>
         </span>
         <PresenceStack colors={presenceColors} extraCount={extraCount} />
       </header>
 
-      <div className="relative flex h-full w-full flex-col items-center justify-center gap-[3.2cqi] px-[5.5cqi] pb-[5cqi] pt-[9cqi]">
+      <div className="relative flex size-full flex-col items-center justify-center gap-[3.2cqi] px-[5.5cqi] pb-[5cqi] pt-[9cqi]">
         <p className="max-w-[88%] text-center text-[2.75cqi] font-medium leading-snug tracking-tight text-[#0D99FF]">
           {eyebrow}
         </p>
@@ -205,7 +205,7 @@ export default function CollabCard({
                 key={pos}
                 aria-hidden="true"
                 className={cn(
-                  "absolute h-[1.7cqi] w-[1.7cqi] rounded-[0.25cqi] bg-[#111114] ring-[1.5px] ring-[#0D99FF] shadow-[0_2px_4px_rgba(0,0,0,0.35)]",
+                  "absolute size-[1.7cqi] rounded-[0.25cqi] bg-[#111114] ring-[1.5px] ring-[#0D99FF] shadow-[0_2px_4px_rgba(0,0,0,0.35)]",
                   pos,
                 )}
               />

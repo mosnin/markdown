@@ -87,7 +87,7 @@ function ModelMeshScene({ reduced }: { reduced: boolean }) {
             </span>
           </div>
         ))}
-        <div className="absolute inset-x-0 top-1/2 mx-auto -mt-[35px] flex h-[70px] w-[70px] items-center justify-center rounded-full border border-border bg-raised shadow-elev-2">
+        <div className="absolute inset-x-0 top-1/2 mx-auto -mt-[35px] flex size-[70px] items-center justify-center rounded-full border border-border bg-raised shadow-elev-2">
           <motion.span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 rounded-full"

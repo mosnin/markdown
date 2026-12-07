@@ -49,8 +49,8 @@ export default async function SignInPage({
           {/* Mobile logo */}
           <div className="flex justify-center lg:hidden">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-                <div className="h-3 w-3 rounded-sm bg-background" />
+              <div className="flex size-8 items-center justify-center rounded-lg bg-violet-600">
+                <div className="size-3 rounded-sm bg-background" />
               </div>
               <span className="font-display text-sm font-semibold text-foreground">Poggle</span>
             </Link>

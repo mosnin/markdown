@@ -692,7 +692,7 @@ export const GridBeamCanvas = forwardRef<
     <canvas
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-0 z-2 h-full w-full",
+        "pointer-events-none absolute inset-0 z-2 size-full",
         className
       )}
       ref={ref}

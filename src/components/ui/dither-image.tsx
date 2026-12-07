@@ -404,7 +404,7 @@ const DitherImageOverlay = forwardRef<
   return (
     <Image
       className={cn(
-        "pointer-events-none absolute inset-0 h-full w-full object-cover",
+        "pointer-events-none absolute inset-0 size-full object-cover",
         maskClassName === undefined && "mask",
         maskClassName,
         className
@@ -437,7 +437,7 @@ const DitherImageContent = forwardRef<
     <Image
       alt={alt}
       className={cn(
-        "block h-full w-full object-cover",
+        "block size-full object-cover",
         counterInvert,
         className
       )}

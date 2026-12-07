@@ -276,7 +276,7 @@ export const HeroDitheringRoot = React.forwardRef<
     return (
       <HeroDitheringContext.Provider value={contextValue}>
         <section
-          className={cn("relative h-full w-full overflow-hidden", className)}
+          className={cn("relative size-full overflow-hidden", className)}
           data-slot="hero-dithering-root"
           ref={ref}
           {...props}

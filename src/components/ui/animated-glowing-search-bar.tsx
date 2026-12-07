@@ -57,9 +57,9 @@ const AnimatedGlowingSearchBar = React.forwardRef<
             Dark: stops against pure black; Light: amber against white */}
         <div
           className={cn(
-            "pointer-events-none absolute z-[-1] h-full w-full overflow-hidden rounded-full blur-[3px]",
+            "pointer-events-none absolute z-[-1] size-full overflow-hidden rounded-full blur-[3px]",
             isSm ? "max-h-[52px]" : "max-h-[64px]",
-            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:h-[999px] before:w-[999px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-60 before:bg-no-repeat before:content-['']",
+            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:size-[999px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-60 before:bg-no-repeat before:content-['']",
             "before:bg-[conic-gradient(#ffffff,#ffc400_5%,#ffffff_38%,#ffffff_50%,#f59e0b_60%,#ffffff_87%)]",
             "dark:before:bg-[conic-gradient(#000,#ffde21_5%,#000_38%,#000_50%,#ffaa00_60%,#000_87%)]",
             "before:transition-all before:duration-[2000ms]",
@@ -70,9 +70,9 @@ const AnimatedGlowingSearchBar = React.forwardRef<
         {/* Secondary wash — softer amber layer */}
         <div
           className={cn(
-            "pointer-events-none absolute z-[-1] h-full w-full overflow-hidden rounded-full blur-[3px]",
+            "pointer-events-none absolute z-[-1] size-full overflow-hidden rounded-full blur-[3px]",
             isSm ? "max-h-[48px]" : "max-h-[60px]",
-            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:h-[600px] before:w-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-[82deg] before:bg-no-repeat before:content-['']",
+            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:size-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-[82deg] before:bg-no-repeat before:content-['']",
             "before:bg-[conic-gradient(rgba(255,255,255,0),#f0c75e,rgba(255,255,255,0)_10%,rgba(255,255,255,0)_50%,#d4a84a,rgba(255,255,255,0)_60%)]",
             "dark:before:bg-[conic-gradient(rgba(0,0,0,0),#5a4400,rgba(0,0,0,0)_10%,rgba(0,0,0,0)_50%,#6a4f10,rgba(0,0,0,0)_60%)]",
             "before:transition-all before:duration-[2000ms]",
@@ -83,9 +83,9 @@ const AnimatedGlowingSearchBar = React.forwardRef<
         {/* Pale highlight — warm cream/yellow edge shimmer */}
         <div
           className={cn(
-            "pointer-events-none absolute z-[-1] h-full w-full overflow-hidden rounded-full blur-[2px]",
+            "pointer-events-none absolute z-[-1] size-full overflow-hidden rounded-full blur-[2px]",
             isSm ? "max-h-[46px]" : "max-h-[58px]",
-            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:h-[600px] before:w-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-[83deg] before:bg-no-repeat before:content-['']",
+            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:size-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-[83deg] before:bg-no-repeat before:content-['']",
             "before:bg-[conic-gradient(rgba(255,255,255,0)_0%,#fff6c8,rgba(255,255,255,0)_8%,rgba(255,255,255,0)_50%,#ffe088,rgba(255,255,255,0)_58%)]",
             "dark:before:bg-[conic-gradient(rgba(0,0,0,0)_0%,#fff1b6,rgba(0,0,0,0)_8%,rgba(0,0,0,0)_50%,#ffdf7a,rgba(0,0,0,0)_58%)]",
             "before:brightness-[1.4] before:transition-all before:duration-[2000ms]",
@@ -96,9 +96,9 @@ const AnimatedGlowingSearchBar = React.forwardRef<
         {/* Tight inner glow ring */}
         <div
           className={cn(
-            "pointer-events-none absolute z-[-1] h-full w-full overflow-hidden rounded-full blur-[0.5px]",
+            "pointer-events-none absolute z-[-1] size-full overflow-hidden rounded-full blur-[0.5px]",
             isSm ? "max-h-[44px]" : "max-h-[54px]",
-            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:h-[600px] before:w-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-70 before:bg-no-repeat before:content-['']",
+            "before:absolute before:left-1/2 before:top-1/2 before:z-[-2] before:size-[600px] before:-translate-x-1/2 before:-translate-y-1/2 before:rotate-70 before:bg-no-repeat before:content-['']",
             "before:bg-[conic-gradient(#f6f3e8,#ffc400_5%,#f6f3e8_14%,#f6f3e8_50%,#f59e0b_60%,#f6f3e8_64%)]",
             "dark:before:bg-[conic-gradient(#1c1a10,#ffde21_5%,#1c1a10_14%,#1c1a10_50%,#ffaa00_60%,#1c1a10_64%)]",
             "before:brightness-[1.25] before:transition-all before:duration-[2000ms]",

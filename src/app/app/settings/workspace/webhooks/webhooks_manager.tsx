@@ -379,7 +379,7 @@ function WebhookRow({
                           setDraftEventTypes((prev) => prev.filter((t) => t !== et));
                         }
                       }}
-                      className="h-3 w-3"
+                      className="size-3"
                     />
                     {et}
                   </label>
@@ -565,7 +565,7 @@ function CreateDialog({
                         setSelectedEvents((prev) => prev.filter((t) => t !== et));
                       }
                     }}
-                    className="h-3 w-3"
+                    className="size-3"
                   />
                   {et}
                 </label>

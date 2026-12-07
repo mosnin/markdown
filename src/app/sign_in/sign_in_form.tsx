@@ -59,7 +59,7 @@ function PasswordInput({
 function ConfirmView({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center gap-4 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10">
+      <div className="flex size-12 items-center justify-center rounded-full bg-violet-500/10">
         <span className="text-xl">✉️</span>
       </div>
       <div className="space-y-1.5">
@@ -81,7 +81,7 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   if (state.status === "confirm") {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10">
+        <div className="flex size-12 items-center justify-center rounded-full bg-violet-500/10">
           <span className="text-xl">✉️</span>
         </div>
         <div className="space-y-1.5">
@@ -384,7 +384,7 @@ function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
           checked={agreed}
           disabled={pending}
           onChange={(e) => setAgreed(e.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-border accent-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
         <label htmlFor="signup-agree" className="cursor-pointer text-xs leading-relaxed text-muted-foreground">
           I am at least 16 years old and I agree to the{" "}

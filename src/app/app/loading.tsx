@@ -30,7 +30,7 @@ export default function AppHomeLoading() {
             <Skeleton className="h-4 w-24" />
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="flex gap-3 rounded-lg border border-border bg-card px-4 py-3">
-                <Skeleton className="mt-0.5 h-4 w-4 shrink-0 rounded" />
+                <Skeleton className="mt-0.5 size-4 shrink-0 rounded" />
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-4 rounded" style={{ width: `${50 + (i % 3) * 12}%` }} />
                   <Skeleton className="h-3 rounded" style={{ width: `${30 + (i % 2) * 20}%` }} />

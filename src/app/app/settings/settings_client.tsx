@@ -69,7 +69,7 @@ export function ProfileSection({
       <CardContent className="px-6 pt-5 pb-6 space-y-5">
         {/* Avatar */}
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground select-none">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground select-none">
             {initials}
           </div>
           <div className="flex flex-col gap-1">

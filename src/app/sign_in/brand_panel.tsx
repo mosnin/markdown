@@ -17,7 +17,7 @@ export function BrandPanel() {
     <div className="relative hidden flex-col justify-between bg-[oklch(0.10_0.005_265)] p-10 lg:flex lg:w-1/2">
       {/* Iris glow blob — restrained */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-violet-600 opacity-[0.35] blur-3xl" />
+        <div className="absolute -top-32 -left-32 size-96 rounded-full bg-violet-600 opacity-[0.35] blur-3xl" />
       </div>
 
       {/* Animated content */}
@@ -30,8 +30,8 @@ export function BrandPanel() {
         {/* Logo */}
         <m.div variants={fadeRiseHero}>
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-              <div className="h-3 w-3 rounded-sm bg-white" />
+            <div className="flex size-8 items-center justify-center rounded-lg bg-violet-600">
+              <div className="size-3 rounded-sm bg-white" />
             </div>
             <span className="font-display text-sm font-semibold text-white">Poggle</span>
           </Link>
@@ -61,7 +61,7 @@ export function BrandPanel() {
               variants={fadeRise}
               className="flex items-center gap-3 text-sm text-white/70"
             >
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10">
+              <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/10">
                 <Check className="h-3 w-3 text-white/70" />
               </div>
               {f}

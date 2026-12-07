@@ -74,7 +74,7 @@ export function RevisionTimeline({ className }: { className?: string }) {
   return (
     <div className={className}>
       <FitScale width={520} height={300}>
-        <div className="relative h-full w-full overflow-hidden">
+        <div className="relative size-full overflow-hidden">
           <div
             className="absolute h-px bg-border"
             style={{ left: RULER_LEFT, right: 520 - RULER_RIGHT, top: 60 }}

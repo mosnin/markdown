@@ -88,7 +88,7 @@ export function GroupedRow({
   const body = (
     <>
       {leading ? (
-        <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center">
+        <span className="flex size-[32px] shrink-0 items-center justify-center">
           {leading}
         </span>
       ) : null}

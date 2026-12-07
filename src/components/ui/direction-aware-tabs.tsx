@@ -105,7 +105,7 @@ function DirectionAwareTabs({
       </div>
       <MotionConfig transition={{ duration: 0.4, type: "spring", bounce: 0.2 }}>
         <motion.div
-          className="relative mx-auto w-full h-full overflow-hidden"
+          className="relative mx-auto size-full overflow-hidden"
           initial={false}
           animate={{ height: bounds.height }}
         >

@@ -211,7 +211,7 @@ export function GradientButtonGroup() {
           <div className="relative flex z-10">
             {/* Outer rim/bezel */}
             <div
-              className="absolute -inset-[4px] rounded-[28px] border-[1px] bg-muted dark:bg-background transition-colors duration-300"
+              className="absolute -inset-[4px] rounded-[28px] border-1 bg-muted dark:bg-background transition-colors duration-300"
               style={{
                 borderColor: isDarkMode
                   ? "rgba(255,255,255,0.05)"
@@ -273,7 +273,7 @@ export function GradientButtonGroup() {
                       setActiveId(item.id)
                     }}
                     className={cn(
-                      "group/nav relative flex h-[76px] w-[76px] items-center justify-center rounded-[18px] transition-all duration-300",
+                      "group/nav relative flex size-[76px] items-center justify-center rounded-[18px] transition-all duration-300",
                       isActive ? theme.textActive : theme.textInactive
                     )}
                     aria-label={item.label}
@@ -337,8 +337,8 @@ export function GradientButtonGroup() {
                       className={cn(
                         "relative z-10 flex items-center justify-center rounded-[10px]",
                         isActive
-                          ? "h-[calc(100%-18px)] w-[calc(100%-18px)]"
-                          : "h-full w-full"
+                          ? "size-[calc(100%-18px)]"
+                          : "size-full"
                       )}
                       animate={
                         isActive
@@ -374,7 +374,7 @@ export function GradientButtonGroup() {
                 type="button"
                 onClick={() => setTheme(isDarkMode ? "light" : "dark")}
                 className={cn(
-                  "relative flex h-[60px] w-[60px] items-center justify-center rounded-[16px] transition-colors",
+                  "relative flex size-[60px] items-center justify-center rounded-[16px] transition-colors",
                   theme.iconColor
                 )}
                 aria-label={

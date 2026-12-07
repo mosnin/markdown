@@ -443,17 +443,17 @@ export function ClosingPlasma({
   return (
     <div
       ref={containerRef}
-      className={cn("relative h-full w-full overflow-hidden", className)}
+      className={cn("relative size-full overflow-hidden", className)}
       style={style}
       {...props}
     >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="absolute inset-0 h-full w-full"
+        className="absolute inset-0 size-full"
         style={{ width: "100%", height: "100%", display: "block" }}
       />
-      {children && <div className="relative z-10 h-full w-full">{children}</div>}
+      {children && <div className="relative z-10 size-full">{children}</div>}
     </div>
   );
 }

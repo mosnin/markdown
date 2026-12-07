@@ -235,7 +235,7 @@ export function PopoverTextarea({ className }: PopoverTextareaProps) {
   return (
     <textarea
       className={cn(
-        "h-full w-full resize-none rounded-md bg-transparent px-4 py-3 text-sm outline-none",
+        "size-full resize-none rounded-md bg-transparent px-4 py-3 text-sm outline-none",
         className
       )}
       autoFocus

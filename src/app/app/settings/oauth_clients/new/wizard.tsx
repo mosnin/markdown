@@ -483,7 +483,7 @@ function RedirectsStep(props: {
                     size="sm"
                     onClick={() => remove(i)}
                     aria-label="Remove redirect URI"
-                    className="h-8 w-8 p-0"
+                    className="size-8 p-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
@@ -881,7 +881,7 @@ function CopyBlock({ value }: { value: string }) {
         size="sm"
         onClick={copy}
         aria-label="Copy to clipboard"
-        className="shrink-0 h-7 w-7 p-0"
+        className="shrink-0 size-7 p-0"
       >
         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
       </Button>

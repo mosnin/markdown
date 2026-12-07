@@ -107,7 +107,7 @@ function AppRow({
     : "never";
   return (
     <div className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground">
         {row.client_name.slice(0, 1).toUpperCase()}
       </div>
       <div className="min-w-0 flex-1">

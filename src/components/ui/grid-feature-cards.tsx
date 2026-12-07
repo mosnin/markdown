@@ -19,7 +19,7 @@ export function FeatureCard({ feature, className, ...props }: FeatureCardPorps) 
 
 	return (
 		<div className={cn('relative overflow-hidden p-6', className)} {...props}>
-			<div className="pointer-events-none absolute top-0 left-1/2 -mt-2 -ml-20 h-full w-full [mask-image:linear-gradient(white,transparent)]">
+			<div className="pointer-events-none absolute top-0 left-1/2 -mt-2 -ml-20 size-full [mask-image:linear-gradient(white,transparent)]">
 				<div className="from-foreground/5 to-foreground/1 absolute inset-0 bg-gradient-to-r [mask-image:radial-gradient(farthest-side_at_top,white,transparent)] opacity-100">
 					<GridPattern
 						width={20}
@@ -27,7 +27,7 @@ export function FeatureCard({ feature, className, ...props }: FeatureCardPorps) 
 						x="-12"
 						y="4"
 						squares={p}
-						className="fill-foreground/5 stroke-foreground/25 absolute inset-0 h-full w-full mix-blend-overlay"
+						className="fill-foreground/5 stroke-foreground/25 absolute inset-0 size-full mix-blend-overlay"
 					/>
 				</div>
 			</div>

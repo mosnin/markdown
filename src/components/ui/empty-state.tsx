@@ -114,8 +114,8 @@ export function EmptyState({
             // Icon-tile ratio, radius ~= 0.30 x size: 48 -> 14, 32 -> 10 (§5.4).
             "flex items-center justify-center",
             isLarge
-              ? "h-[48px] w-[48px] rounded-14"
-              : "h-[32px] w-[32px] rounded-10",
+              ? "size-[48px] rounded-14"
+              : "size-[32px] rounded-10",
             spec.tile,
           )}
         >

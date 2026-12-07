@@ -196,7 +196,7 @@ function AppRow({
               className="shrink-0 rounded-md"
             />
           ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-semibold text-accent-foreground">
               {row.client_name.slice(0, 1).toUpperCase()}
             </div>
           )}
