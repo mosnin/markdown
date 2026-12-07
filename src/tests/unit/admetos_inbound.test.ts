@@ -11,6 +11,7 @@ import {
   MEMBER_REMOVED,
   MEMBER_ROLE_CHANGED,
   openSecret,
+  PERSON_ERASED,
   parseEnvelope,
   receiveDelivery,
   sealSecret,
@@ -77,7 +78,7 @@ async function world() {
       seen.add(k);
       if (!linked.has(change.subject)) return { outcome: "no_member" };
       applied.push(change);
-      if (change.kind === "removed") {
+      if (change.kind === "removed" || change.kind === "erased") {
         const had = memberships.delete(change.subject);
         return { outcome: had ? "applied" : "no_member", userId: change.subject };
       }
@@ -163,6 +164,25 @@ describe("Accounts member events", () => {
     expect(parse(envelope(MEMBER_REMOVED, "usr_ana", { role: "agent" }))).toBeNull();
     expect(parse(envelope(MEMBER_REMOVED, "usr_ana", { reason: "fired" }))).toBeNull();
     expect(parse(envelope("com.admetos.accounts.agent.revoked", "usr_ana"))).toBeNull();
+    // An erasure carries no role or reason; it still needs the right org and subject.
+    const erased = (data: Record<string, unknown> = {}, over: Record<string, unknown> = {}) =>
+      envelope(PERSON_ERASED, "usr_ana", { memberId: undefined, role: undefined, previousRole: undefined, ...data }, over);
+    expect(parse(erased())).toEqual({ kind: "erased", subject: "usr_ana" });
+    expect(parse(erased({ org: "org_other" }))).toBeNull();
+    expect(parse(erased({}, { subject: "urn:admetos:accounts:person:usr_bob" }))).toBeNull();
+    expect(parse(erased({}, { source: "adm://govern" }))).toBeNull();
+  });
+
+  it("a signed erasure ends access once; a replay and another org's erasure change nothing", async () => {
+    const w = await world();
+    const body = envelope(PERSON_ERASED, "usr_ana", { role: undefined });
+    expect(await receiveDelivery(cfg, w.store, body, await signWebhook(w.secret, body))).toMatchObject({ status: 204, outcome: "applied", userId: "usr_ana" });
+    expect(w.memberships.has("usr_ana")).toBe(false);
+    expect(await receiveDelivery(cfg, w.store, body, await signWebhook(w.secret, body))).toMatchObject({ status: 204, outcome: "duplicate" });
+    // Signed for another org, which holds no secret here: refused before anything is applied.
+    const foreign = envelope(PERSON_ERASED, "usr_bob", { org: "org_other" }, { orgid: "org_other" });
+    expect((await receiveDelivery(cfg, w.store, foreign, await signWebhook(w.secret, foreign))).status).toBe(401);
+    expect(w.applied).toEqual([{ kind: "erased", subject: "usr_ana" }]);
   });
 
   it("checks freshness before any secret, both ways", async () => {
@@ -221,11 +241,11 @@ describe("subscriptions", () => {
       },
     };
     const first = await ensureSubscriptions(cfg, deps, ORG);
-    expect(first).toMatchObject({ ok: true, created: ["sub_1", "sub_2"] });
+    expect(first).toMatchObject({ ok: true, created: ["sub_1", "sub_2", "sub_3"] });
     expect(bus.remote().map((r) => r.filter)).toEqual([...CONSUMED_EVENT_TYPES]);
     expect(Object.fromEntries(new URLSearchParams(bus.calls.find((c) => c.path === "/oauth2/token")!.body))).toMatchObject({ org: ORG, scope: "events:subscribe", resource: "urn:admetos:events" });
     for (const r of rows) expect(r.sealedSecret).not.toContain("whsec_");
-    expect(await ensureSubscriptions(cfg, deps, ORG)).toMatchObject({ ok: true, kept: ["sub_1", "sub_2"], created: [] });
+    expect(await ensureSubscriptions(cfg, deps, ORG)).toMatchObject({ ok: true, kept: ["sub_1", "sub_2", "sub_3"], created: [] });
   });
 
   it("are the manifest's events.subscribes, with the scope to make them", () => {

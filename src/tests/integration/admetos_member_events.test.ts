@@ -62,7 +62,11 @@ CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
 CREATE SCHEMA auth;
-CREATE TABLE auth.users (id uuid PRIMARY KEY, banned_until timestamptz);
+CREATE TABLE auth.users (id uuid PRIMARY KEY, banned_until timestamptz, email text, phone text, raw_user_meta_data jsonb,
+  encrypted_password text DEFAULT 'hash', updated_at timestamptz);
+CREATE TABLE auth.identities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, identity_data jsonb);
+CREATE TABLE auth.refresh_tokens (id bigserial PRIMARY KEY, user_id varchar, revoked boolean, updated_at timestamptz);
+CREATE TABLE auth.sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, not_after timestamptz, updated_at timestamptz);
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $f$ SELECT '{}'::jsonb $f$;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $f$ SELECT NULL::uuid $f$;
 CREATE TABLE public.identity_settings (id boolean PRIMARY KEY DEFAULT true, admetos_only boolean NOT NULL DEFAULT false);
@@ -74,6 +78,19 @@ CREATE TABLE public.admetos_identities (
   org_synced_at timestamptz, PRIMARY KEY (issuer, subject));
 CREATE TABLE public.admetos_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, issuer text, subject text,
   revoked_at timestamptz, expires_at timestamptz DEFAULT now() + interval '1 day');
+CREATE TABLE public.connections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid, status text DEFAULT 'active', updated_at timestamptz);
+CREATE TABLE public.connection_tokens (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), connection_id uuid, status text DEFAULT 'active', revoked_at timestamptz);
+CREATE TABLE public.workspace_invitations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid, email text, status text DEFAULT 'pending');
+CREATE TABLE public.user_notification_preferences (user_id uuid, workspace_id uuid, PRIMARY KEY (user_id, workspace_id));
+CREATE TABLE public.user_feed_read_cursors (user_id uuid, workspace_id uuid, PRIMARY KEY (user_id, workspace_id));
+CREATE TABLE public.oauth_consents (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, workspace_id uuid);
+CREATE TABLE public.oauth_access_tokens (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+CREATE TABLE public.oauth_refresh_tokens (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+CREATE TABLE public.oauth_authorization_codes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+CREATE TABLE public.webauthn_credentials (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+CREATE TABLE public.webauthn_challenges (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid);
+CREATE TABLE public.user_agent_preferences (user_id uuid PRIMARY KEY);
+CREATE TABLE public.operator_notification_preferences (user_id uuid PRIMARY KEY);
 CREATE TABLE public.audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, actor_type text NOT NULL,
   actor_id text NOT NULL, object_type text NOT NULL, object_id text NOT NULL, event_type text NOT NULL, metadata jsonb,
   created_at timestamptz NOT NULL DEFAULT now());
@@ -81,8 +98,14 @@ CREATE TABLE public.audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 
 const SEED = `
 TRUNCATE public.workspaces, public.workspace_memberships, public.admetos_identities, public.admetos_sessions,
-  public.audit_events, public.admetos_inbound_events, auth.users;
-INSERT INTO auth.users (id) VALUES ('${OWNER}'), ('${ANA}'), ('${EVE}'), ('${BOB}');
+  public.audit_events, public.admetos_inbound_events, auth.users, auth.identities, auth.refresh_tokens, auth.sessions,
+  public.connections, public.connection_tokens, public.workspace_invitations, public.user_notification_preferences,
+  public.user_feed_read_cursors, public.oauth_consents, public.oauth_access_tokens, public.oauth_refresh_tokens,
+  public.oauth_authorization_codes, public.webauthn_credentials, public.webauthn_challenges, public.user_agent_preferences,
+  public.operator_notification_preferences;
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('${OWNER}', 'owner@acme.test', '{"full_name":"Olga Owner"}'), ('${ANA}', 'ana@acme.test', '{"full_name":"Ana Lima"}'),
+  ('${EVE}', 'eve@other.test', '{"full_name":"Eve Other"}'), ('${BOB}', 'bob@acme.test', '{"full_name":"Bob Acme"}');
 INSERT INTO public.workspaces VALUES ('${WS_ACME}', '${OWNER}'), ('${WS_ANA}', '${ANA}'), ('${WS_EVE}', '${EVE}');
 INSERT INTO public.workspace_memberships VALUES
   ('${WS_ACME}', '${OWNER}', 'admin'), ('${WS_ACME}', '${ANA}', 'member'),
@@ -102,6 +125,26 @@ function apply(org: string, eventId: string, subject: string, kind: "removed" | 
     psql(`SELECT public.admetos_apply_member_event('${ISS}', '${org}', '${eventId}', '${type}', '${subject}', '${kind}', '${role}', '${reason}')::text;`),
   ) as { outcome: string; memberships?: number; sessions?: number };
 }
+function erase(org: string, eventId: string, subject: string) {
+  return JSON.parse(
+    psql(`SELECT public.admetos_apply_person_erased('${ISS}', '${org}', '${eventId}', 'com.admetos.accounts.person.erased', '${subject}')::text;`),
+  ) as { outcome: string; memberships?: number; sessions?: number; erased?: boolean };
+}
+const account = (user: string) =>
+  psql(`SELECT coalesce(email, '-') || '|' || coalesce(raw_user_meta_data->>'full_name', '-') || '|' || coalesce(encrypted_password, '-') || '|' || (banned_until IS NOT NULL)::text FROM auth.users WHERE id = '${user}'`);
+/** Personal rows: Supabase identity, passkey, OAuth token, preferences. */
+function personalRows(user: string, ws: string) {
+  psql(`INSERT INTO auth.identities (user_id) VALUES ('${user}');
+    INSERT INTO auth.refresh_tokens (user_id, revoked) VALUES ('${user}', false);
+    INSERT INTO public.webauthn_credentials (user_id) VALUES ('${user}');
+    INSERT INTO public.oauth_access_tokens (user_id) VALUES ('${user}');
+    INSERT INTO public.user_agent_preferences (user_id) VALUES ('${user}');
+    INSERT INTO public.user_notification_preferences VALUES ('${user}', '${ws}');`);
+}
+const personal = (user: string) =>
+  n(`SELECT (SELECT count(*) FROM auth.identities WHERE user_id = '${user}') + (SELECT count(*) FROM public.webauthn_credentials WHERE user_id = '${user}')
+    + (SELECT count(*) FROM public.oauth_access_tokens WHERE user_id = '${user}') + (SELECT count(*) FROM public.user_agent_preferences WHERE user_id = '${user}')
+    + (SELECT count(*) FROM public.user_notification_preferences WHERE user_id = '${user}') + (SELECT count(*) FROM auth.refresh_tokens WHERE user_id = '${user}' AND NOT revoked)`);
 const n = (sql: string) => Number(psql(sql));
 const memberships = (user: string) => psql(`SELECT coalesce(string_agg(workspace_id::text || ':' || role, ',' ORDER BY workspace_id), '') FROM public.workspace_memberships WHERE user_id = '${user}'`);
 const liveSessions = (user: string) => n(`SELECT count(*) FROM public.admetos_sessions WHERE user_id = '${user}' AND revoked_at IS NULL`);
@@ -116,6 +159,8 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
     psql(SCHEMA);
     for (const f of ["identity_token_allowed", "apply_identity_gate"]) psql(migrationFunction(f));
     psql(fs.readFileSync(path.join(MIGRATIONS, "20261209000001_admetos_member_events.sql"), "utf8"));
+    psql(migrationFunction("admetos_end_account_access"));
+    psql(fs.readFileSync(path.join(MIGRATIONS, "20261210000001_admetos_person_erased.sql"), "utf8"));
   }, 60_000);
 
   afterAll(() => {
@@ -196,9 +241,85 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
     expect(n("SELECT count(*) FROM public.workspace_memberships")).toBe(5);
   });
 
+  describe("person.erased", () => {
+    beforeEach(() => {
+      // Ana is in the org's workspace (WS_ACME) only; she owns WS_ANA.
+      psql(`DELETE FROM public.workspace_memberships WHERE user_id = '${ANA}' AND workspace_id = '${WS_EVE}'`);
+      personalRows(ANA, WS_ACME);
+      personalRows(OWNER, WS_ACME);
+    });
+
+    it("a signed erasure removes the person from the org and erases their account, and nobody else's", () => {
+      expect(erase(ORG, "evt_e1", "usr_ana")).toMatchObject({ outcome: "applied", memberships: 1, sessions: 1, erased: true });
+      expect(memberships(ANA)).toBe(`${WS_ANA}:admin`);
+      expect(identity("usr_ana")).toBe("-/-");
+      expect(liveSessions(ANA)).toBe(0);
+      expect(account(ANA)).toBe("-|Former member||true");
+      expect(personal(ANA)).toBe(0);
+      // The account row and its workspace stay, so their work keeps its owner id.
+      expect(n(`SELECT count(*) FROM public.workspaces WHERE owner_id = '${ANA}'`)).toBe(1);
+      expect(psql(`SELECT string_agg(workspace_id || '|' || event_type || '|' || coalesce(metadata->>'reason', '-'), ',' ORDER BY event_type) FROM public.audit_events`)).toBe(
+        `${WS_ACME}|member.removed|erased,${WS_ANA}|person.erased|-`,
+      );
+      // The owner is untouched.
+      expect(account(OWNER)).toBe("owner@acme.test|Olga Owner|hash|false");
+      expect(personal(OWNER)).toBe(6);
+      expect(memberships(OWNER)).toBe(`${WS_ACME}:admin`);
+      expect(liveSessions(OWNER)).toBe(1);
+    });
+
+    it("a replay is a no-op", () => {
+      erase(ORG, "evt_e2", "usr_ana");
+      psql(`UPDATE auth.users SET raw_user_meta_data = '{"full_name":"Someone"}' WHERE id = '${ANA}'`);
+      expect(erase(ORG, "evt_e2", "usr_ana")).toEqual({ outcome: "duplicate" });
+      expect(account(ANA)).toContain("Someone");
+      expect(n("SELECT count(*) FROM public.audit_events")).toBe(2);
+    });
+
+    it("another org's erasure touches nothing in this org", () => {
+      // Eve's link is the other org's: an erasure under this org changes nothing of hers.
+      expect(erase(ORG, "evt_e3", "usr_eve")).toMatchObject({ outcome: "no_member", erased: false });
+      expect(account(EVE)).toBe("eve@other.test|Eve Other|hash|false");
+      expect(memberships(EVE)).toBe(`${WS_EVE}:admin`);
+      expect(liveSessions(EVE)).toBe(1);
+      // Ana erased under the other org: her place in this org and her account stay.
+      expect(erase(OTHER_ORG, "evt_e4", "usr_ana")).toMatchObject({ erased: false });
+      expect(memberships(ANA)).toBe(`${WS_ACME}:member,${WS_ANA}:admin`);
+      expect(identity("usr_ana")).toBe(`${ORG}/member`);
+      expect(account(ANA)).toBe("ana@acme.test|Ana Lima|hash|false");
+      expect(personal(ANA)).toBe(6);
+      expect(n("SELECT count(*) FROM public.audit_events")).toBe(0);
+    });
+
+    it("keeps the account while they belong to someone else's workspace", () => {
+      psql(`INSERT INTO public.workspace_memberships VALUES ('${WS_EVE}', '${ANA}', 'viewer')`);
+      expect(erase(ORG, "evt_e5", "usr_ana")).toMatchObject({ outcome: "applied", erased: false });
+      expect(memberships(ANA)).toBe(`${WS_ANA}:admin,${WS_EVE}:viewer`);
+      expect(liveSessions(ANA)).toBe(0);
+      expect(account(ANA)).toBe("ana@acme.test|Ana Lima|hash|false");
+      // Their notification preference in the org's workspace goes with the membership.
+      expect(n(`SELECT count(*) FROM public.user_notification_preferences WHERE user_id = '${ANA}'`)).toBe(0);
+      // The other org's erasure, once it arrives, finishes the job.
+      expect(erase(OTHER_ORG, "evt_e6", "usr_ana")).toMatchObject({ outcome: "applied", erased: true });
+      expect(account(ANA)).toBe("-|Former member||true");
+    });
+
+    it("ends access whether it arrives before or after member.removed", () => {
+      // Before: the erasure removes; the late member.removed finds nothing to do.
+      expect(erase(ORG, "evt_e7", "usr_ana")).toMatchObject({ outcome: "applied", erased: true });
+      expect(apply(ORG, "evt_r7", "usr_ana", "removed", "member")).toMatchObject({ outcome: "no_member" });
+      expect(memberships(ANA)).toBe(`${WS_ANA}:admin`);
+      // After: member.removed has cleared the link; the erasure still erases.
+      expect(apply(ORG, "evt_r8", "usr_bob", "removed", "member")).toMatchObject({ outcome: "applied" });
+      expect(erase(ORG, "evt_e8", "usr_bob")).toMatchObject({ outcome: "applied", erased: true });
+      expect(account(BOB)).toBe("-|Former member||true");
+    });
+  });
+
   it("keeps the tables and the function away from end users", () => {
     const priv = psql(`SELECT has_function_privilege('authenticated', 'public.admetos_apply_member_event(text,text,text,text,text,text,text,text)', 'EXECUTE')::text
+      || ',' || has_function_privilege('authenticated', 'public.admetos_apply_person_erased(text,text,text,text,text)', 'EXECUTE')::text
       || ',' || has_table_privilege('authenticated', 'public.admetos_subscriptions', 'SELECT')::text`);
-    expect(priv).toBe("false,false");
+    expect(priv).toBe("false,false,false");
   });
 });

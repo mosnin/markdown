@@ -341,8 +341,8 @@ file path. A resumed session links `from` the one it continued; a log entry is
 ### Leaving an org
 
 With `ADMETOS_WEBHOOK_SECRET_KEY` set as well as the bus variables, Poggle
-consumes `com.admetos.accounts.member.removed` and `member.role_changed`
-(`src/lib/admetos/inbound.ts`). An hourly Inngest function makes one bus
+consumes `com.admetos.accounts.member.removed`, `member.role_changed` and
+`person.erased` (`src/lib/admetos/inbound.ts`). An hourly Inngest function makes one bus
 subscription per type for every org an identity link records, with an
 `events:subscribe` machine token, and keeps the signing secret sealed
 (AES-256-GCM, bound to its org and subscription). `POST /api/webhooks/admetos`
@@ -364,6 +364,20 @@ the org and are refused. A role change sets the org role on an existing link,
 as signing in would; it never creates a link or a membership and never changes
 a role Poggle granted in a workspace. Both write a `member.removed` or
 `member.role_changed` audit event by the system actor `admetos`.
+
+`person.erased` means the person deleted their Admetos account. Accounts sends
+it once per org they belonged to, after `member.removed`, but either may arrive
+first, so `admetos_apply_person_erased` performs the removal itself (audited as
+`member.removed` with reason `erased`) under the same `(org, event id)` record.
+It deletes their notification preferences, feed cursors and OAuth consents in
+the org's workspaces. Once no other org holds their identity link and they
+belong to no workspace someone else owns, it erases the account: everything it
+could be entered with ends, the Supabase Auth email and phone are cleared and
+the name becomes "Former member", their Supabase identities, passkeys, OAuth
+tokens and personal preferences are deleted, the account is banned and a
+`person.erased` audit event is written in each workspace they own. The account
+row and the workspaces they own stay, so documents keep their owner id and
+every name Poggle shows for them reads "Former member".
 
 ## Future extensions
 

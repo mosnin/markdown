@@ -12,6 +12,9 @@
 //     link and their Admetos sessions end too
 //   com.admetos.accounts.member.role_changed  the org role on their identity
 //     link is set, as signing in would; never a new link or membership
+//   com.admetos.accounts.person.erased        they deleted their Admetos
+//     account: the removal above, then their account is erased (see
+//     supabase/migrations/20261210000001_admetos_person_erased.sql)
 //
 // Inert unless the bus is configured (ADMETOS_EVENTS_URL, ADMETOS_ISSUER,
 // ADMETOS_CLIENT_ID, ADMETOS_CLIENT_SECRET) AND ADMETOS_WEBHOOK_SECRET_KEY
@@ -22,8 +25,9 @@ import { admetosBusConfig, type AdmetosBusConfig } from "./bus";
 
 export const MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
+export const PERSON_ERASED = "com.admetos.accounts.person.erased";
 /** What Poggle subscribes to, one subscription per type per org. Must equal the manifest's `events.subscribes`. */
-export const CONSUMED_EVENT_TYPES = [MEMBER_REMOVED, MEMBER_ROLE_CHANGED] as const;
+export const CONSUMED_EVENT_TYPES = [MEMBER_REMOVED, MEMBER_ROLE_CHANGED, PERSON_ERASED] as const;
 
 const ACCOUNTS_SOURCE = "adm://accounts";
 const ROLES = ["owner", "admin", "member"] as const;
@@ -181,7 +185,8 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
 
 export type MemberChange =
   | { kind: "removed"; subject: string; role: OrgRole; reason: "removed" | "left" }
-  | { kind: "role_changed"; subject: string; role: OrgRole };
+  | { kind: "role_changed"; subject: string; role: OrgRole }
+  | { kind: "erased"; subject: string };
 
 /**
  * What an Accounts member event asks of Poggle, or null: not from Accounts,
@@ -189,12 +194,13 @@ export type MemberChange =
  * or a role Accounts does not define.
  */
 export function memberChange(e: InboundEnvelope): MemberChange | null {
-  if (e.type !== MEMBER_REMOVED && e.type !== MEMBER_ROLE_CHANGED) return null;
+  if (e.type !== MEMBER_REMOVED && e.type !== MEMBER_ROLE_CHANGED && e.type !== PERSON_ERASED) return null;
   if (e.source !== ACCOUNTS_SOURCE) return null;
   const d = e.data;
   const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 128;
   if (!id(d.org) || d.org !== e.orgid || !id(d.userId)) return null;
   if (e.subject !== `urn:admetos:accounts:person:${d.userId}`) return null;
+  if (e.type === PERSON_ERASED) return { kind: "erased", subject: d.userId };
   if (typeof d.role !== "string" || !(ROLES as readonly string[]).includes(d.role)) return null;
   const role = d.role as OrgRole;
   if (e.type === MEMBER_ROLE_CHANGED) return { kind: "role_changed", subject: d.userId, role };
@@ -206,7 +212,7 @@ export function memberChange(e: InboundEnvelope): MemberChange | null {
 
 export type MemberOutcome = "applied" | "duplicate" | "no_member" | "ignored";
 
-export type ApplyResult = { outcome: Exclude<MemberOutcome, "ignored">; userId?: string; memberships?: number; sessions?: number };
+export type ApplyResult = { outcome: Exclude<MemberOutcome, "ignored">; userId?: string; memberships?: number; sessions?: number; erased?: boolean };
 
 export interface InboundStore {
   /** Sealed secrets of this org's subscriptions. */

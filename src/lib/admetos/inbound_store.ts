@@ -25,23 +25,33 @@ export function supabaseInboundStore(admin: SupabaseClient): InboundStore {
     },
 
     async apply({ issuer, orgId, eventId, type, change }) {
-      const { data, error } = await admin.rpc("admetos_apply_member_event", {
-        p_issuer: issuer,
-        p_org_id: orgId,
-        p_event_id: eventId,
-        p_type: type,
-        p_subject: change.subject,
-        p_kind: change.kind,
-        p_role: change.role,
-        p_reason: change.kind === "removed" ? change.reason : "",
-      });
+      const { data, error } =
+        change.kind === "erased"
+          ? await admin.rpc("admetos_apply_person_erased", {
+              p_issuer: issuer,
+              p_org_id: orgId,
+              p_event_id: eventId,
+              p_type: type,
+              p_subject: change.subject,
+            })
+          : await admin.rpc("admetos_apply_member_event", {
+              p_issuer: issuer,
+              p_org_id: orgId,
+              p_event_id: eventId,
+              p_type: type,
+              p_subject: change.subject,
+              p_kind: change.kind,
+              p_role: change.role,
+              p_reason: change.kind === "removed" ? change.reason : "",
+            });
       if (error) fail("apply", error);
-      const r = (data ?? {}) as { outcome?: string; user_id?: string; memberships?: number; sessions?: number };
+      const r = (data ?? {}) as { outcome?: string; user_id?: string; memberships?: number; sessions?: number; erased?: boolean };
       if (r.outcome !== "applied" && r.outcome !== "duplicate" && r.outcome !== "no_member") fail("apply", { message: "unexpected result" });
       const out: ApplyResult = { outcome: r.outcome };
       if (r.user_id) out.userId = r.user_id;
       if (typeof r.memberships === "number") out.memberships = r.memberships;
       if (typeof r.sessions === "number") out.sessions = r.sessions;
+      if (typeof r.erased === "boolean") out.erased = r.erased;
       return out;
     },
 

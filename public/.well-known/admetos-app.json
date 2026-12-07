@@ -62,6 +62,10 @@
       {
         "filter": "com.admetos.accounts.member.role_changed",
         "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.person.erased",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
       }
     ]
   },
