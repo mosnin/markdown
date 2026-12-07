@@ -27,6 +27,9 @@ import {
 } from "@/server/services/content_webhook_service";
 
 const WORKSPACE_ID = "ws-1";
+
+/** Offline DNS: every name is a public address. */
+const PUBLIC_DNS = { resolve: async () => ["93.184.215.14"] };
 const USER_ID = "user-1";
 
 // ─── Mock state ─────────────────────────────────────────────────────────────
@@ -200,7 +203,7 @@ describe("content_webhook_service", () => {
       url: "https://example.com/hook",
       eventTypes: ["note.created"],
       createdBy: USER_ID,
-    });
+    }, PUBLIC_DNS);
 
     expect(result.secret).toMatch(/^[0-9a-f]{64}$/);
     expect(result.webhook.name).toBe("Test hook");
@@ -462,21 +465,17 @@ describe("content_webhook_service", () => {
     ];
 
     const captured: Array<{ url: string; headers: Headers; body: string }> = [];
-    globalThis.fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      captured.push({
-        url,
-        headers: new Headers(init?.headers),
-        body: String(init?.body ?? ""),
-      });
-      return new Response("OK", { status: 200 });
-    }) as any;
+    const transport = vi.fn(async (url: URL, req: { headers: Record<string, string>; body: string }) => {
+      captured.push({ url: url.toString(), headers: new Headers(req.headers), body: req.body });
+      return { status: 200 };
+    });
 
     const supabase = makeSupabaseMock(state) as any;
-    const result = await sendTestEvent(supabase, {
-      workspaceId: WORKSPACE_ID,
-      webhookId: "wh-test",
-    });
+    const result = await sendTestEvent(
+      supabase,
+      { workspaceId: WORKSPACE_ID, webhookId: "wh-test" },
+      { ...PUBLIC_DNS, transport },
+    );
 
     // 1. Dispatch succeeded and reused the HMAC signing path.
     expect(result.delivered).toBe(true);
@@ -542,7 +541,7 @@ describe("content_webhook_service", () => {
         url: "http://example.com/hook",
         eventTypes: ["note.created"],
         createdBy: USER_ID,
-      }),
+      }, PUBLIC_DNS),
     ).rejects.toThrow("Webhook URL must use https://");
   });
 
@@ -555,8 +554,8 @@ describe("content_webhook_service", () => {
         url: "https://localhost/hook",
         eventTypes: ["note.created"],
         createdBy: USER_ID,
-      }),
-    ).rejects.toThrow("Webhook URL cannot point at loopback");
+      }, PUBLIC_DNS),
+    ).rejects.toThrow("Webhook URL points at a private address");
   });
 
   it("rejects webhooks with no valid event types", async () => {
@@ -568,7 +567,7 @@ describe("content_webhook_service", () => {
         url: "https://example.com/hook",
         eventTypes: ["invalid.type"],
         createdBy: USER_ID,
-      }),
+      }, PUBLIC_DNS),
     ).rejects.toThrow("At least one valid event type is required");
   });
 });

@@ -1,6 +1,12 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { createHmac, randomBytes } from "crypto";
 import { logger } from "@/lib/logger";
+import {
+  checkOutboundUrl,
+  sendOutbound,
+  type OutboundResult,
+  type SendDeps,
+} from "@/lib/security/outbound_url";
 
 /**
  * Content webhook service.
@@ -30,7 +36,18 @@ import { logger } from "@/lib/logger";
  *     does not block).
  *   - Each delivery is recorded in content_webhook_deliveries.
  *   - Failed deliveries are retried up to MAX_ATTEMPTS with
- *     exponential backoff via the cron-driven retryFailedDeliveries.
+ *     exponential backoff via retryFailedDeliveries, which the
+ *     retry-content-webhooks Inngest cron runs every five minutes.
+ *
+ * Outbound safety (src/lib/security/outbound_url.ts):
+ *
+ *   The URL is someone's input, so every send goes through sendOutbound:
+ *   https only, every resolved address public (checked at registration,
+ *   before each send and again at connect time), no redirects, a deadline
+ *   and a capped read. A delivery row keeps the status code and a short
+ *   reason of our own wording, never the response body: storing what an
+ *   endpoint answered would turn a misdirected request into a way to read
+ *   whatever it reached.
  */
 
 // ─── Supported event types ──────────────────────────────────────────────────
@@ -70,8 +87,17 @@ export type ContentWebhookEventType = (typeof SUPPORTED_EVENT_TYPES)[number];
 /** Max delivery attempts before a delivery is permanently marked failed. */
 const MAX_ATTEMPTS = 3;
 
-/** Max length of response_body we persist. Protects storage. */
-const MAX_RESPONSE_BODY_LEN = 8 * 1024;
+/**
+ * http:// endpoints are refused unless this flag is set, and the flag is
+ * ignored in production. Private and loopback addresses are refused either way.
+ */
+export function allowInsecureWebhooks(): boolean {
+  return process.env.CONTENT_WEBHOOKS_ALLOW_HTTP === "1" && process.env.NODE_ENV !== "production";
+}
+
+function policyDeps(deps: SendDeps = {}): SendDeps {
+  return { allowHttp: allowInsecureWebhooks(), ...deps };
+}
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -95,11 +121,21 @@ export interface ContentWebhookDelivery {
   payload: Record<string, unknown>;
   status: "pending" | "delivered" | "failed";
   response_status: number | null;
+  /** A short reason of our own wording ("HTTP 500", "Timed out"), never the endpoint's body. */
   response_body: string | null;
   attempts: number;
   next_retry_at: string | null;
   created_at: string;
 }
+
+/** What the settings page shows for a delivery. */
+export type ContentWebhookDeliverySummary = Pick<
+  ContentWebhookDelivery,
+  "id" | "webhook_id" | "event_type" | "status" | "response_status" | "attempts" | "next_retry_at" | "created_at"
+>;
+
+const DELIVERY_SUMMARY_COLUMNS =
+  "id, webhook_id, event_type, status, response_status, attempts, next_retry_at, created_at";
 
 // ─── CRUD ───────────────────────────────────────────────────────────────────
 
@@ -112,13 +148,14 @@ export async function createWebhook(
     eventTypes: string[];
     createdBy: string;
   },
+  deps: SendDeps = {},
 ): Promise<{ webhook: ContentWebhook; secret: string }> {
   const name = input.name.trim();
   if (!name) throw new Error("Webhook name is required");
   if (name.length > 200) throw new Error("Webhook name must be 200 characters or fewer");
 
   const url = input.url.trim();
-  validateWebhookUrl(url);
+  await validateWebhookUrl(url, deps);
 
   const eventTypes = input.eventTypes.filter((e) =>
     (SUPPORTED_EVENT_TYPES as readonly string[]).includes(e),
@@ -153,11 +190,10 @@ export async function listWebhooks(
 ): Promise<Omit<ContentWebhook, "secret">[]> {
   const { data } = await supabase
     .from("content_webhooks")
-    .select("*")
+    .select("id, workspace_id, name, url, event_types, status, created_by, created_at, updated_at")
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false });
-  const rows = (data ?? []) as ContentWebhook[];
-  return rows.map(({ secret: _secret, ...rest }) => rest);
+  return (data ?? []) as Omit<ContentWebhook, "secret">[];
 }
 
 export interface UpdateWebhookPatch {
@@ -171,6 +207,7 @@ export async function updateWebhook(
   supabase: SupabaseClient,
   webhookId: string,
   patch: UpdateWebhookPatch,
+  deps: SendDeps = {},
 ): Promise<ContentWebhook> {
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.name !== undefined) {
@@ -180,7 +217,7 @@ export async function updateWebhook(
     update.name = n;
   }
   if (patch.url !== undefined) {
-    validateWebhookUrl(patch.url);
+    await validateWebhookUrl(patch.url.trim(), deps);
     update.url = patch.url.trim();
   }
   if (patch.eventTypes !== undefined) {
@@ -222,14 +259,14 @@ export async function listRecentDeliveries(
   supabase: SupabaseClient,
   webhookId: string,
   limit: number = 20,
-): Promise<ContentWebhookDelivery[]> {
+): Promise<ContentWebhookDeliverySummary[]> {
   const { data } = await supabase
     .from("content_webhook_deliveries")
-    .select("*")
+    .select(DELIVERY_SUMMARY_COLUMNS)
     .eq("webhook_id", webhookId)
     .order("created_at", { ascending: false })
     .limit(limit);
-  return (data ?? []) as ContentWebhookDelivery[];
+  return (data ?? []) as ContentWebhookDeliverySummary[];
 }
 
 // ─── Dispatch ───────────────────────────────────────────────────────────────
@@ -250,11 +287,13 @@ export function dispatchEvent(
   void dispatchEventAsync(supabase, workspaceId, eventType, payload);
 }
 
-async function dispatchEventAsync(
+/** The awaited form of dispatchEvent. Never throws. */
+export async function dispatchEventAsync(
   supabase: SupabaseClient,
   workspaceId: string,
   eventType: string,
   payload: Record<string, unknown>,
+  deps: SendDeps = {},
 ): Promise<void> {
   try {
     const { data: webhooks } = await supabase
@@ -271,7 +310,7 @@ async function dispatchEventAsync(
 
     await Promise.allSettled(
       (webhooks as ContentWebhook[]).map((wh) =>
-        deliverWebhook(supabase, wh, eventType, bodyJson, timestamp, body),
+        deliverWebhook(supabase, wh, eventType, bodyJson, timestamp, payload, deps),
       ),
     );
   } catch (err) {
@@ -282,6 +321,39 @@ async function dispatchEventAsync(
   }
 }
 
+/** One signed POST through the outbound policy. Never throws. */
+function postSigned(
+  webhook: Pick<ContentWebhook, "url" | "secret">,
+  timestamp: string,
+  bodyJson: string,
+  deps: SendDeps,
+): Promise<OutboundResult> {
+  const signature = signBody(webhook.secret, timestamp, bodyJson);
+  return sendOutbound(
+    webhook.url,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-ContextStore-Signature": `v1=${signature}`,
+        "X-ContextStore-Timestamp": timestamp,
+      },
+      body: bodyJson,
+    },
+    policyDeps(deps),
+  );
+}
+
+function outcomeColumns(result: OutboundResult): {
+  delivered: boolean;
+  response_status: number | null;
+  response_body: string;
+} {
+  return result.kind === "response"
+    ? { delivered: result.ok, response_status: result.status, response_body: result.reason }
+    : { delivered: false, response_status: null, response_body: result.reason };
+}
+
 async function deliverWebhook(
   supabase: SupabaseClient,
   webhook: ContentWebhook,
@@ -289,6 +361,7 @@ async function deliverWebhook(
   bodyJson: string,
   timestamp: string,
   payload: Record<string, unknown>,
+  deps: SendDeps,
 ): Promise<void> {
   // Create a delivery row first so we always have a trace.
   const { data: deliveryRow } = await supabase
@@ -300,66 +373,30 @@ async function deliverWebhook(
       status: "pending",
       attempts: 1,
     })
-    .select()
+    .select("id")
     .single();
-  const deliveryId = (deliveryRow as ContentWebhookDelivery | null)?.id;
+  const deliveryId = (deliveryRow as { id?: string } | null)?.id;
 
-  const signature = signBody(webhook.secret, timestamp, bodyJson);
-
-  let status: "delivered" | "failed" = "failed";
-  let responseStatus: number | null = null;
-  let responseBody: string | null = null;
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const res = await fetch(webhook.url, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "X-ContextStore-Signature": `v1=${signature}`,
-          "X-ContextStore-Timestamp": timestamp,
-        },
-        body: bodyJson,
-      });
-      responseStatus = res.status;
-      const rawText = await res.text();
-      responseBody =
-        rawText.length > MAX_RESPONSE_BODY_LEN
-          ? rawText.slice(0, MAX_RESPONSE_BODY_LEN)
-          : rawText;
-
-      if (res.ok) {
-        status = "delivered";
-      }
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  } catch (err) {
-    responseBody = err instanceof Error ? err.message : String(err);
-  }
+  const result = await postSigned(webhook, timestamp, bodyJson, deps);
+  const { delivered, response_status, response_body } = outcomeColumns(result);
 
   if (deliveryId) {
-    const update: Record<string, unknown> = {
-      status,
-      response_status: responseStatus,
-      response_body: responseBody,
-      attempts: 1,
-    };
-    if (status === "failed") {
-      // Schedule first retry with exponential backoff (base 30s).
-      update.next_retry_at = new Date(Date.now() + 30_000).toISOString();
-    }
+    // A first failure stays pending with a retry due in 30s; the retry sweep
+    // owns the backoff and the final "failed".
     await supabase
       .from("content_webhook_deliveries")
-      .update(update)
+      .update({
+        status: delivered ? "delivered" : "pending",
+        response_status,
+        response_body,
+        attempts: 1,
+        next_retry_at: delivered ? null : new Date(Date.now() + 30_000).toISOString(),
+      })
       .eq("id", deliveryId);
   }
 
   logger.info(
-    { webhookId: webhook.id, eventType, status, responseStatus },
+    { webhookId: webhook.id, eventType, delivered, responseStatus: response_status },
     "content webhook delivery",
   );
 }
@@ -384,14 +421,12 @@ async function deliverWebhook(
  *     retry sweep touching it.
  *   - This call is awaited (not fire-and-forget) so the caller can
  *     surface success/failure to the UI.
- *
- * HMAC signing reuses `signBody` — we do NOT duplicate the signing
- * logic here.
  */
 export async function sendTestEvent(
   supabase: SupabaseClient,
   input: { workspaceId: string; webhookId: string },
-): Promise<{ delivered: boolean; responseStatus: number | null; responseBody: string | null }> {
+  deps: SendDeps = {},
+): Promise<{ delivered: boolean; responseStatus: number | null; reason: string }> {
   const { data: webhook, error } = await supabase
     .from("content_webhooks")
     .select("*")
@@ -414,9 +449,7 @@ export async function sendTestEvent(
     workspace_id: input.workspaceId,
     webhook_id: wh.id,
   };
-  const body = { event_type: eventType, timestamp, payload };
-  const bodyJson = JSON.stringify(body);
-  const signature = signBody(wh.secret, timestamp, bodyJson);
+  const bodyJson = JSON.stringify({ event_type: eventType, timestamp, payload });
 
   // Record delivery row first so we always have a trace. Mark is_test in
   // the payload (no schema change required).
@@ -429,41 +462,12 @@ export async function sendTestEvent(
       status: "pending",
       attempts: 1,
     })
-    .select()
+    .select("id")
     .single();
-  const deliveryId = (deliveryRow as ContentWebhookDelivery | null)?.id;
+  const deliveryId = (deliveryRow as { id?: string } | null)?.id;
 
-  let status: "delivered" | "failed" = "failed";
-  let responseStatus: number | null = null;
-  let responseBody: string | null = null;
-
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10_000);
-    try {
-      const res = await fetch(wh.url, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "X-ContextStore-Signature": `v1=${signature}`,
-          "X-ContextStore-Timestamp": timestamp,
-        },
-        body: bodyJson,
-      });
-      responseStatus = res.status;
-      const rawText = await res.text();
-      responseBody =
-        rawText.length > MAX_RESPONSE_BODY_LEN
-          ? rawText.slice(0, MAX_RESPONSE_BODY_LEN)
-          : rawText;
-      if (res.ok) status = "delivered";
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  } catch (err) {
-    responseBody = err instanceof Error ? err.message : String(err);
-  }
+  const result = await postSigned(wh, timestamp, bodyJson, deps);
+  const { delivered, response_status, response_body } = outcomeColumns(result);
 
   if (deliveryId) {
     // Test events never retry: we finalize status immediately with
@@ -471,9 +475,9 @@ export async function sendTestEvent(
     await supabase
       .from("content_webhook_deliveries")
       .update({
-        status,
-        response_status: responseStatus,
-        response_body: responseBody,
+        status: delivered ? "delivered" : "failed",
+        response_status,
+        response_body,
         attempts: 1,
         next_retry_at: null,
       })
@@ -481,27 +485,29 @@ export async function sendTestEvent(
   }
 
   logger.info(
-    { webhookId: wh.id, eventType, status, responseStatus, isTest: true },
+    { webhookId: wh.id, eventType, delivered, responseStatus: response_status, isTest: true },
     "content webhook test delivery",
   );
 
-  return { delivered: status === "delivered", responseStatus, responseBody };
+  return { delivered, responseStatus: response_status, reason: response_body };
 }
 
 // ─── Retry ──────────────────────────────────────────────────────────────────
 
 /**
- * Retry pending deliveries that are due. Called by the cron endpoint.
+ * Retry pending deliveries that are due. Run by the retry-content-webhooks
+ * Inngest cron (and the bearer-protected /api/internal/webhook_retry).
  * Respects MAX_ATTEMPTS — deliveries that have exhausted retries are
  * permanently marked 'failed'.
  */
 export async function retryFailedDeliveries(
   supabase: SupabaseClient,
+  deps: SendDeps = {},
 ): Promise<{ retried: number; permanentlyFailed: number }> {
   const now = new Date().toISOString();
   const { data: pending } = await supabase
     .from("content_webhook_deliveries")
-    .select("*, content_webhooks!inner(id, url, secret, status)")
+    .select("id, event_type, payload, attempts, content_webhooks!inner(id, url, secret, status)")
     .eq("status", "pending")
     .lte("next_retry_at", now)
     .limit(100);
@@ -509,12 +515,14 @@ export async function retryFailedDeliveries(
   let retried = 0;
   let permanentlyFailed = 0;
 
-  for (const row of (pending ?? []) as Array<
-    ContentWebhookDelivery & {
-      content_webhooks: Pick<ContentWebhook, "id" | "url" | "secret" | "status">;
-    }
-  >) {
-    const wh = row.content_webhooks;
+  type DueRow = Pick<ContentWebhookDelivery, "id" | "event_type" | "payload" | "attempts"> & {
+    content_webhooks: WebhookTarget | WebhookTarget[];
+  };
+  type WebhookTarget = Pick<ContentWebhook, "id" | "url" | "secret" | "status">;
+
+  for (const row of (pending ?? []) as unknown as DueRow[]) {
+    const wh = Array.isArray(row.content_webhooks) ? row.content_webhooks[0] : row.content_webhooks;
+    if (!wh) continue;
     const newAttempt = row.attempts + 1;
 
     if (newAttempt > MAX_ATTEMPTS || wh.status === "disabled") {
@@ -533,50 +541,17 @@ export async function retryFailedDeliveries(
       timestamp,
       payload: row.payload,
     });
-    const signature = signBody(wh.secret, timestamp, bodyJson);
-
-    let status: "delivered" | "pending" = "pending";
-    let responseStatus: number | null = null;
-    let responseBody: string | null = null;
-
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
-      try {
-        const res = await fetch(wh.url, {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "Content-Type": "application/json",
-            "X-ContextStore-Signature": `v1=${signature}`,
-            "X-ContextStore-Timestamp": timestamp,
-          },
-          body: bodyJson,
-        });
-        responseStatus = res.status;
-        const rawText = await res.text();
-        responseBody =
-          rawText.length > MAX_RESPONSE_BODY_LEN
-            ? rawText.slice(0, MAX_RESPONSE_BODY_LEN)
-            : rawText;
-        if (res.ok) {
-          status = "delivered";
-        }
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    } catch (err) {
-      responseBody = err instanceof Error ? err.message : String(err);
-    }
+    const result = await postSigned(wh, timestamp, bodyJson, deps);
+    const { delivered, response_status, response_body } = outcomeColumns(result);
 
     const update: Record<string, unknown> = {
-      status: status === "delivered" ? "delivered" : "pending",
-      response_status: responseStatus,
-      response_body: responseBody,
+      status: delivered ? "delivered" : "pending",
+      response_status,
+      response_body,
       attempts: newAttempt,
     };
 
-    if (status !== "delivered") {
+    if (!delivered) {
       if (newAttempt >= MAX_ATTEMPTS) {
         update.status = "failed";
         update.next_retry_at = null;
@@ -618,25 +593,11 @@ export function signBody(secret: string, timestamp: string, bodyJson: string): s
 }
 
 /**
- * Enforce https-only webhook URLs and reject obvious SSRF targets.
+ * The outbound policy at registration: https only, and the host must resolve
+ * only to public addresses. Delivery checks again, so a later DNS change
+ * cannot reopen the hole.
  */
-function validateWebhookUrl(raw: string): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new Error("Webhook URL is not a valid URL");
-  }
-  if (parsed.protocol !== "https:") {
-    throw new Error("Webhook URL must use https://");
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host.endsWith(".local")
-  ) {
-    throw new Error("Webhook URL cannot point at loopback");
-  }
+async function validateWebhookUrl(raw: string, deps: SendDeps): Promise<void> {
+  const check = await checkOutboundUrl(raw, policyDeps(deps));
+  if (!check.ok) throw new Error(`Webhook URL ${check.reason}`);
 }

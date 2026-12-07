@@ -11,7 +11,7 @@ import {
   sendTestEvent,
   updateWebhook,
   type ContentWebhook,
-  type ContentWebhookDelivery,
+  type ContentWebhookDeliverySummary,
 } from "@/server/services/content_webhook_service";
 
 export type ActionResult<T = void> =
@@ -31,7 +31,7 @@ export interface ContentWebhookRow {
   created_at: string;
   updated_at: string;
   last_delivery_at: string | null;
-  recent_deliveries: ContentWebhookDelivery[];
+  recent_deliveries: ContentWebhookDeliverySummary[];
 }
 
 function stripSecret(wh: ContentWebhook): Omit<ContentWebhook, "secret"> {
