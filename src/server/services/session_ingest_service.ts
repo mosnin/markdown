@@ -44,6 +44,7 @@ import {
 } from "@/server/services/session_event_redaction";
 import { dispatchEvent } from "@/server/services/content_webhook_service";
 import { releaseClaims } from "@/server/services/coordination_service";
+import { privateChannel, realtimeTopic } from "@/lib/realtime/topics";
 
 /**
  * Session ingest service.
@@ -363,12 +364,12 @@ function fanOutEvents(
   session: AgentSession,
   events: SessionEvent[]
 ): void {
-  const channelName = `project:${session.project_id}`;
+  const channelName = realtimeTopic("project", session.project_id);
 
   void (async () => {
     try {
-      const channel = client.channel(channelName, {
-        config: { broadcast: { ack: false } },
+      const channel = privateChannel(client, "project", session.project_id, {
+        broadcast: { ack: false },
       });
       await channel.subscribe();
       for (const event of events) {

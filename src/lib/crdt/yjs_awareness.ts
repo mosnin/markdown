@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
+import { privateChannel } from "@/lib/realtime/topics";
 
 // Cursor position in the Yjs document (character offsets)
 export interface YjsCursor {
@@ -20,9 +22,8 @@ export function useYjsCursorBroadcast(
 } {
   // Keep a stable ref to the channel so broadcastCursor can always access
   // the current channel without re-creating closures on every render.
-  const channelRef = useRef<ReturnType<
-    ReturnType<typeof createClient>["channel"]
-  > | null>(null);
+  const supabase = useSupabaseBrowserClient();
+  const channelRef = useRef<RealtimeChannel | null>(null);
 
   // Hold latest identity values in a ref so the subscribe callback
   // always sees the current values without re-running the effect.
@@ -32,9 +33,8 @@ export function useYjsCursorBroadcast(
   useEffect(() => {
     if (!userId) return;
 
-    const supabase = createClient();
-    const channel = supabase.channel(`note_crdt_awareness:${noteId}`, {
-      config: { presence: { key: userId } },
+    const channel = privateChannel(supabase, "noteCrdtAwareness", noteId, {
+      presence: { key: userId },
     });
     channelRef.current = channel;
 
@@ -54,7 +54,7 @@ export function useYjsCursorBroadcast(
       });
       channelRef.current = null;
     };
-  }, [noteId, userId, displayName]);
+  }, [supabase, noteId, userId, displayName]);
 
   const broadcastCursor = (cursor: YjsCursor | null) => {
     const channel = channelRef.current;

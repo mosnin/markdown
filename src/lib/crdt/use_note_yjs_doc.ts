@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import * as Y from "yjs";
 import { SupabaseYjsProvider } from "./supabase_yjs_provider";
-import { createClient } from "@/lib/supabase/browser";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
 
 export interface NoteYjsDoc {
   yDoc: Y.Doc;
@@ -11,7 +12,7 @@ export interface NoteYjsDoc {
   provider: SupabaseYjsProvider;
 }
 
-function createDoc(noteId: string, initialContent: string): NoteYjsDoc {
+function createDoc(supabase: SupabaseClient, noteId: string, initialContent: string): NoteYjsDoc {
   const yDoc = new Y.Doc();
   const yText = yDoc.getText("content");
 
@@ -21,12 +22,7 @@ function createDoc(noteId: string, initialContent: string): NoteYjsDoc {
     });
   }
 
-  const supabase = createClient();
-  const provider = new SupabaseYjsProvider(
-    supabase,
-    `note_crdt:${noteId}`,
-    yDoc
-  );
+  const provider = new SupabaseYjsProvider(supabase, noteId, yDoc);
   provider.connect();
 
   return { yDoc, yText, provider };
@@ -36,11 +32,12 @@ export function useNoteYjsDoc(
   noteId: string,
   initialContent: string
 ): NoteYjsDoc {
+  const supabase = useSupabaseBrowserClient();
   const docRef = useRef<NoteYjsDoc | null>(null);
 
   // Initialize synchronously on first render (browser only)
   if (docRef.current === null && typeof window !== "undefined") {
-    docRef.current = createDoc(noteId, initialContent);
+    docRef.current = createDoc(supabase, noteId, initialContent);
   }
 
   useEffect(() => {
@@ -49,13 +46,13 @@ export function useNoteYjsDoc(
       docRef.current.provider.disconnect();
       docRef.current.yDoc.destroy();
     }
-    docRef.current = createDoc(noteId, initialContent);
+    docRef.current = createDoc(supabase, noteId, initialContent);
 
     return () => {
       docRef.current?.provider.disconnect();
       docRef.current?.yDoc.destroy();
     };
-  }, [noteId]); // intentionally only noteId — initialContent is the snapshot at mount time
+  }, [supabase, noteId]); // initialContent is deliberately left out: it is the snapshot at mount time
 
   return docRef.current!;
 }

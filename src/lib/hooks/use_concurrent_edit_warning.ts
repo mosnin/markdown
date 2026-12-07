@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * How long a concurrent-edit warning stays on screen before we auto-
@@ -156,8 +158,8 @@ export function useConcurrentEditWarning(
 ): ConcurrentEditWarning {
   const [showWarning, setShowWarning] = useState(false);
   const [savedBy, setSavedBy] = useState<string | undefined>(undefined);
-  const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
-  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
+  const supabase = useSupabaseBrowserClient();
+  const channelRef = useRef<RealtimeChannel | null>(null);
 
   // Auto-dismiss scheduler — shared pure helper so the 10s reset
   // semantics can be exercised in unit tests without a React renderer.
@@ -171,9 +173,7 @@ export function useConcurrentEditWarning(
   useEffect(() => {
     if (!noteId || !currentUserId) return;
 
-    const supabase = createClient();
-    supabaseRef.current = supabase;
-    const channel = supabase.channel(`note_edits:${noteId}`);
+    const channel = privateChannel(supabase, "noteEdits", noteId);
     channelRef.current = channel;
 
     const scheduler = createWarningAutoDismiss((state) => {
@@ -214,7 +214,7 @@ export function useConcurrentEditWarning(
       lastBroadcastLineRef.current = null;
       void supabase.removeChannel(channel);
     };
-  }, [noteId, currentUserId]);
+  }, [supabase, noteId, currentUserId]);
 
   const broadcastSave = useCallback(
     (userId: string, displayName: string, versionId: string) => {

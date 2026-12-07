@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 // ---------------------------------------------------------------------------
 
 const mockSend = vi.fn((_payload: any) => Promise.resolve());
-const mockChannel = vi.fn((_name: string) => ({ send: mockSend }));
+const RUN_ID = "7a1c2e9f-3b4d-4e5f-8a6b-1c2d3e4f5a6b";
+const mockChannel = vi.fn((_name: string, _opts?: unknown) => ({ send: mockSend }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ channel: mockChannel }),
@@ -77,7 +78,7 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
@@ -96,7 +97,7 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
@@ -117,13 +118,13 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
     const res = await POST(
       makeRequest({
-        run_id: "run-1",
+        run_id: RUN_ID,
         type: "step_complete",
         step_index: 2,
         detail: "Finished search",
@@ -133,7 +134,7 @@ describe("POST /api/agent/tools/progress", () => {
     expect(res.status).toBe(200);
 
     // Channel name is derived from the authenticated ctx.runId.
-    expect(mockChannel).toHaveBeenCalledWith("operator_run:run-1");
+    expect(mockChannel).toHaveBeenCalledWith(`operator_run:${RUN_ID}`, { config: { private: true } });
 
     // Verify the broadcast payload
     expect(mockSend).toHaveBeenCalledTimes(1);
@@ -142,7 +143,7 @@ describe("POST /api/agent/tools/progress", () => {
     expect(sendArg.event).toBe("progress");
 
     const payload = sendArg.payload as Record<string, unknown>;
-    expect(payload.run_id).toBe("run-1");
+    expect(payload.run_id).toBe(RUN_ID);
     expect(payload.type).toBe("step_complete");
     expect(payload.step_index).toBe(2);
     expect(payload.detail).toBe("Finished search");
@@ -156,18 +157,18 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
     const res = await POST(
-      makeRequest({ run_id: "run-1", type: "completed" })
+      makeRequest({ run_id: RUN_ID, type: "completed" })
     );
     const json = await res.json();
 
     expect(res.status).toBe(200);
     expect(json.data).toEqual({ received: true });
-    expect(json.meta.request_id).toBe("run-1");
+    expect(json.meta.request_id).toBe(RUN_ID);
   });
 
   it("defaults step_index and detail to null when omitted", async () => {
@@ -177,11 +178,11 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
-    await POST(makeRequest({ run_id: "run-1", type: "completed" }));
+    await POST(makeRequest({ run_id: RUN_ID, type: "completed" }));
 
     const payload = (mockSend.mock.calls[0][0] as any).payload;
     expect(payload.step_index).toBeNull();
@@ -195,13 +196,13 @@ describe("POST /api/agent/tools/progress", () => {
         userId: "user-1",
         workspaceId: "ws-1",
         branchId: "branch-1",
-        runId: "run-1",
+        runId: RUN_ID,
       },
     } as any);
 
     const ts = "2026-04-19T12:00:00.000Z";
     await POST(
-      makeRequest({ run_id: "run-1", type: "step_start", timestamp: ts })
+      makeRequest({ run_id: RUN_ID, type: "step_start", timestamp: ts })
     );
 
     const payload = (mockSend.mock.calls[0][0] as any).payload;

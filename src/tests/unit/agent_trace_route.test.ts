@@ -14,7 +14,7 @@ const { mockCreateAuditEvent, mockChannel, mockChannelSend } = vi.hoisted(() => 
       workspace_id: "ws-1",
     })),
     mockChannelSend: send,
-    mockChannel: vi.fn((_name: string) => ({ send })),
+    mockChannel: vi.fn((_name: string, _opts?: unknown) => ({ send })),
   };
 });
 
@@ -205,7 +205,7 @@ describe("POST /api/agent/tools/trace", () => {
     const json = await res.json();
     expect(json.data.broadcast).toBe(1);
 
-    expect(mockChannel).toHaveBeenCalledWith(`activity_feed:${WORKSPACE_ID}`);
+    expect(mockChannel).toHaveBeenCalledWith(`activity_feed:${WORKSPACE_ID}`, { config: { private: true } });
     expect(mockChannelSend).toHaveBeenCalledTimes(1);
     const sendArg = mockChannelSend.mock.calls[0][0] as Record<string, unknown>;
     expect(sendArg.type).toBe("broadcast");

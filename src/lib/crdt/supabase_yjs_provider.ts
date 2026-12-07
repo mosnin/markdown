@@ -1,24 +1,28 @@
 import * as Y from "yjs";
 import type { SupabaseClient, RealtimeChannel } from "@supabase/supabase-js";
+import { privateChannel, realtimeTopic } from "@/lib/realtime/topics";
 
 const MAX_UPDATE_BYTES = 65536;
 
 export class SupabaseYjsProvider {
   readonly doc: Y.Doc;
+  readonly noteId: string;
   readonly channelName: string;
   synced: boolean = false;
 
   private supabase: SupabaseClient;
   private channel: RealtimeChannel | null = null;
 
-  constructor(supabase: SupabaseClient, channelName: string, doc: Y.Doc) {
+  /** Yjs updates for one note ride its private `note_crdt` channel. */
+  constructor(supabase: SupabaseClient, noteId: string, doc: Y.Doc) {
     this.supabase = supabase;
-    this.channelName = channelName;
+    this.noteId = noteId;
+    this.channelName = realtimeTopic("noteCrdt", noteId);
     this.doc = doc;
   }
 
   connect(): void {
-    const channel = this.supabase.channel(this.channelName);
+    const channel = privateChannel(this.supabase, "noteCrdt", this.noteId);
     this.channel = channel;
 
     channel.on(

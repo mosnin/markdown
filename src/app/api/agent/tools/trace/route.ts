@@ -8,6 +8,7 @@ import {
   E_INTERNAL,
 } from "@/lib/api/response";
 import { createAuditEvent } from "@/server/repositories/audit_event_repository";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * POST /api/agent/tools/trace
@@ -154,7 +155,7 @@ export async function POST(request: NextRequest) {
       typeof ev.name === "string" && ev.name.toLowerCase().includes("guardrail");
     if (INTERESTING_KINDS.has(kind) || isGuardrailByName) {
       try {
-        const channel = admin.channel(`activity_feed:${ctx.workspaceId}`);
+        const channel = privateChannel(admin, "activityFeed", ctx.workspaceId);
         await channel.send({
           type: "broadcast",
           event: "agent_trace",

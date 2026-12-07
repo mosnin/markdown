@@ -14,6 +14,7 @@ import {
 } from "@/server/repositories/project_repository";
 import { listRecentEventsForProject } from "@/server/repositories/session_event_repository";
 import { logger } from "@/lib/logger";
+import { privateChannel } from "@/lib/realtime/topics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -136,8 +137,8 @@ export async function GET(request: NextRequest): Promise<Response> {
       }
 
       // ── Live ─────────────────────────────────────────────────────────────
-      const channel = admin.channel(`project:${project.id}`, {
-        config: { broadcast: { self: false } },
+      const channel = privateChannel(admin, "project", project.id, {
+        broadcast: { self: false },
       });
 
       channel.on("broadcast", { event: "session_event" }, (message) => {

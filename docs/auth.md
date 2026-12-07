@@ -213,8 +213,28 @@ refused) and the same `sub`.
 
 **Sessions.** The cookie holds a random token; `admetos_sessions` stores its
 SHA-256. Each request mints a 5-minute HS256 token for Supabase
-(`iss = poggle:admetos`, `session_id`). The browser gets one from
-`/api/auth/admetos/token` for Realtime.
+(`iss = poggle:admetos`, `session_id`, and the claims a Supabase Auth token
+gives RLS: `role`, `aud`, `email`, `aal`, `is_anonymous`, `app_metadata`). The
+browser gets one from `/api/auth/admetos/token` for Realtime.
+
+**Realtime.** Presence, note edit notices, Yjs updates and cursors, operator
+run events, project session events and the activity feed all ride private
+channels (`src/lib/realtime/topics.ts`, the one place topics are named and
+channels opened). The browser's channels come from `useSupabaseBrowserClient`,
+which carries the minted token under Admetos and the cookie session otherwise.
+Supabase Realtime authorizes each join, broadcast and presence track through
+the RLS policies on `realtime.messages`
+(`20261208000001_private_realtime_channels.sql`): reading needs membership of
+the workspace that owns the topic's record (note, branch, run, project or
+workspace), presence needs membership, broadcast needs a role that can write
+and is open only on note edits and Yjs, and operator runs, projects and the
+activity feed take no writes from end users. Both policies also pass the
+identity gate. The token names no workspace: membership decides, request by
+request. One dashboard step per project: Realtime settings, turn off "Allow
+public access", so the same topic cannot be opened as a public channel with
+the anon key. `src/tests/integration/realtime_channel_rls.test.ts` runs the
+policies on a real Postgres and checks that a user cannot join, send to or
+track presence on another workspace's channels.
 
 **Supabase Auth is refused end to end.** The sign-in, sign-up, reset and
 callback flows redirect away; its cookies are never read or refreshed; and

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { verifyAgentRequest } from "@/app/api/agent/_lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * POST /api/agent/tools/progress
@@ -70,9 +71,7 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createAdminClient();
-  const channelName = `operator_run:${auth.ctx.runId}`;
-
-  await supabase.channel(channelName).send({
+  await privateChannel(supabase, "operatorRun", auth.ctx.runId).send({
     type: "broadcast",
     event: "progress",
     payload: {

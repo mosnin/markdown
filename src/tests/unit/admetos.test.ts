@@ -576,6 +576,20 @@ describe("supabase token", () => {
     expect((decodeJwt(token).exp ?? 0) - (decodeJwt(token).iat ?? 0)).toBe(300);
   });
 
+  it("carries the claims a Supabase Auth token gives RLS, and no workspace", async () => {
+    const { token } = await mintSupabaseToken({ secret, userId: "user-1", sessionId: "session-1", email: "ada@example.test" });
+    const claims = decodeJwt(token);
+    expect(claims).toMatchObject({
+      role: "authenticated",
+      aud: "authenticated",
+      email: "ada@example.test",
+      aal: "aal1",
+      is_anonymous: false,
+      app_metadata: { provider: "admetos" },
+    });
+    expect(Object.keys(claims).some((k) => k.includes("workspace"))).toBe(false);
+  });
+
   it("is never minted without a secret", async () => {
     await expect(mintSupabaseToken({ secret: "", userId: "u", sessionId: "s", email: null })).rejects.toThrow();
   });

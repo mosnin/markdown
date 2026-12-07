@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * Presence payload for a single user on a branch. Matches the shape
@@ -38,6 +39,7 @@ export function useBranchPresence(
   branchId: string,
   self: { user_id: string; display_name: string }
 ): PresentUser[] {
+  const supabase = useSupabaseBrowserClient();
   const [users, setUsers] = useState<PresentUser[]>([]);
   // Hold onto `self` via a ref so the effect dependency array can key
   // on the scalar `user_id` / `display_name` without re-subscribing
@@ -50,9 +52,8 @@ export function useBranchPresence(
       setUsers([]);
       return;
     }
-    const supabase = createClient();
-    const channel = supabase.channel(`branch_presence:${branchId}`, {
-      config: { presence: { key: self.user_id } },
+    const channel = privateChannel(supabase, "branchPresence", branchId, {
+      presence: { key: self.user_id },
     });
 
     channel.on("presence", { event: "sync" }, () => {
@@ -99,7 +100,7 @@ export function useBranchPresence(
         void supabase.removeChannel(channel);
       });
     };
-  }, [branchId, self.user_id, self.display_name]);
+  }, [supabase, branchId, self.user_id, self.display_name]);
 
   return users;
 }
@@ -126,6 +127,7 @@ export function useWorkspacePresenceForBranches(
   workspaceId: string,
   self: { user_id: string; display_name: string }
 ): Record<string, PresentUser[]> {
+  const supabase = useSupabaseBrowserClient();
   const [byBranch, setByBranch] = useState<Record<string, PresentUser[]>>({});
   const selfRef = useRef(self);
   selfRef.current = self;
@@ -135,9 +137,8 @@ export function useWorkspacePresenceForBranches(
       setByBranch({});
       return;
     }
-    const supabase = createClient();
-    const channel = supabase.channel(`branch_presence_list:${workspaceId}`, {
-      config: { presence: { key: self.user_id } },
+    const channel = privateChannel(supabase, "branchPresenceList", workspaceId, {
+      presence: { key: self.user_id },
     });
 
     channel.on("presence", { event: "sync" }, () => {
@@ -189,7 +190,7 @@ export function useWorkspacePresenceForBranches(
         void supabase.removeChannel(channel);
       });
     };
-  }, [workspaceId, self.user_id, self.display_name]);
+  }, [supabase, workspaceId, self.user_id, self.display_name]);
 
   return byBranch;
 }

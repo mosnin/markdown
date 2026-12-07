@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * Presence payload for a single user editing a note. Kept flat and
@@ -31,6 +32,7 @@ export function useNotePresence(
   noteId: string,
   self: { userId: string; displayName: string }
 ): NotePresentUser[] {
+  const supabase = useSupabaseBrowserClient();
   const [users, setUsers] = useState<NotePresentUser[]>([]);
   // Hold onto `self` via a ref so the effect dependency array can key
   // on the scalar userId / displayName without re-subscribing each
@@ -43,9 +45,8 @@ export function useNotePresence(
       setUsers([]);
       return;
     }
-    const supabase = createClient();
-    const channel = supabase.channel(`note_presence:${noteId}`, {
-      config: { presence: { key: self.userId } },
+    const channel = privateChannel(supabase, "notePresence", noteId, {
+      presence: { key: self.userId },
     });
 
     channel.on("presence", { event: "sync" }, () => {
@@ -90,7 +91,7 @@ export function useNotePresence(
         void supabase.removeChannel(channel);
       });
     };
-  }, [noteId, self.userId, self.displayName]);
+  }, [supabase, noteId, self.userId, self.displayName]);
 
   return users;
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { useSupabaseBrowserClient } from "@/lib/supabase/browser_context";
+import { privateChannel } from "@/lib/realtime/topics";
 
 /**
  * Rich tool-call / lifecycle event — matches the payload emitted by the
@@ -34,6 +35,7 @@ export interface ToolCallEvent {
 export function useOperatorEvents(
   runId: string | null
 ): ToolCallEvent[] {
+  const supabase = useSupabaseBrowserClient();
   const [events, setEvents] = useState<ToolCallEvent[]>([]);
   const runIdRef = useRef(runId);
   runIdRef.current = runId;
@@ -43,8 +45,7 @@ export function useOperatorEvents(
       setEvents([]);
       return;
     }
-    const supabase = createClient();
-    const channel = supabase.channel(`operator_run:${runId}`);
+    const channel = privateChannel(supabase, "operatorRun", runId);
 
     channel.on("broadcast", { event: "event" }, ({ payload }) => {
       if (runIdRef.current !== runId) return;
@@ -63,7 +64,7 @@ export function useOperatorEvents(
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [runId]);
+  }, [supabase, runId]);
 
   return events;
 }
