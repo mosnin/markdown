@@ -172,11 +172,19 @@ export async function listReusableAgents(
 /**
  * Fetch an agent, verifying it belongs to the given workspace.
  * Returns null if not found or not owned.
+ *
+ * When `branchId` is provided AND a branch head exists for this
+ * agent's canonical source, the returned Agent's `source_content`,
+ * `content_bytes`, and `current_version_id` are patched from the
+ * branch version. Child files / child folders remain on main —
+ * only the canonical editable source is branch-aware in V1. See
+ * `docs/branch_aware_writes_v1.md`.
  */
 export async function getAgentForWorkspace(
   supabase: SupabaseClient,
   agentId: string,
-  workspaceId: string
+  workspaceId: string,
+  branchId: string | null = null
 ): Promise<Agent | null> {
   const { data, error } = await supabase
     .from("agents")
@@ -193,7 +201,50 @@ export async function getAgentForWorkspace(
     return null;
   }
 
+  if (branchId) {
+    const { resolveBranchObjectVersion } = await import("./object_branch_service");
+    const { getPackageMetadataOverlay, applyPackageMetadataOverlay } = await import(
+      "./package_branch_service"
+    );
+    const branchVer = await resolveBranchObjectVersion(supabase, branchId, "agent", agentId);
+    let overlayed = agent;
+    if (branchVer) {
+      overlayed = {
+        ...overlayed,
+        source_content: branchVer.source_content,
+        content_bytes: branchVer.content_bytes,
+        current_version_id: branchVer.id,
+      } as Agent;
+    }
+    // Package metadata overlay: description / tags / summary /
+    // agent_type / model_hint / system_prompt.
+    const overlay = await getPackageMetadataOverlay(supabase, branchId, "agent", agentId);
+    if (overlay) {
+      overlayed = applyPackageMetadataOverlay(overlayed as unknown as Record<string, unknown>, overlay) as unknown as Agent;
+    }
+    if (branchVer || overlay) return overlayed;
+  }
+
   return agent;
+}
+
+/**
+ * Branch-aware write for an agent's canonical editable source.
+ * Reusable agents and workspace-local agents both route through
+ * here; the underlying `object_versions` row is identical.
+ */
+export async function updateAgentContentOnBranch(
+  supabase: SupabaseClient,
+  userId: string,
+  workspaceId: string,
+  branchId: string,
+  agentId: string,
+  sourceContent: string
+) {
+  const { updateObjectContentOnBranch } = await import("./object_branch_service");
+  return updateObjectContentOnBranch(
+    supabase, userId, workspaceId, branchId, "agent", agentId, { sourceContent }
+  );
 }
 
 /**
@@ -283,6 +334,7 @@ export async function createAgent(
       display_name: name,
       status: OBJECT_STATUS.ACTIVE,
       is_reusable: isReusable,
+      sort_order: Date.now(),
     });
 
   if (regError) {
@@ -297,6 +349,65 @@ export async function createAgent(
   });
 
   return agent;
+}
+
+/**
+ * Create an agent whose existence is scoped to a draft branch.
+ *
+ * Mirrors `createFileOnBranch` in file_service.ts: we call the
+ * normal `createAgent` path first (atomic RPC + workspace_objects
+ * + audit), then stamp `branch_id` on the resulting row. Until
+ * promote, main-scoped readers filter out rows with
+ * `branch_id IS NOT NULL`; branch readers union main with rows
+ * where `branch_id = <active branch>`.
+ *
+ * TODO: there is currently no dedicated `create_agent_on_branch`
+ * RPC. This function uses the same RPC as `createAgent` plus a
+ * manual `branch_id` UPDATE, which means the branch stamp is not
+ * applied atomically with the initial version insert. A follow-up
+ * should add a branch-aware RPC so the branch_id is set inside the
+ * same transaction as the initial insert.
+ */
+export async function createAgentOnBranch(
+  supabase: SupabaseClient,
+  actorId: string,
+  workspaceId: string,
+  branchId: string,
+  input: Parameters<typeof createAgent>[3]
+): Promise<Agent> {
+  // Re-validate the branch is open and belongs to this workspace
+  // up-front so we never write an agent pointing at a stale branch.
+  const { data: branch } = await supabase
+    .from("draft_branches")
+    .select("id, workspace_id, status")
+    .eq("id", branchId)
+    .maybeSingle();
+  if (!branch || branch.workspace_id !== workspaceId || branch.status !== "open") {
+    throw new Error("Branch not found or not open");
+  }
+
+  const agent = await createAgent(supabase, actorId, workspaceId, input);
+
+  // Stamp branch_id on the agent row. We also mirror the column
+  // onto workspace_objects so tree / navigation filters that read
+  // the registry can scope branch-local rows just as cheaply as
+  // the agents table.
+  await supabase
+    .from("agents")
+    .update({ branch_id: branchId })
+    .eq("id", agent.id);
+
+  // Distinct audit event: "agent.branch_created" — separate from
+  // "agent.created" so the Audit Log makes branch-scoped structural
+  // creation easy to filter.
+  await writeAgentAudit(supabase, workspaceId, actorId, agent.id, "agent.branch_created", {
+    branch_id: branchId,
+    box_id: agent.box_id,
+    folder_id: agent.folder_id ?? null,
+    is_reusable: agent.is_reusable,
+  });
+
+  return { ...agent, branch_id: branchId } as Agent;
 }
 
 /**

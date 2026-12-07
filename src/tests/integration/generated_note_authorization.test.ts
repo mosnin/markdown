@@ -23,11 +23,15 @@ vi.mock("@/server/repositories/folder_repository");
 vi.mock("@/server/repositories/box_repository");
 vi.mock("@/server/services/audit_service");
 
-import { createGeneratedNote } from "@/server/services/generated_note_service";
+import {
+  createGeneratedNote,
+  isQuotaExceeded,
+} from "@/server/services/generated_note_service";
 import * as folderRepo from "@/server/repositories/folder_repository";
 import * as boxRepo from "@/server/repositories/box_repository";
 import * as auditService from "@/server/services/audit_service";
 import { PERMISSION_MODE, type PermissionMode } from "@/server/domain/constants/connection_constants";
+import { PROPOSAL_TIER_LIMITS } from "@/server/domain/constants/proposal_quota";
 
 const WORKSPACE_ID = "ws-integration-002";
 const BOX_ID = "box-002";
@@ -68,6 +72,35 @@ function makeBox() {
     status: "active",
     guide_note_id: null,
   };
+}
+
+/**
+ * Build a Supabase double for `createGeneratedNote`.
+ *
+ * The paywall is now enforced ATOMICALLY inside the
+ * `create_generated_note_with_version` RPC (which counts period usage under a
+ * per-workspace advisory lock and inserts only when under cap). The service no
+ * longer counts usage itself, so this double only needs to answer:
+ *   1. `resolveProposalQuotaContext` subscription read — `workspace_subscriptions`
+ *      `.eq().maybeSingle()` → no row (free tier, no Creem period).
+ *   2. `notePathExists` — `notes` `.eq().eq().neq().maybeSingle()` → no row.
+ * plus the create RPC, which is supplied directly so each test can return
+ * either a created note or a quota-exceeded signal.
+ */
+function makeQuotaAwareClient(opts: { rpc: ReturnType<typeof vi.fn> }) {
+  return {
+    rpc: opts.rpc,
+    from() {
+      // workspace_subscriptions (.eq().maybeSingle()) and notes
+      // (.eq().eq().neq().maybeSingle()) both terminate on maybeSingle → null.
+      const chain = {
+        eq: () => chain,
+        neq: () => chain,
+        maybeSingle: () => Promise.resolve({ data: null, error: null }),
+      };
+      return { select: () => chain };
+    },
+  } as never;
 }
 
 beforeEach(() => {
@@ -154,32 +187,77 @@ describe("Generated note authorization — accepts_generated_notes flag", () => 
       generated_by_connection_id: CONN_ID,
     };
     const mockVersion = { id: "version-new" };
+    // Under cap, the RPC inserts and returns the note + version.
     const mockRpc = vi.fn().mockResolvedValue({
       data: { note: mockNote, version: mockVersion },
       error: null,
     });
-    // Mock supabase.from(...).select(...) chain for notePathExists
-    const mockSupabase = {
-      rpc: mockRpc,
-      from: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      neq: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null }), // no path collision
-    } as never;
+    // Mock supabase: serves the subscription read (free tier) and the
+    // notePathExists lookup (no path collision). See makeQuotaAwareClient.
+    const mockSupabase = makeQuotaAwareClient({ rpc: mockRpc });
 
     const result = await createGeneratedNote(mockSupabase, ctx, {
       folder_id: FOLDER_ID,
       title: "Test Note",
     });
 
+    // Under-limit success returns a GeneratedNoteResult, not a quota error.
+    if (isQuotaExceeded(result)) {
+      throw new Error("expected a note result, got quota_exceeded");
+    }
     expect(result.note.is_generated).toBe(true);
     expect(result.note.generated_by_connection_id).toBe(CONN_ID);
+    // The atomic cap is enforced in the RPC: the resolved limit + period-start
+    // are passed so it counts + inserts under a per-workspace lock.
     expect(mockRpc).toHaveBeenCalledWith(
       "create_generated_note_with_version",
       expect.objectContaining({
         p_folder_id: FOLDER_ID,
         p_connection_id: CONN_ID,
+        p_quota_limit: PROPOSAL_TIER_LIMITS.free,
+        p_period_start: expect.any(String),
+      })
+    );
+  });
+});
+
+describe("Generated note authorization — plan paywall", () => {
+  it("returns quota_exceeded (without creating a note) when the period cap is hit", async () => {
+    const ctx = makeCtx();
+    vi.mocked(folderRepo.getFolderById).mockResolvedValue(makeFolder() as never);
+    vi.mocked(boxRepo.getBoxById).mockResolvedValue(makeBox() as never);
+
+    // Atomic enforcement: the RPC counts under a per-workspace lock and, at the
+    // cap, returns a quota-exceeded signal having inserted NOTHING. No
+    // note/version is returned in that branch.
+    const mockRpc = vi.fn().mockResolvedValue({
+      data: {
+        quota_exceeded: true,
+        limit: PROPOSAL_TIER_LIMITS.free,
+        used: PROPOSAL_TIER_LIMITS.free,
+      },
+      error: null,
+    });
+    const mockSupabase = makeQuotaAwareClient({ rpc: mockRpc });
+
+    const result = await createGeneratedNote(mockSupabase, ctx, {
+      folder_id: FOLDER_ID,
+      title: "Test Note",
+    });
+
+    expect(isQuotaExceeded(result)).toBe(true);
+    if (isQuotaExceeded(result)) {
+      expect(result.code).toBe("quota_exceeded");
+      expect(result.limit).toBe(PROPOSAL_TIER_LIMITS.free);
+      expect(result.used).toBe(PROPOSAL_TIER_LIMITS.free);
+    }
+    // The over-cap decision is made inside the (atomic) RPC, which is passed
+    // the limit + period-start so it gates correctly.
+    expect(mockRpc).toHaveBeenCalledWith(
+      "create_generated_note_with_version",
+      expect.objectContaining({
+        p_quota_limit: PROPOSAL_TIER_LIMITS.free,
+        p_period_start: expect.any(String),
       })
     );
   });

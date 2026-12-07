@@ -14,10 +14,42 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * This test file complements write_proposal_service.test.ts which covers note proposals.
  */
 
-vi.mock("@/server/repositories/write_proposal_repository");
+// Mock the repo but keep the real `isGuardedQuotaExceeded` discriminator so a
+// returned proposal row is distinguished from a quota signal.
+vi.mock("@/server/repositories/write_proposal_repository", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@/server/repositories/write_proposal_repository")>();
+  return {
+    ...actual,
+    createWriteProposalGuarded: vi.fn(),
+  };
+});
 vi.mock("@/server/services/audit_service");
 
-import { createProposal } from "@/server/services/write_proposal_service";
+// Quota enforcement has its own suite (proposal_quota_service.test.ts).
+// The cap is now enforced atomically inside the guarded insert RPC, so the
+// service only resolves the tier/limit/period window up front. Stub that
+// resolver so these object permission/scope tests aren't gated by the paywall;
+// the guarded insert (mocked above) returns a proposal row by default.
+vi.mock("@/server/services/proposal_quota_service", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@/server/services/proposal_quota_service")>();
+  return {
+    ...actual,
+    resolveProposalQuotaContext: vi.fn().mockResolvedValue({
+      tier: "free",
+      limit: 20,
+      periodStart: new Date("2026-06-01T00:00:00Z"),
+      periodEnd: new Date("2099-01-01T00:00:00Z"),
+    }),
+  };
+});
+
+import {
+  createProposal,
+  isQuotaExceeded,
+} from "@/server/services/write_proposal_service";
+import type { WriteProposal } from "@/server/domain/types/write_proposal";
 import * as proposalRepo from "@/server/repositories/write_proposal_repository";
 import * as auditService from "@/server/services/audit_service";
 import { PERMISSION_MODE } from "@/server/domain/constants/connection_constants";
@@ -96,10 +128,23 @@ function makeProposal(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
+/**
+ * Narrow `createProposal`'s union return to a `WriteProposal`, failing the
+ * test if the paywall short-circuited (quota is stubbed to allowed above).
+ */
+function asProposal(
+  result: Awaited<ReturnType<typeof createProposal>>
+): WriteProposal {
+  if (isQuotaExceeded(result)) {
+    throw new Error("Expected a proposal but got quota_exceeded");
+  }
+  return result;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(auditService.auditWriteProposalCreated).mockReturnValue(undefined as never);
-  vi.mocked(proposalRepo.createWriteProposal).mockResolvedValue(makeProposal() as never);
+  vi.mocked(proposalRepo.createWriteProposalGuarded).mockResolvedValue(makeProposal() as never);
 });
 
 // ─── Permission checks ────────────────────────────────────────────────────────
@@ -127,7 +172,7 @@ describe("object proposal — permission checks", () => {
       target_object_id: SKILL_ID,
       proposed_content: "# new",
     });
-    expect(result.proposal_type).toBe("update_skill");
+    expect(asProposal(result).proposal_type).toBe("update_skill");
   });
 
   it("allows generate_in_allowed_folders to propose an object update", async () => {
@@ -139,7 +184,7 @@ describe("object proposal — permission checks", () => {
       target_object_id: SKILL_ID,
       proposed_content: "# new",
     });
-    expect(result.proposal_type).toBe("update_skill");
+    expect(asProposal(result).proposal_type).toBe("update_skill");
   });
 });
 
@@ -163,11 +208,13 @@ describe("object proposal — box-local scope", () => {
     const ctx = makeCtx(PERMISSION_MODE.PROPOSE_WRITES, [BOX_ID]);
     const adminClient = makeAdminClient(makeObjectRow({ box_id: BOX_ID, is_reusable: false }));
 
-    const result = await createProposal(adminClient, ctx, {
-      proposal_type: "update_skill",
-      target_object_id: SKILL_ID,
-      proposed_content: "# new",
-    });
+    const result = asProposal(
+      await createProposal(adminClient, ctx, {
+        proposal_type: "update_skill",
+        target_object_id: SKILL_ID,
+        proposed_content: "# new",
+      })
+    );
     expect(result.target_object_id ?? result.proposal_type).toBeTruthy();
   });
 });
@@ -187,7 +234,7 @@ describe("object proposal — reusable shared object scope", () => {
       target_object_id: SKILL_ID,
       proposed_content: "# new content for shared skill",
     });
-    expect(result.proposal_type).toBe("update_skill");
+    expect(asProposal(result).proposal_type).toBe("update_skill");
   });
 
   it("allows reusable agent even when connection has no matching box scope", async () => {
@@ -195,7 +242,7 @@ describe("object proposal — reusable shared object scope", () => {
     const adminClient = makeAdminClient(
       makeObjectRow({ id: AGENT_ID, box_id: null, is_reusable: true })
     );
-    vi.mocked(proposalRepo.createWriteProposal).mockResolvedValue(
+    vi.mocked(proposalRepo.createWriteProposalGuarded).mockResolvedValue(
       makeProposal({ proposal_type: "update_agent", target_object_id: AGENT_ID }) as never
     );
 
@@ -204,7 +251,7 @@ describe("object proposal — reusable shared object scope", () => {
       target_object_id: AGENT_ID,
       proposed_content: "# new agent",
     });
-    expect(result.proposal_type).toBe("update_agent");
+    expect(asProposal(result).proposal_type).toBe("update_agent");
   });
 });
 

@@ -1,6 +1,6 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { identityCapabilities } from "@/server/auth/identity";
 import { ResetPasswordForm } from "./reset_password_form";
 
@@ -18,7 +18,10 @@ export const metadata = {
  * access.
  */
 export default async function ResetPasswordPage() {
-  // Decided per request: the identity provider is runtime configuration.
+  // Opt out of static prerendering so the proxy's per-request CSP nonce is
+  // injected into the framework scripts; otherwise the strict nonce +
+  // 'strict-dynamic' policy blocks this client form's JS in production and the
+  // "set new password" submit never runs. See proxy.ts.
   await connection();
   if (!identityCapabilities().passwords) redirect("/sign_in");
 
@@ -31,7 +34,7 @@ export default async function ResetPasswordPage() {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
               <div className="h-3 w-3 rounded-sm bg-background" />
             </div>
-            <span className="text-sm font-semibold text-foreground">Poggle</span>
+            <span className="font-display text-sm font-semibold text-foreground">Poggle</span>
           </Link>
         </div>
 

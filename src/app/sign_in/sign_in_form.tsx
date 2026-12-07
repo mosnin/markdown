@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Fingerprint } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp, requestPasswordReset, type AuthState } from "./actions";
@@ -145,6 +146,84 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   );
 }
 
+// ─── Passkey sign-in button ──────────────────────────────────────────────────
+
+function PasskeySignInButton() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handlePasskeySignIn() {
+    setError(null);
+    setLoading(true);
+
+    try {
+      // Dynamically import the browser module to avoid SSR issues.
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+
+      // 1. Get authentication options.
+      const optionsRes = await fetch(
+        "/api/auth/webauthn/authenticate/options",
+        { method: "POST" },
+      );
+      if (!optionsRes.ok) throw new Error("Failed to get authentication options");
+      const options = await optionsRes.json();
+
+      // 2. Start the browser WebAuthn ceremony.
+      const credential = await startAuthentication({ optionsJSON: options });
+
+      // 3. Verify with the server (creates a session).
+      const verifyRes = await fetch(
+        "/api/auth/webauthn/authenticate/verify",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ response: credential }),
+        },
+      );
+
+      if (!verifyRes.ok) {
+        const data = await verifyRes.json();
+        throw new Error(data.error ?? "Authentication failed");
+      }
+
+      // 4. Redirect to the app.
+      window.location.href = "/welcome";
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Passkey sign-in failed";
+      // Don't show error for user cancellation.
+      if (
+        !message.includes("cancelled") &&
+        !message.includes("canceled") &&
+        !message.includes("AbortError")
+      ) {
+        setError(message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        disabled={loading}
+        className="w-full"
+        onClick={handlePasskeySignIn}
+      >
+        <Fingerprint className="mr-2 h-4 w-4" />
+        {loading ? "Authenticating..." : "Sign in with passkey"}
+      </Button>
+    </div>
+  );
+}
+
 // ─── Login form ──────────────────────────────────────────────────────────────
 
 function LoginForm({
@@ -210,6 +289,18 @@ function LoginForm({
         {pending ? "Signing in…" : "Sign in"}
       </Button>
 
+      {/* Passkey sign-in */}
+      <div className="relative my-1">
+        <div className="absolute inset-0 flex items-center">
+          <span className="w-full border-t border-border" />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-background px-2 text-muted-foreground">or</span>
+        </div>
+      </div>
+
+      <PasskeySignInButton />
+
       <p className="text-center text-xs text-muted-foreground">
         Don&apos;t have an account?{" "}
         <button
@@ -228,6 +319,7 @@ function LoginForm({
 
 function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
   const [state, formAction, pending] = useActionState(signUp, INITIAL);
+  const [agreed, setAgreed] = useState(false);
 
   if (state.status === "confirm") {
     return <ConfirmView message={state.message} />;
@@ -281,6 +373,42 @@ function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
         />
       </div>
 
+      {/* Terms & Privacy agreement — required */}
+      <div className="mt-1 flex items-start gap-2 rounded-md border border-border bg-muted/20 p-3">
+        <input
+          id="signup-agree"
+          name="agreeToTerms"
+          type="checkbox"
+          value="yes"
+          required
+          checked={agreed}
+          disabled={pending}
+          onChange={(e) => setAgreed(e.target.checked)}
+          className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border accent-violet-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <label htmlFor="signup-agree" className="cursor-pointer text-xs leading-relaxed text-muted-foreground">
+          I am at least 16 years old and I agree to the{" "}
+          <Link
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-violet-500"
+          >
+            Terms of Service
+          </Link>
+          , and{" "}
+          <Link
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-violet-500"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </label>
+      </div>
+
       {/* Error */}
       {state.status === "error" && (
         <p role="alert" className="text-xs text-destructive">
@@ -288,7 +416,7 @@ function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
         </p>
       )}
 
-      <Button type="submit" disabled={pending} className="mt-1 w-full">
+      <Button type="submit" disabled={pending || !agreed} className="mt-1 w-full">
         {pending ? "Creating account…" : "Create account"}
       </Button>
 

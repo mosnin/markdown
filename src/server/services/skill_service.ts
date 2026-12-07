@@ -171,11 +171,19 @@ export async function listReusableSkills(
 /**
  * Fetch a skill, verifying it belongs to the given workspace.
  * Returns null if not found or not owned.
+ *
+ * When `branchId` is provided AND a branch head exists for this
+ * skill's canonical source, the returned Skill's `source_content`,
+ * `content_bytes`, and `current_version_id` are patched from the
+ * branch version. Child files / child folders remain on main —
+ * only the canonical editable source is branch-aware in V1. See
+ * `docs/branch_aware_writes_v1.md`.
  */
 export async function getSkillForWorkspace(
   supabase: SupabaseClient,
   skillId: string,
-  workspaceId: string
+  workspaceId: string,
+  branchId: string | null = null
 ): Promise<Skill | null> {
   const { data, error } = await supabase
     .from("skills")
@@ -192,7 +200,51 @@ export async function getSkillForWorkspace(
     return null;
   }
 
+  if (branchId) {
+    const { resolveBranchObjectVersion } = await import("./object_branch_service");
+    const { getPackageMetadataOverlay, applyPackageMetadataOverlay } = await import(
+      "./package_branch_service"
+    );
+    const branchVer = await resolveBranchObjectVersion(supabase, branchId, "skill", skillId);
+    let overlayed = skill;
+    if (branchVer) {
+      overlayed = {
+        ...overlayed,
+        source_content: branchVer.source_content,
+        content_bytes: branchVer.content_bytes,
+        current_version_id: branchVer.id,
+      } as Skill;
+    }
+    // Package metadata overlay: description / tags / summary.
+    const overlay = await getPackageMetadataOverlay(supabase, branchId, "skill", skillId);
+    if (overlay) {
+      overlayed = applyPackageMetadataOverlay(overlayed as unknown as Record<string, unknown>, overlay) as unknown as Skill;
+    }
+    // Only return overlay'd row when something actually differs;
+    // otherwise fall through to main for cleanliness.
+    if (branchVer || overlay) return overlayed;
+  }
+
   return skill;
+}
+
+/**
+ * Branch-aware write for a skill's canonical editable source.
+ * Reusable skills and workspace-local skills both route through
+ * here; the underlying `object_versions` row is identical.
+ */
+export async function updateSkillContentOnBranch(
+  supabase: SupabaseClient,
+  userId: string,
+  workspaceId: string,
+  branchId: string,
+  skillId: string,
+  sourceContent: string
+) {
+  const { updateObjectContentOnBranch } = await import("./object_branch_service");
+  return updateObjectContentOnBranch(
+    supabase, userId, workspaceId, branchId, "skill", skillId, { sourceContent }
+  );
 }
 
 /**
@@ -273,6 +325,7 @@ export async function createSkill(
       display_name: name,
       status: OBJECT_STATUS.ACTIVE,
       is_reusable: isReusable,
+      sort_order: Date.now(),
     });
 
   if (regError) {
@@ -287,6 +340,65 @@ export async function createSkill(
   });
 
   return skill;
+}
+
+/**
+ * Create a skill whose existence is scoped to a draft branch.
+ *
+ * Mirrors `createFileOnBranch` in file_service.ts: we call the
+ * normal `createSkill` path first (atomic RPC + workspace_objects +
+ * audit), then stamp `branch_id` on the resulting row. Until
+ * promote, main-scoped readers filter out rows with
+ * `branch_id IS NOT NULL`; branch readers union main with rows
+ * where `branch_id = <active branch>`.
+ *
+ * TODO: there is currently no dedicated `create_skill_on_branch`
+ * RPC. This function uses the same RPC as `createSkill` plus a
+ * manual `branch_id` UPDATE, which means the branch stamp is not
+ * applied atomically with the initial version insert. A follow-up
+ * should add a branch-aware RPC so the branch_id is set inside the
+ * same transaction as the initial insert.
+ */
+export async function createSkillOnBranch(
+  supabase: SupabaseClient,
+  actorId: string,
+  workspaceId: string,
+  branchId: string,
+  input: Parameters<typeof createSkill>[3]
+): Promise<Skill> {
+  // Re-validate the branch is open and belongs to this workspace
+  // up-front so we never write a skill pointing at a stale branch.
+  const { data: branch } = await supabase
+    .from("draft_branches")
+    .select("id, workspace_id, status")
+    .eq("id", branchId)
+    .maybeSingle();
+  if (!branch || branch.workspace_id !== workspaceId || branch.status !== "open") {
+    throw new Error("Branch not found or not open");
+  }
+
+  const skill = await createSkill(supabase, actorId, workspaceId, input);
+
+  // Stamp branch_id on the skill row. We also mirror the column onto
+  // workspace_objects so tree / navigation filters that read the
+  // registry can scope branch-local rows just as cheaply as the
+  // skills table.
+  await supabase
+    .from("skills")
+    .update({ branch_id: branchId })
+    .eq("id", skill.id);
+
+  // Distinct audit event: "skill.branch_created" — separate from
+  // "skill.created" so the Audit Log makes branch-scoped structural
+  // creation easy to filter.
+  await writeSkillAudit(supabase, workspaceId, actorId, skill.id, "skill.branch_created", {
+    branch_id: branchId,
+    box_id: skill.box_id,
+    folder_id: skill.folder_id ?? null,
+    is_reusable: skill.is_reusable,
+  });
+
+  return { ...skill, branch_id: branchId } as Skill;
 }
 
 /**

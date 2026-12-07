@@ -10,6 +10,7 @@
  */
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { type File } from "@/server/domain/types/file";
+import { RepositoryError } from "@/server/domain/errors";
 import {
   type CreateFileInput,
   type UpdateFileInput,
@@ -68,11 +69,21 @@ export async function listFilesByBox(
     includeArchived = false,
     limit = 100,
     offset = 0,
+    branchId = null,
   }: {
     folder_id?: string | null;
     includeArchived?: boolean;
     limit?: number;
     offset?: number;
+    /**
+     * Branch context for the read:
+     *   - null  → main-only view (files with branch_id IS NULL).
+     *   - uuid  → main + rows whose branch_id matches. Use the active
+     *             branch from RequestContext so package pages + box
+     *             trees surface draft-created files to the author
+     *             without leaking to other users.
+     */
+    branchId?: string | null;
   } = {}
 ): Promise<File[]> {
   let query = supabase
@@ -80,6 +91,14 @@ export async function listFilesByBox(
     .select("*")
     .eq("box_id", box_id)
     .neq("status", OBJECT_STATUS.TRASHED);
+
+  // Branch filter: either show only main rows (branch_id is null) or
+  // show main + rows belonging to the specified branch.
+  if (branchId) {
+    query = query.or(`branch_id.is.null,branch_id.eq.${branchId}`);
+  } else {
+    query = query.is("branch_id", null);
+  }
 
   if (!includeArchived) {
     query = query.neq("status", OBJECT_STATUS.ARCHIVED);
@@ -99,6 +118,17 @@ export async function listFilesByBox(
     .range(offset, offset + limit - 1);
 
   if (error || !data) return [];
+
+  // Pending-op overlay: hide files with a `trash` pending op on the
+  // active branch. See pending_op_service.getHiddenByPendingOps.
+  if (branchId && (data as File[]).length > 0) {
+    const { getHiddenByPendingOps } = await import(
+      "@/server/services/pending_op_service"
+    );
+    const hidden = await getHiddenByPendingOps(supabase, branchId);
+    return (data as File[]).filter((f) => !hidden.has(`file:${f.id}`));
+  }
+
   return data as File[];
 }
 
@@ -109,13 +139,32 @@ export async function listFilesByBox(
 export async function listAllFilesByBox(
   supabase: SupabaseClient,
   box_id: string,
-  { includeArchived = false }: { includeArchived?: boolean } = {}
+  {
+    includeArchived = false,
+    branchId = null,
+  }: {
+    includeArchived?: boolean;
+    /**
+     * Branch context for the read:
+     *   - null → main-only view (files with branch_id IS NULL)
+     *   - uuid → main + rows whose branch_id matches the given branch
+     * Used by export assembly; no pending-op hide overlay is applied
+     * here — bulk export overlays are a separate concern.
+     */
+    branchId?: string | null;
+  } = {}
 ): Promise<File[]> {
   let query = supabase
     .from("files")
     .select("*")
     .eq("box_id", box_id)
     .neq("status", OBJECT_STATUS.TRASHED);
+
+  if (branchId) {
+    query = query.or(`branch_id.is.null,branch_id.eq.${branchId}`);
+  } else {
+    query = query.is("branch_id", null);
+  }
 
   if (!includeArchived) {
     query = query.neq("status", OBJECT_STATUS.ARCHIVED);
@@ -144,7 +193,7 @@ export async function createFile(
     .select()
     .single();
 
-  if (error || !data) throw new Error(error?.message ?? "Failed to create file");
+  if (error || !data) throw new RepositoryError("createFile", error);
   return data as File;
 }
 

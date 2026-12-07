@@ -1,5 +1,29 @@
 # Connections V1
 
+> **Deprecated as the primary MCP auth flow.**
+>
+> The `csk_v1_` connection-token flow described below is retained
+> only for first-party local development. All new integrations —
+> Claude Desktop, OpenAI Apps, custom remote agents, etc. — must
+> use the OAuth 2.1 + PKCE flow documented in
+> [`mcp_v1.md`](./mcp_v1.md) and
+> [`mcp_auth_architecture_foundation_v1.md`](./mcp_auth_architecture_foundation_v1.md).
+>
+> Runtime use of `csk_v1_` tokens requires the explicit opt-in env
+> flag `CONTEXT_STORE_LEGACY_CSK_ENABLED=true`; the stdio MCP
+> entrypoint refuses to start in `NODE_ENV=production` without it,
+> and the HTTP MCP auth adapter rejects legacy tokens unless the
+> flag is set. Every deprecated-token use emits an
+> `mcp.legacy_token_used` audit event (rate-limited per token to
+> 1/hour) and attaches `Deprecation: true`, `Link`, and `Warning`
+> response headers.
+>
+> Migration path: register an OAuth client via
+> `POST /api/oauth/register`, walk the user through
+> `/oauth/authorize`, exchange the returned code at
+> `/api/oauth/token`, then call `/api/mcp` with the `cso_a_` access
+> token. See `mcp_v1.md` for a worked example.
+
 Connections are the external trust boundary for Context Store. Each connection represents an authorized external agent (MCP client, API integration, script) and carries a bearer token for authentication.
 
 ---
@@ -188,3 +212,27 @@ Audit events are fire-and-forget — they do not block the primary operation if 
 | `src/lib/api/response.ts` | `apiOk`, `apiError`, and convenience error constructors |
 | `src/app/app/settings/connections_actions.ts` | Server actions for connection management UI |
 | `src/components/product/connections_panel.tsx` | Connection management UI (create, list, rotate, revoke) |
+
+## Status (v1.1): legacy vs OAuth
+
+The bearer-token connections described in this doc remain functional
+on `/api/v1/**` and are the auth mechanism for the stdio MCP server.
+They are now **legacy** for connector-style integrations.
+
+New third-party connectors (Claude Desktop, OpenAI Apps, custom
+integrations) should authenticate via OAuth 2.1 + PKCE against the
+endpoints documented in
+[`docs/mcp_oauth_and_secure_connector_architecture_v1.md`](mcp_oauth_and_secure_connector_architecture_v1.md).
+That path:
+
+- replaces pasted bearer secrets with a user-driven consent flow;
+- issues short-lived access tokens (1 hour) with rotating refresh
+  tokens (30 days);
+- binds access to a specific `(user, workspace)` rather than a
+  workspace-wide connection;
+- gates every call by both OAuth scope and workspace role.
+
+Connection tokens will not be removed in this release. Operators can
+continue using them; the Settings → Connections panel keeps them
+visible and manageable. A future release may retire them once all
+first-party surfaces have migrated.

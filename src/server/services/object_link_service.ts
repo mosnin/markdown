@@ -36,6 +36,7 @@ export async function createLink(
     targetObjectId,
     relationshipType,
     relationshipNote,
+    branchId = null,
   }: {
     sourceObjectType: ObjectType;
     sourceObjectId: string;
@@ -43,6 +44,14 @@ export async function createLink(
     targetObjectId: string;
     relationshipType: RelationshipType;
     relationshipNote?: string | null;
+    /**
+     * Optional branch ownership. When set, the link row is stamped
+     * with `branch_id` on insert so main readers never see it until
+     * promote. Detach on a branch-local row is a hard-delete; detach
+     * on a main row routes through `branch_pending_ops` at the
+     * action layer.
+     */
+    branchId?: string | null;
   }
 ): Promise<ObjectLink> {
   if (sourceObjectType === targetObjectType && sourceObjectId === targetObjectId) {
@@ -69,26 +78,48 @@ export async function createLink(
     target_object_id: targetObjectId,
     relationship_type: relationshipType,
     relationship_note: relationshipNote ?? null,
+    branch_id: branchId ?? null,
   });
 }
 
 export async function removeLink(
   supabase: SupabaseClient,
-  _workspaceId: string,
+  workspaceId: string,
   linkId: string
 ): Promise<void> {
-  await deleteObjectLink(supabase, linkId);
+  const { data: link } = await supabase
+    .from("object_links")
+    .select("id, workspace_id")
+    .eq("id", linkId)
+    .maybeSingle();
+  if (!link || link.workspace_id !== workspaceId) {
+    throw new Error("Link not found");
+  }
+  await deleteObjectLink(supabase, linkId, workspaceId);
 }
 
 export async function getLinksForObject(
   supabase: SupabaseClient,
   workspaceId: string,
   objectType: ObjectType,
-  objectId: string
+  objectId: string,
+  opts: { branchId?: string | null } = {}
 ): Promise<{ outgoing: ObjectLink[]; incoming: ObjectLink[] }> {
   const [outgoing, incoming] = await Promise.all([
     getObjectLinksForSource(supabase, workspaceId, objectType, objectId),
     getObjectLinksForTarget(supabase, workspaceId, objectType, objectId),
   ]);
-  return { outgoing, incoming };
+  // Branch filter. object_links.branch_id is NULL for main links.
+  // Main-only readers (no active branch) drop any row with a
+  // non-null branch_id. Branch readers keep main + rows scoped to
+  // that branch.
+  const filter = (l: ObjectLink): boolean => {
+    const bid = (l as ObjectLink & { branch_id?: string | null }).branch_id ?? null;
+    if (!opts.branchId) return bid === null;
+    return bid === null || bid === opts.branchId;
+  };
+  return {
+    outgoing: outgoing.filter(filter),
+    incoming: incoming.filter(filter),
+  };
 }

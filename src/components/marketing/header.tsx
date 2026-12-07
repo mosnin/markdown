@@ -1,354 +1,478 @@
-'use client';
-import React from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { MenuToggleIcon } from '@/components/ui/menu-toggle-icon';
-import { createPortal } from 'react-dom';
-import {
-	NavigationMenu,
-	NavigationMenuContent,
-	NavigationMenuItem,
-	NavigationMenuLink,
-	NavigationMenuList,
-	NavigationMenuTrigger,
-} from '@/components/ui/navigation-menu';
-import { type LucideIcon } from 'lucide-react';
-import {
-	CodeIcon,
-	LayersIcon,
-	FileText,
-	Shield,
-	RotateCcw,
-	Leaf,
-	HelpCircle,
-	BarChart2,
-	Archive,
-	GitBranch,
-	Users,
-	Upload,
-	BookOpen,
-	Star,
-} from 'lucide-react';
+"use client";
 
-type LinkItem = {
-	title: string;
-	href: string;
-	icon: LucideIcon;
-	description?: string;
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ChevronDown, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Mark } from "@/components/brand/logo";
+import { CutButton } from "@/components/marketing/cut-button";
+import { cn } from "@/lib/utils";
+
+/* ==========================================================================
+   The site header, built from ForgeUI header05: a floating bar that tightens
+   and takes a border once the page scrolls, a mega menu under Product with a
+   promo card, and an accordion sheet on narrow viewports.
+
+   Two things changed from the block. The scrolled bar is a solid raised
+   surface rather than a frosted one (anti-slop rule 4), and the scrolled
+   state comes from an IntersectionObserver sentinel rather than a scroll
+   listener (DESIGN_LANGUAGE §7.3).
+   ========================================================================== */
+
+type MenuChild = { title: string; href: string; description: string };
+type Promo = { title: string; description: string; href: string };
+type NavItem = {
+  id: string;
+  title: string;
+  href: string;
+  children?: MenuChild[];
+  promo?: Promo;
 };
 
-export function MarketingHeader() {
-	const [open, setOpen] = React.useState(false);
-	const scrolled = useScroll(10);
-
-	React.useEffect(() => {
-		if (open) {
-			document.body.style.overflow = 'hidden';
-		} else {
-			document.body.style.overflow = '';
-		}
-		return () => {
-			document.body.style.overflow = '';
-		};
-	}, [open]);
-
-	return (
-		<header
-			className={cn('sticky top-0 z-50 w-full border-b border-transparent', {
-				'bg-background/95 supports-[backdrop-filter]:bg-background/50 border-border backdrop-blur-lg':
-					scrolled,
-			})}
-		>
-			<nav className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-				<div className="flex items-center gap-5">
-					<Link href="/" className="hover:bg-accent flex items-center gap-2.5 rounded-md px-2 py-1.5">
-						<WordmarkLogo />
-					</Link>
-					<NavigationMenu className="hidden md:flex">
-						<NavigationMenuList>
-							<NavigationMenuItem>
-								<NavigationMenuTrigger className="bg-transparent">Product</NavigationMenuTrigger>
-								<NavigationMenuContent className="bg-background p-1 pr-1.5">
-									<ul className="bg-popover grid w-lg grid-cols-2 gap-2 rounded-md border p-2 shadow">
-										{productLinks.map((item, i) => (
-											<li key={i}>
-												<ListItem {...item} />
-											</li>
-										))}
-									</ul>
-									<div className="p-2">
-										<p className="text-muted-foreground text-sm">
-											Want a closer look?{' '}
-											<Link href="/pricing" className="text-foreground font-medium hover:underline">
-												View pricing
-											</Link>
-										</p>
-									</div>
-								</NavigationMenuContent>
-							</NavigationMenuItem>
-							<NavigationMenuItem>
-								<NavigationMenuTrigger className="bg-transparent">Company</NavigationMenuTrigger>
-								<NavigationMenuContent className="bg-background p-1 pr-1.5 pb-1.5">
-									<div className="grid w-lg grid-cols-2 gap-2">
-										<ul className="bg-popover space-y-2 rounded-md border p-2 shadow">
-											{companyLinks.map((item, i) => (
-												<li key={i}>
-													<ListItem {...item} />
-												</li>
-											))}
-										</ul>
-										<ul className="space-y-2 p-3">
-											{companyLinks2.map((item, i) => (
-												<li key={i}>
-													<NavigationMenuLink
-														href={item.href}
-														className="flex p-2 hover:bg-accent flex-row rounded-md items-center gap-x-2"
-													>
-														<item.icon className="text-foreground size-4" />
-														<span className="font-medium">{item.title}</span>
-													</NavigationMenuLink>
-												</li>
-											))}
-										</ul>
-									</div>
-								</NavigationMenuContent>
-							</NavigationMenuItem>
-							<NavigationMenuLink className="px-4" asChild>
-								<Link href="/pricing" className="hover:bg-accent rounded-md p-2">
-									Pricing
-								</Link>
-							</NavigationMenuLink>
-						</NavigationMenuList>
-					</NavigationMenu>
-				</div>
-				<div className="hidden items-center gap-2 md:flex">
-					<Button variant="outline" render={<Link href="/sign_in" />}>Sign In</Button>
-					<Button render={<Link href="/sign_in" />}>Get Started</Button>
-				</div>
-				<Button
-					size="icon"
-					variant="outline"
-					onClick={() => setOpen(!open)}
-					className="md:hidden"
-					aria-expanded={open}
-					aria-controls="mobile-menu"
-					aria-label="Toggle menu"
-				>
-					<MenuToggleIcon open={open} className="size-5" duration={300} />
-				</Button>
-			</nav>
-			<MobileMenu open={open} className="flex flex-col justify-between gap-2 overflow-y-auto">
-				<NavigationMenu className="max-w-full">
-					<div className="flex w-full flex-col gap-y-2">
-						<span className="text-sm">Product</span>
-						{productLinks.map((link) => (
-							<ListItem key={link.title} {...link} />
-						))}
-						<span className="text-sm">Company</span>
-						{companyLinks.map((link) => (
-							<ListItem key={link.title} {...link} />
-						))}
-						{companyLinks2.map((link) => (
-							<ListItem key={link.title} {...link} />
-						))}
-					</div>
-				</NavigationMenu>
-				<div className="flex flex-col gap-2">
-					<Button variant="outline" className="w-full bg-transparent" render={<Link href="/sign_in" />}>
-						Sign In
-					</Button>
-					<Button className="w-full" render={<Link href="/sign_in" />}>Get Started</Button>
-				</div>
-			</MobileMenu>
-		</header>
-	);
-}
-
-type MobileMenuProps = React.ComponentProps<'div'> & {
-	open: boolean;
-};
-
-function MobileMenu({ open, children, className, ...props }: MobileMenuProps) {
-	if (!open || typeof window === 'undefined') return null;
-
-	return createPortal(
-		<div
-			id="mobile-menu"
-			className={cn(
-				'bg-background/95 supports-[backdrop-filter]:bg-background/50 backdrop-blur-lg',
-				'fixed top-14 right-0 bottom-0 left-0 z-40 flex flex-col overflow-hidden border-y md:hidden',
-			)}
-		>
-			<div
-				data-slot={open ? 'open' : 'closed'}
-				className={cn(
-					'data-[slot=open]:animate-in data-[slot=open]:zoom-in-97 ease-out',
-					'size-full p-4',
-					className,
-				)}
-				{...props}
-			>
-				{children}
-			</div>
-		</div>,
-		document.body,
-	);
-}
-
-function ListItem({
-	title,
-	description,
-	icon: Icon,
-	className,
-	href,
-	...props
-}: React.ComponentProps<typeof NavigationMenuLink> & LinkItem) {
-	return (
-		<NavigationMenuLink
-			className={cn(
-				'w-full flex flex-row gap-x-2 data-[active=true]:focus:bg-accent data-[active=true]:hover:bg-accent data-[active=true]:bg-accent/50 data-[active=true]:text-accent-foreground hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground rounded-sm p-2',
-				className,
-			)}
-			{...props}
-			asChild
-		>
-			<Link href={href}>
-				<div className="bg-background/40 flex aspect-square size-12 items-center justify-center rounded-md border shadow-sm">
-					<Icon className="text-foreground size-5" />
-				</div>
-				<div className="flex flex-col items-start justify-center">
-					<span className="font-medium">{title}</span>
-					<span className="text-muted-foreground text-xs">{description}</span>
-				</div>
-			</Link>
-		</NavigationMenuLink>
-	);
-}
-
-const productLinks: LinkItem[] = [
-	{
-		title: 'Notes',
-		href: '/features',
-		description: 'Write, version, and retrieve markdown content',
-		icon: FileText,
-	},
-	{
-		title: 'Boxes',
-		href: '/features',
-		description: 'Organize AI knowledge into focused collections',
-		icon: Archive,
-	},
-	{
-		title: 'Context Bundles',
-		href: '/features',
-		description: 'Curated context packs assembled for AI agents',
-		icon: LayersIcon,
-	},
-	{
-		title: 'Semantic Links',
-		href: '/features',
-		description: 'Connect notes with typed relationships',
-		icon: GitBranch,
-	},
-	{
-		title: 'AI API',
-		href: '/features',
-		description: 'Programmatic access for your agents and tools',
-		icon: CodeIcon,
-	},
-	{
-		title: 'Import & Export',
-		href: '/features',
-		description: 'Portable markdown packages with full history',
-		icon: Upload,
-	},
+const NAV: NavItem[] = [
+  {
+    id: "product",
+    title: "Product",
+    href: "/product",
+    children: [
+      {
+        title: "Handoff briefs",
+        href: "/product#briefs",
+        description: "The next agent starts knowing what the last one knew.",
+      },
+      {
+        title: "Session log",
+        href: "/product#log",
+        description: "What every agent did, and what it actually said.",
+      },
+      {
+        title: "Live coordination",
+        href: "/product#coordination",
+        description: "Several agents on one repo, without collisions.",
+      },
+      {
+        title: "Hooks and MCP",
+        href: "/product#hooks",
+        description: "Claude Code, Codex, Cursor, CI — capture is automatic.",
+      },
+    ],
+    promo: {
+      title: "How it works",
+      description:
+        "Install the hooks, run your agents, and the context carries itself.",
+      href: "/how-it-works",
+    },
+  },
+  { id: "how", title: "How it works", href: "/how-it-works" },
+  { id: "pricing", title: "Pricing", href: "/pricing" },
+  { id: "docs", title: "Docs", href: "/docs" },
+  { id: "security", title: "Security", href: "/security" },
+  { id: "about", title: "About", href: "/about" },
 ];
 
-const companyLinks: LinkItem[] = [
-	{
-		title: 'About Us',
-		href: '/about',
-		description: 'Our story and the team behind Poggle',
-		icon: Users,
-	},
-	{
-		title: 'Changelog',
-		href: '/about',
-		description: "What's new in each release",
-		icon: BarChart2,
-	},
-	{
-		title: 'Guide Notes',
-		href: '/features',
-		description: 'How AI agents navigate your knowledge base',
-		icon: BookOpen,
-	},
-];
+const GITHUB = "https://github.com/mosnin/poggle";
 
-const companyLinks2: LinkItem[] = [
-	{
-		title: 'Docs',
-		href: 'https://docs.poggle.app',
-		icon: BookOpen,
-	},
-	{
-		title: 'Privacy Policy',
-		href: '/about',
-		icon: Shield,
-	},
-	{
-		title: 'Terms of Service',
-		href: '/about',
-		icon: FileText,
-	},
-	{
-		title: 'Refund Policy',
-		href: '/about',
-		icon: RotateCcw,
-	},
-	{
-		title: 'Blog',
-		href: '/about',
-		icon: Leaf,
-	},
-	{
-		title: 'Help Center',
-		href: '/about',
-		icon: HelpCircle,
-	},
-];
-
-function useScroll(threshold: number) {
-	const [scrolled, setScrolled] = React.useState(false);
-
-	const onScroll = React.useCallback(() => {
-		setScrolled(window.scrollY > threshold);
-	}, [threshold]);
-
-	React.useEffect(() => {
-		window.addEventListener('scroll', onScroll);
-		return () => window.removeEventListener('scroll', onScroll);
-	}, [onScroll]);
-
-	React.useEffect(() => {
-		onScroll();
-	}, [onScroll]);
-
-	return scrolled;
+function useStuck(): [boolean, (node: HTMLDivElement | null) => void] {
+  const [stuck, setStuck] = useState(false);
+  const observer = useRef<IntersectionObserver | null>(null);
+  const ref = (node: HTMLDivElement | null): void => {
+    observer.current?.disconnect();
+    if (!node) return;
+    observer.current = new IntersectionObserver(
+      ([entry]) => setStuck(!(entry?.isIntersecting ?? true)),
+      { threshold: 0 },
+    );
+    observer.current.observe(node);
+  };
+  return [stuck, ref];
 }
 
-function WordmarkLogo() {
-	return (
-		<>
-			<Image src="/logo-symbol-dark.png" alt="Poggle" width={20} height={20} className="rounded dark:hidden" />
-			<Image src="/logo-symbol-light.png" alt="Poggle" width={20} height={20} className="rounded hidden dark:block" />
-			<Image src="/logo-text-black.png" alt="Poggle" width={60} height={20} className="dark:hidden" />
-			<Image src="/logo-text-white.png" alt="Poggle" width={60} height={20} className="hidden dark:block" />
-		</>
-	);
+export function MarketingHeader(): ReactNode {
+  const [stuck, sentinelRef] = useStuck();
+  // The sheet remembers which route it was opened on, so a navigation closes
+  // it without an effect writing state: on a new pathname the two disagree.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const [accordion, setAccordion] = useState<string | null>(null);
+  const pathname = usePathname();
+  const reduced = useReducedMotion();
+  const open = openOn === pathname;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)): void => {
+    const value = typeof next === "function" ? next(open) : next;
+    setOpenOn(value ? pathname : null);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") setOpenOn(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <>
+      <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+      <div className="fixed inset-x-0 top-0 z-50 px-4">
+        <header
+          data-stuck={stuck || open}
+          className={cn(
+            "mk-header mx-auto mt-4 flex h-[56px] w-full items-center justify-between px-6",
+            "transition-[max-width,background-color,border-color,box-shadow] duration-[var(--dur-4)] ease-[var(--ease-emphasis)]",
+            stuck || open
+              ? "max-w-[1200px] rounded-12 border border-border bg-raised shadow-elev-2"
+              : "max-w-[1360px] border border-transparent bg-transparent",
+          )}
+        >
+          <div className="flex items-center gap-10">
+            <Link
+              href="/"
+              aria-label="Poggle home"
+              className="focus-ring-canvas flex items-center gap-4 rounded-4 text-ink focus-visible:outline-none"
+            >
+              {/* Founder-requested scroll morph. This blur belongs to the
+                  wordmark transition, not a glass surface or scroll reveal. */}
+              <span
+                className="inline-flex shrink-0 items-center"
+                data-brand-compact={stuck}
+                aria-hidden="true"
+              >
+                <Mark size={24} />
+                <motion.span
+                  initial={false}
+                  animate={{
+                    width: stuck ? 0 : "auto",
+                    marginLeft: stuck ? 0 : 8,
+                    opacity: stuck ? 0 : 1,
+                    filter: reduced || !stuck ? "blur(0px)" : "blur(6px)",
+                  }}
+                  transition={{
+                    duration: reduced ? 0 : 0.26,
+                    ease: [0.32, 0.72, 0, 1],
+                  }}
+                  className="t-brand overflow-hidden whitespace-nowrap"
+                >
+                  poggle
+                </motion.span>
+              </span>
+            </Link>
+            <nav aria-label="Main" className="hidden md:flex">
+              <DesktopLinks pathname={pathname} />
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-5">
+            <Link
+              href="/sign_in"
+              className="t-mk-nav focus-ring-canvas hidden rounded-4 px-4 py-3 text-ink-2 transition-colors duration-[var(--dur-1)] hover:text-ink focus-visible:outline-none md:inline-flex"
+            >
+              Sign in
+            </Link>
+            <CutButton href="/sign_in" className="hidden sm:inline-flex">
+              Start free
+            </CutButton>
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              aria-controls="mk-mobile-menu"
+              aria-label={open ? "Close menu" : "Open menu"}
+              className="focus-ring-canvas flex size-[36px] items-center justify-center rounded-6 text-ink transition-colors duration-[var(--dur-1)] hover:bg-state-hover focus-visible:outline-none md:hidden"
+            >
+              {open ? (
+                <X size={20} strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        <AnimatePresence>
+          {open ? (
+            <motion.div
+              id="mk-mobile-menu"
+              initial={reduced ? { opacity: 1 } : { height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
+              className="mx-auto mt-2 max-w-[1200px] overflow-hidden rounded-12 border border-border bg-raised shadow-elev-3 md:hidden"
+            >
+              <div className="flex flex-col p-6">
+                {NAV.map((item) => {
+                  const isOpen = accordion === item.id;
+                  if (!item.children) {
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => setOpen(false)}
+                        className="t-body-strong border-b border-hairline py-6 text-ink-2 transition-colors duration-[var(--dur-1)] hover:text-ink"
+                      >
+                        {item.title}
+                      </Link>
+                    );
+                  }
+                  return (
+                    <div key={item.id} className="border-b border-hairline">
+                      <button
+                        type="button"
+                        onClick={() => setAccordion(isOpen ? null : item.id)}
+                        aria-expanded={isOpen}
+                        className="t-body-strong flex w-full items-center justify-between py-6 text-ink-2 transition-colors duration-[var(--dur-1)] hover:text-ink"
+                      >
+                        {item.title}
+                        <ChevronDown
+                          size={18}
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                          className={cn(
+                            "transition-transform duration-[var(--dur-2)] ease-[var(--ease-move)]",
+                            isOpen && "rotate-180",
+                          )}
+                        />
+                      </button>
+                      <div
+                        className={cn(
+                          "grid transition-[grid-template-rows,opacity] duration-[var(--dur-2)] ease-[var(--ease-move)]",
+                          isOpen
+                            ? "grid-rows-[1fr] opacity-100"
+                            : "grid-rows-[0fr] opacity-0",
+                        )}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="flex flex-col gap-2 pb-5">
+                            <Link
+                              href={item.href}
+                              onClick={() => setOpen(false)}
+                              className="rounded-8 px-4 py-4 transition-colors duration-[var(--dur-1)] hover:bg-state-hover"
+                            >
+                              <span className="t-body-strong block text-ink">
+                                Overview
+                              </span>
+                            </Link>
+                            {item.children.map((child) => (
+                              <Link
+                                key={child.href}
+                                href={child.href}
+                                onClick={() => setOpen(false)}
+                                className="rounded-8 px-4 py-4 transition-colors duration-[var(--dur-1)] hover:bg-state-hover"
+                              >
+                                <span className="t-body-strong block text-ink">
+                                  {child.title}
+                                </span>
+                                <span className="t-caption block text-ink-3">
+                                  {child.description}
+                                </span>
+                              </Link>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <a
+                  href={GITHUB}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="t-body-strong border-b border-hairline py-6 text-ink-2 transition-colors duration-[var(--dur-1)] hover:text-ink"
+                >
+                  GitHub
+                </a>
+                <div className="flex flex-col gap-4 pt-6">
+                  <CutButton href="/sign_in">Start free</CutButton>
+                  <CutButton href="/sign_in" variant="outline">
+                    Sign in
+                  </CutButton>
+                </div>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </>
+  );
 }
 
-// Suppress unused import warning — Star is kept for potential use
-void Star;
+function DesktopLinks({ pathname }: { pathname: string }): ReactNode {
+  const [active, setActive] = useState<string | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const show = (id: string | null): void => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setActive(id);
+  };
+  const scheduleClose = (): void => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setActive(null), 120);
+  };
+
+  return (
+    <div
+      onMouseLeave={scheduleClose}
+      onMouseEnter={() => {
+        if (closeTimer.current) clearTimeout(closeTimer.current);
+      }}
+      className="relative flex items-center gap-2"
+    >
+      {NAV.map((item) => {
+        const current =
+          pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const base = cn(
+          "t-mk-nav focus-ring-canvas flex items-center gap-2 rounded-4 px-4 py-3 transition-colors duration-[var(--dur-1)] focus-visible:outline-none",
+          current || active === item.id
+            ? "text-ink"
+            : "text-ink-2 hover:text-ink",
+        );
+        if (!item.children) {
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              onMouseEnter={() => show(null)}
+              onFocus={() => show(null)}
+              aria-current={current ? "page" : undefined}
+              className={base}
+            >
+              {item.title}
+            </Link>
+          );
+        }
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            onMouseEnter={() => show(item.id)}
+            onFocus={() => show(item.id)}
+            aria-current={current ? "page" : undefined}
+            aria-expanded={active === item.id}
+            className={base}
+          >
+            {item.title}
+            <ChevronDown
+              size={14}
+              strokeWidth={1.5}
+              aria-hidden="true"
+              className={cn(
+                "transition-transform duration-[var(--dur-2)] ease-[var(--ease-move)]",
+                active === item.id && "rotate-180",
+              )}
+            />
+          </Link>
+        );
+      })}
+      <a
+        href={GITHUB}
+        target="_blank"
+        rel="noreferrer"
+        onMouseEnter={() => show(null)}
+        className="t-mk-nav focus-ring-canvas rounded-4 px-4 py-3 text-ink-2 transition-colors duration-[var(--dur-1)] hover:text-ink focus-visible:outline-none"
+      >
+        GitHub
+      </a>
+      <AnimatePresence>
+        {active ? <MegaMenu key={active} id={active} /> : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function MegaMenu({ id }: { id: string }): ReactNode {
+  const item = NAV.find((n) => n.id === id);
+  const reduced = useReducedMotion();
+  if (!item?.children) return null;
+  return (
+    <motion.div
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
+      transition={{ duration: 0.2, ease: [0.22, 0.61, 0.36, 1] }}
+      className={cn(
+        "absolute -left-4 top-[44px] origin-top-left rounded-12 border border-border bg-overlay p-2 shadow-elev-3",
+        item.promo ? "grid w-[680px] grid-cols-[1fr_232px] gap-2" : "w-[520px]",
+      )}
+    >
+      <div className="flex flex-col gap-1 rounded-8 bg-object p-2 ring-1 ring-hairline">
+        {item.children.map((child) => (
+          <Link
+            key={child.href}
+            href={child.href}
+            className="focus-ring group flex items-start gap-5 rounded-8 px-4 py-4 transition-colors duration-[var(--dur-1)] hover:bg-state-hover focus-visible:outline-none"
+          >
+            <span className="flex flex-col gap-1">
+              <span className="t-body-strong text-ink">{child.title}</span>
+              <span className="t-caption text-ink-3">{child.description}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+      {item.promo ? (
+        <Link
+          href={item.promo.href}
+          className="focus-ring group flex flex-col rounded-8 bg-object p-4 ring-1 ring-hairline transition-colors duration-[var(--dur-1)] hover:bg-state-hover focus-visible:outline-none"
+        >
+          <div className="flex min-h-[112px] flex-1 items-center justify-center text-ink">
+            <PromoArt />
+          </div>
+          <div className="flex flex-col gap-1 px-2 pb-1 pt-4">
+            <span className="t-body-strong text-ink">{item.promo.title}</span>
+            <span className="t-caption text-ink-3">
+              {item.promo.description}
+            </span>
+          </div>
+        </Link>
+      ) : null}
+    </motion.div>
+  );
+}
+
+/** header05's "docs" artwork, recoloured to currentColor: three stacked sheets. */
+function PromoArt(): ReactNode {
+  const w = 56;
+  const h = 74;
+  const fold = 13;
+  const doc = (x: number, y: number): string =>
+    `M ${x + 5} ${y} H ${x + w - fold} L ${x + w} ${y + fold} V ${y + h - 5} Q ${x + w} ${y + h} ${x + w - 5} ${y + h} H ${x + 5} Q ${x} ${y + h} ${x} ${y + h - 5} V ${y + 5} Q ${x} ${y} ${x + 5} ${y} Z`;
+  const foldPath = (x: number, y: number): string =>
+    `M ${x + w - fold} ${y} V ${y + fold} H ${x + w}`;
+  const layers = [
+    { x: 130, y: 30, op: 0.13, content: false },
+    { x: 108, y: 36, op: 0.26, content: false },
+    { x: 86, y: 42, op: 0.55, content: true },
+  ];
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 288 140"
+      className="h-auto w-full"
+      fill="none"
+      stroke="currentColor"
+    >
+      {layers.map((l, i) => (
+        <g key={i}>
+          <path
+            d={doc(l.x, l.y)}
+            fill="var(--surface-object)"
+            strokeOpacity={l.op}
+            strokeWidth={1.5}
+          />
+          <path d={foldPath(l.x, l.y)} strokeOpacity={l.op} strokeWidth={1.5} />
+          {l.content
+            ? [0, 1, 2].map((j) => (
+                <line
+                  key={j}
+                  x1={l.x + 11}
+                  y1={l.y + 30 + j * 12}
+                  x2={l.x + w - 11 - (j === 2 ? 12 : 0)}
+                  y2={l.y + 30 + j * 12}
+                  strokeOpacity={0.2}
+                  strokeWidth={1.4}
+                />
+              ))
+            : null}
+        </g>
+      ))}
+    </svg>
+  );
+}

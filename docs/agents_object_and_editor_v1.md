@@ -332,9 +332,55 @@ Box-local agents are accessed via `/app/agents/[agent_id]` regardless of where t
 
 ## Known limitations and follow-ons
 
-1. **True child file containment** requires an `agent_id` FK on the `files` table (DB migration). The current Children tab uses `object_links` as a foundation.
-2. **Source format immutability** is enforced at the service layer. Adding a format migration path requires careful versioning design.
-3. **No rollback** in the History tab. Add it in the versioning follow-on.
-4. **No bundle tab** for agents. The context bundle system currently targets notes. Extending it to agents is a follow-on.
-5. **Limited reusable agent link targets** — workspace-level reusable agents can only link to other workspace-level objects. Cross-box linking would require a different authorization model.
-6. **SKILL_AGENT_FORMATS** currently has 5 values (markdown, json, yaml, typescript, python). Extending to javascript/shell/xml requires a DB migration to update the CHECK constraint.
+1. **True child file containment** — DONE. Files and folders now carry
+   `parent_agent_id` FK columns (migration
+   `20260412000001_skill_agent_child_containment.sql`). The Children tab
+   continues to maintain `object_links` rows for the heterogeneous
+   semantic model in addition to the direct FK.
+2. **Reusable workspace agents can now own child folders** — DONE. The
+   same migration made `folders.box_id` nullable and added a direct
+   `workspace_id` column, so reusable agents (box_id = null) can own
+   workspace-level folders and files.
+3. **Source format immutability** is enforced at the service layer.
+   Adding a format migration path requires careful versioning design.
+4. **No rollback** in the History tab. Add it in the versioning
+   follow-on.
+5. **No bundle tab** for agents. The context bundle system currently
+   targets notes. Extending it to agents is a follow-on.
+6. **Limited reusable agent link targets** — workspace-level reusable
+   agents can only link to other workspace-level objects. Cross-box
+   linking would require a different authorization model.
+7. **SKILL_AGENT_FORMATS** is defined in the object constants module
+   with the current supported value set. Extending to additional
+   formats requires both the constant update and a DB migration to
+   update the CHECK constraint on `files.canonical_format`.
+
+## Branch-aware writes (v1.1)
+
+Agents are now branch-aware on their canonical editable source.
+When a draft branch is active, `saveAgentAction` routes through
+`updateAgentContentOnBranch`, which writes a new immutable
+`object_versions` row and upserts `branch_heads`. The canonical
+`agents` row is never touched until promote.
+
+Branch reads: `getAgentForWorkspace(.., branchId)` patches
+`source_content`, `content_bytes`, and `current_version_id` from
+the branch head when one exists. Agent-specific metadata
+(`agent_type`, `model_hint`, `system_prompt`, `description`,
+`tags`, `summary`, `status`, `is_reusable`) stays on main — the
+canonical source is the only versioned field and therefore the
+only branch-aware one.
+
+Child files of an agent now participate in the agent's **package
+draft state** on a branch. Editing a child file creates a
+branch_heads row whose `parent_agent_id` pins it to this agent's
+package. `description`, `tags`, `summary`, `agent_type`,
+`model_hint`, and `system_prompt` are all branch-aware via a
+`branch_package_metadata` overlay. The `/app/branches/[id]` page
+renders agent packages as grouped cards with canonical source +
+every child file + metadata-change rows. See
+[`docs/package_branch_state_for_skills_and_agents_v1.md`](package_branch_state_for_skills_and_agents_v1.md).
+
+Child folders inside an agent, adding / removing child files on a
+branch, and Agent → Skill reference changes are NOT yet
+branch-aware — all remain main-routed.

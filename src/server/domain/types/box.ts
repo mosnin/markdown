@@ -22,6 +22,20 @@ export interface Box {
   slug: string;
   description: string | null;
   status: BoxStatus;
+  /**
+   * Non-null when the box exists only on a draft branch. Cleared
+   * on promote; hard-deleted on discard. See
+   * docs/branch_local_structural_creation_v1.md.
+   */
+  branch_id: string | null;
+  agent_instructions: string | null;
+  is_public: boolean;
+  /**
+   * Monotonic counter mixed into the box's share token. Bumping it
+   * (via the privacy toggle or an explicit revoke) invalidates every
+   * previously issued share link. Defaults to 1. See src/lib/share_token.ts.
+   */
+  share_version: number;
   created_at: string;
   updated_at: string;
 }

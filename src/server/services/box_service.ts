@@ -31,15 +31,31 @@ export async function listBoxes(
 /**
  * Fetch a box by id, verifying it belongs to the given workspace.
  * Returns null if the box does not exist or belongs to a different workspace.
+ *
+ * When `branchId` is provided AND a branch metadata overlay exists
+ * for this box, the overlay's `name` / `description` fields patch
+ * the returned row. Branch-created boxes (branch_id already stamped
+ * on the row) are returned as-is — they do not need an overlay
+ * because they never hit main.
  */
 export async function getBoxForWorkspace(
   supabase: SupabaseClient,
   boxId: string,
-  workspaceId: string
+  workspaceId: string,
+  branchId: string | null = null
 ): Promise<Box | null> {
   const box = await getBoxById(supabase, boxId);
   if (!box || box.workspace_id !== workspaceId) return null;
-  return box;
+  if (!branchId) return box;
+  const { getBoxMetadataOverlay, applyBoxMetadataOverlay } = await import(
+    "./box_branch_metadata_service"
+  );
+  const overlay = await getBoxMetadataOverlay(supabase, branchId, boxId);
+  if (!overlay) return box;
+  return applyBoxMetadataOverlay(
+    box as unknown as Record<string, unknown>,
+    overlay
+  ) as unknown as Box;
 }
 
 export async function createBox(
@@ -72,8 +88,19 @@ export async function updateBox(
   userId: string,
   boxId: string,
   workspaceId: string,
-  changes: { name?: string; description?: string | null }
+  changes: {
+    name?: string;
+    description?: string | null;
+    agent_instructions?: string | null;
+  }
 ): Promise<Box | null> {
+  // Defense-in-depth: verify the box belongs to the caller's workspace
+  // before mutating. RLS would reject a cross-workspace update, but we
+  // want a deterministic service-layer error and avoid an unnecessary
+  // RPC.
+  const existing = await getBoxForWorkspace(supabase, boxId, workspaceId);
+  if (!existing) throw new Error("Box not found");
+
   const box = await repoUpdate(supabase, boxId, changes);
   if (!box) return null;
 

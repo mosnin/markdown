@@ -1,0 +1,31 @@
+{
+  "name": "Poggle — Shared memory for coding agents",
+  "short_name": "Poggle",
+  "description": "Watch your agents work, and hand the next one a brief when the current one runs out.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#7c3aed",
+  "categories": ["developer", "productivity"],
+  "icons": [
+    { "src": "/logo-symbol-light.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logo-symbol-light.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logo-symbol-light.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live timeline",
+      "short_name": "Live",
+      "url": "/app/live",
+      "description": "Watch every agent working right now"
+    },
+    {
+      "name": "Handoff briefs",
+      "short_name": "Briefs",
+      "url": "/app/briefs",
+      "description": "What the last agent handed over"
+    }
+  ]
+}
