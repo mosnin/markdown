@@ -1,7 +1,7 @@
 "use client"
 
 import { FC, ReactNode, useState } from "react"
-import { PlusIcon, XIcon } from "lucide-react"
+import { Add, Dismiss } from "@/components/jiggicons";
 import { motion } from "motion/react"
 
 import { cn } from "@/lib/utils"
@@ -131,7 +131,7 @@ const FamilyButtonContainer: FC<FamilyButtonContainerProps> = ({
               },
             }}
           >
-            <XIcon
+            <Dismiss animate="none"
               className={cn(
                 "h-7 w-7 text-cyan-100/30 dark:text-neutral-400/80 group-hover:text-neutral-500 transition-colors duration-200 "
               )}
@@ -153,7 +153,7 @@ const FamilyButtonContainer: FC<FamilyButtonContainerProps> = ({
               },
             }}
           >
-            <PlusIcon className="h-7 w-7 text-black dark:text-neutral-900" />
+            <Add animate="none" className="h-7 w-7 text-black dark:text-neutral-900" />
           </motion.div>
         )}
       </motion.div>

@@ -43,3 +43,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .claude/
+
+# Jiggicons components, rebuilt by scripts/sync-jiggicons.mjs from jiggicons.icons.json.
+# The paid drawings are licensed to the key holder and never committed.
+/src/components/jiggicons/

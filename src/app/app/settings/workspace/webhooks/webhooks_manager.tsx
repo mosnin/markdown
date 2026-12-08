@@ -1,19 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  AlertCircle,
-  AlertTriangle,
-  Check,
-  Copy,
-  Pause,
-  Play,
-  Plus,
-  Send,
-  ShieldCheck,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Add, Checkmark, Copy, Delete, Dismiss, ErrorCircle, Pause, Play, Send, ShieldCheckmark, Warning } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +23,7 @@ import {
   updateContentWebhookAction,
   type ContentWebhookRow,
 } from "./actions";
-import { SUPPORTED_EVENT_TYPES } from "@/server/services/content_webhook_service";
+import { SUPPORTED_EVENT_TYPES } from "@/server/domain/constants/content_webhook_constants";
 
 /**
  * Workspace admin surface for content webhooks.
@@ -92,9 +81,9 @@ export function ContentWebhooksManager({
           role={toast.kind === "ok" ? "status" : "alert"}
         >
           {toast.kind === "err" ? (
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <ErrorCircle animate="none" className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <ShieldCheck
+            <ShieldCheckmark animate="none"
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
               aria-hidden="true"
             />
@@ -106,7 +95,7 @@ export function ContentWebhooksManager({
             className="shrink-0 text-muted-foreground hover:text-foreground"
             aria-label="Dismiss"
           >
-            <X className="h-3 w-3" aria-hidden="true" />
+            <Dismiss className="h-3 w-3" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -116,7 +105,7 @@ export function ContentWebhooksManager({
           {rows.length} webhook{rows.length === 1 ? "" : "s"} configured
         </p>
         <Button size="sm" type="button" onClick={() => setCreateOpen(true)}>
-          <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+          <Add className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
           Add webhook
         </Button>
       </div>
@@ -339,7 +328,7 @@ function WebhookRow({
               className="text-destructive hover:text-destructive"
               title="Delete webhook"
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Delete className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -435,10 +424,10 @@ function WebhookRow({
                           )}
                         >
                           {d.status === "delivered" && (
-                            <Check className="mr-0.5 h-2.5 w-2.5" aria-hidden="true" />
+                            <Checkmark animate="none" className="mr-0.5 h-2.5 w-2.5" aria-hidden="true" />
                           )}
                           {d.status === "failed" && (
-                            <X className="mr-0.5 h-2.5 w-2.5" aria-hidden="true" />
+                            <Dismiss animate="none" className="mr-0.5 h-2.5 w-2.5" aria-hidden="true" />
                           )}
                           {d.status}
                         </Badge>
@@ -605,7 +594,7 @@ function SecretDialog({
 
   function copy() {
     if (!payload) return;
-    navigator.clipboard.writeText(payload.secret).catch(() => {});
+    navigator.clipboard.writeText(payload.secret).then(() => chime(Copy), () => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   }
@@ -618,7 +607,7 @@ function SecretDialog({
         </DialogHeader>
         <div className="space-y-3">
           <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Warning animate="none" className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <p>
               This is the only time you will see this secret. Store it in
               your webhook handler&apos;s environment; if you lose it,
@@ -668,7 +657,10 @@ function DeleteDialog({
     startTransition(async () => {
       const res = await deleteContentWebhookAction(row.id);
       if (!res.ok) onError(res.error);
-      else onConfirmed();
+      else {
+        chime(Delete);
+        onConfirmed();
+      }
     });
   }
 

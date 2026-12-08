@@ -12,7 +12,7 @@ export default defineConfig(
     {
       jsPlugins: [{ name: "design-system", specifier: "outtrue" }],
       categories: { correctness: "off" },
-      ignorePatterns: ["src/tests/**", "e2e/**", "scripts/**", "workers/**", "agent/**", "cli/**", "supabase/**"],
+      ignorePatterns: ["src/tests/**", "e2e/**", "scripts/**", "workers/**", "agent/**", "cli/**", "supabase/**", "src/components/jiggicons/**"],
       settings: {
         "design-system": {
           primitives: "src/components/ui",
@@ -26,6 +26,10 @@ export default defineConfig(
         // value. A step no pixel value divides keeps the rule reporting raw
         // lengths and colors without naming a replacement.
         "design-system/no-raw-values": ["error", { spacing: 1e9 }],
+        // Jiggicons are the layer below the primitives, and the icon library
+        // whose icon-only buttons need a name.
+        "design-system/one-way-imports": ["error", { layers: ["src/components/jiggicons", "src/components/ui", "src/components", "src/app"] }],
+        "design-system/icon-button-label": ["error", { libraries: ["@/components/jiggicons", "jiggicons-react"] }],
       },
     },
     baseline,

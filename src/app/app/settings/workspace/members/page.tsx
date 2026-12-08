@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { canAdmin } from "@/server/auth/require_role";
 import { createClient } from "@/lib/supabase/server";

@@ -1,11 +1,5 @@
-import {
-  Funnel,
-  Inbox,
-  Lock,
-  Search,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { Filter, Lock, MailInbox, Search, Warning } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +22,7 @@ export type EmptyVariant =
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 interface VariantSpec {
-  icon: LucideIcon;
+  icon: JiggiconComponent;
   /** 48px for a state about the object; 32px when the data merely did not match. */
   size: 48 | 32;
   tile: string;
@@ -36,12 +30,12 @@ interface VariantSpec {
 }
 
 const VARIANT: Record<EmptyVariant, VariantSpec> = {
-  never: { icon: Inbox, size: 48, tile: "bg-inset", glyph: "text-ink-3" },
-  filtered: { icon: Funnel, size: 32, tile: "bg-inset", glyph: "text-ink-3" },
+  never: { icon: MailInbox, size: 48, tile: "bg-inset", glyph: "text-ink-3" },
+  filtered: { icon: Filter, size: 32, tile: "bg-inset", glyph: "text-ink-3" },
   search: { icon: Search, size: 32, tile: "bg-inset", glyph: "text-ink-3" },
   // The one tinted tile: an error is a status, so it earns its wash (§4.6.10).
   error: {
-    icon: TriangleAlert,
+    icon: Warning,
     size: 48,
     tile: "bg-critical-wash",
     glyph: "text-critical-text",
@@ -51,7 +45,7 @@ const VARIANT: Record<EmptyVariant, VariantSpec> = {
 
 export interface EmptyStateProps {
   /** Overrides the variant's default glyph with the object's own type marker. */
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   /** Names the object and its verb: `No revisions yet`, `No agent keys issued`. */
   title: string;
   /** What will appear here and why. For `error`, the id in `t-mono-hash`. */

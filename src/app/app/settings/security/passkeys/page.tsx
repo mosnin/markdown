@@ -1,4 +1,4 @@
-import { Fingerprint } from "lucide-react";
+import { Fingerprint } from "@/components/jiggicons";
 import {
   Card,
   CardContent,
@@ -40,7 +40,7 @@ export default async function PasskeysPage() {
           <Card>
             <CardHeader className="px-6 pt-6 pb-4">
               <div className="flex items-center gap-2">
-                <Fingerprint className="h-5 w-5 text-muted-foreground" />
+                <Fingerprint animate="none" className="h-5 w-5 text-muted-foreground" />
                 <CardTitle className="text-base font-semibold">
                   Registered passkeys
                 </CardTitle>

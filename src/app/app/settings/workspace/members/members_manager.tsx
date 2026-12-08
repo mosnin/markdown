@@ -1,13 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  Clock,
-  Mail,
-  Shield,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { Clock, Dismiss, Mail, PersonAdd, Shield } from "@/components/jiggicons";
 import {
   Card,
   CardContent,
@@ -280,7 +274,7 @@ function InvitationRow({
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
-        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+        <Mail animate="none" className="h-3.5 w-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-foreground">
@@ -291,7 +285,7 @@ function InvitationRow({
             {invitation.role}
           </Badge>
           <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-            <Clock className="h-3 w-3" aria-hidden="true" />
+            <Clock animate="none" className="h-3 w-3" aria-hidden="true" />
             {isExpired ? "Expired" : `Expires ${expiresAt.toLocaleDateString()}`}
           </span>
         </div>
@@ -310,7 +304,7 @@ function InvitationRow({
         aria-label={`Revoke invitation for ${invitation.email}`}
         className="text-muted-foreground hover:text-destructive"
       >
-        <X className="h-4 w-4" aria-hidden="true" />
+        <Dismiss className="h-4 w-4" aria-hidden="true" />
       </Button>
     </li>
   );
@@ -378,7 +372,7 @@ function MemberRow({
       </div>
       {member.is_owner ? (
         <Badge variant="secondary" className="gap-1">
-          <Shield className="h-3 w-3" aria-hidden="true" />
+          <Shield animate="none" className="h-3 w-3" aria-hidden="true" />
           Owner
         </Badge>
       ) : canEdit ? (
@@ -407,7 +401,7 @@ function MemberRow({
             aria-label={`Remove ${member.email ?? "user"}`}
             className="text-muted-foreground hover:text-destructive"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <Dismiss className="h-4 w-4" aria-hidden="true" />
           </Button>
         </>
       ) : (

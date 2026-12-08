@@ -117,6 +117,46 @@ export async function listRecentEventsForProject(
 }
 
 /**
+ * A project's deliberate notes (decisions, blockers, questions, notes), newest
+ * first, with only the columns the file-notes index needs.
+ *
+ * Newest first: a decision from yesterday beats a louder one from last month,
+ * and the scan is bounded by `limit`, so recency decides what survives. Rows
+ * without files are dropped by the caller.
+ */
+export async function listProjectFileNoteEvents(
+  client: SupabaseClient,
+  projectId: string,
+  options: { types: readonly string[]; minImportance: number; limit: number }
+): Promise<
+  Array<
+    Pick<
+      SessionEvent,
+      "session_id" | "sequence" | "event_type" | "summary" | "files" | "importance" | "occurred_at"
+    >
+  >
+> {
+  const { data, error } = await client
+    .from("session_events")
+    .select("session_id, sequence, event_type, summary, files, importance, occurred_at")
+    .eq("project_id", projectId)
+    .gte("importance", options.minImportance)
+    .in("event_type", [...options.types])
+    .order("occurred_at", { ascending: false })
+    .limit(options.limit);
+
+  if (error) {
+    throw new RepositoryError(`Failed to list file note events: ${error.message}`);
+  }
+  return (data ?? []) as Array<
+    Pick<
+      SessionEvent,
+      "session_id" | "sequence" | "event_type" | "summary" | "files" | "importance" | "occurred_at"
+    >
+  >;
+}
+
+/**
  * The salient events of a session, newest first.
  *
  * Ordered by importance before recency: the decision made an hour ago matters

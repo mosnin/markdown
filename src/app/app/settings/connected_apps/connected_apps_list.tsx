@@ -2,14 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Image from "next/image";
-import {
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Delete, Open, ShieldCheckmark, ShieldError } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -205,12 +199,12 @@ function AppRow({
               <p className="truncate text-sm font-semibold">{row.client_name}</p>
               {row.is_first_party ? (
                 <Badge variant="success" className="gap-1 text-[10px]">
-                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  <ShieldCheckmark animate="none" className="h-3 w-3" aria-hidden="true" />
                   First-party
                 </Badge>
               ) : (
                 <Badge variant="warning" className="gap-1 text-[10px]">
-                  <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                  <ShieldError animate="none" className="h-3 w-3" aria-hidden="true" />
                   Third-party
                 </Badge>
               )}
@@ -227,7 +221,7 @@ function AppRow({
                   className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground"
                 >
                   Homepage
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <Open className="h-3 w-3" aria-hidden="true" />
                 </a>
               )}
             </div>
@@ -344,7 +338,7 @@ function AppRow({
               className="shrink-0 text-muted-foreground hover:text-destructive"
               aria-label={`Revoke access for ${row.client_name}`}
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <Delete className="h-4 w-4" aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -372,7 +366,10 @@ function ConfirmRevokeDialog({
     if (!row) return;
     startTransition(async () => {
       const res = await revokeConnectedAppByConsentAction(row.consent_id);
-      if (res.ok) onConfirmed(res.data.tokens_revoked);
+      if (res.ok) {
+        chime(Delete);
+        onConfirmed(res.data.tokens_revoked);
+      }
       else onError(res.error);
     });
   }

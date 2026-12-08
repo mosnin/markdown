@@ -94,6 +94,10 @@ function makeClient(): SupabaseClient {
           return builder;
         },
         lt: () => builder,
+        in: (col: string, vals: unknown[]) => {
+          rows = rows.filter((r) => vals.includes(r[col]));
+          return builder;
+        },
         is: (col: string, val: unknown) => {
           rows = rows.filter((r) => (r[col] ?? null) === val);
           return builder;
@@ -460,6 +464,148 @@ describe("checkIn", () => {
     await expect(
       checkIn(makeClient(), "someone-else", ME)
     ).rejects.toThrow(/not found/i);
+  });
+
+  it("warns me across machines: a relative claim against an absolute edit", async () => {
+    // My claim was made from a laptop, the peer's edit came from a CI runner
+    // through an old shim that sends absolute paths. Same file, so I am told.
+    tables.agent_sessions.push(
+      session({ id: PEER, external_id: "ci-peer", agent_tool: "codex", account_label: "ci" })
+    );
+    tables.project_claims.push({
+      session_id: ME,
+      project_id: PROJECT,
+      resource: "src/charges",
+      intent: "adding idempotency",
+      released_at: null,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    });
+    tables.session_events.push(
+      {
+        session_id: PEER,
+        project_id: PROJECT,
+        event_type: "file_edit",
+        summary: "Edit on the CI runner",
+        importance: 3,
+        files: ["/srv/ci/repo/src/charges/create.ts"],
+        occurred_at: "2026-09-09T10:31:00.000Z",
+        created_at: "2026-09-09T10:31:00.000Z",
+      },
+      {
+        session_id: PEER,
+        project_id: PROJECT,
+        event_type: "file_edit",
+        summary: "Edit on a sibling",
+        importance: 3,
+        files: ["/srv/ci/repo/src/charges_old.ts"],
+        occurred_at: "2026-09-09T10:32:00.000Z",
+        created_at: "2026-09-09T10:32:00.000Z",
+      }
+    );
+
+    const result = await checkIn(makeClient(), WORKSPACE, ME);
+
+    const edited = result.conflicts.filter((c) => c.reason === "someone_edited_my_claim");
+    expect(edited.map((c) => c.resource)).toEqual(["/srv/ci/repo/src/charges/create.ts"]);
+  });
+
+  it("stores a claim inside my working directory relative to the repository", async () => {
+    tables.agent_sessions[0].cwd = "~/code/repo";
+
+    await checkIn(makeClient(), WORKSPACE, ME, {
+      claim: [{ resource: "/home/ada/code/repo/src/charges/create.ts" }],
+      release: ["/home/ada/code/repo/src/old.ts"],
+    });
+
+    expect(rpcCalls.find((c) => c.fn === "claim_resources")!.args.p_resources).toEqual([
+      expect.objectContaining({ resource: "src/charges/create.ts" }),
+    ]);
+    expect(rpcCalls.find((c) => c.fn === "release_claims")!.args.p_resources).toEqual([
+      "src/old.ts",
+    ]);
+  });
+
+  it("warns me when a peer in another checkout edits a file I claimed by absolute path", async () => {
+    // I claim from /home/ada/code/repo; the peer works in /srv/ci/repo with a
+    // current shim. Both land on src/charges/create.ts, so the warning fires.
+    tables.agent_sessions[0].cwd = "~/code/repo";
+    tables.agent_sessions.push(
+      session({ id: PEER, external_id: "ci-peer", agent_tool: "codex", account_label: "ci" })
+    );
+
+    await checkIn(makeClient(), WORKSPACE, ME, {
+      claim: [{ resource: "/home/ada/code/repo/src/charges/create.ts" }],
+    });
+    tables.session_events.push({
+      session_id: PEER,
+      project_id: PROJECT,
+      event_type: "file_edit",
+      summary: "Edit: src/charges/create.ts",
+      importance: 3,
+      files: ["src/charges/create.ts"],
+      occurred_at: "2099-01-01T00:00:00.000Z",
+      created_at: "2099-01-01T00:00:00.000Z",
+    });
+
+    const result = await checkIn(makeClient(), WORKSPACE, ME);
+
+    expect(
+      result.conflicts.filter((c) => c.reason === "someone_edited_my_claim").map((c) => c.resource)
+    ).toEqual(["src/charges/create.ts"]);
+  });
+
+  it("hands back what earlier agents noted on the files I claim", async () => {
+    tables.agent_sessions.push(
+      session({
+        id: PEER,
+        external_id: "codex-peer",
+        agent_tool: "codex",
+        account_label: "plan-b",
+        status: "ended",
+        end_reason: "usage_capped",
+        cwd: "~/work/repo",
+      })
+    );
+    tables.session_events.push(
+      {
+        session_id: PEER,
+        sequence: 7,
+        project_id: PROJECT,
+        event_type: "decision",
+        summary: "Charges are idempotent on the request id; do not add a second key",
+        importance: 5,
+        files: ["~/work/repo/src/charges/create.ts"],
+        occurred_at: "2026-09-08T10:00:00.000Z",
+        created_at: "2026-09-08T10:00:00.000Z",
+      },
+      {
+        session_id: ME,
+        sequence: 2,
+        project_id: PROJECT,
+        event_type: "note",
+        summary: "my own note",
+        importance: 3,
+        files: ["src/charges/create.ts"],
+        occurred_at: "2026-09-09T09:30:00.000Z",
+        created_at: "2026-09-09T09:30:00.000Z",
+      }
+    );
+
+    const result = await checkIn(makeClient(), WORKSPACE, ME, {
+      claim: [{ resource: "src/charges/" }, { resource: "src/unrelated.ts" }],
+    });
+
+    expect(result.file_notes).toHaveLength(1);
+    expect(result.file_notes[0].resource).toBe("src/charges");
+    expect(result.file_notes[0].notes.map((n) => n.summary)).toEqual([
+      "Charges are idempotent on the request id; do not add a second key",
+    ]);
+    expect(result.file_notes[0].notes[0].agent_label).toBe("codex (plan-b)");
+  });
+
+  it("carries no file notes when nothing is claimed", async () => {
+    const result = await checkIn(makeClient(), WORKSPACE, ME);
+    expect(result.file_notes).toEqual([]);
   });
 
   it("suggests checking in well before claims expire", () => {

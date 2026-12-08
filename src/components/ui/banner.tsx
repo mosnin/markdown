@@ -1,12 +1,5 @@
-import {
-  Bot,
-  CircleCheck,
-  CircleDashed,
-  Info,
-  OctagonAlert,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { Bot, CheckmarkCircle, CircleDashes, ErrorCircle, Info, Warning } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -36,22 +29,22 @@ export type BannerRole =
  */
 const ROLE: Record<
   BannerRole,
-  { icon: LucideIcon; ground: string; bar: string; glyph: string }
+  { icon: JiggiconComponent; ground: string; bar: string; glyph: string }
 > = {
   positive: {
-    icon: CircleCheck,
+    icon: CheckmarkCircle,
     ground: "bg-positive-wash border-positive-border",
     bar: "before:bg-positive",
     glyph: "text-positive-text",
   },
   caution: {
-    icon: TriangleAlert,
+    icon: Warning,
     ground: "bg-caution-wash border-caution-border",
     bar: "before:bg-caution",
     glyph: "text-caution-text",
   },
   critical: {
-    icon: OctagonAlert,
+    icon: ErrorCircle,
     ground: "bg-critical-wash border-critical-border",
     bar: "before:bg-critical",
     glyph: "text-critical-text",
@@ -69,7 +62,7 @@ const ROLE: Record<
     glyph: "text-info-text",
   },
   neutral: {
-    icon: CircleDashed,
+    icon: CircleDashes,
     ground: "bg-neutral-wash border-neutral-border",
     bar: "before:bg-neutral",
     glyph: "text-neutral-text",

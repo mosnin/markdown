@@ -2,7 +2,7 @@ import { type Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWorkspaceBySlug, listPublicBoxesByWorkspace } from "@/server/repositories/box_repository";
-import { Box } from "lucide-react";
+import { Box } from "@/components/jiggicons";
 import Link from "next/link";
 
 interface PageProps {
@@ -71,7 +71,7 @@ export default async function UserProfilePage({ params }: PageProps) {
           </p>
           {publicBoxes.map((box) => (
             <div key={box.id} className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
-              <Box className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+              <Box animate="none" className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-foreground">{box.name}</p>
                 {box.description && (

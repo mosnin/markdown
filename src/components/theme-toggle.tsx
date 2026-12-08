@@ -1,14 +1,14 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Desktop, WeatherMoon, WeatherSunny } from "@/components/jiggicons";
 import { useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 const OPTIONS = [
-  { value: "light", label: "Light", Icon: Sun },
-  { value: "system", label: "System", Icon: Monitor },
-  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "light", label: "Light", Icon: WeatherSunny },
+  { value: "system", label: "System", Icon: Desktop },
+  { value: "dark", label: "Dark", Icon: WeatherMoon },
 ] as const;
 
 /**

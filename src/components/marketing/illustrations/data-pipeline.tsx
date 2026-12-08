@@ -3,7 +3,7 @@
 import gsap from "gsap";
 import { cn } from "@/lib/utils";
 import { useGSAP } from "@gsap/react";
-import { Check, ClipboardPaste, GitBranch, Loader } from "lucide-react";
+import { Branch, Checkmark, ClipboardPaste, SpinnerArc } from "@/components/jiggicons";
 import React, { useRef } from "react";
 import { FitScale, usePrefersReducedMotion } from "./fit-scale";
 
@@ -148,7 +148,7 @@ export function DataPipeline({ className }: { className?: string }) {
           <div className="flex h-[129px] w-[180px] flex-col divide-y divide-hairline overflow-hidden rounded-6 border border-border">
             <div className="flex items-center gap-3 bg-inset px-2 py-3">
               <span ref={spinnerRef} className="flex">
-                <Loader className="size-[14px] text-ink-2" />
+                <SpinnerArc animate="none" className="size-[14px] text-ink-2" />
               </span>
               <p className="t-mk-ill-12 text-ink-2">Paste</p>
             </div>
@@ -187,7 +187,7 @@ export function DataPipeline({ className }: { className?: string }) {
 
           <GlowingBox
             icon={
-              <GitBranch className="size-[28px] text-ink-2" strokeWidth={1.5} />
+              <Branch className="size-[28px] text-ink-2" strokeWidth={1.5} />
             }
             glowRef={secondGlowRef}
           />
@@ -247,7 +247,7 @@ function ProgressStep({
           ref={checkRef}
           className="absolute inset-0 flex items-center justify-center text-ink-inverse opacity-0"
         >
-          <Check className="size-[8px]" strokeWidth={3} />
+          <Checkmark animate="none" className="size-[8px]" strokeWidth={3} />
         </div>
       </div>
     </div>

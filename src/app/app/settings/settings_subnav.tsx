@@ -2,26 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  AppWindow,
-  ArrowLeft,
-  ArrowRightLeft,
-  BarChart3,
-  Bell,
-  Building2,
-  Code2,
-  CreditCard,
-  Fingerprint,
-  GitBranch,
-  Key,
-  KeyRound,
-  Mail,
-  Palette,
-  Shield,
-  Sparkles,
-  User,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, ArrowSwap, Bell, Branch, Building, Code, DataBarVertical, Fingerprint, Key, Mail, Palette, Payment, People, Person, Search, Shield, Window } from "@/components/jiggicons";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
@@ -40,9 +21,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
  */
 
 const accountNav = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "workspace", label: "Workspace", icon: Building2 },
-  { id: "billing", label: "Billing & Plans", icon: CreditCard },
+  { id: "profile", label: "Profile", icon: Person },
+  { id: "workspace", label: "Workspace", icon: Building },
+  { id: "billing", label: "Billing & Plans", icon: Payment },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "connections", label: "Connections", icon: Key },
@@ -52,10 +33,10 @@ const accountNav = [
 const developerNav = [
   // First in the list deliberately: without a relay key nothing is captured,
   // so this is the setting a new workspace needs before any other.
-  { href: "/app/settings/relay_keys", label: "Relay keys", subLabel: "Credentials your agents' hooks use", icon: KeyRound },
-  { href: "/app/settings/oauth_clients", label: "OAuth Clients", subLabel: "Apps you've registered", icon: Code2 },
-  { href: "/app/settings/connected_apps", label: "Connected Apps", subLabel: "Apps with access to your workspace", icon: AppWindow },
-  { href: "/app/settings/connections/migration", label: "Legacy migration", subLabel: "Migrate csk_v1_ tokens to OAuth", icon: ArrowRightLeft },
+  { href: "/app/settings/relay_keys", label: "Relay keys", subLabel: "Credentials your agents' hooks use", icon: Key },
+  { href: "/app/settings/oauth_clients", label: "OAuth Clients", subLabel: "Apps you've registered", icon: Code },
+  { href: "/app/settings/connected_apps", label: "Connected Apps", subLabel: "Apps with access to your workspace", icon: Window },
+  { href: "/app/settings/connections/migration", label: "Legacy migration", subLabel: "Migrate csk_v1_ tokens to OAuth", icon: ArrowSwap },
 ];
 
 const operatorNav = [
@@ -63,10 +44,10 @@ const operatorNav = [
 ];
 
 const workspaceAdminNav = [
-  { href: "/app/analytics", label: "Analytics", subLabel: "Workspace health & content metrics", icon: BarChart3 },
-  { href: "/app/settings/workspace/members", label: "Members", subLabel: "Invite & manage team members", icon: Users },
-  { href: "/app/settings/workspace/branch_retention", label: "Branch retention", subLabel: "Auto-discard idle branches", icon: GitBranch },
-  { href: "/app/settings/workspace/semantic_search", label: "Semantic search", subLabel: "Reindex vector embeddings", icon: Sparkles },
+  { href: "/app/analytics", label: "Analytics", subLabel: "Workspace health & content metrics", icon: DataBarVertical },
+  { href: "/app/settings/workspace/members", label: "Members", subLabel: "Invite & manage team members", icon: People },
+  { href: "/app/settings/workspace/branch_retention", label: "Branch retention", subLabel: "Auto-discard idle branches", icon: Branch },
+  { href: "/app/settings/workspace/semantic_search", label: "Semantic search", subLabel: "Reindex vector embeddings", icon: Search },
 ];
 
 const securityNav = [
@@ -145,7 +126,7 @@ export function SettingsSubnav({ hidden = [] }: { hidden?: string[] }) {
                         active && "bg-accent/60 text-foreground"
                       )}
                     >
-                      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <Icon variant={active ? "solid" : "outline"} className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                       <span className="flex min-w-0 flex-col leading-tight">
                         <span className="truncate">{label}</span>
                         <span className="truncate text-[10px] text-foreground/40">

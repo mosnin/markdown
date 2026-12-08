@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Copy, Plus, RefreshCcw, ShieldCheck, Trash2, X } from "lucide-react";
+import { Add, ArrowSync, Copy, Delete, Dismiss, ShieldCheckmark } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -92,7 +93,7 @@ export function DeveloperAppsSection() {
             {rows ? `${rows.length} app${rows.length === 1 ? "" : "s"} registered` : loading ? "Loading…" : "—"}
           </p>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+            <Add className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
             Register app
           </Button>
         </div>
@@ -169,7 +170,7 @@ function AppRow({ row, onDeleted }: { row: DeveloperAppRow; onDeleted: () => voi
           <p className="truncate text-sm font-medium">{row.name}</p>
           {row.is_first_party && (
             <Badge variant="secondary" className="gap-1 text-[10px] font-normal">
-              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              <ShieldCheckmark animate="none" className="h-3 w-3" aria-hidden="true" />
               First-party
             </Badge>
           )}
@@ -206,7 +207,7 @@ function AppRow({ row, onDeleted }: { row: DeveloperAppRow; onDeleted: () => voi
               aria-label={`Rotate secret for ${row.name}`}
               className="text-muted-foreground hover:text-foreground"
             >
-              <RefreshCcw className="h-4 w-4" aria-hidden="true" />
+              <ArrowSync className="h-4 w-4" aria-hidden="true" />
             </Button>
           )}
           <Button
@@ -218,7 +219,7 @@ function AppRow({ row, onDeleted }: { row: DeveloperAppRow; onDeleted: () => voi
             aria-label={`Delete ${row.name}`}
             className="text-muted-foreground hover:text-destructive"
           >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            <Delete className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
       )}
@@ -456,6 +457,7 @@ function CopyBlock({ value }: { value: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
+      chime(Copy);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -473,7 +475,7 @@ function CopyBlock({ value }: { value: string }) {
         aria-label="Copy"
         className="shrink-0 size-7 p-0"
       >
-        {copied ? <X className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied ? <Dismiss className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       </Button>
     </div>
   );

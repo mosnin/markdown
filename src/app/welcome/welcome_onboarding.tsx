@@ -3,14 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import * as m from "motion/react-m";
-import {
-  Sparkles,
-  Terminal,
-  BatteryLow,
-  FileText,
-  Radio,
-  Check,
-} from "lucide-react";
+import { Agents, Battery1, Checkmark, DocumentText, Radio, Terminal } from "@/components/jiggicons";
+import { Mark } from "@/components/brand/logo";
 
 import { Onboarding } from "@/components/ui/onboarding";
 import { cn } from "@/lib/utils";
@@ -57,7 +51,7 @@ export function WelcomeOnboarding() {
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 font-display text-sm tracking-tight text-foreground">
               <span className="flex size-6 items-center justify-center rounded-lg bg-violet-500/15 text-violet-400">
-                <Sparkles className="size-3.5" aria-hidden="true" />
+                <Mark size={14} />
               </span>
               Poggle
             </span>
@@ -72,34 +66,34 @@ export function WelcomeOnboarding() {
           <div className="min-h-[19rem]">
             <Onboarding.Step step={1}>
               <Slide
-                icon={<Sparkles className="size-6" aria-hidden="true" />}
+                icon={<Agents animate="mount" className="size-6" aria-hidden="true" />}
                 title="Welcome to Poggle"
                 body="Shared memory for your coding agents. When one runs out of plan, the next one starts knowing what happened."
               >
-                <FactRow icon={<Terminal className="size-4" />} label="Works with Claude Code, Codex, and any CLI" />
-                <FactRow icon={<Radio className="size-4" />} label="Captures automatically once hooks are installed" />
+                <FactRow icon={<Terminal animate="none" className="size-4" />} label="Works with Claude Code, Codex, and any CLI" />
+                <FactRow icon={<Radio animate="none" className="size-4" />} label="Captures automatically once hooks are installed" />
               </Slide>
             </Onboarding.Step>
 
             <Onboarding.Step step={2}>
               <Slide
-                icon={<BatteryLow className="size-6" aria-hidden="true" />}
+                icon={<Battery1 animate="mount" className="size-6" aria-hidden="true" />}
                 title="One runs out. The next carries on."
                 body="Poggle logs what each agent decided, tried and got stuck on — then assembles that into a brief the next agent reads on its first turn."
               >
-                <LoopRow n={1} icon={<Radio className="size-4" />} label="Agents log as they work" />
-                <LoopRow n={2} icon={<BatteryLow className="size-4" />} label="One hits its usage limit" />
-                <LoopRow n={3} icon={<FileText className="size-4" />} label="The next one gets the brief" />
+                <LoopRow n={1} icon={<Radio animate="none" className="size-4" />} label="Agents log as they work" />
+                <LoopRow n={2} icon={<Battery1 animate="none" className="size-4" />} label="One hits its usage limit" />
+                <LoopRow n={3} icon={<DocumentText animate="none" className="size-4" />} label="The next one gets the brief" />
               </Slide>
             </Onboarding.Step>
 
             <Onboarding.Step step={3}>
               <Slide
-                icon={<Terminal className="size-6" aria-hidden="true" />}
+                icon={<Terminal animate="mount" className="size-6" aria-hidden="true" />}
                 title="Let's capture your first session."
                 body="We'll drop you into your workspace with a short checklist: create a relay key, run poggle init in a repository, and start an agent."
               >
-                <FactRow tone="emerald" icon={<Check className="size-4" />} label="Free to start — no credit card" />
+                <FactRow tone="emerald" icon={<Checkmark animate="none" className="size-4" />} label="Free to start — no credit card" />
               </Slide>
             </Onboarding.Step>
           </div>

@@ -11,7 +11,7 @@
 | Framework | Next.js App Router | Server + client components, server actions |
 | Styling | Tailwind CSS v4 | `@tailwindcss/postcss`, no config file — all in CSS |
 | Components | shadcn/ui + Base UI | Headless primitives via `@base-ui/react` |
-| Icons | `lucide-react` + `hugeicons-react` | Standard sizes: 3, 3.5, 4, 5 (w/h in Tailwind units) |
+| Icons | Jiggicons (`@/components/jiggicons`, built by `scripts/sync-jiggicons.mjs`, never committed) | Standard sizes: 3, 3.5, 4, 5 (w/h in Tailwind units). Outline by default, solid when active. Sparkle and lightning icons are banned (`src/tests/unit/icon_guard.test.ts`) |
 | Fonts | Geist Sans + Geist Mono | OpenType features: `cv11`, `ss01`, `ss02` |
 | Animation | `motion/react` (Motion v12) | `LazyMotion + domAnimation` bundle, `MotionConfig reducedMotion="user"` |
 | Theme | `next-themes` | Attribute-based dark mode class |

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Clock } from "lucide-react"
+import { Clock } from "@/components/jiggicons";
 
 import { cn } from "@/lib/utils"
 

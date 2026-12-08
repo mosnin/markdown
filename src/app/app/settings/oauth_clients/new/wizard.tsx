@@ -3,15 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { z } from "zod";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Copy,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { Add, ArrowLeft, ArrowRight, Checkmark, Copy, Delete, Warning } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -317,7 +310,7 @@ function WizardStepper({ current }: { current: Step }) {
               )}
               aria-current={active ? "step" : undefined}
             >
-              {done ? <Check className="h-3 w-3" aria-hidden="true" /> : i + 1}
+              {done ? <Checkmark animate="none" className="h-3 w-3" aria-hidden="true" /> : i + 1}
             </span>
             <span className={cn(active && "text-foreground font-medium")}>
               {labels[s]}
@@ -485,7 +478,7 @@ function RedirectsStep(props: {
                     aria-label="Remove redirect URI"
                     className="size-8 p-0"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Delete className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </div>
                 {err && (
@@ -507,7 +500,7 @@ function RedirectsStep(props: {
           onClick={add}
           className="w-fit"
         >
-          <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+          <Add className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
           Add another
         </Button>
       </CardContent>
@@ -603,7 +596,7 @@ function ScopesStep(props: {
             className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning"
             role="status"
           >
-            <AlertTriangle
+            <Warning animate="none"
               className="mt-0.5 h-3.5 w-3.5 shrink-0"
               aria-hidden="true"
             />
@@ -689,7 +682,7 @@ function ReviewStep(props: {
           </div>
           {props.hasWriteScope && (
             <p className="mt-2 flex items-start gap-2 text-xs text-warning">
-              <AlertTriangle
+              <Warning animate="none"
                 className="mt-0.5 h-3.5 w-3.5 shrink-0"
                 aria-hidden="true"
               />
@@ -764,7 +757,7 @@ function CredentialsStep({
             </p>
             <CopyBlock value={app.client_secret} />
             <p className="mt-2 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
-              <AlertTriangle
+              <Warning animate="none"
                 className="mt-0.5 h-3.5 w-3.5 shrink-0"
                 aria-hidden="true"
               />
@@ -866,6 +859,7 @@ function CopyBlock({ value }: { value: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
+      chime(Copy);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {

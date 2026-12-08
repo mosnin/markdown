@@ -1,7 +1,7 @@
 "use client";
 
 import { Command as CommandPrimitive } from "cmdk";
-import { Search } from "lucide-react";
+import { Search } from "@/components/jiggicons";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -73,7 +73,7 @@ const CommandInput = React.forwardRef<
     className="flex items-center border-b border-input px-5"
     cmdk-input-wrapper=""
   >
-    <Search
+    <Search animate="none"
       className="me-3 h-4 w-4 text-muted-foreground/80"
       strokeWidth={2}
       aria-hidden="true"

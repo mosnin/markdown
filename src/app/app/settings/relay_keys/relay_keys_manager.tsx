@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, Copy, KeyRound, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowClockwise, Checkmark, Copy, Delete, Key, Warning } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +64,7 @@ function RevealedKey({
   async function copy(text: string, which: "token" | "command") {
     try {
       await navigator.clipboard.writeText(text);
+      chime(Copy);
       setCopied(which);
       setTimeout(() => setCopied(null), 2000);
     } catch {
@@ -75,7 +77,7 @@ function RevealedKey({
   return (
     <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4">
       <div className="flex items-start gap-2">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+        <Warning animate="none" className="mt-0.5 size-4 shrink-0 text-amber-600" />
         <div className="min-w-0 flex-1 space-y-3">
           <div>
             <p className="text-sm font-medium text-foreground">
@@ -98,7 +100,7 @@ function RevealedKey({
               aria-label="Copy relay key"
             >
               {copied === "token" ? (
-                <Check className="size-3.5" />
+                <Checkmark className="size-3.5" />
               ) : (
                 <Copy className="size-3.5" />
               )}
@@ -120,7 +122,7 @@ function RevealedKey({
                 aria-label="Copy install command"
               >
                 {copied === "command" ? (
-                  <Check className="size-3.5" />
+                  <Checkmark className="size-3.5" />
                 ) : (
                   <Copy className="size-3.5" />
                 )}
@@ -235,7 +237,7 @@ export function RelayKeysManager({ initialKeys, apiUrl }: Props) {
             className="max-w-sm"
           />
           <Button onClick={handleCreate} disabled={pending}>
-            <KeyRound className="mr-1.5 size-3.5" />
+            <Key className="mr-1.5 size-3.5" />
             Create key
           </Button>
         </div>
@@ -291,7 +293,7 @@ export function RelayKeysManager({ initialKeys, apiUrl }: Props) {
                   onClick={() => handleRotate(key.connection_id)}
                   title="Replace the secret, keep the key"
                 >
-                  <RotateCw className="size-3.5" />
+                  <ArrowClockwise className="size-3.5" />
                 </Button>
                 <Button
                   size="sm"
@@ -301,7 +303,7 @@ export function RelayKeysManager({ initialKeys, apiUrl }: Props) {
                   title="Revoke permanently"
                   className="text-destructive hover:text-destructive"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Delete className="size-3.5" />
                 </Button>
               </li>
             ))}

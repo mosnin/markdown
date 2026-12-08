@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { ShieldCheck, Trash2 } from "lucide-react";
+import { Delete, ShieldCheckmark } from "@/components/jiggicons";
 import {
   Card,
   CardContent,
@@ -115,7 +115,7 @@ function AppRow({
           <p className="truncate text-sm font-medium text-foreground">{row.client_name}</p>
           {row.is_first_party && (
             <Badge variant="secondary" className="gap-1 text-[10px] font-normal">
-              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              <ShieldCheckmark animate="none" className="h-3 w-3" aria-hidden="true" />
               First-party
             </Badge>
           )}
@@ -143,7 +143,7 @@ function AppRow({
         className="shrink-0 text-muted-foreground hover:text-destructive"
         aria-label={`Revoke ${row.client_name}`}
       >
-        <Trash2 className="h-4 w-4" aria-hidden="true" />
+        <Delete className="h-4 w-4" aria-hidden="true" />
       </Button>
     </div>
   );

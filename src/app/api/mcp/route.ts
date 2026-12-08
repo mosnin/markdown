@@ -406,6 +406,7 @@ const TOOLS: ToolDef[] = [
     description:
       "Append an entry to the shared agent session log so the next agent inherits it. " +
       "Log decisions you make, approaches that failed, and blockers you hit — those are what a later session cannot recover on its own. " +
+      "Pass files so the note reaches the next agent that opens them; if a file looks like the right place but is not, log a note against it. " +
       "Do not log routine file reads; the hooks capture mechanical activity already.",
     scope: "relay:write",
     writes: true,
@@ -427,7 +428,11 @@ const TOOLS: ToolDef[] = [
           type: "string",
           description: "One line. This is what the next agent reads.",
         },
-        files: { type: "array", items: { type: "string" } },
+        files: {
+          type: "array",
+          items: { type: "string" },
+          description: "Paths relative to the repository root, e.g. src/charges/create.ts.",
+        },
       },
       required: ["project", "session_external_id", "event_type", "summary"],
       additionalProperties: false,
@@ -488,6 +493,7 @@ const TOOLS: ToolDef[] = [
       "(3) after finishing a chunk of work, releasing what you no longer need, and (4) every few minutes during long stretches of work. " +
       "It renews your claims, returns what changed, and tells you if another agent edited something you claimed — a collision you hear about now is a merge conflict you do not get later. " +
       "If it returns conflicts, read the named files again before you touch them: your copy is stale. " +
+      "Notes earlier agents left on the files you claim come back in file_notes; read them before you edit. " +
       "Claiming is advisory and costs nothing; the whole value is that the other agent gets told, so claim early rather than perfectly.",
     scope: "relay:write",
     writes: true,
@@ -506,7 +512,7 @@ const TOOLS: ToolDef[] = [
         },
         claim: {
           type: "array",
-          description: "Files or directories you are about to change.",
+          description: "Files or directories you are about to change, relative to the repository root.",
           items: {
             type: "object",
             properties: {
