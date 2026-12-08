@@ -2,7 +2,14 @@ import { decodeJwt, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jos
 
 import { OAUTH_SCOPES, roleCanGrant, type OAuthScope } from "@/server/services/oauth_scope_service";
 
-import { ADMETOS_AGENT_SCOPES, AgentTokenRefusal, isAgentToken, type WorkspacesForOrg } from "./agent_token";
+import {
+  ADMETOS_AGENT_SCOPES,
+  AgentTokenRefusal,
+  isAgentToken,
+  refuseIfStopped,
+  type StoppedFor,
+  type WorkspacesForOrg,
+} from "./agent_token";
 import { ADMETOS_APP_ID, appAudience } from "./config";
 
 /**
@@ -142,7 +149,10 @@ export async function verifyPersonToken(
 }
 
 /** The Poggle account an Admetos subject signed in as, or null when they never have. */
-export type AccountForSubject = (issuer: string, subject: string) => Promise<{ userId: string; suspended: boolean } | null>;
+export type AccountForSubject = (
+  issuer: string,
+  subject: string,
+) => Promise<{ userId: string; suspended: boolean; erased?: boolean } | null>;
 /** The person's live role in a workspace, or null when they are not a member. */
 export type RoleInWorkspace = (workspaceId: string, userId: string) => Promise<WorkspaceRole | null>;
 
@@ -168,13 +178,16 @@ export async function admitPersonToken(
     accountForSubject: AccountForSubject;
     workspacesForOrg: WorkspacesForOrg;
     roleInWorkspace: RoleInWorkspace;
+    stopped?: StoppedFor;
   },
 ): Promise<PersonMcpContext> {
   const claims = await verifyPersonToken(token, deps);
   let account: Awaited<ReturnType<AccountForSubject>>;
   let reachable: Array<{ workspaceId: string; role: WorkspaceRole }>;
   try {
+    await refuseIfStopped(deps.stopped, claims.orgId);
     account = await deps.accountForSubject(deps.issuer, claims.subject);
+    if (account?.erased) throw new AgentTokenRefusal(403, "account_erased", "This Admetos account was deleted");
     if (!account) {
       throw new AgentTokenRefusal(403, "not_linked", "Sign in to Poggle with Admetos once before connecting");
     }

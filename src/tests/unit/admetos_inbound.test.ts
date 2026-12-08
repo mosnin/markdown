@@ -86,6 +86,9 @@ async function world() {
       memberships.set(change.subject, change.role);
       return { outcome: "applied", userId: change.subject };
     },
+    async applyLifecycle() {
+      throw new Error("not a member event");
+    },
     async record({ orgId, eventId }) {
       seen.add(`${orgId}/${eventId}`);
     },
@@ -241,11 +244,12 @@ describe("subscriptions", () => {
       },
     };
     const first = await ensureSubscriptions(cfg, deps, ORG);
-    expect(first).toMatchObject({ ok: true, created: ["sub_1", "sub_2", "sub_3"] });
+    const ids = CONSUMED_EVENT_TYPES.map((_, i) => `sub_${i + 1}`);
+    expect(first).toMatchObject({ ok: true, created: ids });
     expect(bus.remote().map((r) => r.filter)).toEqual([...CONSUMED_EVENT_TYPES]);
     expect(Object.fromEntries(new URLSearchParams(bus.calls.find((c) => c.path === "/oauth2/token")!.body))).toMatchObject({ org: ORG, scope: "events:subscribe", resource: "urn:admetos:events" });
     for (const r of rows) expect(r.sealedSecret).not.toContain("whsec_");
-    expect(await ensureSubscriptions(cfg, deps, ORG)).toMatchObject({ ok: true, kept: ["sub_1", "sub_2", "sub_3"], created: [] });
+    expect(await ensureSubscriptions(cfg, deps, ORG)).toMatchObject({ ok: true, kept: ids, created: [] });
   });
 
   it("are the manifest's events.subscribes, with the scope to make them", () => {

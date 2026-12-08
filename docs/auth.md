@@ -381,14 +381,45 @@ it once per org they belonged to, after `member.removed`, but either may arrive
 first, so `admetos_apply_person_erased` performs the removal itself (audited as
 `member.removed` with reason `erased`) under the same `(org, event id)` record.
 It deletes their notification preferences, feed cursors and OAuth consents in
-the org's workspaces. Once no other org holds their identity link and they
-belong to no workspace someone else owns, it erases the account: everything it
-could be entered with ends, the Supabase Auth email and phone are cleared and
-the name becomes "Former member", their Supabase identities, passkeys, OAuth
-tokens and personal preferences are deleted, the account is banned and a
-`person.erased` audit event is written in each workspace they own. The account
-row and the workspaces they own stay, so documents keep their owner id and
-every name Poggle shows for them reads "Former member".
+the org's workspaces. The first `person.erased` from any org erases the
+account, since the Admetos account is gone whatever other org or workspace
+they were in: everything it could be entered with ends, the Supabase Auth email
+and phone are cleared and the name becomes "Former member", their Supabase
+identities, passkeys, OAuth tokens and personal preferences are deleted, the
+account is banned, the identity link's org is cleared and the link is marked
+`erased_at`, and a `person.erased` audit event is written in each workspace
+they own. A later erasure from another org only ends their place there. The
+account row and the workspaces they own stay, so documents keep their owner id
+and every name Poggle shows for them reads "Former member". Signing in with
+the same subject is refused (`account_erased`) before the org link could be
+filled in again, and their person tokens on /api/mcp are refused too.
+
+### The org and its agents
+
+Poggle also consumes the org and agent lifecycle
+(`supabase/migrations/20261212000001_admetos_lifecycle.sql`), each type on its
+own subscription and recorded under `(org, event id)` like the member events:
+
+- `com.admetos.accounts.installation.removed` (only when `data.appId` is
+  `poggle`): the Admetos sessions of the people whose sign-in was for the org
+  are revoked, and `admetos_org_ends` refuses the org's agent and person
+  tokens. The next sign-in through the org means Poggle is installed again and
+  lifts it.
+- `com.admetos.accounts.organization.deleted`: the same for good (it refuses
+  sign-in, `org_deleted`), and those people's memberships in the org's
+  workspaces, except ones they own, and their org links end.
+- `com.admetos.accounts.agent.revoked` and `com.admetos.govern.agent.deleted`:
+  `admetos_agent_blocks` refuses the agent's tokens for good.
+- `com.admetos.govern.agent.status_changed`: any status but `active` refuses
+  the agent's tokens; `active` lifts only a block a Govern status set, and only
+  when the event is not older than it.
+
+Accounts events count only from `adm://accounts` and when `data.org` is the
+envelope's org; Govern's only from `adm://govern` or one of its instances.
+Admetos's events spec says the two org events cannot reach the app being
+removed or the apps of a deleted org, because the grant is gone when the event
+fans out; Poggle handles them anyway, so the effect is right if one is ever
+delivered.
 
 ## Future extensions
 

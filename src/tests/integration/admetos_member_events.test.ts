@@ -102,7 +102,7 @@ TRUNCATE public.workspaces, public.workspace_memberships, public.admetos_identit
   public.connections, public.connection_tokens, public.workspace_invitations, public.user_notification_preferences,
   public.user_feed_read_cursors, public.oauth_consents, public.oauth_access_tokens, public.oauth_refresh_tokens,
   public.oauth_authorization_codes, public.webauthn_credentials, public.webauthn_challenges, public.user_agent_preferences,
-  public.operator_notification_preferences;
+  public.operator_notification_preferences, public.admetos_org_ends, public.admetos_agent_blocks;
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('${OWNER}', 'owner@acme.test', '{"full_name":"Olga Owner"}'), ('${ANA}', 'ana@acme.test', '{"full_name":"Ana Lima"}'),
   ('${EVE}', 'eve@other.test', '{"full_name":"Eve Other"}'), ('${BOB}', 'bob@acme.test', '{"full_name":"Bob Acme"}');
@@ -161,6 +161,7 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
     psql(fs.readFileSync(path.join(MIGRATIONS, "20261209000001_admetos_member_events.sql"), "utf8"));
     psql(migrationFunction("admetos_end_account_access"));
     psql(fs.readFileSync(path.join(MIGRATIONS, "20261210000001_admetos_person_erased.sql"), "utf8"));
+    psql(fs.readFileSync(path.join(MIGRATIONS, "20261212000001_admetos_lifecycle.sql"), "utf8"));
   }, 60_000);
 
   afterAll(() => {
@@ -276,32 +277,29 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
       expect(n("SELECT count(*) FROM public.audit_events")).toBe(2);
     });
 
-    it("another org's erasure touches nothing in this org", () => {
-      // Eve's link is the other org's: an erasure under this org changes nothing of hers.
-      expect(erase(ORG, "evt_e3", "usr_eve")).toMatchObject({ outcome: "no_member", erased: false });
+    it("an unknown subject changes nothing", () => {
+      expect(erase(ORG, "evt_e3", "usr_nobody")).toMatchObject({ outcome: "no_member" });
       expect(account(EVE)).toBe("eve@other.test|Eve Other|hash|false");
       expect(memberships(EVE)).toBe(`${WS_EVE}:admin`);
       expect(liveSessions(EVE)).toBe(1);
-      // Ana erased under the other org: her place in this org and her account stay.
-      expect(erase(OTHER_ORG, "evt_e4", "usr_ana")).toMatchObject({ erased: false });
-      expect(memberships(ANA)).toBe(`${WS_ACME}:member,${WS_ANA}:admin`);
-      expect(identity("usr_ana")).toBe(`${ORG}/member`);
-      expect(account(ANA)).toBe("ana@acme.test|Ana Lima|hash|false");
-      expect(personal(ANA)).toBe(6);
       expect(n("SELECT count(*) FROM public.audit_events")).toBe(0);
     });
 
-    it("keeps the account while they belong to someone else's workspace", () => {
+    it("the first erasure from any org erases the account; a later one changes nothing more", () => {
+      // The person deleted their Admetos account: an erasure from the other org
+      // does not wait for this org's, nor for workspaces someone else owns.
       psql(`INSERT INTO public.workspace_memberships VALUES ('${WS_EVE}', '${ANA}', 'viewer')`);
-      expect(erase(ORG, "evt_e5", "usr_ana")).toMatchObject({ outcome: "applied", erased: false });
-      expect(memberships(ANA)).toBe(`${WS_ANA}:admin,${WS_EVE}:viewer`);
-      expect(liveSessions(ANA)).toBe(0);
-      expect(account(ANA)).toBe("ana@acme.test|Ana Lima|hash|false");
-      // Their notification preference in the org's workspace goes with the membership.
-      expect(n(`SELECT count(*) FROM public.user_notification_preferences WHERE user_id = '${ANA}'`)).toBe(0);
-      // The other org's erasure, once it arrives, finishes the job.
-      expect(erase(OTHER_ORG, "evt_e6", "usr_ana")).toMatchObject({ outcome: "applied", erased: true });
+      expect(erase(OTHER_ORG, "evt_e4", "usr_ana")).toMatchObject({ erased: true });
       expect(account(ANA)).toBe("-|Former member||true");
+      expect(personal(ANA)).toBe(0);
+      expect(identity("usr_ana")).toBe("-/-");
+      expect(n(`SELECT count(*) FROM public.admetos_identities WHERE subject = 'usr_ana' AND erased_at IS NOT NULL`)).toBe(1);
+      expect(liveSessions(ANA)).toBe(0);
+      // The other org's erasure ended her place in its workspace; this org's ends hers here, and erases nothing twice.
+      expect(memberships(ANA)).toBe(`${WS_ACME}:member,${WS_ANA}:admin`);
+      expect(erase(ORG, "evt_e5", "usr_ana")).toMatchObject({ erased: false });
+      expect(memberships(ANA)).toBe(`${WS_ANA}:admin`);
+      expect(n(`SELECT count(*) FROM public.audit_events WHERE event_type = 'person.erased'`)).toBe(1);
     });
 
     it("ends access whether it arrives before or after member.removed", () => {
@@ -316,10 +314,68 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
     });
   });
 
+  describe("org and agent lifecycle", () => {
+    const orgEnded = (org: string, eventId: string, reason: "installation_removed" | "organization_deleted") =>
+      JSON.parse(
+        psql(`SELECT public.admetos_apply_org_ended('${ISS}', '${org}', '${eventId}', 'com.admetos.accounts.${reason === "installation_removed" ? "installation.removed" : "organization.deleted"}', '${reason}')::text;`),
+      ) as { outcome: string; sessions?: number; memberships?: number; links?: number };
+    const agent = (eventId: string, kind: "agent_stopped" | "agent_active", block: string | null, at: string, id = "agt_builder0001") =>
+      (JSON.parse(
+        psql(`SELECT public.admetos_apply_agent_change('${ORG}', '${eventId}', 'com.admetos.govern.agent.status_changed', '${kind}', '${id}', ${block ? `'${block}'` : "NULL"}, '${at}')::text;`),
+      ) as { outcome: string }).outcome;
+    const block = (id = "agt_builder0001") =>
+      psql(`SELECT coalesce((SELECT reason FROM public.admetos_agent_blocks WHERE org_id = '${ORG}' AND agent_id = '${id}'), '-')`);
+    const end = (org: string) => psql(`SELECT coalesce((SELECT reason FROM public.admetos_org_ends WHERE org_id = '${org}'), '-')`);
+
+    it("an uninstall ends the org's sessions and keeps memberships and links; a replay is a duplicate", () => {
+      expect(orgEnded(ORG, "evt_u1", "installation_removed")).toMatchObject({ outcome: "applied", sessions: 2, memberships: 0, links: 0 });
+      expect(end(ORG)).toBe("installation_removed");
+      expect(liveSessions(OWNER) + liveSessions(ANA)).toBe(0);
+      expect(memberships(ANA)).toBe(`${WS_ACME}:member,${WS_ANA}:admin,${WS_EVE}:viewer`);
+      expect(identity("usr_ana")).toBe(`${ORG}/member`);
+      // The other org is untouched.
+      expect(liveSessions(EVE)).toBe(1);
+      expect(end(OTHER_ORG)).toBe("-");
+      expect(psql(`SELECT workspace_id || '|' || event_type FROM public.audit_events`)).toBe(`${WS_ACME}|org.uninstalled`);
+      expect(orgEnded(ORG, "evt_u1", "installation_removed")).toEqual({ outcome: "duplicate" });
+    });
+
+    it("a deletion also ends memberships in the org's workspaces and the org links, keeps owners' workspaces, and is never downgraded", () => {
+      expect(orgEnded(ORG, "evt_d1", "organization_deleted")).toMatchObject({ outcome: "applied", sessions: 2, memberships: 1, links: 3 });
+      expect(memberships(ANA)).toBe(`${WS_ANA}:admin,${WS_EVE}:viewer`);
+      expect(memberships(OWNER)).toBe(`${WS_ACME}:admin`);
+      expect(identity("usr_ana")).toBe("-/-");
+      expect(identity("usr_eve")).toBe(`${OTHER_ORG}/owner`);
+      expect(orgEnded(ORG, "evt_d2", "installation_removed")).toMatchObject({ outcome: "applied" });
+      expect(end(ORG)).toBe("organization_deleted");
+    });
+
+    it("revocation and deletion are for good; Govern's active lifts only an older Govern status; replays are duplicates", () => {
+      expect(agent("evt_a1", "agent_stopped", "govern_status", "2026-12-08T10:00:00Z")).toBe("applied");
+      expect(block()).toBe("govern_status");
+      expect(agent("evt_a2", "agent_active", null, "2026-12-08T09:00:00Z")).toBe("unchanged");
+      expect(agent("evt_a3", "agent_stopped", "govern_status", "2026-12-08T08:00:00Z")).toBe("unchanged");
+      expect(agent("evt_a4", "agent_active", null, "2026-12-08T11:00:00Z")).toBe("applied");
+      expect(block()).toBe("-");
+      expect(agent("evt_a4", "agent_active", null, "2026-12-08T11:00:00Z")).toBe("duplicate");
+      expect(agent("evt_a5", "agent_stopped", "revoked", "2026-12-08T12:00:00Z")).toBe("applied");
+      expect(agent("evt_a6", "agent_active", null, "2026-12-09T00:00:00Z")).toBe("unchanged");
+      expect(agent("evt_a7", "agent_stopped", "govern_status", "2026-12-09T00:00:00Z")).toBe("unchanged");
+      expect(block()).toBe("revoked");
+      expect(agent("evt_a8", "agent_stopped", "govern_deleted", "2026-12-08T13:00:00Z", "agt_other00001")).toBe("applied");
+      expect(agent("evt_a9", "agent_active", null, "2026-12-09T00:00:00Z", "agt_other00001")).toBe("unchanged");
+      expect(block("agt_other00001")).toBe("govern_deleted");
+    });
+  });
+
   it("keeps the tables and the function away from end users", () => {
     const priv = psql(`SELECT has_function_privilege('authenticated', 'public.admetos_apply_member_event(text,text,text,text,text,text,text,text)', 'EXECUTE')::text
       || ',' || has_function_privilege('authenticated', 'public.admetos_apply_person_erased(text,text,text,text,text)', 'EXECUTE')::text
-      || ',' || has_table_privilege('authenticated', 'public.admetos_subscriptions', 'SELECT')::text`);
-    expect(priv).toBe("false,false,false");
+      || ',' || has_table_privilege('authenticated', 'public.admetos_subscriptions', 'SELECT')::text
+      || ',' || has_function_privilege('authenticated', 'public.admetos_apply_org_ended(text,text,text,text,text)', 'EXECUTE')::text
+      || ',' || has_function_privilege('authenticated', 'public.admetos_apply_agent_change(text,text,text,text,text,text,timestamptz)', 'EXECUTE')::text
+      || ',' || has_table_privilege('authenticated', 'public.admetos_org_ends', 'SELECT')::text
+      || ',' || has_table_privilege('authenticated', 'public.admetos_agent_blocks', 'SELECT')::text`);
+    expect(priv).toBe("false,false,false,false,false,false,false");
   });
 });
