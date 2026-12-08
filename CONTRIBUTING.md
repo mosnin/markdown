@@ -84,6 +84,7 @@ The `eslint-config-next` + React 19 rules are strict about effects and refs:
 
 - Unit tests run via Vitest alongside the code they cover; invoke with `pnpm test` (or `pnpm test:watch` while iterating). `pnpm test:coverage` produces a coverage report.
 - End-to-end tests live in `e2e/` and run with Playwright via `pnpm test:e2e`.
+- SQL runs in `pnpm test:db`, against a throwaway local PostgreSQL 16 with every migration applied; `pnpm test:migrations` only checks that the migrations apply. A change to a migration, a trigger or an RPC should run both. Setup: `docs/testing_strategy_v1.md`.
 - Do not commit `.skip()` (or `.only()`) without a `TODO` explaining why and linking an issue. `.only()` should never reach `main`.
 
 ## Documentation

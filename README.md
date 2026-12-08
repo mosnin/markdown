@@ -158,6 +158,8 @@ From `package.json`:
 | `pnpm test` | `vitest run` — unit tests |
 | `pnpm test:watch` | `vitest` — watch mode |
 | `pnpm test:coverage` | `vitest run --coverage` |
+| `pnpm test:db` | database tests on a throwaway PostgreSQL 16 (`docs/testing_strategy_v1.md`) |
+| `pnpm test:migrations` | apply every migration to a fresh PostgreSQL 16 |
 | `pnpm test:e2e` | `playwright test` (see `e2e/`) |
 | `pnpm ci` | `typecheck && lint && test && build` — full local CI |
 | `pnpm mcp` | `tsx src/server/mcp/index.ts` — run the stdio MCP server |

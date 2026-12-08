@@ -43,6 +43,19 @@ CI=1 ./scripts/push_migrations.sh
 
 Requires the `supabase` CLI on `PATH`.
 
+### `db_test.sh`
+
+Not a deployment script: the local database harness behind `pnpm test:db`
+and `pnpm test:migrations`. Starts a throwaway PostgreSQL 16 cluster, applies
+`supabase/tests/supabase_scaffold.sql` and every migration, and stops it.
+Offline; see `docs/testing_strategy_v1.md` for what it needs.
+
+```
+bash scripts/db_test.sh            # apply everything, then tear down
+bash scripts/db_test.sh up DIR     # leave it running; prints its URL
+bash scripts/db_test.sh down DIR   # stop it and delete DIR
+```
+
 ## Deployment order
 
 1. `pnpm deploy:check` — pass before doing anything destructive.

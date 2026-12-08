@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { resolve } from "path";
 
 export default defineConfig({
@@ -6,6 +6,9 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["src/tests/**/*.test.ts", "src/tests/**/*.test.tsx"],
+    // The database tests need a PostgreSQL cluster: `pnpm test:db`
+    // (vitest.db.config.ts). The default run stays offline and fast.
+    exclude: [...configDefaults.exclude, "src/tests/db/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
