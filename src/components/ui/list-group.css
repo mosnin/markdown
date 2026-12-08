@@ -1,0 +1,121 @@
+/* Grouped lists (list-group.tsx): a 36px header that sticks under the view
+   header, a chevron that turns a quarter, a row block that folds by animating
+   its grid track, and the group's controls on hover and focus only. Every
+   value is a token. Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+   The sticky offset is the card's --header-h (52px in the app card). */
+
+.list-group + .list-group {
+  margin-top: 16px;
+}
+
+.list-group-head {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 10;
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-canvas);
+}
+
+.list-group-toggle {
+  display: flex;
+  min-width: 0;
+  height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding-right: 6px;
+  border-radius: var(--radius-6);
+  text-align: left;
+  cursor: pointer;
+}
+
+.list-group-chev {
+  display: grid;
+  width: 14px;
+  flex: none;
+  place-items: center;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-2) var(--ease-move);
+}
+.list-group[data-folded] .list-group-chev {
+  transform: rotate(-90deg);
+}
+
+.list-group-act {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-6);
+  color: var(--text-tertiary);
+  opacity: 0;
+  transition: opacity var(--dur-1) linear;
+}
+.list-group-act:first-of-type {
+  margin-left: auto;
+}
+.list-group-head:hover .list-group-act,
+.list-group-head:focus-within .list-group-act {
+  opacity: 1;
+}
+.list-group-act:hover {
+  background: var(--state-hover);
+  color: var(--text-primary);
+}
+@media (hover: none) {
+  .list-group-act {
+    opacity: 1;
+  }
+}
+
+.list-group-rows {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-3) var(--ease-out);
+}
+.list-group-rows > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.list-group[data-folded] .list-group-rows {
+  grid-template-rows: 0fr;
+}
+
+.list-groups-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 16px;
+}
+.list-groups-chip {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-6);
+  color: var(--text-secondary);
+}
+.list-groups-chip:hover {
+  background: var(--state-hover);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-group-chev,
+  .list-group-act,
+  .list-group-rows {
+    transition: none;
+  }
+}
+
+/* Icons are 14px here: a dense row's size. */
+.list-group-chev svg,
+.list-group-act svg {
+  width: 14px;
+  height: 14px;
+}

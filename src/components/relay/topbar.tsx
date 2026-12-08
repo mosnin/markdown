@@ -5,8 +5,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 /* ==========================================================================
    The top bar: a breadcrumb on the left, controls on the right, one hairline
-   under it. Height comes from --header-h so the rail, the bar and the main
-   column agree without any of them hard-coding a number.
+   under it. It is the inset card's view header: --header-h is 52px inside the
+   card, and it sticks to the card's top while the page scrolls (shell.css).
    ========================================================================== */
 
 export function Topbar({
@@ -17,7 +17,10 @@ export function Topbar({
   actions?: ReactNode;
 }): ReactNode {
   return (
-    <header className="flex h-[var(--header-h)] shrink-0 items-center justify-between gap-6 border-b border-hairline bg-canvas px-6">
+    <header
+      data-view-head
+      className="flex h-[var(--header-h)] shrink-0 items-center justify-between gap-6 border-b border-hairline bg-canvas px-6"
+    >
       <div className="flex min-w-0 items-center gap-3">{breadcrumb}</div>
       <div className="flex shrink-0 items-center gap-3">
         {actions}

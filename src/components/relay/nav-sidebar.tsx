@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
    The navigation rail.
 
    Structure and class vocabulary follow the Ledger Instrument reference: a
-   16rem rail on --surface-rail, one hairline against the canvas, a brand row,
+   rail on the window's ground (--surface-rail) beside the inset card, with no
+   card or hairline of its own (width in shell.css), a brand row,
    a search affordance, then grouped links. The active row is a fill
    (--surface-inset) rather than an accent — P1, structure is monochrome.
 
@@ -73,7 +74,7 @@ export function NavSidebar({
   const pathname = usePathname() ?? "";
 
   return (
-    <aside className="hidden w-[16rem] shrink-0 flex-col border-r border-hairline bg-rail lg:flex">
+    <aside className="app-rail hidden shrink-0 flex-col bg-rail lg:flex">
       <div className="px-5 pb-2 pt-5">
         <Link
           href="/app"
