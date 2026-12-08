@@ -423,6 +423,7 @@ by the window is how questions get silently dropped.
 | POST | `/api/v1/relay/checkin` | The workhorse: heartbeat + delta + renewal + conflicts |
 | GET | `/api/v1/relay/agents` | Live roster: who, what, which claims |
 | POST/GET | `/api/v1/relay/notices` | The agent-to-agent channel |
+| GET | `/api/v1/relay/file_notes` | What earlier sessions logged against each file |
 
 MCP: `check_in`, `list_active_agents`, `post_notice`. Claims have no route of
 their own — check-in is the path, which keeps the surface honest about how
@@ -439,6 +440,38 @@ to the agent **only when it is collision-shaped** — a conflict, a high-salienc
 notice, an unanswered question. A running agent does not need a feed of
 everything its peers are doing; it needs to know when somebody is in the file it
 is about to edit. `poggle checkin --intent "..."` does the same from a terminal.
+
+### Paths
+
+Files, claims and releases are stored relative to the repository root, the only
+shape two machines agree on. The shim relativises before sending; check-in
+relativises a claim inside the session's working directory. Every comparison
+goes through `pathMatches` (`src/server/services/relay_paths.ts`): exact or
+directory prefix on a path boundary, so `src/charges` covers
+`src/charges/create.ts` and never `src/charges_old.ts`. Rows an older shim
+wrote absolute still match a repo-relative path by suffix; two absolute paths
+from different checkouts do not match.
+
+### File notes
+
+The brief is read once, at session start, and lists files last, so a decision
+about `src/charges/` from three sessions ago rarely survives it. The moment that
+decision matters is the first time an agent opens a file under it, so the same
+log is indexed by path (`file_notes_service.ts`) and handed over then.
+
+- Only decisions, blockers, questions and notes that name a file count, at
+  importance 3 or above. At most three per path, newest first; the asking
+  session's own notes are left out. Deterministic, no model.
+- `check_in` returns `file_notes` for the resources claimed in that call.
+- The hook fetches the index at session start and with each periodic check-in
+  into `.poggle/file_notes.json`. On `PostToolUse` for Read, Edit, Write,
+  MultiEdit and NotebookEdit it looks the file up locally and, if a note has not
+  been shown in this run, returns it as `additionalContext`. PostToolUse is
+  used rather than PreToolUse because `poggle init` already installs it and
+  Claude Code requires a Read before an Edit, so the note arrives before the
+  first change.
+- `poggle log <type> <summary> --files a,b` and `log_agent_event` with `files`
+  are how a note gets attached to a file.
 
 ---
 

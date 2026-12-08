@@ -11,6 +11,12 @@ import {
 import { listRecentEventsForProject } from "@/server/repositories/session_event_repository";
 import { redactString, redactFilePaths } from "@/server/services/session_event_redaction";
 import { dispatchEvent } from "@/server/services/content_webhook_service";
+import { pathMatches, toRepoRelative } from "@/server/services/relay_paths";
+import {
+  loadFileNotes,
+  notesFor,
+  type FileNote,
+} from "@/server/services/file_notes_service";
 
 /**
  * Multi-agent coordination — the shared workspace layer.
@@ -117,6 +123,12 @@ export interface CheckInResult {
   }>;
   conflicts: Conflict[];
   open_questions: Array<{ id: string; body: string; from_session_id: string | null }>;
+  /**
+   * What earlier sessions logged against the resources claimed in THIS call
+   * (decisions, blockers, questions, notes), newest first, at most three per
+   * resource. Renewals carry none: the agent was told when it claimed.
+   */
+  file_notes: Array<{ resource: string; notes: FileNote[] }>;
   next_checkin_after_seconds: number;
 }
 
@@ -328,17 +340,29 @@ export async function checkIn(
   const now = new Date();
   const since = session.last_checkin_at ?? session.started_at;
 
+  // Claims are stored relative to the repository, the only shape two machines
+  // agree on. An absolute path inside this session's working directory is
+  // rewritten; anything else is kept as given.
+  const relative = (resource: string) =>
+    toRepoRelative(redactFilePaths([resource])[0], session.cwd);
+  const claimRequests = (request.claim ?? [])
+    .filter((r) => typeof r?.resource === "string" && r.resource.trim().length > 0)
+    .map((r) => ({ ...r, resource: relative(r.resource) }));
+  const releaseRequests = (request.release ?? [])
+    .filter((r): r is string => typeof r === "string" && r.trim().length > 0)
+    .map(relative);
+
   // 1 & 2 — release then claim.
-  if (request.release?.length) {
-    await releaseClaims(client, sessionId, request.release);
+  if (releaseRequests.length) {
+    await releaseClaims(client, sessionId, releaseRequests);
   }
 
   let claimOutcomes: ClaimOutcome[] = [];
-  if (request.claim?.length) {
+  if (claimRequests.length) {
     claimOutcomes = await claimResources(
       client,
       sessionId,
-      request.claim,
+      claimRequests,
       request.ttl_seconds ?? DEFAULT_CLAIM_TTL_SECONDS
     );
   }
@@ -350,12 +374,13 @@ export async function checkIn(
     () => 0
   );
 
-  const [peers, claims, events, notices, questions] = await Promise.all([
+  const [peers, claims, events, notices, questions, fileNotes] = await Promise.all([
     loadPeers(client, session),
     loadLiveClaims(client, session.project_id),
     loadDeltaEvents(client, session, since),
     loadDeltaNotices(client, session, since),
     loadOpenQuestions(client, session),
+    loadClaimNotes(client, session, claimRequests.map((c) => c.resource)),
   ]);
 
   const claimsBySession = new Map<string, string[]>();
@@ -437,8 +462,35 @@ export async function checkIn(
     notices,
     conflicts,
     open_questions: questions,
+    file_notes: fileNotes,
     next_checkin_after_seconds: SUGGESTED_CHECKIN_SECONDS,
   };
+}
+
+/**
+ * History for the resources being claimed now.
+ *
+ * Claiming is the "I am about to change this" moment, which is when a decision
+ * an earlier agent took about the file is worth more than anything else the
+ * relay holds. A failure here costs the notes, never the check-in.
+ */
+async function loadClaimNotes(
+  client: SupabaseClient,
+  session: AgentSession,
+  resources: string[]
+): Promise<CheckInResult["file_notes"]> {
+  if (resources.length === 0) return [];
+  try {
+    const index = await loadFileNotes(client, session.project_id, {
+      excludeSessionId: session.id,
+    });
+    return resources
+      .map((resource) => ({ resource, notes: notesFor(index, resource) }))
+      .filter((entry) => entry.notes.length > 0);
+  } catch (err) {
+    logger.warn({ err, sessionId: session.id }, "Failed to load file notes for claims");
+    return [];
+  }
 }
 
 async function loadPeers(
@@ -603,7 +655,7 @@ function detectConflicts(args: {
   for (const claim of myClaims) {
     for (const event of events) {
       for (const file of event.files) {
-        if (!resourceOverlaps(claim.resource, file)) continue;
+        if (!pathMatches(claim.resource, file)) continue;
         const key = `edited:${claim.resource}:${file}:${event.session_id}`;
         if (seen.has(key)) continue;
         seen.add(key);
