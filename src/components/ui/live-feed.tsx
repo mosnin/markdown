@@ -90,7 +90,7 @@ export const NotificationCenterFeed = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-                  <span className="size-1.5 shrink-0 rounded-full bg-violet-500" />
+
                   <span className="truncate">{it.title}</span>
                 </span>
                 <span className="shrink-0 text-[10px] text-muted-foreground">{it.time}</span>

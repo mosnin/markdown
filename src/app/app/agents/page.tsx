@@ -115,16 +115,7 @@ export default async function AgentsPage() {
                     className="focus-ring-canvas flex flex-col gap-2 px-6 py-4 outline-none transition-colors hover:bg-state-hover"
                   >
                     <div className="flex items-center gap-3">
-                      <span
-                        className={cn(
-                          "size-[7px] shrink-0 rounded-full",
-                          isActive
-                            ? "bg-positive-mark"
-                            : isUnfinished
-                              ? "bg-agent"
-                              : "bg-neutral-mark",
-                        )}
-                      />
+
                       <span className="t-body-medium min-w-0 truncate text-ink">
                         {session.title || session.agent_tool}
                       </span>

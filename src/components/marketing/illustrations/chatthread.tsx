@@ -86,14 +86,6 @@ export function ChatThread({
             </span>
             {!knowledge && (
               <div className="flex gap-2">
-                {[0, 160, 320].map((delay) => (
-                  <span
-                    key={delay}
-                    data-mk-motion=""
-                    className="ct-dot size-[6px] rounded-full bg-agent"
-                    style={{ animationDelay: `${delay}ms` }}
-                  />
-                ))}
               </div>
             )}
           </div>
