@@ -398,11 +398,13 @@ overrides), because initdb refuses to run as root.
   (`db_test.sh up DIR`), hands its URL to the tests, and stops it at the end.
   Without `POGGLE_DB_TESTS=1` nothing starts and the suites skip.
 
-Some migrations that production applied cannot replay on a fresh database.
-`supabase/tests/replay_shims/<migration file name>` runs just before such a
-migration, in its transaction, and its header says what is wrong and why the
-end state is unchanged. A shim never edits a migration; a bug that affects
-the current schema is fixed in a new migration instead.
+Every migration must replay on a fresh database. When an applied migration
+cannot (a name collision, say), make it idempotent in place, for example with
+`DROP ... IF EXISTS` before the `CREATE`: databases that already applied it
+never rerun it, so only fresh replays change. A bug that affects the current
+schema is fixed in a new migration instead. If a case ever needs it,
+`supabase/tests/replay_shims/<migration file name>` runs just before that
+migration, in its transaction.
 
 Writing a database test:
 

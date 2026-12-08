@@ -78,6 +78,13 @@ CREATE INDEX IF NOT EXISTS idx_folders_workspace_id ON public.folders (workspace
 
 -- The existing RLS policies on folders check box ownership via box_id.
 -- Workspace-level folders (box_id IS NULL) need a direct workspace_id check.
+-- 20260409000002_rls_policies.sql already created policies with these four
+-- names, so a fresh replay (local, Supabase branching) failed here with
+-- "policy already exists". Databases that applied this file never rerun it.
+DROP POLICY IF EXISTS folders_workspace_select ON public.folders;
+DROP POLICY IF EXISTS folders_workspace_insert ON public.folders;
+DROP POLICY IF EXISTS folders_workspace_update ON public.folders;
+DROP POLICY IF EXISTS folders_workspace_delete ON public.folders;
 CREATE POLICY folders_workspace_select ON public.folders
   FOR SELECT USING (
     box_id IS NULL

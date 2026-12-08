@@ -26,9 +26,7 @@ Open **SQL Editor** in your project dashboard and run the migration files in num
 `pnpm test:migrations` applies every migration, in order, to a throwaway
 PostgreSQL 16 and names the first one that fails; `pnpm test:db` runs the
 database tests on the result. `tests/supabase_scaffold.sql` stands in for
-what hosted Supabase provides, and `tests/replay_shims/` holds the few
-workarounds for migrations that cannot replay on a fresh database. See
-`docs/testing_strategy_v1.md`.
+what hosted Supabase provides. See `docs/testing_strategy_v1.md`.
 
 ## Migration files
 
