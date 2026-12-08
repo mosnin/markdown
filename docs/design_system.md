@@ -207,6 +207,12 @@ Installed primitives:
 | `AgentLifecycleMenu` | Agent archive/unarchive/trash/restore; inline confirm |
 | `AgentCreateDialog` | Agent creation: name, scope, format, type, model hint, system prompt, content |
 
+### Known UI platform gaps (April 2026)
+
+- The sidebar tree currently uses the in-repo custom implementation (`TreeSidebar`).
+- Planned move to a library-based tree interaction surface (target: `react-arborist`) is not complete yet.
+- Graph visualization still follows the current BoxOverview scope (folders/notes/link relationships) and is not yet generalized to full files/skills/agents topology.
+
 ### Three-pane workspace layout
 
 Desktop layout uses a fixed three-pane model:
@@ -455,3 +461,9 @@ Use Tailwind semantic tokens (`bg-background`, `text-foreground`, `border-border
 - Do not add shadows to elements that do not need elevation
 - Do not use `rounded-full` on rectangular content blocks
 - Do not mix spacing values outside the 4px grid
+
+## No dots
+
+The only acceptable dot shows whether a human is online, plus when they were last online. No status,
+unread, live, bullet or decorative dots, and no ping or radar animations: use a word, a count, or nothing.
+`src/tests/no-dots.test.ts` runs in `npm test` and has no allow-list.

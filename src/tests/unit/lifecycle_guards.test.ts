@@ -59,6 +59,9 @@ function makeBox(overrides: Partial<{ guide_note_id: string | null; workspace_id
     slug: "test-box",
     description: null,
     status: "active" as const,
+    branch_id: null,
+    agent_instructions: null,
+    is_public: false,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
     ...overrides,
@@ -133,9 +136,6 @@ describe("archiveNote", () => {
 
   it("throws if note belongs to a different workspace", async () => {
     vi.mocked(noteRepo.getNoteById).mockResolvedValue(makeNote() as never);
-    vi.mocked(boxRepo.getBoxById).mockResolvedValue(
-      makeBox() as unknown as ReturnType<typeof makeBox> & { workspace_id: "other-ws" }
-    );
     // getBoxById returns box with wrong workspace_id
     vi.mocked(boxRepo.getBoxById).mockResolvedValue({
       ...makeBox(),

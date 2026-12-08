@@ -1,0 +1,118 @@
+{
+  "$schema": "https://admetos.org/schemas/admetos.app.schema.json",
+  "manifestVersion": 1,
+  "id": "poggle",
+  "name": "Poggle",
+  "description": "Structured, markdown-native context for people and AI agents.",
+  "homepage": "https://poggle.xyz",
+  "publisher": {
+    "name": "Poggle",
+    "url": "https://poggle.xyz",
+    "firstParty": false
+  },
+  "auth": {
+    "redirectUris": [
+      "https://poggle.xyz/api/auth/admetos/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "https://poggle.xyz/"
+    ],
+    "backchannelLogoutUri": "https://poggle.xyz/api/auth/admetos/backchannel-logout",
+    "scopes": [
+      "openid",
+      "profile",
+      "email",
+      "org:read",
+      "events:publish",
+      "events:subscribe",
+      "context:read",
+      "context:write"
+    ],
+    "agents": {
+      "scopes": [
+        "context:read",
+        "context:write"
+      ]
+    }
+  },
+  "events": {
+    "publishes": [
+      {
+        "type": "com.admetos.poggle.session.started",
+        "description": "An agent started a working session."
+      },
+      {
+        "type": "com.admetos.poggle.session.ended",
+        "description": "An agent's working session ended."
+      },
+      {
+        "type": "com.admetos.poggle.log_entry.created",
+        "description": "An agent logged a decision, blocker, checkpoint or limit."
+      },
+      {
+        "type": "com.admetos.poggle.note.created",
+        "description": "A note was created."
+      }
+    ],
+    "subscribes": [
+      {
+        "filter": "com.admetos.accounts.member.removed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.member.role_changed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.person.erased",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.installation.removed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.organization.deleted",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.agent.revoked",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.status_changed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.deleted",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      }
+    ]
+  },
+  "mcp": {
+    "url": "https://poggle.xyz/api/mcp"
+  },
+  "objects": [
+    {
+      "kind": "session",
+      "is": "thread",
+      "url": "https://poggle.xyz/app/o/session/{id}",
+      "description": "An agent's working session in a project."
+    },
+    {
+      "kind": "log_entry",
+      "is": "message",
+      "url": "https://poggle.xyz/app/o/log_entry/{id}",
+      "description": "A line an agent logged in a session: a decision, a blocker, a checkpoint."
+    },
+    {
+      "kind": "note",
+      "is": "document",
+      "url": "https://poggle.xyz/app/o/note/{id}",
+      "description": "A markdown note agents and people share."
+    }
+  ],
+  "categories": [
+    "Productivity"
+  ]
+}

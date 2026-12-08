@@ -1,26 +1,26 @@
 "use client";
 
-import { Bell, Building2, CreditCard, Key, Palette, Shield, User } from "lucide-react";
+import { Bell, Building, Key, Palette, Payment, Person, Shield } from "@/components/jiggicons";
 
 // Nav items are static — hardcoded here to avoid passing icon functions
 // (non-serializable) as props from server component to client component.
 const NAV_ITEMS = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "workspace", label: "Workspace", icon: Building2 },
-  { id: "billing", label: "Billing & Plans", icon: CreditCard },
+  { id: "profile", label: "Profile", icon: Person },
+  { id: "workspace", label: "Workspace", icon: Building },
+  { id: "billing", label: "Billing & Plans", icon: Payment },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "connections", label: "Connections", icon: Key },
   { id: "security", label: "Security", icon: Shield },
 ];
 
-export function SettingsMobileNav() {
+export function SettingsMobileNav({ hidden = [] }: { hidden?: string[] }) {
   return (
     <nav
       aria-label="Settings sections"
       className="flex gap-1 overflow-x-auto border-b border-border px-4 py-2 md:hidden"
     >
-      {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+      {NAV_ITEMS.filter(({ id }) => !hidden.includes(id)).map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           onClick={() => {

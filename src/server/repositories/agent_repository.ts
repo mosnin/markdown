@@ -18,6 +18,21 @@ import {
   type UpdateAgentInput,
 } from "@/server/domain/schemas/agent_schemas";
 import { OBJECT_STATUS } from "@/server/domain/constants/object_constants";
+import { NotFoundError, ConflictError, RepositoryError } from "@/server/domain/errors";
+
+/**
+ * Full column set — used for agent editor / detail pages.
+ * Includes system_prompt and source_content which can be large.
+ */
+const AGENT_FULL_COLS =
+  "id, workspace_id, box_id, folder_id, name, slug, path_cache, source_content, content_bytes, canonical_format, agent_type, model_hint, system_prompt, description, summary, tags, is_reusable, status, current_version_id, origin_type, created_at, updated_at";
+
+/**
+ * List column set — used for pickers, sidebars, and index pages.
+ * Omits system_prompt and source_content to keep payloads small.
+ */
+const AGENT_LIST_COLS =
+  "id, workspace_id, box_id, folder_id, name, slug, path_cache, content_bytes, canonical_format, agent_type, model_hint, description, summary, tags, is_reusable, status, current_version_id, origin_type, created_at, updated_at";
 
 /**
  * Fetch a single agent by its primary key.
@@ -29,7 +44,7 @@ export async function getAgentById(
 ): Promise<Agent | null> {
   const { data, error } = await supabase
     .from("agents")
-    .select("*")
+    .select(AGENT_FULL_COLS)
     .eq("id", id)
     .single();
 
@@ -41,6 +56,11 @@ export async function getAgentById(
  * List agents in a box with optional folder scoping.
  * Excludes trashed agents. Pass includeArchived = true to include archived agents.
  * Pass folder_id = null to scope to the box root; omit it to return all folders.
+ *
+ * Branch-aware: when `branchId` is supplied, the query returns main
+ * rows (branch_id IS NULL) plus rows whose branch_id matches, and the
+ * `branch_pending_ops` trash overlay is applied so agents soft-trashed
+ * on the branch disappear from the live listing. Mirrors listNotesByBox.
  */
 export async function listAgentsByBox(
   supabase: SupabaseClient,
@@ -48,16 +68,24 @@ export async function listAgentsByBox(
   {
     folder_id,
     includeArchived = false,
+    branchId = null,
   }: {
     folder_id?: string | null;
     includeArchived?: boolean;
+    branchId?: string | null;
   } = {}
 ): Promise<Agent[]> {
   let query = supabase
     .from("agents")
-    .select("*")
+    .select(AGENT_LIST_COLS)
     .eq("box_id", box_id)
     .neq("status", OBJECT_STATUS.TRASHED);
+
+  if (branchId) {
+    query = query.or(`branch_id.is.null,branch_id.eq.${branchId}`);
+  } else {
+    query = query.is("branch_id", null);
+  }
 
   if (!includeArchived) {
     query = query.neq("status", OBJECT_STATUS.ARCHIVED);
@@ -75,6 +103,15 @@ export async function listAgentsByBox(
   const { data, error } = await query.order("name", { ascending: true });
 
   if (error || !data) return [];
+
+  if (branchId && (data as Agent[]).length > 0) {
+    const { getHiddenByPendingOps } = await import(
+      "@/server/services/pending_op_service"
+    );
+    const hidden = await getHiddenByPendingOps(supabase, branchId);
+    return (data as Agent[]).filter((a) => !hidden.has(`agent:${a.id}`));
+  }
+
   return data as Agent[];
 }
 
@@ -88,7 +125,7 @@ export async function listReusableAgents(
 ): Promise<Agent[]> {
   const { data, error } = await supabase
     .from("agents")
-    .select("*")
+    .select(AGENT_LIST_COLS)
     .eq("workspace_id", workspace_id)
     .eq("is_reusable", true)
     .neq("status", OBJECT_STATUS.TRASHED)
@@ -110,10 +147,10 @@ export async function createAgent(
   const { data, error } = await supabase
     .from("agents")
     .insert(input)
-    .select()
+    .select(AGENT_FULL_COLS)
     .single();
 
-  if (error || !data) throw new Error(error?.message ?? "Failed to create agent");
+  if (error || !data) throw new RepositoryError("createAgent", error);
   return data as Agent;
 }
 
@@ -131,7 +168,7 @@ export async function updateAgent(
     .from("agents")
     .update(input)
     .eq("id", id)
-    .select()
+    .select(AGENT_FULL_COLS)
     .single();
 
   if (error || !data) return null;
@@ -151,7 +188,7 @@ export async function getAgentsByIds(
 
   const { data, error } = await supabase
     .from("agents")
-    .select("*")
+    .select(AGENT_FULL_COLS)
     .in("id", ids);
 
   if (error || !data) return [];

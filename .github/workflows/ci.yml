@@ -33,6 +33,14 @@ jobs:
         run: pnpm lint
 
       - name: Unit tests
+        # Runs the full suite — all 1251 tests gate CI. Coverage is intentionally
+        # NOT gated here: actual coverage is ~33% vs the aspirational 70% target,
+        # and v8 instrumentation also destabilizes a few perf-sensitive tests
+        # (worker timeouts). Use `pnpm test:coverage` locally; ratcheting coverage
+        # up to threshold is tracked as a hardening task.
+        env:
+          DO_NOT_TRACK: "1"
+          MCPJAM_TELEMETRY_DISABLED: "1"
         run: pnpm test
 
       - name: Build
@@ -43,3 +51,27 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_anon_key
           SUPABASE_SERVICE_ROLE_KEY: placeholder_service_role_key
           NEXT_PUBLIC_APP_URL: https://placeholder.example.com
+
+  design-system:
+    # outtrue's baseline is applied from oxlint.config.mts, which Oxlint loads
+    # with Node's type stripping (Node 22.18 or later), so this job runs on 22.
+    name: Design-system lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Design-system lint
+        run: pnpm lint:ds

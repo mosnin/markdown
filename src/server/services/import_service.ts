@@ -8,6 +8,7 @@ import {
   type ManifestFile,
   type ManifestSkill,
   type ManifestAgent,
+  type ManifestObjectLink,
   type CollisionMode,
   type ImportSummaryReport,
   type ImportAction,
@@ -21,6 +22,9 @@ import { getLatestVersionForNote, createNoteVersion } from "@/server/repositorie
 import { getFileById } from "@/server/repositories/file_repository";
 import { getSkillById } from "@/server/repositories/skill_repository";
 import { getAgentById } from "@/server/repositories/agent_repository";
+import { createObjectLink } from "@/server/repositories/object_link_repository";
+import { type ObjectType } from "@/server/domain/constants/object_constants";
+import { type RelationshipType } from "@/server/domain/constants/note_constants";
 import { slugify } from "@/lib/slugify";
 import {
   RELATIONSHIP_TYPE,
@@ -37,6 +41,72 @@ import { auditGuideNoteAssigned } from "@/server/services/audit_service";
 
 const CANONICAL_RELATIONSHIP_TYPES = new Set(Object.values(RELATIONSHIP_TYPE));
 const CANONICAL_READ_HINTS = new Set(Object.values(NOTE_READ_HINT));
+
+// ─── Path validation ──────────────────────────────────────────────────────────
+
+/**
+ * Validate that a manifest `file_path` value is a safe relative path.
+ *
+ * Although these paths are only used as Map keys (never touched against the
+ * filesystem), rejecting hostile values defends in depth against future
+ * callers that may join them onto disk paths, and surfaces malformed imports
+ * early with a clear error.
+ *
+ * Rejects:
+ *   - Empty string
+ *   - Leading `/` (absolute Unix path)
+ *   - Any `..` segment (traversal)
+ *   - Any `//` run (empty segment / normalization attack)
+ *   - Null bytes or ASCII control characters
+ *   - Windows-style absolute paths (`C:\`, `\\server\share`, leading `\`)
+ */
+function isSafeRelativePath(path: string): boolean {
+  if (typeof path !== "string" || path.length === 0) return false;
+
+  // Null bytes or any C0/C1 control character
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f]/.test(path)) return false;
+
+  // Unix-absolute or Windows-UNC / backslash-rooted
+  if (path.startsWith("/") || path.startsWith("\\")) return false;
+
+  // Windows drive letter (e.g. `C:\`, `c:/foo`)
+  if (/^[a-zA-Z]:[\\/]/.test(path)) return false;
+
+  // Parent-traversal segments in either slash style
+  const segments = path.split(/[\\/]/);
+  if (segments.some((s) => s === "..")) return false;
+
+  // Empty segments (e.g. `foo//bar`) — also catches leading `\\` UNC
+  if (path.includes("//") || path.includes("\\\\")) return false;
+
+  return true;
+}
+
+/**
+ * Scan every `file_path` field across manifest collections and throw if any
+ * value is unsafe. Called once up-front so a single bad path aborts the
+ * entire import before any write occurs.
+ */
+function validateManifestFilePaths(manifest: ExportManifest): void {
+  const check = (collection: ReadonlyArray<{ file_path?: string | null }> | undefined, kind: string): void => {
+    if (!collection) return;
+    for (const item of collection) {
+      const p = item.file_path;
+      if (p == null) continue; // optional field — nothing to validate
+      if (!isSafeRelativePath(p)) {
+        throw new Error(
+          `Unsafe file_path in manifest ${kind}: ${JSON.stringify(p)}`
+        );
+      }
+    }
+  };
+
+  check(manifest.notes, "notes");
+  check(manifest.object_files, "object_files");
+  check(manifest.skills, "skills");
+  check(manifest.agents, "agents");
+}
 
 /**
  * Validate a relationship_type value from an incoming manifest.
@@ -361,11 +431,20 @@ async function applyManifest(
   actions: ImportAction[],
   warnings: ImportWarning[]
 ): Promise<void> {
-  // Validate object count bound
-  const totalObjects = manifest.folders.length + manifest.notes.length;
+  // Reject hostile file_path values before any write.
+  validateManifestFilePaths(manifest);
+
+  // Validate object count bound — covers every collection that contributes
+  // rows to the import, not just folders + notes.
+  const totalObjects =
+    (manifest.folders?.length ?? 0) +
+    (manifest.notes?.length ?? 0) +
+    (manifest.object_files?.length ?? 0) +
+    (manifest.skills?.length ?? 0) +
+    (manifest.agents?.length ?? 0);
   if (totalObjects > MAX_OBJECT_COUNT) {
     throw new Error(
-      `Package contains ${totalObjects} objects (folders + notes), which exceeds the limit of ${MAX_OBJECT_COUNT}.`
+      `Package contains ${totalObjects} objects, which exceeds the limit of ${MAX_OBJECT_COUNT}.`
     );
   }
 
@@ -394,12 +473,13 @@ async function applyManifest(
   });
 
   for (const mf of sortedFolders) {
-    if (!boxId) {
-      warnings.push({ code: "folder_requires_box", message: `Folder "${mf.name}" skipped — workspace-level imports do not support folders.`, subject: mf.id });
-      continue;
-    }
+    // Folders in workspace-level imports (reusable skill/agent packages) are
+    // allowed: they land at the workspace scope and are later associated with
+    // the owning skill/agent via parent_skill_id / parent_agent_id, set from
+    // the manifest's object_links rows in Step 5.
     await applyFolder(
       supabase,
+      workspaceId,
       boxId,
       targetFolderId,
       mf,
@@ -537,32 +617,45 @@ async function applyManifest(
   }
 
   // Step 4 (v1.1): Import files, skills, agents
+  const fileIdMap = new Map<string, string>();
+  const skillIdMap = new Map<string, string>();
+  const agentIdMap = new Map<string, string>();
   if (manifest.schema_version === "1.1") {
-    // Files — only if we have a target box
+    // Files — importable at box or workspace scope. Workspace-level files
+    // (boxId null) are required for reusable skill/agent packaged imports.
     const manifestFiles = manifest.object_files ?? [];
-    if (boxId && manifestFiles.length > 0) {
-      const fileIdMap = new Map<string, string>();
-      for (const mf of manifestFiles) {
-        await applyFile(supabase, workspaceId, boxId, targetFolderId, mf, sourceFiles, collisionMode, folderIdMap, fileIdMap, actions, warnings, actorId);
-      }
+    for (const mf of manifestFiles) {
+      await applyFile(supabase, workspaceId, boxId, targetFolderId, mf, sourceFiles, collisionMode, folderIdMap, fileIdMap, actions, warnings, actorId);
     }
 
     // Skills
     const manifestSkills = manifest.skills ?? [];
-    if (manifestSkills.length > 0) {
-      const skillIdMap = new Map<string, string>();
-      for (const ms of manifestSkills) {
-        await applySkill(supabase, workspaceId, boxId, targetFolderId, ms, sourceFiles, collisionMode, folderIdMap, skillIdMap, actions, warnings, actorId);
-      }
+    for (const ms of manifestSkills) {
+      await applySkill(supabase, workspaceId, boxId, targetFolderId, ms, sourceFiles, collisionMode, folderIdMap, skillIdMap, actions, warnings, actorId);
     }
 
     // Agents
     const manifestAgents = manifest.agents ?? [];
-    if (manifestAgents.length > 0) {
-      const agentIdMap = new Map<string, string>();
-      for (const ma of manifestAgents) {
-        await applyAgent(supabase, workspaceId, boxId, targetFolderId, ma, sourceFiles, collisionMode, folderIdMap, agentIdMap, actions, warnings, actorId);
-      }
+    for (const ma of manifestAgents) {
+      await applyAgent(supabase, workspaceId, boxId, targetFolderId, ma, sourceFiles, collisionMode, folderIdMap, agentIdMap, actions, warnings, actorId);
+    }
+
+    // Step 4b (v1.1): Restore cross-type object_links.
+    // object_links describe semantic relationships between heterogeneous
+    // objects (skill parent_of file, agent related note, etc). Imported last
+    // so all source and target ids have been remapped in the id maps above.
+    // For parent_of edges targeting folders/files, also set the direct FK
+    // columns (parent_skill_id / parent_agent_id) for fast lookup.
+    const manifestObjectLinks = manifest.object_links ?? [];
+    for (const ol of manifestObjectLinks) {
+      await applyObjectLink(
+        supabase,
+        workspaceId,
+        ol,
+        { folderIdMap, noteIdMap, fileIdMap, skillIdMap, agentIdMap },
+        actions,
+        warnings,
+      );
     }
   }
 
@@ -604,7 +697,8 @@ async function applyManifest(
 
 async function applyFolder(
   supabase: SupabaseClient,
-  boxId: string,
+  workspaceId: string,
+  boxId: string | null,
   targetFolderId: string | null,
   mf: ManifestFolder,
   collisionMode: CollisionMode,
@@ -670,6 +764,7 @@ async function applyFolder(
       const pathCache = parentFolder ? `${parentFolder.path_cache}/${slug}` : slug;
 
       const created = await createFolder(supabase, {
+        workspace_id: workspaceId,
         box_id: boxId,
         parent_folder_id: resolvedParentId,
         name: mf.name,
@@ -698,14 +793,17 @@ async function applyFolder(
     : null;
   const pathCache = parentFolder ? `${parentFolder.path_cache}/${slug}` : slug;
 
-  // Check for path collision in create_copy mode
-  const { data: pathCollision } = await supabase
+  // Check for path collision in create_copy mode (only meaningful when inside a box —
+  // workspace-level folders owned by reusable skills/agents have no path uniqueness
+  // constraint on their own).
+  const pathCollisionQuery = supabase
     .from("folders")
     .select("id")
-    .eq("box_id", boxId)
     .eq("path_cache", pathCache)
-    .neq("status", "trashed")
-    .maybeSingle();
+    .neq("status", "trashed");
+  const { data: pathCollision } = boxId
+    ? await pathCollisionQuery.eq("box_id", boxId).maybeSingle()
+    : { data: null };
 
   let finalSlug = slug;
   let finalPathCache = pathCache;
@@ -722,6 +820,7 @@ async function applyFolder(
 
   try {
     const created = await createFolder(supabase, {
+      workspace_id: workspaceId,
       box_id: boxId,
       parent_folder_id: resolvedParentId,
       name: mf.name,
@@ -1053,7 +1152,7 @@ async function rpcCreateFile(
     actorId,
   }: {
     workspaceId: string;
-    boxId: string;
+    boxId: string | null;
     folderId: string | null;
     name: string;
     slug: string;
@@ -1304,7 +1403,7 @@ async function rpcUpdateAgent(
 async function applyFile(
   supabase: SupabaseClient,
   workspaceId: string,
-  boxId: string,
+  boxId: string | null,
   targetFolderId: string | null,
   mf: ManifestFile,
   sourceFiles: Map<string, string>,
@@ -1557,6 +1656,109 @@ async function applyAgent(
   } catch (e) {
     warnings.push({ code: "agent_create_failed", message: `Failed to create agent "${ma.name}": ${e instanceof Error ? e.message : String(e)}`, subject: ma.id });
     actions.push({ object_type: "agent", incoming_id: ma.id, final_id: null, incoming_path: ma.path, final_path: null, action: "skipped", reason: "Create failed" });
+  }
+}
+
+// ─── applyObjectLink ──────────────────────────────────────────────────────────
+
+/**
+ * Create an object_link row from a manifest entry, remapping source and
+ * target ids through the provided idMaps. When the edge is a parent_of
+ * relationship targeting a folder or file, also set the direct FK
+ * (parent_skill_id / parent_agent_id) for fast lookup and to keep the
+ * structural model intact. Silently skips edges whose endpoints were not
+ * imported.
+ */
+async function applyObjectLink(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  ol: ManifestObjectLink,
+  idMaps: {
+    folderIdMap: Map<string, string>;
+    noteIdMap: Map<string, string>;
+    fileIdMap: Map<string, string>;
+    skillIdMap: Map<string, string>;
+    agentIdMap: Map<string, string>;
+  },
+  actions: ImportAction[],
+  warnings: ImportWarning[],
+): Promise<void> {
+  function resolve(type: string, id: string): string | null {
+    switch (type) {
+      case "folder": return idMaps.folderIdMap.get(id) ?? id;
+      case "note": return idMaps.noteIdMap.get(id) ?? id;
+      case "file": return idMaps.fileIdMap.get(id) ?? id;
+      case "skill": return idMaps.skillIdMap.get(id) ?? id;
+      case "agent": return idMaps.agentIdMap.get(id) ?? id;
+      default: return null;
+    }
+  }
+
+  const sourceId = resolve(ol.source_type, ol.source_id);
+  const targetId = resolve(ol.target_type, ol.target_id);
+  if (!sourceId || !targetId) {
+    warnings.push({
+      code: "object_link_endpoint_missing",
+      message: `Object link of type "${ol.relationship_type}" skipped — endpoint not imported.`,
+      subject: ol.id,
+    });
+    return;
+  }
+
+  // Set direct FK for parent_of edges targeting folders or files.
+  // This mirrors the live createSkillChildFolder/File action behavior so the
+  // imported package matches how the app would have created these children.
+  if (ol.relationship_type === "parent_of") {
+    if (ol.source_type === "skill" && ol.target_type === "folder") {
+      await supabase.from("folders").update({ parent_skill_id: sourceId }).eq("id", targetId);
+    } else if (ol.source_type === "skill" && ol.target_type === "file") {
+      await supabase.from("files").update({ parent_skill_id: sourceId }).eq("id", targetId);
+    } else if (ol.source_type === "agent" && ol.target_type === "folder") {
+      await supabase.from("folders").update({ parent_agent_id: sourceId }).eq("id", targetId);
+    } else if (ol.source_type === "agent" && ol.target_type === "file") {
+      await supabase.from("files").update({ parent_agent_id: sourceId }).eq("id", targetId);
+    }
+  }
+
+  try {
+    await createObjectLink(supabase, {
+      workspace_id: workspaceId,
+      source_object_type: ol.source_type as ObjectType,
+      source_object_id: sourceId,
+      target_object_type: ol.target_type as ObjectType,
+      target_object_id: targetId,
+      relationship_type: ol.relationship_type as RelationshipType,
+      relationship_note: ol.relationship_note,
+    });
+    actions.push({
+      object_type: "object_link",
+      incoming_id: ol.id,
+      final_id: null,
+      incoming_path: `${ol.source_type}:${ol.source_id} -${ol.relationship_type}-> ${ol.target_type}:${ol.target_id}`,
+      final_path: `${ol.source_type}:${sourceId} -${ol.relationship_type}-> ${ol.target_type}:${targetId}`,
+      action: "created",
+      reason: null,
+    });
+  } catch (err) {
+    // Unique-constraint collisions are expected on re-import — treat as skipped.
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.toLowerCase().includes("duplicate") || msg.toLowerCase().includes("unique")) {
+      actions.push({
+        object_type: "object_link",
+        incoming_id: ol.id,
+        final_id: null,
+        incoming_path: null,
+        final_path: null,
+        action: "skipped",
+        reason: "Already exists",
+      });
+    } else {
+      warnings.push({
+        code: "object_link_create_failed",
+        message: msg,
+        subject: ol.id,
+      });
+    }
   }
 }
 

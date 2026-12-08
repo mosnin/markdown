@@ -1,0 +1,245 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { inngest } from "@/lib/inngest/client";
+import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { attachTraceparent, pendingOutboxRow } from "@/server/services/admetos_outbox_service";
+import {
+  POGGLE_EVENTS,
+  admetosBusConfig,
+  type PoggleChange,
+  type PoggleEvent,
+} from "@/lib/admetos/bus";
+import {
+  link,
+  logEntryCard,
+  noteCard,
+  poggleUrn,
+  sessionCard,
+  sessionTitle,
+  type Link,
+} from "@/lib/admetos/objects";
+
+/**
+ * Poggle on the Admetos event bus.
+ *
+ * Every publishable change is first a row in the Admetos outbox, written by a
+ * trigger in the same transaction as the change
+ * (supabase/migrations/20261211000001_admetos_outbox.sql), so a crash after
+ * the commit delays the event and never loses it. The outbox is the source of
+ * truth (src/server/services/admetos_outbox_service.ts).
+ *
+ * A service that changes a core record still awaits `scheduleAdmetosEvent()`.
+ * That is the fast path: it is a no-op unless the bus is configured, finds the
+ * change's outbox row, keeps the request's `traceparent` on it so the publish
+ * continues the request's trace, and hands it to Inngest
+ * (src/lib/inngest/functions/publish_admetos_event.ts), which sends that row
+ * now. If any of that fails, the drain
+ * (src/lib/inngest/functions/drain_admetos_outbox.ts) sends the row within a
+ * minute or two. It never throws: a change must never fail because of the bus.
+ *
+ * The event's org is the Admetos org the workspace owner signed in with
+ * (`admetos_identities.org_id`). Poggle workspaces are single-owner, so there
+ * is no team to mirror an org onto; a workspace whose owner never signed in
+ * with Admetos publishes nothing.
+ */
+
+export type AdmetosPublishRequest = {
+  workspaceId: string;
+  event: PoggleEvent;
+  recordId: string;
+};
+
+/** Log entries this salient (the ones every brief carries) are published. */
+export const PUBLISHED_LOG_IMPORTANCE = 5;
+
+/** The incoming request's traceparent, when this runs inside one. */
+async function requestTraceparent(): Promise<string | undefined> {
+  try {
+    const { headers } = await import("next/headers");
+    return (await headers()).get("traceparent") ?? undefined;
+  } catch {
+    return undefined; // not in a request (a script, the MCP stdio server, a test)
+  }
+}
+
+/**
+ * The fast path for one change. Resolves true when the change is queued in
+ * the outbox (it will be published, now or by the drain), false when the bus
+ * is off or there is nothing to publish (the workspace has no Admetos org, the
+ * change was not queued). Never throws.
+ */
+export async function scheduleAdmetosEvent(
+  req: AdmetosPublishRequest & { traceparent?: string },
+): Promise<boolean> {
+  if (!(req.event in POGGLE_EVENTS) || !admetosBusConfig()) return false;
+  const traceparent = (req.traceparent ?? (await requestTraceparent()))?.trim().toLowerCase();
+  const fields = { event: req.event, workspaceId: req.workspaceId, recordId: req.recordId };
+
+  try {
+    const admin = createAdminClient();
+    const row = await pendingOutboxRow(admin, req);
+    if (!row) return false;
+    if (traceparent && !row.traceparent) await attachTraceparent(admin, row.id, traceparent);
+  } catch (err) {
+    logger.error({ ...fields, err: err instanceof Error ? err.message : String(err) }, "admetos bus: outbox unreadable");
+    return false;
+  }
+
+  try {
+    await inngest.send({
+      name: "admetos/publish",
+      data: { workspaceId: req.workspaceId, event: req.event, recordId: req.recordId, ...(traceparent ? { traceparent } : {}) },
+    });
+  } catch (err) {
+    // Queued all the same: the drain sends it.
+    logger.warn({ ...fields, err: err instanceof Error ? err.message : String(err) }, "admetos bus: left to the outbox drain");
+  }
+  return true;
+}
+
+/** The Admetos org a workspace publishes under, or null. */
+export async function admetosOrgForWorkspace(
+  admin: SupabaseClient,
+  workspaceId: string,
+): Promise<string | null> {
+  const { data: ws } = await admin
+    .from("workspaces")
+    .select("owner_id")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  const ownerId = (ws as { owner_id?: string } | null)?.owner_id;
+  if (!ownerId) return null;
+  const { data: identity } = await admin
+    .from("admetos_identities")
+    .select("org_id")
+    .eq("user_id", ownerId)
+    .maybeSingle();
+  return (identity as { org_id?: string | null } | null)?.org_id ?? null;
+}
+
+function ms(value: string | null | undefined, fallback: number): number {
+  const t = value ? Date.parse(value) : NaN;
+  return Number.isFinite(t) ? t : fallback;
+}
+
+type SessionRow = {
+  id: string;
+  workspace_id: string;
+  title: string | null;
+  agent_tool: string;
+  status: string;
+  started_at: string;
+  ended_at: string | null;
+  resumed_from_session_id: string | null;
+};
+
+const SESSION_COLUMNS =
+  "id, workspace_id, title, agent_tool, status, started_at, ended_at, resumed_from_session_id";
+
+/**
+ * The change as it reads now, or null when the record is gone, has left the
+ * workspace, or no longer matches the event (a session that has not ended
+ * does not publish `session.ended`).
+ */
+export async function admetosSnapshot(
+  admin: SupabaseClient,
+  req: AdmetosPublishRequest,
+): Promise<PoggleChange | null> {
+  const now = Date.now();
+  switch (req.event) {
+    case "session.started":
+    case "session.ended": {
+      const { data } = await admin
+        .from("agent_sessions")
+        .select(SESSION_COLUMNS)
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const s = data as SessionRow | null;
+      if (!s || s.workspace_id !== req.workspaceId) return null;
+      if (req.event === "session.ended" && s.status !== "ended") return null;
+      const links: Link[] = [];
+      if (s.resumed_from_session_id) {
+        const { data: prev } = await admin
+          .from("agent_sessions")
+          .select(SESSION_COLUMNS)
+          .eq("id", s.resumed_from_session_id)
+          .maybeSingle();
+        const p = prev as SessionRow | null;
+        if (p && p.workspace_id === s.workspace_id) {
+          links.push(link("from", "session", p.id, "thread", sessionTitle(p)));
+        }
+      }
+      return {
+        event: req.event,
+        recordId: s.id,
+        at: req.event === "session.ended" ? ms(s.ended_at, now) : ms(s.started_at, now),
+        subject: poggleUrn("session", s.id),
+        object: sessionCard(s),
+        links,
+        ids: { sessionId: s.id },
+      };
+    }
+    case "log_entry.created": {
+      const { data } = await admin
+        .from("session_events")
+        .select("id, workspace_id, session_id, event_type, importance, occurred_at")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const e = data as {
+        id: string;
+        workspace_id: string;
+        session_id: string;
+        event_type: string;
+        importance: number;
+        occurred_at: string;
+      } | null;
+      if (!e || e.workspace_id !== req.workspaceId) return null;
+      if (e.importance < PUBLISHED_LOG_IMPORTANCE) return null;
+      const { data: sess } = await admin
+        .from("agent_sessions")
+        .select(SESSION_COLUMNS)
+        .eq("id", e.session_id)
+        .maybeSingle();
+      const s = sess as SessionRow | null;
+      const links: Link[] =
+        s && s.workspace_id === e.workspace_id
+          ? [link("part_of", "session", s.id, "thread", sessionTitle(s))]
+          : [];
+      return {
+        event: req.event,
+        recordId: e.id,
+        at: ms(e.occurred_at, now),
+        subject: poggleUrn("log_entry", e.id),
+        object: logEntryCard(e),
+        links,
+        ids: { logEntryId: e.id, sessionId: e.session_id },
+      };
+    }
+    case "note.created": {
+      const { data } = await admin
+        .from("notes")
+        .select("id, title, status, created_at, boxes!inner(workspace_id)")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const n = data as {
+        id: string;
+        title: string;
+        status: string;
+        created_at: string;
+        boxes: { workspace_id: string } | { workspace_id: string }[];
+      } | null;
+      if (!n || n.status === "trashed") return null;
+      const box = Array.isArray(n.boxes) ? n.boxes[0] : n.boxes;
+      if (box?.workspace_id !== req.workspaceId) return null;
+      return {
+        event: req.event,
+        recordId: n.id,
+        at: ms(n.created_at, now),
+        subject: poggleUrn("note", n.id),
+        object: noteCard(n),
+        links: [],
+        ids: { noteId: n.id },
+      };
+    }
+  }
+}

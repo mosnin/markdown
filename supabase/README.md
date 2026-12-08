@@ -21,6 +21,13 @@ supabase db push
 
 Open **SQL Editor** in your project dashboard and run the migration files in numeric order.
 
+## Checking migrations locally
+
+`pnpm test:migrations` applies every migration, in order, to a throwaway
+PostgreSQL 16 and names the first one that fails; `pnpm test:db` runs the
+database tests on the result. `tests/supabase_scaffold.sql` stands in for
+what hosted Supabase provides. See `docs/testing_strategy_v1.md`.
+
 ## Migration files
 
 | File | Purpose |

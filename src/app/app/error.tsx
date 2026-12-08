@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import * as Sentry from "@sentry/nextjs";
+import { ArrowSync, ErrorCircle } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -19,13 +20,14 @@ export default function AppError({
   reset: () => void;
 }) {
   useEffect(() => {
+    Sentry.captureException(error);
     console.error("[app error boundary]", error);
   }, [error]);
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-        <AlertCircle className="h-6 w-6 text-destructive" aria-hidden="true" />
+      <div className="flex size-12 items-center justify-center rounded-full bg-destructive/10">
+        <ErrorCircle animate="none" className="h-6 w-6 text-destructive" aria-hidden="true" />
       </div>
 
       <div className="space-y-1.5">
@@ -45,7 +47,7 @@ export default function AppError({
 
       <div className="flex gap-2">
         <Button onClick={reset} size="sm" className="gap-2">
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowSync className="h-3.5 w-3.5" aria-hidden="true" />
           Try again
         </Button>
         <Button variant="outline" size="sm" render={<a href="/app" />}>

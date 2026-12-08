@@ -1,4 +1,7 @@
+import { connection } from "next/server";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { identityCapabilities } from "@/server/auth/identity";
 import { ResetPasswordForm } from "./reset_password_form";
 
 export const metadata = {
@@ -14,17 +17,24 @@ export const metadata = {
  * in the "recovery" token scope — they must set a new password to get full
  * access.
  */
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage() {
+  // Opt out of static prerendering so the proxy's per-request CSP nonce is
+  // injected into the framework scripts; otherwise the strict nonce +
+  // 'strict-dynamic' policy blocks this client form's JS in production and the
+  // "set new password" submit never runs. See proxy.ts.
+  await connection();
+  if (!identityCapabilities().passwords) redirect("/sign_in");
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6 py-12">
       <div className="w-full max-w-sm space-y-6">
         {/* Logo */}
         <div className="flex justify-center">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-              <div className="h-3 w-3 rounded-sm bg-background" />
+            <div className="flex size-8 items-center justify-center rounded-lg bg-violet-600">
+              <div className="size-3 rounded-sm bg-background" />
             </div>
-            <span className="text-sm font-semibold text-foreground">Poggle</span>
+            <span className="font-display text-sm font-semibold text-foreground">Poggle</span>
           </Link>
         </div>
 

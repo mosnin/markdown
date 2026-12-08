@@ -24,6 +24,7 @@ import {
   type NotificationPreferences,
 } from "./actions";
 import type { WorkspacePlan } from "@/server/services/subscription_service";
+import { setSoundsEnabled, useSoundsEnabled } from "@/lib/sounds";
 
 // ─── Profile section ──────────────────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ export function ProfileSection({
       <CardContent className="px-6 pt-5 pb-6 space-y-5">
         {/* Avatar */}
         <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground select-none">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground select-none">
             {initials}
           </div>
           <div className="flex flex-col gap-1">
@@ -205,6 +206,8 @@ export function AppearanceSection({
           </p>
         </div>
 
+        <SoundsToggle />
+
         <div className="flex items-center justify-end gap-3 pt-1">
           {status === "saved" && (
             <p className="text-xs text-muted-foreground">Theme saved.</p>
@@ -223,6 +226,26 @@ export function AppearanceSection({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** The one sound preference, kept on this device and applied at once. */
+function SoundsToggle() {
+  const enabled = useSoundsEnabled();
+  return (
+    <label
+      htmlFor="settings-sounds"
+      className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-border px-4 py-3 hover:bg-muted/30 transition-colors"
+    >
+      <span className="text-sm font-medium text-foreground">Sounds</span>
+      <input
+        id="settings-sounds"
+        type="checkbox"
+        checked={enabled}
+        onChange={(event) => setSoundsEnabled(event.target.checked)}
+        className="shrink-0 accent-foreground"
+      />
+    </label>
   );
 }
 
@@ -346,9 +369,11 @@ export function NotificationsSection({
 export function WorkspaceSection({
   initialName,
   initialDescription,
+  initialAgentInstructions,
 }: {
   initialName: string;
   initialDescription: string | null;
+  initialAgentInstructions: string | null;
 }) {
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState<string>("");
@@ -416,6 +441,28 @@ export function WorkspaceSection({
             />
           </div>
 
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="workspace-agent-instructions"
+              className="text-sm font-medium text-foreground"
+            >
+              Pog instructions
+            </label>
+            <Textarea
+              id="workspace-agent-instructions"
+              name="agent_instructions"
+              defaultValue={initialAgentInstructions ?? ""}
+              placeholder="Workspace-wide rules Pog should follow on every run — tone, required citations, forbidden topics, etc."
+              rows={5}
+              maxLength={4000}
+              className="resize-none"
+            />
+            <p className="text-xs text-muted-foreground">
+              Injected into every Pog run in this workspace. Box-level
+              instructions stack on top of these.
+            </p>
+          </div>
+
           <div className="flex items-center justify-end gap-3 pt-1">
             {status === "saved" && (
               <p className="text-xs text-muted-foreground">Workspace updated.</p>
@@ -464,20 +511,24 @@ function UsageBar({
   );
 }
 
+
 export function BillingSection({
   plan,
   subscriptionStatus,
-  noteCount,
-  noteMax,
-  boxCount,
-  boxMax,
+  projectCount,
+  projectMax,
+  sessionCount,
 }: {
   plan: WorkspacePlan;
   subscriptionStatus: string | null;
-  noteCount: number;
-  noteMax: number;
-  boxCount: number;
-  boxMax: number;
+  projectCount: number;
+  projectMax: number;
+  /**
+   * Sessions relayed all-time. Shown without a denominator on purpose: there
+   * is no session cap, and inventing one to make the row look symmetrical
+   * would imply a limit that does not exist.
+   */
+  sessionCount: number;
 }) {
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [portalPending, setPortalPending] = useState(false);
@@ -560,15 +611,19 @@ export function BillingSection({
         )}
 
         {/* Current plan */}
-        {plan === "pro" ? (
+        {plan === "pro" || plan === "business" ? (
           <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-muted/30 p-4">
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-foreground">Pro plan</p>
+                <p className="text-sm font-semibold text-foreground">
+                  {plan === "business" ? "Business plan" : "Pro plan"}
+                </p>
                 <Badge variant="secondary" className="text-xs">Active</Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Unlimited notes and boxes. $12&nbsp;/&nbsp;month.
+                {plan === "business"
+                  ? "Unlimited projects. Team features and priority support."
+                  : "Unlimited projects. $12\u00a0/\u00a0month."}
               </p>
             </div>
             <Button
@@ -595,8 +650,15 @@ export function BillingSection({
                 </p>
                 {/* Usage */}
                 <div className="mt-2 flex flex-col gap-1.5">
-                  <UsageBar label="Notes" current={noteCount} max={noteMax} />
-                  <UsageBar label="Boxes" current={boxCount} max={boxMax} />
+                  <UsageBar
+                    label="Projects"
+                    current={projectCount}
+                    max={projectMax}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {sessionCount.toLocaleString("en-US")} session
+                    {sessionCount === 1 ? "" : "s"} relayed
+                  </p>
                 </div>
               </div>
             </div>
@@ -608,7 +670,7 @@ export function BillingSection({
                   Upgrade to Pro &mdash; $12&nbsp;/&nbsp;month
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Unlimited notes, unlimited boxes, and priority support.
+                  Unlimited projects, full transcript history, and priority support.
                 </p>
               </div>
               {/* Form POST for CSRF safety; JS intercepts to handle JSON response */}
@@ -631,10 +693,12 @@ export function BillingSection({
             </div>
           </>
         )}
+
       </CardContent>
     </Card>
   );
 }
+
 
 // ─── Security section ─────────────────────────────────────────────────────────
 

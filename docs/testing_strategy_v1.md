@@ -22,10 +22,19 @@ pnpm test:watch
 
 # With coverage report
 pnpm test:coverage
+
+# Database tests against a throwaway PostgreSQL 16 (see below)
+pnpm test:db
+
+# Only check that every migration applies to a fresh database
+pnpm test:migrations
 ```
 
 Unit tests live in `src/tests/unit/`. Integration tests live in
 `src/tests/integration/`. The vitest configuration is at `vitest.config.ts`.
+Database tests live in `src/tests/db/` and have their own configuration,
+`vitest.db.config.ts`; `pnpm test` never runs them, so it stays offline and
+fast.
 
 ---
 
@@ -354,19 +363,81 @@ The following are not covered in V1 and are explicitly deferred:
 
 | Gap | Reason for deferral |
 |---|---|
-| DB-level integration tests | Requires test Supabase instance; deferred to post-launch hardening |
+| DB-level integration tests | Started: `pnpm test:db` (see below) covers the Admetos outbox; other SQL is still only reached through mocks |
 | Import collision modes end-to-end | Complex DB state; needs DB integration test harness |
 | Canonical API route integration tests | Needs full Next.js test harness or real DB |
 | MCP adapter tool input validation | Covered by TypeScript types + canonical API tests |
 | E2E browser tests | No Playwright/Cypress setup in V1; post-launch |
 
-### How to add DB integration tests in a future pass
+### Database tests (`pnpm test:db`)
 
-1. Set up a dedicated Supabase test project (or use branching)
-2. Apply migrations: `npx supabase db push --db-url $TEST_DB_URL`
-3. Add a `TEST_DATABASE_URL` env var to the test environment
-4. Write tests in `src/tests/integration/db/` using the real Supabase client
-5. Add `test:db` script to package.json (separate from the mock-based suite)
+`pnpm test:db` runs the SQL itself. It needs no Docker, no Supabase CLI and
+no network, only the PostgreSQL 16 server binaries and the two extensions
+Supabase ships that stock PostgreSQL does not:
+
+```bash
+# Debian / Ubuntu
+apt-get install postgresql-16 postgresql-16-pgvector postgresql-16-cron
+```
+
+`scripts/db_test.sh` finds the binaries under `/usr/lib/postgresql/16/bin`,
+the Homebrew `postgresql@16` prefix or `PATH` (`POGGLE_PG_BIN` overrides).
+It creates a cluster in a temp directory (initdb, then pg_ctl on a random
+port on 127.0.0.1, trust auth, fsync off), applies
+`supabase/tests/supabase_scaffold.sql` (the API roles, and stubs of the
+`auth`, `storage` and `realtime` schemas that hosted Supabase provides),
+applies every migration in `supabase/migrations/` in order, each in its own
+transaction as `supabase db push` runs it, and deletes the cluster when done.
+As root it runs the server as the `postgres` user (`POGGLE_PG_USER`
+overrides), because initdb refuses to run as root.
+
+- `pnpm test:migrations` (`bash scripts/db_test.sh`) only applies the
+  migrations and names the first one that fails.
+- `pnpm test:db` sets `POGGLE_DB_TESTS=1` and runs vitest with
+  `vitest.db.config.ts`: `src/tests/db/global_setup.ts` starts the cluster
+  (`db_test.sh up DIR`), hands its URL to the tests, and stops it at the end.
+  Without `POGGLE_DB_TESTS=1` nothing starts and the suites skip.
+
+Every migration must replay on a fresh database. When an applied migration
+cannot (a name collision, say), make it idempotent in place, for example with
+`DROP ... IF EXISTS` before the `CREATE`: databases that already applied it
+never rerun it, so only fresh replays change. A bug that affects the current
+schema is fixed in a new migration instead. If a case ever needs it,
+`supabase/tests/replay_shims/<migration file name>` runs just before that
+migration, in its transaction.
+
+Writing a database test:
+
+- Put it in `src/tests/db/` as `*.db.test.ts` and wrap it in
+  `describe.skipIf(!databaseUrl())`.
+- `src/tests/db/helpers.ts` has connections (`connect()`, as the migrations'
+  owner), fixtures (a workspace with a project, a box, and optionally an
+  Admetos org) and `postgrest(client)`, a stand-in for the supabase-js query
+  builder that compiles the calls a service makes to one SQL statement on a
+  real connection. Pass it where a service takes a `SupabaseClient` to run the
+  service's own queries against the real schema. It throws on any builder
+  method it does not implement, so a filter is never silently dropped.
+- Rows are committed and the cluster is shared by every file, which run one
+  at a time: use fresh ids, and assert on your own rows.
+- To test what a signed-in user can do, `SET LOCAL ROLE authenticated` after
+  `set_config('request.jwt.claims', '{"sub": ..., "role": "authenticated"}', true)`
+  inside a transaction; `auth.uid()` reads the claims as on Supabase.
+
+### `admetos_outbox.db.test.ts`
+
+Covers `20261211000001_admetos_outbox.sql` on PostgreSQL:
+- Each trigger (session insert, session ended, log entry at importance 5,
+  note insert) writes exactly one row, inside the transaction that made the
+  change, invisible to another connection until it commits; nothing for a
+  workspace whose owner has no Admetos org, or for a log entry below 5
+- A rolled-back change leaves no row
+- A failure while queueing is a warning, and the change still commits
+- A PostgREST traceparent is kept, lowercased; an unreadable header is ignored
+- A signed-in user's write queues its row though the user cannot read the outbox
+- `claimOutboxRow`: of two claimers on two connections, the second blocks on
+  the first's row lock and then gets nothing; of six, exactly one wins; the
+  drain only claims a due row
+- `pruneAdmetosOutbox` deletes only rows sent more than seven days ago
 
 ---
 

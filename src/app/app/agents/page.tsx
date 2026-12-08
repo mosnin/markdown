@@ -1,140 +1,174 @@
-import { Bot } from "lucide-react";
+import Link from "next/link";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createClient } from "@/lib/supabase/server";
-import { listReusableAgents } from "@/server/repositories/agent_repository";
-import { listBoxesByWorkspace } from "@/server/repositories/box_repository";
-import Link from "next/link";
-import { AgentTypeBadge } from "@/components/product/agent_type_badge";
-import { AgentCreateDialog } from "@/components/product/agent_create_dialog";
-import { AttachToBoxTrigger } from "@/components/product/attach_to_box_trigger";
-import { AgentImportTrigger } from "@/components/product/agent_import_dialog";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { listProjects } from "@/server/repositories/project_repository";
+import { listSessionsForProject } from "@/server/repositories/agent_session_repository";
+import { UNFINISHED_END_REASONS } from "@/server/domain/constants/agent_session_constants";
+import { PageHeader } from "@/components/ui/page-header";
+import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { cn } from "@/lib/utils";
 
-// ─── Empty state ──────────────────────────────────────────────────────────────
+export const dynamic = "force-dynamic";
 
-function EmptyAgents() {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted">
-        <Bot className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-      </div>
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">No workspace agents yet</p>
-        <p className="text-xs text-muted-foreground max-w-xs">
-          Workspace-level reusable agents appear here. Box-local agents live inside their box.
-        </p>
-      </div>
-    </div>
-  );
+function relative(iso: string | null): string {
+  if (!iso) return "";
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(minutes)) return "";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
-// ─── Agent card ───────────────────────────────────────────────────────────────
-
-function AgentCard({
-  agent,
-  boxes,
-}: {
-  agent: {
-    id: string;
-    name: string;
-    description: string | null;
-    agent_type: string | null;
-    tags: string[];
-    canonical_format: string;
-    status: string;
-  };
-  boxes: Array<{ id: string; name: string }>;
-}) {
-  return (
-    <div className="relative flex flex-col gap-0">
-      <Link
-        href={`/app/agents/${agent.id}`}
-        className={cn(
-          "flex flex-col gap-1.5 rounded-lg border border-border bg-card p-4",
-          "transition-colors duration-150 hover:bg-accent/40",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        )}
-      >
-        <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="text-sm font-medium text-foreground truncate flex-1">{agent.name}</span>
-          {agent.agent_type && (
-            <AgentTypeBadge agentType={agent.agent_type} subtle className="ml-auto shrink-0" />
-          )}
-        </div>
-        {agent.description && (
-          <p className="text-xs text-muted-foreground line-clamp-2">{agent.description}</p>
-        )}
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="rounded-md border border-border/50 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-            {agent.canonical_format}
-          </span>
-          {agent.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {agent.tags.slice(0, 4).map((tag) => (
-                <span key={tag} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="ml-auto">
-            <AttachToBoxTrigger
-              objectType="agent"
-              objectId={agent.id}
-              objectName={agent.name}
-              boxes={boxes}
-            />
-          </div>
-        </div>
-      </Link>
-    </div>
-  );
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+/**
+ * How a session ended, said plainly.
+ *
+ * `unknown` is rendered as an admission rather than smoothed into something
+ * reassuring. The reaper goes to real trouble to avoid guessing "completed"
+ * for a session it merely stopped hearing from; presenting that guess back to
+ * a person as a tidy label would throw the honesty away at the last step.
+ */
+const END_REASON_LABEL: Record<string, string> = {
+  completed: "Finished",
+  usage_capped: "Hit plan limit",
+  context_exhausted: "Ran out of context",
+  crashed: "Crashed",
+  user_stopped: "Stopped by hand",
+  unknown: "Ended for an unrecorded reason",
+};
 
 export default async function AgentsPage() {
   const ctx = await requireAuthenticatedUser();
   const supabase = await createClient();
+  const admin = createAdminClient();
 
-  const [agents, boxes] = await Promise.all([
-    listReusableAgents(supabase, ctx.workspace.id),
-    listBoxesByWorkspace(supabase, ctx.workspace.id),
-  ]);
+  const projects = await listProjects(supabase, ctx.workspace.id).catch(() => []);
+
+  const rows = (
+    await Promise.all(
+      projects.map(async (project) => {
+        const sessions = await listSessionsForProject(admin, project.id, {
+          limit: 25,
+        }).catch(() => []);
+        return sessions.map((session) => ({ project, session }));
+      }),
+    )
+  )
+    .flat()
+    .sort(
+      (a, b) =>
+        Date.parse(b.session.last_seen_at ?? b.session.started_at) -
+        Date.parse(a.session.last_seen_at ?? a.session.started_at),
+    );
+
+  const working = rows.filter((r) => r.session.status === "active").length;
+  // The number worth surfacing: work that stopped without being finished is
+  // work someone has to pick up, and nothing else on this page says so.
+  const unfinished = rows.filter(
+    (r) =>
+      r.session.status === "ended" &&
+      UNFINISHED_END_REASONS.includes(
+        r.session.end_reason as (typeof UNFINISHED_END_REASONS)[number],
+      ),
+  ).length;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Header */}
-      <div className="border-b border-border bg-background px-6 pt-6 pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Bot className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">Agents</h1>
-              <p className="text-xs text-muted-foreground">
-                Workspace-level reusable agents shared across all boxes
-              </p>
-            </div>
-          </div>
-          <AgentImportTrigger />
-          <AgentCreateDialog forceReusable />
-        </div>
-      </div>
+    <>
+      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Agents" }]} />} />
 
-      <div className="flex-1 overflow-auto">
-        {agents.length === 0 ? (
-          <EmptyAgents />
-        ) : (
-          <div className="mx-auto max-w-3xl px-6 py-6">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {agents.map((agent) => (
-                <AgentCard key={agent.id} agent={agent} boxes={boxes} />
-              ))}
-            </div>
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
+        <PageHeader
+          size="display"
+          title="Agents"
+          description={
+            rows.length === 0
+              ? "No agent has logged anything yet."
+              : `${working} working now. ${unfinished} stopped without finishing.`
+          }
+        />
+
+        {rows.length === 0 ? (
+          <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">
+            <p className="t-caption text-ink-3">
+              Run{" "}
+              <span className="t-mono-micro text-ink-2">poggle init</span> in a
+              repository and start an agent. Sessions appear here on their first
+              logged event.
+            </p>
           </div>
+        ) : (
+          <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">
+            {rows.map(({ project, session }) => {
+              const isActive = session.status === "active";
+              const isUnfinished =
+                session.status === "ended" &&
+                UNFINISHED_END_REASONS.includes(
+                  session.end_reason as (typeof UNFINISHED_END_REASONS)[number],
+                );
+
+              return (
+                <li key={session.id}>
+                  <Link
+                    href={`/app/projects/${project.slug}`}
+                    className="focus-ring-canvas flex flex-col gap-2 px-6 py-4 outline-none transition-colors hover:bg-state-hover"
+                  >
+                    <div className="flex items-center gap-3">
+
+                      <span className="t-body-medium min-w-0 truncate text-ink">
+                        {session.title || session.agent_tool}
+                      </span>
+                      {session.account_label ? (
+                        <span className="t-mono-micro shrink-0 text-ink-4">
+                          {session.account_label}
+                        </span>
+                      ) : null}
+                      <span className="t-mono-micro ml-auto shrink-0 text-ink-4">
+                        {relative(session.last_seen_at ?? session.started_at)}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-[19px]">
+                      <span className="t-mono-micro text-ink-4">
+                        {project.name}
+                      </span>
+                      {session.git_branch ? (
+                        <span className="t-mono-micro text-ink-4">
+                          {session.git_branch}
+                        </span>
+                      ) : null}
+                      <span className="t-mono-micro text-ink-4">
+                        {session.event_count} event
+                        {session.event_count === 1 ? "" : "s"}
+                      </span>
+                      <span
+                        className={cn(
+                          "t-mono-micro",
+                          isUnfinished ? "text-agent" : "text-ink-4",
+                        )}
+                      >
+                        {isActive
+                          ? "working"
+                          : session.status === "idle"
+                            ? "idle"
+                            : (END_REASON_LABEL[session.end_reason ?? "unknown"] ??
+                              "Ended")}
+                      </span>
+                    </div>
+
+                    {session.goal ? (
+                      <p className="t-caption pl-[19px] text-ink-2">
+                        {session.goal}
+                      </p>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
-    </div>
+    </>
   );
 }

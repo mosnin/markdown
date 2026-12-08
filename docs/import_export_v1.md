@@ -1,6 +1,10 @@
 # Import / Export V1
 
-This document describes Context Store's portability layer — how notes, folders, boxes, and context bundles can be exported and re-imported.
+This document describes Context Store's portability layer — how every
+object type can be exported and re-imported. For the April 2026
+corrective pass that extended this layer to the full object model
+(Files, Skills, Agents, their children, and cross-type `object_links`),
+see [expanded_object_import_export_fix_v1.md](expanded_object_import_export_fix_v1.md).
 
 ---
 
@@ -8,10 +12,15 @@ This document describes Context Store's portability layer — how notes, folders
 
 Context Store is not a local-only product. An authenticated owner can:
 
-- Export a note, folder, box, or context bundle as a structured zip package
-- Import a `.md` file or zip package into any owned box
+- Export a note, file, folder, box, skill, agent, or context bundle as a
+  structured zip package
+- Export Skills and Agents in two modes: canonical source only, or full
+  package (canonical source + child files + nested folders + manifest)
+- Import a `.md` file or zip package into any owned box, or at
+  workspace scope for reusable Skill/Agent packages
 - Choose explicit collision behavior before import
-- Receive a legible summary report after import
+- Receive a legible summary report after import covering every object
+  type created, replaced, duplicated, remapped, or skipped
 
 This is a first-class product capability, not a developer utility.
 
@@ -483,3 +492,20 @@ What is planned for future prompts:
 - Packaged export: traverse `object_links` to collect referenced objects; multi-type zip assembly.
 - Import UI: extend `ImportDialog` and `ImportSummaryReport` display to show file/skill/agent counts.
 - Import service: full collision mode handling for file/skill/agent entries (create, replace, remap, merge).
+
+## Extension: imports participate in rollback (v1.1)
+
+Every import runs inside an `origin: 'import'` change set opened by
+`importPackageAction`. The `ImportSummaryReport` now carries
+`change_set_id`. For each `ImportAction` with a `final_id` we write a
+`change_set_item` (operation: `create` / `update` / `restore_lifecycle`),
+and for every folder created during the import we also write a
+`folder_create` structural event so a later restore can soft-trash
+the folder as part of the same grouped operation.
+
+Restoring an import via
+`restoreFromChangeSet(workspaceId, actorId, changeSetId)` walks every
+item and every structural event in reverse and writes a fresh
+`origin: 'restore'` child change set that records the compensating
+operations. See
+[`docs/rollback_schema_and_restore_engine_v1.md`](rollback_schema_and_restore_engine_v1.md).

@@ -11,6 +11,15 @@ import {
   auditGeneratedNoteCreated,
   auditGeneratedNotePromoted,
 } from "@/server/services/audit_service";
+import {
+  resolveProposalQuotaContext,
+  quotaExceededFrom,
+  type QuotaExceededResult,
+} from "@/server/services/proposal_quota_service";
+
+// Re-export so callers can narrow a `createGeneratedNote` union result
+// without importing the quota service directly (mirrors write_proposal_service).
+export { isQuotaExceeded } from "@/server/services/proposal_quota_service";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -110,13 +119,30 @@ function defaultTitle(connectionName: string): string {
  * 3. folder.box_id must be in ctx.allowedBoxIds
  * 4. folder.accepts_generated_notes must be true
  *
+ * Plan paywall:
+ *   Generated notes are a write into the workspace just like an approved
+ *   write proposal, so they share the same per-tier, per-billing-period
+ *   meter. When the workspace has exhausted its allowance this returns a
+ *   typed `QuotaExceededResult`
+ *   (`{ ok: false, code: "quota_exceeded", limit, used, upgradeUrl }`)
+ *   INSTEAD OF throwing — the under-limit success shape is unchanged
+ *   (`GeneratedNoteResult`), so callers narrow with `isQuotaExceeded`
+ *   before using the note. This mirrors `createProposal`.
+ *
+ *   Enforcement is ATOMIC: the limit + period-start are passed to
+ *   `create_generated_note_with_version`, which takes a per-workspace
+ *   advisory lock, counts period usage, and inserts only when under cap —
+ *   all in one transaction. This closes the check-then-insert TOCTOU where
+ *   concurrent generators could each pass a count at used == limit-1 and all
+ *   write. The over-cap branch returns a quota signal and writes nothing.
+ *
  * Calls the atomic `create_generated_note_with_version` SQL function.
  */
 export async function createGeneratedNote(
   adminClient: SupabaseClient,
   ctx: ConnectionRequestContext,
   input: CreateGeneratedNoteInput
-): Promise<GeneratedNoteResult> {
+): Promise<GeneratedNoteResult | QuotaExceededResult> {
   // Permission check
   if (ctx.connection.permission_mode !== PERMISSION_MODE.GENERATE_IN_ALLOWED_FOLDERS) {
     throw new Error(
@@ -131,9 +157,10 @@ export async function createGeneratedNote(
   }
 
   // Box scope check
-  if (!ctx.allowedBoxIds.has(folder.box_id)) {
+  if (!folder.box_id || !ctx.allowedBoxIds.has(folder.box_id)) {
     throw new Error("Folder is not in an allowed box");
   }
+  const boxId = folder.box_id!;
 
   // Policy check
   if (!folder.accepts_generated_notes) {
@@ -143,10 +170,22 @@ export async function createGeneratedNote(
   }
 
   // Verify box ownership (defense in depth)
-  const box = await getBoxById(adminClient, folder.box_id);
+  const box = await getBoxById(adminClient, boxId);
   if (!box || box.workspace_id !== ctx.connection.workspace_id || box.status === "trashed") {
     throw new Error("Box not found");
   }
+
+  // ── Plan paywall (atomic) ───────────────────────────────────────────────────
+  // Resolve the per-tier limit + billing-period window once the request is
+  // fully authorized. The usage count + cap check are NOT done here — they are
+  // deferred into the insert RPC (which takes a per-workspace advisory lock,
+  // counts, and inserts atomically) so concurrent generators can't race past
+  // the cap. Resolved after the authorization checks so a malformed/forbidden
+  // request still gets a precise 403/404 rather than a paywall.
+  const quota = await resolveProposalQuotaContext(
+    adminClient,
+    ctx.connection.workspace_id
+  );
 
   // Title resolution
   const title = input.title?.trim()
@@ -156,7 +195,7 @@ export async function createGeneratedNote(
   // Unique slug / path_cache
   const { slug, pathCache } = await uniqueSlug(
     adminClient,
-    folder.box_id,
+    boxId,
     folder.path_cache,
     title
   );
@@ -168,7 +207,7 @@ export async function createGeneratedNote(
   const retrieval_priority = input.retrieval_priority ?? 0;
 
   const { data, error } = await adminClient.rpc("create_generated_note_with_version", {
-    p_box_id: folder.box_id,
+    p_box_id: boxId,
     p_folder_id: folder.id,
     p_title: title,
     p_slug: slug,
@@ -179,10 +218,21 @@ export async function createGeneratedNote(
     p_read_hint: read_hint,
     p_retrieval_priority: retrieval_priority,
     p_connection_id: ctx.connection.id,
+    // Atomic paywall: the RPC locks the workspace, counts period usage, and
+    // inserts only when under cap (see migration 20260501000002).
+    p_quota_limit: quota.limit,
+    p_period_start: quota.periodStart.toISOString(),
   });
 
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to create generated note");
+  }
+
+  // Over-cap: the RPC inserted nothing and signalled quota-exceeded. Surface
+  // the typed result (non-throwing), mirroring createProposal.
+  if ((data as { quota_exceeded?: unknown }).quota_exceeded === true) {
+    const signal = data as { limit: number; used: number };
+    return quotaExceededFrom(signal.limit, signal.used);
   }
 
   const result = data as { note: Note; version: NoteVersion };
@@ -195,7 +245,7 @@ export async function createGeneratedNote(
     result.note.id,
     {
       title: result.note.title,
-      box_id: folder.box_id,
+      box_id: boxId,
       folder_id: folder.id,
     }
   );

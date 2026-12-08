@@ -12,11 +12,14 @@ type FeatureCardPorps = React.ComponentProps<'div'> & {
 };
 
 export function FeatureCard({ feature, className, ...props }: FeatureCardPorps) {
-	const p = genRandomPattern();
+	// Seed from the feature title so server and client produce the same
+	// pattern during hydration (previously `Math.random()` at render time
+	// caused a React hydration mismatch).
+	const p = getSeededPattern(feature.title, 5);
 
 	return (
 		<div className={cn('relative overflow-hidden p-6', className)} {...props}>
-			<div className="pointer-events-none absolute top-0 left-1/2 -mt-2 -ml-20 h-full w-full [mask-image:linear-gradient(white,transparent)]">
+			<div className="pointer-events-none absolute top-0 left-1/2 -mt-2 -ml-20 size-full [mask-image:linear-gradient(white,transparent)]">
 				<div className="from-foreground/5 to-foreground/1 absolute inset-0 bg-gradient-to-r [mask-image:radial-gradient(farthest-side_at_top,white,transparent)] opacity-100">
 					<GridPattern
 						width={20}
@@ -24,7 +27,7 @@ export function FeatureCard({ feature, className, ...props }: FeatureCardPorps) 
 						x="-12"
 						y="4"
 						squares={p}
-						className="fill-foreground/5 stroke-foreground/25 absolute inset-0 h-full w-full mix-blend-overlay"
+						className="fill-foreground/5 stroke-foreground/25 absolute inset-0 size-full mix-blend-overlay"
 					/>
 				</div>
 			</div>
@@ -64,10 +67,37 @@ function GridPattern({
 	);
 }
 
-function genRandomPattern(length?: number): number[][] {
-	length = length ?? 5;
+/**
+ * Deterministic pattern generator. Same `seed` + `length` always yields the
+ * same output on server and client, so the value is safe to compute during
+ * render without triggering hydration mismatches.
+ */
+function getSeededPattern(seed: string, length: number): number[][] {
+	const rand = mulberry32(hashStringToSeed(seed));
 	return Array.from({ length }, () => [
-		Math.floor(Math.random() * 4) + 7, // random x between 7 and 10
-		Math.floor(Math.random() * 6) + 1, // random y between 1 and 6
+		Math.floor(rand() * 4) + 7, // x between 7 and 10
+		Math.floor(rand() * 6) + 1, // y between 1 and 6
 	]);
+}
+
+/** Tiny deterministic PRNG — good enough for cosmetic patterns. */
+function mulberry32(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** FNV-1a 32-bit hash — stable across JS engines. */
+function hashStringToSeed(s: string): number {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < s.length; i++) {
+		h ^= s.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	return h >>> 0;
 }

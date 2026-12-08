@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import { type SupabaseClient } from "@supabase/supabase-js";
+import { logger } from "@/lib/logger";
 import {
   type Connection,
   type ConnectionToken,
@@ -29,6 +30,9 @@ import {
   auditConnectionUpdated,
   auditTokenRotated,
 } from "@/server/services/audit_service";
+import { cancelPendingProposalsByConnection } from "@/server/services/write_proposal_service";
+import { checkConnectedAgentQuota } from "@/server/services/proposal_quota_service";
+import { UPGRADE_URL } from "@/server/domain/constants/proposal_quota";
 
 // ─── Token expiry defaults ────────────────────────────────────────────────────
 
@@ -105,12 +109,83 @@ export interface CreateConnectionResult {
  * Caller must verify that all boxIds belong to the given workspaceId
  * before calling this function.
  */
+/**
+ * Get-or-create the `connections` row that represents an OAuth-connected agent
+ * (a registered OAuth client) within a workspace.
+ *
+ * OAuth clients aren't provisioned through the token-based connect flow, but
+ * the writes they make stamp `write_proposals.connection_id` /
+ * `notes.generated_by_connection_id` (uuid FKs to connections), and the
+ * connected-agent cap is a live count of `connections` — so each
+ * (workspace, OAuth client) maps to exactly one connections row, keyed by
+ * `oauth_client_id`. Call with the admin/service-role client (RLS-bypassing);
+ * the MCP route and the consent action both already use it.
+ */
+export async function getOrCreateOAuthConnection(
+  supabase: SupabaseClient,
+  params: { workspaceId: string; clientId: string; name: string }
+): Promise<{ id: string }> {
+  const { workspaceId, clientId, name } = params;
+
+  const existing = await supabase
+    .from("connections")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("oauth_client_id", clientId)
+    .maybeSingle();
+  if (existing.data?.id) return { id: existing.data.id };
+
+  const created = await supabase
+    .from("connections")
+    .insert({
+      workspace_id: workspaceId,
+      name: name.slice(0, 200),
+      connection_type: "mcp",
+      status: "active",
+      // Label only — the OAuth scope gate (context:propose / context:generate)
+      // is what actually authorizes each write tool.
+      permission_mode: "propose_writes",
+      oauth_client_id: clientId,
+      metadata: { source: "oauth" },
+    })
+    .select("id")
+    .single();
+
+  if (created.error) {
+    // Lost the unique race to a concurrent create — re-read the row.
+    const raced = await supabase
+      .from("connections")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("oauth_client_id", clientId)
+      .maybeSingle();
+    if (raced.data?.id) return { id: raced.data.id };
+    throw created.error;
+  }
+  return { id: created.data.id };
+}
+
 export async function createConnection(
   supabase: SupabaseClient,
   workspaceId: string,
   actorId: string,
   input: CreateConnectionInput
 ): Promise<CreateConnectionResult> {
+  // Per-tier connected-agent cap. Enforce BEFORE inserting the row so a
+  // workspace at its limit can't create another connection.
+  //
+  // NOTE: OAuth/MCP agents authenticate without creating `connections` rows
+  // (they carry a synthetic `oauth:<client_id>` context — see api/mcp/route.ts),
+  // so `checkConnectedAgentQuota` only counts legacy csk_v1_ connections. This
+  // cap therefore currently only meters legacy connections — a known design
+  // gap. Do NOT re-architect it here.
+  const quota = await checkConnectedAgentQuota(supabase, workspaceId);
+  if (!quota.allowed) {
+    throw new Error(
+      `Connected-agent limit reached: ${quota.used}/${quota.limit} on the ${quota.tier} plan. Upgrade at ${UPGRADE_URL} to add more connections.`
+    );
+  }
+
   const connection = await repoCreateConnection(supabase, {
     workspace_id: workspaceId,
     name: input.name,
@@ -223,6 +298,29 @@ export async function revokeConnection(
   void auditConnectionRevoked(supabase, workspaceId, actorId, connectionId, {
     name: connection.name,
   });
+
+  // Clean up any still-pending proposals from this connection so a
+  // reviewer can't later approve writes from an actor that's been
+  // revoked. Failures here must not fail the revoke — the connection
+  // is already marked revoked at the DB level and tokens are dead, so
+  // stranded proposals are a queue-hygiene issue, not a security one.
+  try {
+    const { cancelled } = await cancelPendingProposalsByConnection(
+      supabase,
+      connectionId,
+      "Connection revoked"
+    );
+    logger.info({ connection_id: connectionId, cancelled }, "[connection_service] Cancelled pending proposals on revoke");
+    // TODO: emit a `proposals.cancelled_on_revoke` audit event with
+    // metadata { connection_id, count: cancelled }. The audit helpers
+    // in audit_service are all typed per-event — there is no generic
+    // passthrough exported — and audit_service.ts is out of scope for
+    // this change. Add a dedicated auditProposalsCancelledOnRevoke
+    // helper in a follow-up and call it here.
+  } catch (err) {
+    // Don't fail the revoke if cleanup fails — just log.
+    logger.error({ connection_id: connectionId, err }, "[connection_service] Failed to cancel proposals on revoke");
+  }
 }
 
 /**

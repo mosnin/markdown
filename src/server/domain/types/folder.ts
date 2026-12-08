@@ -15,14 +15,23 @@ import { type FolderStatus } from "../constants/content_status";
  */
 export interface Folder {
   id: string;
-  box_id: string;
+  workspace_id: string;
+  box_id: string | null;
   parent_folder_id: string | null;
+  parent_skill_id: string | null;
+  parent_agent_id: string | null;
   name: string;
   slug: string;
   path_cache: string;
   description: string | null;
   accepts_generated_notes: boolean;
   status: FolderStatus;
+  /**
+   * Non-null when the folder exists only on a draft branch. Cleared
+   * on promote; hard-deleted on discard. See
+   * docs/branch_local_structural_creation_v1.md.
+   */
+  branch_id: string | null;
   created_at: string;
   updated_at: string;
 }

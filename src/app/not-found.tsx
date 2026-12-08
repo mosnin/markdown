@@ -1,4 +1,4 @@
-import { FileQuestion } from "lucide-react";
+import { DocumentQuestionMark } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 export default function NotFound() {
   return (
     <div className="flex h-full min-h-screen flex-col items-center justify-center gap-6 px-4 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
-        <FileQuestion className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+      <div className="flex size-14 items-center justify-center rounded-full bg-muted">
+        <DocumentQuestionMark animate="none" className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
       </div>
 
       <div className="space-y-2">

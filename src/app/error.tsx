@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { ArrowSync, ErrorCircle } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -23,8 +23,8 @@ export default function RootError({
 
   return (
     <div className="flex h-full min-h-screen flex-col items-center justify-center gap-6 px-4 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
-        <AlertCircle className="h-7 w-7 text-destructive" aria-hidden="true" />
+      <div className="flex size-14 items-center justify-center rounded-full bg-destructive/10">
+        <ErrorCircle animate="none" className="h-7 w-7 text-destructive" aria-hidden="true" />
       </div>
 
       <div className="space-y-2">
@@ -44,7 +44,7 @@ export default function RootError({
 
       <div className="flex gap-2">
         <Button onClick={reset} size="sm" className="gap-2">
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowSync className="h-3.5 w-3.5" aria-hidden="true" />
           Try again
         </Button>
         <Button

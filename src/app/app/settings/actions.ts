@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getRequestContext } from "@/server/auth/get_request_context";
+import { identityCapabilities, updateSignedInUserMetadata } from "@/server/auth/identity";
 import { updateWorkspace } from "@/server/repositories/workspace_repository";
 
 // ─── Action result ────────────────────────────────────────────────────────────
@@ -28,15 +29,11 @@ export async function updateProfileAction(
   formData: FormData
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireContext();
+    await requireContext();
 
     const displayName = (formData.get("display_name") as string | null)?.trim() ?? "";
 
-    const { error } = await supabase.auth.updateUser({
-      data: { full_name: displayName },
-    });
-
-    if (error) throw error;
+    await updateSignedInUserMetadata({ full_name: displayName });
 
     revalidatePath('/app/settings');
     return { ok: true, data: undefined };
@@ -59,6 +56,10 @@ export async function changePasswordAction(
   _prevState: ChangePasswordState,
   formData: FormData
 ): Promise<ChangePasswordState> {
+  if (!identityCapabilities().passwords) {
+    return { status: "error", message: "Could not update password. Please try again." };
+  }
+
   const currentPassword = formData.get("currentPassword") as string | null;
   const newPassword = formData.get("newPassword") as string | null;
   const confirmPassword = formData.get("confirmPassword") as string | null;
@@ -122,13 +123,9 @@ export async function updateThemeAction(
   theme: Theme
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireContext();
+    await requireContext();
 
-    const { error } = await supabase.auth.updateUser({
-      data: { theme },
-    });
-
-    if (error) throw error;
+    await updateSignedInUserMetadata({ theme });
 
     revalidatePath('/app/settings');
     return { ok: true, data: undefined };
@@ -152,13 +149,9 @@ export async function updateNotificationsAction(
   prefs: NotificationPreferences
 ): Promise<ActionResult> {
   try {
-    const { supabase } = await requireContext();
+    await requireContext();
 
-    const { error } = await supabase.auth.updateUser({
-      data: { notifications: prefs },
-    });
-
-    if (error) throw error;
+    await updateSignedInUserMetadata({ notifications: prefs });
 
     revalidatePath('/app/settings');
     return { ok: true, data: undefined };
@@ -180,10 +173,21 @@ export async function updateWorkspaceAction(
 
     const name = (formData.get("name") as string | null)?.trim();
     const description = (formData.get("description") as string | null)?.trim() || null;
+    const agentInstructionsRaw = formData.get("agent_instructions");
+    const agentInstructions =
+      typeof agentInstructionsRaw === "string"
+        ? agentInstructionsRaw.trim() || null
+        : undefined;
 
     if (!name) throw new Error("Workspace name is required");
 
-    const updated = await updateWorkspace(supabase, workspaceId, { name, description });
+    const updated = await updateWorkspace(supabase, workspaceId, {
+      name,
+      description,
+      ...(agentInstructions !== undefined
+        ? { agent_instructions: agentInstructions }
+        : {}),
+    });
     if (!updated) throw new Error("Failed to update workspace");
 
     revalidatePath('/app', 'layout');

@@ -13,7 +13,8 @@ import {
   getWriteProposalById,
   listWriteProposalsByWorkspace,
   listWriteProposalsByConnection,
-  createWriteProposal,
+  createWriteProposalGuarded,
+  isGuardedQuotaExceeded,
   updateWriteProposal,
   type CreateWriteProposalInput,
 } from "@/server/repositories/write_proposal_repository";
@@ -26,6 +27,18 @@ import {
   auditWriteProposalRejected,
   auditWriteProposalConflicted,
 } from "@/server/services/audit_service";
+import {
+  openChangeSet,
+  commitChangeSet,
+  abortChangeSet,
+  recordChangeSetItem,
+} from "@/server/services/change_set_service";
+import {
+  resolveProposalQuotaContext,
+  quotaExceededFrom,
+  type ProposalQuotaContext,
+  type QuotaExceededResult,
+} from "@/server/services/proposal_quota_service";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -185,28 +198,54 @@ async function resolveObjectWithPermission(
  *   - box-local objects must be in an allowed box
  *   - target_object_version_id is captured at submission time
  *   - reusable shared skills/agents: proposal-only (no direct generation)
+ *
+ * Plan paywall:
+ *   - Write proposals are the core metered action of the Poggle loop. This
+ *     function is the single gate covering BOTH the MCP path
+ *     (`create_write_proposal`) and the in-app `/api/v1/write_proposals`
+ *     path. When the workspace has exhausted its per-tier, per-period
+ *     allowance it returns a typed `QuotaExceededResult`
+ *     (`{ ok: false, code: "quota_exceeded", limit, used, upgradeUrl }`)
+ *     INSTEAD OF throwing. The under-limit success shape is unchanged
+ *     (still a `WriteProposal`), so callers narrow with `isQuotaExceeded`
+ *     / a `"code" in result` check before using the proposal.
+ *   - Enforcement is ATOMIC: rather than count-then-insert (which races and
+ *     lets N concurrent writers all pass the check at used == limit-1), the
+ *     cap is counted and applied inside the same DB transaction as the insert
+ *     via `createWriteProposalGuarded` (a per-workspace advisory lock). This
+ *     function only resolves the tier/limit/period window up front; the
+ *     count + insert happen as one serialized unit per workspace.
  */
 export async function createProposal(
   adminClient: SupabaseClient,
   ctx: ConnectionRequestContext,
   input: CreateProposalInput
-): Promise<WriteProposal> {
+): Promise<WriteProposal | QuotaExceededResult> {
   if (!canPropose(ctx.connection.permission_mode)) {
     throw new Error("Connection does not have write proposal permission");
   }
+
+  // ── Plan paywall (atomic) ───────────────────────────────────────────────────
+  // Resolve the per-tier limit + billing-period window now, but defer the
+  // usage count to the guarded insert RPC so it happens atomically with the
+  // insert (closes the check-then-insert TOCTOU). Ownership lookups below run
+  // first so a malformed/forbidden request still yields a precise 4xx; the
+  // guarded insert then either creates the row or returns quota-exceeded
+  // WITHOUT inserting — and we surface that as a typed result, never a throw.
+  const quota = await resolveProposalQuotaContext(adminClient, ctx.workspaceId);
 
   const { proposal_type } = input;
 
   // ── Note proposals ────────────────────────────────────────────────────────
 
   if (NOTE_PROPOSAL_TYPES.has(proposal_type as (typeof PROPOSAL_TYPE)[keyof typeof PROPOSAL_TYPE])) {
-    return _createNoteProposal(adminClient, ctx, input as CreateNoteProposalInput);
+    return _createNoteProposal(adminClient, ctx, input as CreateNoteProposalInput, quota);
   }
 
   // ── Object proposals ──────────────────────────────────────────────────────
 
   if (OBJECT_PROPOSAL_TYPES.has(proposal_type as (typeof PROPOSAL_TYPE)[keyof typeof PROPOSAL_TYPE])) {
-    return _createObjectProposal(adminClient, ctx, input as CreateObjectProposalInput);
+    return _createObjectProposal(adminClient, ctx, input as CreateObjectProposalInput, quota);
   }
 
   throw new Error(`Unknown proposal_type: ${proposal_type}`);
@@ -215,8 +254,9 @@ export async function createProposal(
 async function _createNoteProposal(
   adminClient: SupabaseClient,
   ctx: ConnectionRequestContext,
-  input: CreateNoteProposalInput
-): Promise<WriteProposal> {
+  input: CreateNoteProposalInput,
+  quota: ProposalQuotaContext
+): Promise<WriteProposal | QuotaExceededResult> {
   const { proposal_type } = input;
   let target_note_id: string | null = null;
   let target_version_id: string | null = null;
@@ -253,12 +293,12 @@ async function _createNoteProposal(
     if (!folder || folder.status === "trashed") {
       throw new Error("Target folder not found");
     }
-    if (!ctx.allowedBoxIds.has(folder.box_id)) {
+    if (!folder.box_id || !ctx.allowedBoxIds.has(folder.box_id)) {
       throw new Error("Target folder is not in an allowed box");
     }
 
     target_folder_id = folder.id;
-    auditBoxId = folder.box_id;
+    auditBoxId = folder.box_id!;
     auditFolderId = folder.id;
   } else {
     throw new Error(`Unknown note proposal_type: ${proposal_type}`);
@@ -278,7 +318,14 @@ async function _createNoteProposal(
     rationale: input.rationale ?? null,
   };
 
-  const proposal = await createWriteProposal(adminClient, createInput);
+  const result = await createWriteProposalGuarded(adminClient, createInput, {
+    limit: quota.limit,
+    periodStart: quota.periodStart,
+  });
+  if (isGuardedQuotaExceeded(result)) {
+    return quotaExceededFrom(result.limit, result.used);
+  }
+  const proposal = result;
 
   auditWriteProposalCreated(adminClient, ctx.workspaceId, ctx.connection.id, proposal.id, {
     proposal_type,
@@ -293,8 +340,9 @@ async function _createNoteProposal(
 async function _createObjectProposal(
   adminClient: SupabaseClient,
   ctx: ConnectionRequestContext,
-  input: CreateObjectProposalInput
-): Promise<WriteProposal> {
+  input: CreateObjectProposalInput,
+  quota: ProposalQuotaContext
+): Promise<WriteProposal | QuotaExceededResult> {
   const { proposal_type } = input;
 
   const objectType =
@@ -344,7 +392,14 @@ async function _createObjectProposal(
     rationale: input.rationale ?? null,
   };
 
-  const proposal = await createWriteProposal(adminClient, createInput);
+  const result = await createWriteProposalGuarded(adminClient, createInput, {
+    limit: quota.limit,
+    periodStart: quota.periodStart,
+  });
+  if (isGuardedQuotaExceeded(result)) {
+    return quotaExceededFrom(result.limit, result.used);
+  }
+  const proposal = result;
 
   auditWriteProposalCreated(adminClient, ctx.workspaceId, ctx.connection.id, proposal.id, {
     proposal_type,
@@ -411,30 +466,107 @@ export async function approveProposal(
     throw new Error(`Proposal is not pending (status: ${proposal.status})`);
   }
 
-  if (proposal.proposal_type === PROPOSAL_TYPE.CREATE_NOTE) {
-    return _approveCreate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
-  }
+  // Every proposal approval is a change set. The change set wraps both
+  // the note-writing RPC and the audit entry so a later restore can
+  // undo the approval as a single atomic operation. Connections propose
+  // and humans approve; both are recorded — the change set's actor is
+  // the approving user, with metadata carrying the connection_id so we
+  // preserve attribution.
+  const changeSet = await openChangeSet(adminClient, {
+    workspace_id: workspaceId,
+    origin: "proposal_approval",
+    actor_type: "user",
+    actor_id: userId,
+    summary: `Approve ${proposal.proposal_type} from connection ${proposal.connection_id.slice(0, 8)}`,
+    metadata: {
+      proposal_id: proposal.id,
+      proposal_type: proposal.proposal_type,
+      connection_id: proposal.connection_id,
+    },
+  });
 
-  if (NOTE_PROPOSAL_TYPES.has(proposal.proposal_type)) {
-    return _approveUpdate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
-  }
+  try {
+    let outcome: ApproveOutcome;
+    if (proposal.proposal_type === PROPOSAL_TYPE.CREATE_NOTE) {
+      outcome = await _approveCreate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
+    } else if (NOTE_PROPOSAL_TYPES.has(proposal.proposal_type)) {
+      outcome = await _approveUpdate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
+    } else if (
+      proposal.proposal_type === PROPOSAL_TYPE.UPDATE_FILE ||
+      proposal.proposal_type === PROPOSAL_TYPE.UPDATE_SKILL ||
+      proposal.proposal_type === PROPOSAL_TYPE.UPDATE_AGENT
+    ) {
+      outcome = await _approveObjectUpdate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
+    } else if (
+      proposal.proposal_type === PROPOSAL_TYPE.CREATE_SKILL ||
+      proposal.proposal_type === PROPOSAL_TYPE.CREATE_AGENT
+    ) {
+      outcome = await _approveObjectCreate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
+    } else {
+      throw new Error(`Unsupported proposal_type for approval: ${proposal.proposal_type}`);
+    }
 
+    // Record the affected object on the change set if the approval
+    // produced a concrete result. Conflicted proposals don't touch any
+    // content; the change set stays open for the abort path below.
+    if (outcome.outcome === "approved") {
+      const mapped = targetObjectTypeFromProposal(proposal.proposal_type);
+      const targetId = outcome.note?.id ?? outcome.object_id ?? proposal.target_note_id ?? proposal.target_object_id;
+      if (targetId) {
+        await recordChangeSetItem(adminClient, {
+          change_set_id: changeSet.id,
+          workspace_id: workspaceId,
+          operation: proposal.proposal_type === PROPOSAL_TYPE.CREATE_NOTE ||
+                     proposal.proposal_type === PROPOSAL_TYPE.CREATE_SKILL ||
+                     proposal.proposal_type === PROPOSAL_TYPE.CREATE_AGENT
+            ? "create"
+            : "update",
+          object_type: mapped,
+          object_id: targetId,
+          version_id: outcome.version_id ?? null,
+          after_snapshot: { proposal_id: proposal.id },
+        });
+      }
+
+      // Link the proposal row itself to this change set for traceability.
+      await adminClient
+        .from("write_proposals")
+        .update({ change_set_id: changeSet.id })
+        .eq("id", proposal.id);
+
+      await commitChangeSet(adminClient, changeSet.id);
+    } else {
+      // Conflicted / unapproved outcome — nothing durable was written
+      // so mark the change set aborted and move on.
+      await abortChangeSet(adminClient, changeSet.id, "proposal conflicted");
+    }
+
+    return outcome;
+  } catch (err) {
+    await abortChangeSet(
+      adminClient,
+      changeSet.id,
+      err instanceof Error ? err.message : "approval failed"
+    );
+    throw err;
+  }
+}
+
+function targetObjectTypeFromProposal(
+  proposalType: string
+): "note" | "file" | "skill" | "agent" {
   if (
-    proposal.proposal_type === PROPOSAL_TYPE.UPDATE_FILE ||
-    proposal.proposal_type === PROPOSAL_TYPE.UPDATE_SKILL ||
-    proposal.proposal_type === PROPOSAL_TYPE.UPDATE_AGENT
-  ) {
-    return _approveObjectUpdate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
-  }
-
+    proposalType === PROPOSAL_TYPE.UPDATE_FILE
+  ) return "file";
   if (
-    proposal.proposal_type === PROPOSAL_TYPE.CREATE_SKILL ||
-    proposal.proposal_type === PROPOSAL_TYPE.CREATE_AGENT
-  ) {
-    return _approveObjectCreate(adminClient, userId, workspaceId, proposal, reviewNote ?? null);
-  }
-
-  throw new Error(`Unsupported proposal_type for approval: ${proposal.proposal_type}`);
+    proposalType === PROPOSAL_TYPE.CREATE_SKILL ||
+    proposalType === PROPOSAL_TYPE.UPDATE_SKILL
+  ) return "skill";
+  if (
+    proposalType === PROPOSAL_TYPE.CREATE_AGENT ||
+    proposalType === PROPOSAL_TYPE.UPDATE_AGENT
+  ) return "agent";
+  return "note";
 }
 
 async function _approveUpdate(
@@ -650,7 +782,7 @@ async function _uniqueSlugForProposal(
   let suffix = 2;
   let pathCache = `${folder.path_cache}/${slug}`;
 
-  while (await _notePathExists(adminClient, folder.box_id, pathCache)) {
+  while (await _notePathExists(adminClient, folder.box_id!, pathCache)) {
     slug = `${base}-${suffix++}`;
     pathCache = `${folder.path_cache}/${slug}`;
   }
@@ -680,6 +812,44 @@ function slugify(text: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80) || "note";
+}
+
+// ─── Bulk cancel by connection ────────────────────────────────────────────────
+
+/**
+ * Cancel every pending proposal for a given connection.
+ *
+ * Called when a connection is revoked so the approval queue doesn't keep
+ * pending proposals whose originating connection no longer exists as a
+ * write-capable actor. The schema has no `cancelled_at` / `cancellation_reason`
+ * column — the `updated_at` trigger records the transition time, and we
+ * reuse `review_note` (the existing reviewer-comment column used by
+ * `rejectProposal`) to carry the human-readable reason for why the
+ * proposal was auto-cancelled. `reviewer_id` is intentionally left null
+ * because this is a system action, not a reviewer decision.
+ *
+ * Status value is `canceled` (single-l; see PROPOSAL_STATUS and the
+ * write_proposals.status CHECK constraint in the core schema migration).
+ *
+ * Returns the number of rows transitioned. Errors bubble up so the caller
+ * can decide whether to treat them as fatal; the revoke flow swallows them.
+ */
+export async function cancelPendingProposalsByConnection(
+  supabase: SupabaseClient,
+  connectionId: string,
+  reason: string = "Connection revoked"
+): Promise<{ cancelled: number }> {
+  const { data, error } = await supabase
+    .from("write_proposals")
+    .update({
+      status: PROPOSAL_STATUS.CANCELED,
+      review_note: reason,
+    })
+    .eq("connection_id", connectionId)
+    .eq("status", PROPOSAL_STATUS.PENDING)
+    .select("id");
+  if (error) throw new Error(`Failed to cancel proposals: ${error.message}`);
+  return { cancelled: data?.length ?? 0 };
 }
 
 // ─── Reject ───────────────────────────────────────────────────────────────────
@@ -879,4 +1049,6 @@ export async function checkAndMarkConflicted(
 // ─── Re-export for convenience ────────────────────────────────────────────────
 
 export type { WriteProposal };
+export type { QuotaExceededResult };
+export { isQuotaExceeded } from "@/server/services/proposal_quota_service";
 export { getBoxById };

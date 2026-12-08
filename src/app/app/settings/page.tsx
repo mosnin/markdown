@@ -1,4 +1,30 @@
-import { Bell, Building2, CreditCard, Key, Palette, Shield, User } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
+import { identityCapabilities } from "@/server/auth/identity";
+import { createClient } from "@/lib/supabase/server";
+import { getWorkspaceById } from "@/server/repositories/workspace_repository";
+import { listProjects } from "@/server/repositories/project_repository";
+import {
+  getWorkspacePlan,
+  getSubscriptionStatus,
+  checkProjectLimit,
+} from "@/server/services/subscription_service";
+import {
+  ProfileSection,
+  AppearanceSection,
+  SecuritySection,
+  WorkspaceSection,
+  BillingSection,
+} from "./settings_client";
+import type { Theme } from "./actions";
+import { DeleteAccountButton } from "./delete_account_button";
+import { SettingsSubnav } from "./settings_subnav";
+import { MembersSection } from "./members_section";
+import { canAdmin } from "@/server/auth/require_role";
+import { ConnectedAppsSection } from "./connected_apps_section";
+import { DeveloperAppsSection } from "./developer_apps_section";
+import { PageTransition } from "@/components/product/page_transition";
 import {
   Card,
   CardContent,
@@ -6,46 +32,16 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { ConnectionsPanel } from "@/components/product/connections_panel";
-import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
-import { createClient } from "@/lib/supabase/server";
-import { listBoxesByWorkspace } from "@/server/repositories/box_repository";
-import { listConnectionsWithScopes } from "@/server/services/connection_service";
-import { getWorkspaceById } from "@/server/repositories/workspace_repository";
-import {
-  getWorkspacePlan,
-  getSubscriptionStatus,
-  checkNoteLimit,
-  checkBoxLimit,
-} from "@/server/services/subscription_service";
-import {
-  ProfileSection,
-  AppearanceSection,
-  SecuritySection,
-  NotificationsSection,
-  WorkspaceSection,
-  BillingSection,
-} from "./settings_client";
-import { SettingsMobileNav } from "./settings_mobile_nav";
-import type { Theme, NotificationPreferences } from "./actions";
-import { DeleteAccountButton } from "./delete_account_button";
 
-// ─── Section nav ─────────────────────────────────────────────────────────────
-
-const settingsNav = [
-  { id: "profile", label: "Profile", icon: User },
-  { id: "workspace", label: "Workspace", icon: Building2 },
-  { id: "billing", label: "Billing & Plans", icon: CreditCard },
-  { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "connections", label: "Connections", icon: Key },
-  { id: "security", label: "Security", icon: Shield },
-];
-
-// ─── Danger zone ──────────────────────────────────────────────────────────────
-
+/**
+ * Workspace settings.
+ *
+ * Scoped to what a relay workspace actually has: who you are, who else is in
+ * it, what it costs, and which apps can reach it. The sections that configured
+ * the previous product — knowledge-graph backfill, web-tool budgets, note and
+ * box quotas, agent tone preferences — were removed with it rather than left
+ * behind as controls that toggle nothing.
+ */
 function DangerZoneSection() {
   return (
     <Card
@@ -77,64 +73,43 @@ function DangerZoneSection() {
   );
 }
 
-// ─── Page ────────────────────────────────────────────────────────────────────
-
 export default async function SettingsPage() {
   const ctx = await requireAuthenticatedUser();
   const supabase = await createClient();
+  // Without a password this app manages, the Security section has nothing to offer.
+  const hiddenSections = identityCapabilities().passwords ? [] : ["security"];
 
-  const [boxes, connections, workspace, plan, subscriptionStatus, noteLimit, boxLimit] =
+  const [workspace, plan, subscriptionStatus, projectLimit, projects] =
     await Promise.all([
-      listBoxesByWorkspace(supabase, ctx.workspace.id),
-      listConnectionsWithScopes(supabase, ctx.workspace.id),
       getWorkspaceById(supabase, ctx.workspace.id),
       getWorkspacePlan(supabase, ctx.workspace.id),
       getSubscriptionStatus(supabase, ctx.workspace.id),
-      checkNoteLimit(supabase, ctx.workspace.id),
-      checkBoxLimit(supabase, ctx.workspace.id),
+      checkProjectLimit(supabase, ctx.workspace.id),
+      listProjects(supabase, ctx.workspace.id).catch(() => []),
     ]);
 
-  const savedNotifications = ctx.user.user_metadata?.notifications as
-    | NotificationPreferences
-    | undefined;
+  const sessionCount = projects.reduce(
+    (total, project) => total + (project.session_count ?? 0),
+    0,
+  );
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Page header */}
+    <PageTransition className="flex h-full flex-col overflow-hidden">
       <div className="bg-background">
         <div className="px-6 pt-6 pb-4">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Settings
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Manage your account, preferences, and integrations.
+            Manage your account, your workspace, and the apps that can reach it.
           </p>
         </div>
         <Separator />
       </div>
 
-      {/* Mobile section nav — horizontal scrollable strip */}
-      <SettingsMobileNav />
-
       <div className="flex flex-1 overflow-hidden">
-        {/* Settings sidebar nav — desktop only */}
-        <nav
-          aria-label="Settings sections"
-          className="hidden w-52 shrink-0 flex-col gap-0.5 border-r border-border p-3 md:flex"
-        >
-          {settingsNav.map(({ id, label, icon: Icon }) => (
-            <a
-              key={id}
-              href={`#settings-${id}`}
-              className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {label}
-            </a>
-          ))}
-        </nav>
+        <SettingsSubnav hidden={hiddenSections} />
 
-        {/* Main settings area */}
         <ScrollArea className="flex-1">
           <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">
             <ProfileSection
@@ -148,42 +123,47 @@ export default async function SettingsPage() {
             <WorkspaceSection
               initialName={workspace?.name ?? ctx.workspace.name}
               initialDescription={workspace?.description ?? null}
+              initialAgentInstructions={workspace?.agent_instructions ?? null}
             />
+
+            {/*
+              Admin-only. Viewers and members do not see the surface at all,
+              which is cleaner than rendering disabled controls — and the
+              server actions re-check the role regardless.
+            */}
+            {canAdmin(ctx.workspace.role) && (
+              <MembersSection
+                workspaceName={ctx.workspace.name}
+                currentUserId={ctx.user.id}
+              />
+            )}
 
             <BillingSection
               plan={plan}
               subscriptionStatus={subscriptionStatus}
-              noteCount={noteLimit.current}
-              noteMax={noteLimit.max}
-              boxCount={boxLimit.current}
-              boxMax={boxLimit.max}
+              projectCount={projectLimit.current}
+              projectMax={projectLimit.max}
+              sessionCount={sessionCount}
             />
 
             <AppearanceSection
-              currentTheme={
-                (ctx.user.user_metadata?.theme as Theme | undefined)
-              }
+              currentTheme={ctx.user.user_metadata?.theme as Theme | undefined}
             />
 
-            <NotificationsSection
-              initialActivity={savedNotifications?.activity ?? false}
-              initialSecurity={savedNotifications?.security ?? true}
-              initialAnnouncements={savedNotifications?.announcements ?? false}
-            />
+            <ConnectedAppsSection />
 
-            <div id="settings-connections">
-              <ConnectionsPanel
-                initialConnections={connections}
-                boxes={boxes}
-              />
-            </div>
+            {/*
+              Third-party OAuth app registration, paired with the RFC 7591
+              endpoint at /api/oauth/register for scripted registration.
+            */}
+            <DeveloperAppsSection />
 
-            <SecuritySection />
+            {!hiddenSections.includes("security") && <SecuritySection />}
 
             <DangerZoneSection />
           </div>
         </ScrollArea>
       </div>
-    </div>
+    </PageTransition>
   );
 }
