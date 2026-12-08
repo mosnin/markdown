@@ -34,6 +34,7 @@ export const UNIVERSAL_KINDS = [
   "meeting",
   "run",
   "file",
+  "claim",
 ] as const;
 export type UniversalKind = (typeof UNIVERSAL_KINDS)[number];
 
@@ -53,6 +54,12 @@ export const OBJECT_URN_PATTERN =
 export const MAX_LINKS = 20;
 
 const isoTime = z.string().datetime({ offset: true });
+
+/** How a claim turned out once graded (contracts ADR 0030). */
+export const VERDICT_OUTCOMES = ["met", "missed", "refuted", "unevaluable"] as const;
+export const VerdictOutcome = z.enum(VERDICT_OUTCOMES);
+export type VerdictOutcome = z.infer<typeof VerdictOutcome>;
+
 const ObjectUrn = z.string().max(256).regex(OBJECT_URN_PATTERN);
 const Kind = z.enum(UNIVERSAL_KINDS);
 
@@ -88,6 +95,9 @@ export const ObjectCard = z.discriminatedUnion("is", [
   z.object({ is: z.literal("meeting"), title: z.string().max(200), starts: isoTime.optional(), ends: isoTime.optional() }),
   z.object({ is: z.literal("run"), title: z.string().max(200), state: z.enum(["queued", "running", "succeeded", "failed", "canceled"]) }),
   z.object({ is: z.literal("file"), title: z.string().max(200), mediaType: z.string().max(100).optional(), bytes: z.number().int().nonnegative().optional() }),
+  z
+    .object({ is: z.literal("claim"), title: z.string().max(200), state: z.enum(["open", "graded"]), due: isoTime.optional(), outcome: VerdictOutcome.optional() })
+    .refine((c) => (c.state === "graded") === (c.outcome !== undefined), "an outcome comes with state graded, and only with it"),
 ]);
 export type ObjectCard = z.infer<typeof ObjectCard>;
 
