@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { listProjects } from "@/server/repositories/project_repository";
 import { listRelayKeys } from "@/server/services/relay_key_service";
 import { listActiveAgents } from "@/server/services/coordination_service";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { CutButton } from "@/components/marketing/cut-button";
 
@@ -38,18 +37,18 @@ export default async function AppOverviewPage() {
 
   return (
     <>
-      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Overview" }]} />} />
+      <Topbar
+        breadcrumb={
+          <Breadcrumb segments={[{ label: needsSetup ? "Set up the relay" : "Overview" }]} />
+        }
+        description={
+          needsSetup
+            ? "Your agents cannot log anything until this workspace has a relay key. It takes about a minute."
+            : `${projects.length} project${projects.length === 1 ? "" : "s"}, ${liveAgents} agent${liveAgents === 1 ? "" : "s"} working right now.`
+        }
+      />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          title={needsSetup ? "Set up the relay" : "Overview"}
-          description={
-            needsSetup
-              ? "Your agents cannot log anything until this workspace has a relay key. It takes about a minute."
-              : `${projects.length} project${projects.length === 1 ? "" : "s"}, ${liveAgents} agent${liveAgents === 1 ? "" : "s"} working right now.`
-          }
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         {needsSetup ? (
           <ol className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">

@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { listProjects } from "@/server/repositories/project_repository";
 import { listSessionsForProject } from "@/server/repositories/agent_session_repository";
 import { UNFINISHED_END_REASONS } from "@/server/domain/constants/agent_session_constants";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { cn } from "@/lib/utils";
 
@@ -76,18 +75,16 @@ export default async function AgentsPage() {
 
   return (
     <>
-      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Agents" }]} />} />
+      <Topbar
+        breadcrumb={<Breadcrumb segments={[{ label: "Agents" }]} />}
+        description={
+          rows.length === 0
+            ? undefined
+            : `${working} working now. ${unfinished} stopped without finishing.`
+        }
+      />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          title="Agents"
-          description={
-            rows.length === 0
-              ? "No agent has logged anything yet."
-              : `${working} working now. ${unfinished} stopped without finishing.`
-          }
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         {rows.length === 0 ? (
           <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">

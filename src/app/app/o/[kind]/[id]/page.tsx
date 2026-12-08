@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPoggleKind } from "@/lib/admetos/objects";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 
 export const dynamic = "force-dynamic";
@@ -67,8 +66,7 @@ export default async function ObjectPage({
   return (
     <>
       <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Notes" }, { label: note.title as string }]} />} />
-      <div className="mx-auto flex w-full max-w-[760px] flex-col px-6 pb-16">
-        <PageHeader size="display" title={note.title as string} />
+      <div className="mx-auto flex w-full max-w-[760px] flex-col px-6 pb-16 pt-6">
         <article className="t-body whitespace-pre-wrap break-words text-ink-2">
           {note.markdown_content as string}
         </article>

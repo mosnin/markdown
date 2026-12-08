@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listProjects } from "@/server/repositories/project_repository";
 import { listHandoffBriefs } from "@/server/repositories/session_event_repository";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { ListGroup, ListGroups } from "@/components/ui/list-group";
 
@@ -52,18 +51,16 @@ export default async function BriefsPage() {
 
   return (
     <>
-      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Handoff briefs" }]} />} />
+      <Topbar
+        breadcrumb={<Breadcrumb segments={[{ label: "Handoff briefs" }]} />}
+        description={
+          total > 0
+            ? `${total} brief${total === 1 ? "" : "s"} handed to an incoming agent.`
+            : undefined
+        }
+      />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          title="Handoff briefs"
-          description={
-            total > 0
-              ? `${total} brief${total === 1 ? "" : "s"} handed to an incoming agent.`
-              : "No briefs yet. One is assembled the moment an agent asks for context on a project that already has some."
-          }
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         {withBriefs.length === 0 ? (
           <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">
@@ -76,7 +73,7 @@ export default async function BriefsPage() {
             </p>
           </div>
         ) : (
-          <ListGroups className="mt-2">
+          <ListGroups>
             {withBriefs.map(({ project, briefs }) => (
               <ListGroup
                 key={project.id}

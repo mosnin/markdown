@@ -3,12 +3,12 @@ import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_us
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getProjectBySlug,
+  projectAlias,
   toProjectSlug,
 } from "@/server/repositories/project_repository";
 import { listSessionsForProject } from "@/server/repositories/agent_session_repository";
 import { listRecentEventsForProject } from "@/server/repositories/session_event_repository";
 import { listActiveAgents } from "@/server/services/coordination_service";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { AgentRoster } from "@/components/relay/agent-roster";
 import { EventTimeline } from "@/components/relay/event-timeline";
@@ -47,6 +47,7 @@ export default async function ProjectPage({
   ]);
 
   const live = agents.filter((a) => a.status === "active").length;
+  const alias = projectAlias(project);
 
   return (
     <>
@@ -59,19 +60,17 @@ export default async function ProjectPage({
             ]}
           />
         }
+        description={
+          <>
+            {alias ? <span className="t-mono-micro mr-3 text-ink-4">{alias}</span> : null}
+            {live > 0
+              ? `${live} agent${live === 1 ? "" : "s"} working right now.`
+              : "No agents are working on this project at the moment."}
+          </>
+        }
       />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          kicker={project.slug}
-          title={project.name}
-          description={
-            live > 0
-              ? `${live} agent${live === 1 ? "" : "s"} working right now.`
-              : "No agents are working on this project at the moment."
-          }
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         <div className="flex flex-col gap-10">
           <AgentRoster agents={agents} />

@@ -13,7 +13,7 @@ import { describe, it, expect } from "vitest";
  * external id are not recoverable by guessing, so those do throw.
  */
 
-import { toProjectSlug } from "@/server/repositories/project_repository";
+import { projectAlias, toProjectSlug } from "@/server/repositories/project_repository";
 import { normaliseEndReason } from "@/server/services/session_ingest_service";
 import { redactString } from "@/server/services/session_event_redaction";
 import {
@@ -120,5 +120,19 @@ describe("summary redaction at ingest", () => {
     const summary = "Bash: curl -H 'Authorization: Bearer sk-ant-abcdefghijklmnopqrst'";
     const out = redactString(summary);
     expect(out).not.toContain("sk-ant-abcdefghijklmnopqrst");
+  });
+});
+
+describe("projectAlias", () => {
+  it("hides a slug that only repeats the name", () => {
+    expect(projectAlias({ name: "checkout-service", slug: "checkout-service" })).toBeNull();
+    expect(projectAlias({ name: "Checkout Service", slug: "checkout-service" })).toBeNull();
+  });
+
+  it("shows a slug that says more than the name", () => {
+    expect(projectAlias({ name: "checkout-service", slug: "acme-checkout-service" })).toBe(
+      "acme-checkout-service",
+    );
+    expect(projectAlias({ name: "数据分析", slug: "cjk-rtl" })).toBe("cjk-rtl");
   });
 });

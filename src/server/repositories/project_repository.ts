@@ -61,6 +61,18 @@ export function toProjectSlug(raw: string): string | null {
   return slug.length > 0 ? slug : null;
 }
 
+/**
+ * A project's slug, but only when it says something its name does not.
+ *
+ * Most projects are named after their repository, so the slug is the name over
+ * again and printing it beside the name is noise. It earns its place when it
+ * carries more, such as the owner in `owner-repo`, or when the name is not the
+ * repository's at all.
+ */
+export function projectAlias(project: { name: string; slug: string }): string | null {
+  return toProjectSlug(project.name) === project.slug ? null : project.slug;
+}
+
 export async function getProjectById(
   client: SupabaseClient,
   projectId: string

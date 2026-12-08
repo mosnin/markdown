@@ -2,10 +2,9 @@ import Link from "next/link";
 import { Folder } from "@/components/jiggicons";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createClient } from "@/lib/supabase/server";
-import { listProjects } from "@/server/repositories/project_repository";
+import { listProjects, projectAlias } from "@/server/repositories/project_repository";
 import { listActiveAgents } from "@/server/services/coordination_service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { ListGroup, ListGroups } from "@/components/ui/list-group";
@@ -50,14 +49,12 @@ export default async function ProjectsPage() {
 
   return (
     <>
-      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Projects" }]} />} />
+      <Topbar
+        breadcrumb={<Breadcrumb segments={[{ label: "Projects" }]} />}
+        description="Every repository your agents have logged against."
+      />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          title="Projects"
-          description="Every repository your agents have logged against. Open one to see who is working on it and what they have done."
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         {projects.length === 0 ? (
           <EmptyState
@@ -66,7 +63,7 @@ export default async function ProjectsPage() {
             body="A project appears the first time an agent logs an event against a repository. Install the hooks with poggle init and start an agent."
           />
         ) : (
-          <ListGroups className="mt-2">
+          <ListGroups>
             {[
               {
                 id: "live",
@@ -91,6 +88,7 @@ export default async function ProjectsPage() {
                   <ul className="flex flex-col">
                     {group.rows.map((project) => {
                       const live = liveByProject.get(project.id) ?? 0;
+                      const alias = projectAlias(project);
                       return (
                         <li key={project.id}>
                           <Link
@@ -101,9 +99,11 @@ export default async function ProjectsPage() {
                               <span className="t-body-medium truncate text-ink">
                                 {project.name}
                               </span>
-                              <span className="t-caption hidden min-w-0 truncate text-ink-3 sm:inline">
-                                {project.slug}
-                              </span>
+                              {alias ? (
+                                <span className="t-caption hidden min-w-0 truncate text-ink-3 sm:inline">
+                                  {alias}
+                                </span>
+                              ) : null}
                             </span>
                             {live > 0 ? (
                               <span className="t-mono-micro shrink-0 rounded-full border border-hairline px-2 py-0.5 text-positive-text">

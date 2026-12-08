@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { listProjects } from "@/server/repositories/project_repository";
 import { listRecentEventsForProject } from "@/server/repositories/session_event_repository";
 import { listActiveAgents } from "@/server/services/coordination_service";
-import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { AgentRoster } from "@/components/relay/agent-roster";
 import { EventTimeline } from "@/components/relay/event-timeline";
@@ -43,12 +42,7 @@ export default async function LivePage({
     return (
       <>
         <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Live" }]} />} />
-        <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-          <PageHeader
-            size="display"
-            title="Live"
-            description="Nothing to watch yet."
-          />
+        <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
           <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">
             <p className="t-caption text-ink-3">
               A project appears here the first time an agent logs an event
@@ -73,19 +67,16 @@ export default async function LivePage({
 
   return (
     <>
-      <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Live" }]} />} />
+      <Topbar
+        breadcrumb={<Breadcrumb segments={[{ label: "Live" }]} />}
+        description={
+          live > 0
+            ? `${live} agent${live === 1 ? "" : "s"} working on ${active.name} right now.`
+            : `Nobody is working on ${active.name} at the moment. New events still arrive here as they are logged.`
+        }
+      />
 
-      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16">
-        <PageHeader
-          size="display"
-          kicker={active.slug}
-          title="Live"
-          description={
-            live > 0
-              ? `${live} agent${live === 1 ? "" : "s"} working on ${active.name} right now.`
-              : `Nobody is working on ${active.name} at the moment. New events still arrive here as they are logged.`
-          }
-        />
+      <div className="mx-auto flex w-full max-w-[1100px] flex-col px-6 pb-16 pt-6">
 
         {projects.length > 1 ? (
           <nav className="mb-8 flex flex-wrap gap-2">
