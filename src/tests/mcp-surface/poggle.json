@@ -1,0 +1,741 @@
+{
+  "annotations": {
+    "check_in": null,
+    "create_branch": null,
+    "create_generated_note": null,
+    "create_write_proposal": null,
+    "get_box_overview": null,
+    "get_branch_diff": null,
+    "get_context_bundle": null,
+    "get_handoff_brief": null,
+    "get_linked_notes": null,
+    "get_note": null,
+    "list_active_agents": null,
+    "list_agent_sessions": null,
+    "list_boxes": null,
+    "list_branches": null,
+    "list_folder_contents": null,
+    "log_agent_event": null,
+    "post_notice": null,
+    "read_transcript_window": null,
+    "search_agent_history": null,
+    "search_workspace": null,
+    "semantic_search": null,
+    "write_to_branch": null
+  },
+  "capabilities": {
+    "tools": {}
+  },
+  "initInfo": {
+    "clientCapabilities": {
+      "extensions": {
+        "io.modelcontextprotocol/ui": {
+          "mimeTypes": [
+            "text/html;profile=mcp-app"
+          ]
+        }
+      }
+    },
+    "protocolVersion": "2024-11-05",
+    "serverCapabilities": {
+      "tools": {}
+    },
+    "serverVersion": {
+      "name": "context-store",
+      "version": "1.0.0"
+    },
+    "transport": "streamable-http"
+  },
+  "instructions": null,
+  "kind": "server-snapshot",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resourceTemplatesSupported": true,
+  "resources": [],
+  "schemaVersion": 1,
+  "target": "poggle",
+  "tools": [
+    {
+      "description": "Report what you are doing and find out what other agents on this project have been doing since you last asked. CALL THIS: (1) immediately after get_handoff_brief when you start, (2) before your first edit to any file, claiming it, (3) after finishing a chunk of work, releasing what you no longer need, and (4) every few minutes during long stretches of work. It renews your claims, returns what changed, and tells you if another agent edited something you claimed — a collision you hear about now is a merge conflict you do not get later. If it returns conflicts, read the named files again before you touch them: your copy is stale. Notes earlier agents left on the files you claim come back in file_notes; read them before you edit. Claiming is advisory and costs nothing; the whole value is that the other agent gets told, so claim early rather than perfectly.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "description": "Files or directories you are about to change, relative to the repository root.",
+            "items": {
+              "properties": {
+                "intent": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "resource": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "resource"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "intent": {
+            "description": "One line: what you are doing RIGHT NOW. Every other agent sees this, so make it specific — 'rewriting the retry middleware', not 'working'.",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "release": {
+            "description": "Resources you are done with. Release promptly — a held claim blocks a peer.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "session_external_id": {
+            "description": "Stable id for this agent run. Reuse it across all calls in one session.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "session_external_id"
+        ],
+        "type": "object"
+      },
+      "name": "check_in"
+    },
+    {
+      "description": "Create a new draft branch owned by this MCP client. The branch is the unit of AI-generated work — batch writes onto it, then hand it off for human review at /app/branches.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "create_branch"
+    },
+    {
+      "description": "Create a note directly in a folder that is explicitly marked as accepting generated content. Requires context:generate scope AND the folder's accepts_generated_notes flag. Reusable skills and agents still require proposals.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "folder_id": {
+            "type": "string"
+          },
+          "markdown_content": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder_id",
+          "markdown_content",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "create_generated_note"
+    },
+    {
+      "description": "Submit a proposal to update or create a note. Humans in the workspace will review and approve before any change is applied.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal_type": {
+            "enum": [
+              "append_note",
+              "create_note",
+              "replace_note",
+              "update_note"
+            ],
+            "type": "string"
+          },
+          "proposed_content": {
+            "type": "string"
+          },
+          "proposed_summary": {
+            "type": "string"
+          },
+          "proposed_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proposed_title": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "target_folder_id": {
+            "type": "string"
+          },
+          "target_note_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_type"
+        ],
+        "type": "object"
+      },
+      "name": "create_write_proposal"
+    },
+    {
+      "description": "Full hierarchy + link graph for a single box: folders, notes, files, skills, agents, note links, and object links.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "box_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "box_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_box_overview"
+    },
+    {
+      "description": "Preview what a branch will change when promoted: per-head content diffs, byte deltas, pending ops, and metadata changes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_branch_diff"
+    },
+    {
+      "description": "Deterministic context bundle centered on a note: guide note, ancestor summary, linked notes. Bounded size, deduplicated. Set include_user_branches=true to overlay open draft branches the authenticated user owns that touch any object in the bundle — useful for reasoning about in-flight drafts, not just main.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_archived": {
+            "type": "boolean"
+          },
+          "include_user_branches": {
+            "type": "boolean"
+          },
+          "linked_limit": {
+            "type": "number"
+          },
+          "note_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_context_bundle"
+    },
+    {
+      "description": "Read what earlier agent sessions did on a project before you: the goal, what is blocked or already failed, decisions taken, what was left in flight, and why the last session stopped. Call this FIRST on any project you have not worked on in this session — it is far cheaper than rediscovering the work by reading files. Returns markdown sized to a token budget. Follow it with check_in so the other agents on this project can see you arrive and you can see what they are holding.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_tokens": {
+            "description": "Token budget for the brief. Default 4000, max 32000.",
+            "type": "number"
+          },
+          "project": {
+            "description": "Project slug, repo URL, or directory name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "name": "get_handoff_brief"
+    },
+    {
+      "description": "Notes linked to or from the given note with relationship_type metadata. Returns both inbound and outbound links.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "note_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_linked_notes"
+    },
+    {
+      "description": "Fetch a single note (title, body, tags, summary) by id.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "note_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "note_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_note"
+    },
+    {
+      "description": "See which agents are working on this project right now, what each says it is doing, and which files each has claimed. Use before starting a chunk of work to pick something nobody else is on.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "name": "list_active_agents"
+    },
+    {
+      "description": "List recent agent sessions on a project — which tool and account ran them, when, and how each one ended (notably whether it stopped on a usage cap with work unfinished).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "number"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "type": "object"
+      },
+      "name": "list_agent_sessions"
+    },
+    {
+      "description": "List every box in the authorized workspace.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_boxes"
+    },
+    {
+      "description": "List draft branches in the workspace, optionally filtered by status.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "discarded",
+              "open",
+              "promoted"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_branches"
+    },
+    {
+      "description": "Folders and notes at one hierarchy level inside a box. Pass folder_id=null for box-root contents.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "box_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "box_id"
+        ],
+        "type": "object"
+      },
+      "name": "list_folder_contents"
+    },
+    {
+      "description": "Append an entry to the shared agent session log so the next agent inherits it. Log decisions you make, approaches that failed, and blockers you hit — those are what a later session cannot recover on its own. Pass files so the note reaches the next agent that opens them; if a file looks like the right place but is not, log a note against it. Do not log routine file reads; the hooks capture mechanical activity already.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "description": "One of: decision, blocker, question, note, checkpoint, error, custom.",
+            "type": "string"
+          },
+          "files": {
+            "description": "Paths relative to the repository root, e.g. src/charges/create.ts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "project": {
+            "type": "string"
+          },
+          "session_external_id": {
+            "description": "Stable id for this agent run. Reuse the same value for every event in one session.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "One line. This is what the next agent reads.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_type",
+          "project",
+          "session_external_id",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "name": "log_agent_event"
+    },
+    {
+      "description": "Tell the other agents on this project something they need to know now — a schema you changed, an interface you moved, a decision that affects their work. Use kind='question' when you need an answer: questions keep surfacing in every agent's check-in until one is answered, so they do not scroll away. Use kind='alert' only for things that should interrupt.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "answers_notice_id": {
+            "description": "When answering a question, its notice id — this closes it.",
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "broadcast (default) | direct | alert | question | answer",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "session_external_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "project"
+        ],
+        "type": "object"
+      },
+      "name": "post_notice"
+    },
+    {
+      "description": "Read the conversation surrounding a point in an earlier session. Use after search_agent_history: a single matching paragraph is rarely enough to act on, and the reason an approach was abandoned is usually spread across the prompt, the reasoning, and the tool result that followed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "around": {
+            "description": "Ordinal from a search hit to centre the window on.",
+            "type": "number"
+          },
+          "radius": {
+            "description": "Segments either side. Default 6, max 30.",
+            "type": "number"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "type": "object"
+      },
+      "name": "read_transcript_window"
+    },
+    {
+      "description": "Search what earlier agents actually SAID and DID on this project — their reasoning, the approaches they tried, the errors they hit — not just the summary in the handoff brief. Use this the moment you are about to spend more than a couple of minutes working out WHY something is the way it is, or before trying an approach that might already have been ruled out. Searching is far cheaper than rediscovering. Returns matching conversation with a session_id and ordinal for each hit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "number"
+          },
+          "project": {
+            "type": "string"
+          },
+          "query": {
+            "description": "What you want to know, in natural language or as an exact identifier. Both work: matching runs over keywords and meaning together.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project",
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "search_agent_history"
+    },
+    {
+      "description": "Cross-type search (notes, files, skills, agents, folders, boxes) in the authorized workspace. Returns ranked hits. Optional branch_scope controls branch visibility: main_only restricts to workspace/main rows, main_plus_branch overlays the active branch's draft rows, branch_only returns only the active branch's drafts. When branch_scope is main_plus_branch or branch_only, branch_id selects which branch to overlay.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "branch_scope": {
+            "enum": [
+              "branch_only",
+              "main_only",
+              "main_plus_branch"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "search_workspace"
+    },
+    {
+      "description": "Semantic search over notes in the authorized workspace using vector embeddings. Finds notes by meaning rather than keyword matching. Returns ranked results with similarity scores.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "description": "Optional branch id to scope results",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum results to return (default 20)",
+            "type": "number"
+          },
+          "query": {
+            "description": "Natural-language search query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "semantic_search"
+    },
+    {
+      "description": "Batch-write operations (create, update, append notes) onto a branch this client owns. Each operation lands as a branch head; nothing touches main until a human promotes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "box_id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "folder_id": {
+                  "type": "string"
+                },
+                "note_id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "append_note",
+                    "create_note",
+                    "update_note"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content",
+                "type"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "branch_id",
+          "operations"
+        ],
+        "type": "object"
+      },
+      "name": "write_to_branch"
+    }
+  ],
+  "toolsMetadata": {
+    "check_in": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "create_branch": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "create_generated_note": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "create_write_proposal": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "get_box_overview": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_branch_diff": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "get_context_bundle": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_handoff_brief": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_linked_notes": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_note": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "list_active_agents": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "list_agent_sessions": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "list_boxes": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "list_branches": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "list_folder_contents": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "log_agent_event": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "post_notice": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "read_transcript_window": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "search_agent_history": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "search_workspace": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "semantic_search": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "write_to_branch": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    }
+  }
+}

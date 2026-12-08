@@ -1635,6 +1635,10 @@ export async function POST(req: NextRequest) {
         capabilities: { tools: {} },
       });
 
+    case "ping":
+      // MCP requires every server to answer ping with an empty result.
+      return rpcResult(body.id, {});
+
     case "tools/list":
       // Only advertise the tools the token's scopes cover. Connectors
       // see a minimal menu that reflects what they actually can do.
