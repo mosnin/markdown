@@ -23,7 +23,7 @@
  * Commands:
  *   poggle init [--project <slug>]   install hooks into this repo
  *   poggle brief [--budget N]        print the handoff brief for this project
- *   poggle log <type> <summary>      log one event
+ *   poggle log <type> <summary> [--files a,b]  log one event
  *   poggle checkpoint --summary S    write a distilled checkpoint
  *   poggle end [--reason R]          close the current session
  *   poggle checkin [--intent "..."]  check in: peers, claims, conflicts
@@ -323,6 +323,195 @@ async function sendEvents(config, externalId, events, sessionExtra = {}) {
   }
 
   return { ok: true, sent: batch.length };
+}
+
+// ─── Paths ──────────────────────────────────────────────────────────────────
+//
+// Files are sent relative to the repository root. Two machines only agree on
+// that shape: `/home/ada/code/repo/src/x.ts` and `/Users/bo/src/repo/src/x.ts`
+// are the same file, and only `src/x.ts` says so. The matching rules below
+// mirror src/server/services/relay_paths.ts; keep the two in step.
+
+let repoRootCache;
+
+/** The repository root, or the working directory outside a repository. */
+function repoRootOf(config) {
+  if (repoRootCache === undefined) {
+    repoRootCache = gitOutput(["rev-parse", "--show-toplevel"], config.cwd) || config.cwd;
+  }
+  return repoRootCache;
+}
+
+function normalisePath(value) {
+  let out = String(value ?? "").trim().replace(/\\/g, "/");
+  while (out.startsWith("./")) out = out.slice(2);
+  if (out.length > 1) out = out.replace(/\/+$/, "");
+  return out;
+}
+
+function isAbsolutePath(value) {
+  return /^(\/|~(\/|$)|[A-Za-z]:\/)/.test(value);
+}
+
+function realpathOr(value) {
+  try {
+    return fs.realpathSync(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * A path as the relay should store it: relative to the repository root when
+ * it lies inside it, otherwise unchanged (the server redacts the home dir).
+ * Relative input is taken relative to the working directory, as a shell would.
+ */
+function toRepoRelative(config, file) {
+  const raw = String(file ?? "").trim();
+  if (!raw) return "";
+  if (raw.startsWith("~")) return normalisePath(raw);
+  const root = repoRootOf(config);
+  const absolute = path.resolve(config.cwd, raw);
+  const roots = [...new Set([root, realpathOr(root)].map(normalisePath))];
+  for (const candidate of [...new Set([absolute, realpathOr(absolute)].map(normalisePath))]) {
+    for (const r of roots) {
+      if (candidate === r) return ".";
+      if (candidate.startsWith(`${r}/`)) return candidate.slice(r.length + 1);
+    }
+  }
+  return normalisePath(raw);
+}
+
+/** Does `resource` cover `file`? Exact or directory prefix, never a sibling. */
+function pathMatches(resource, file) {
+  const r = normalisePath(resource);
+  const f = normalisePath(file);
+  if (!r || !f) return false;
+  const rAbs = isAbsolutePath(r);
+  const fAbs = isAbsolutePath(f);
+  if (rAbs === fAbs) return r === f || f.startsWith(`${r}/`);
+  if (fAbs) return f.endsWith(`/${r}`) || f.includes(`/${r}/`);
+  const segments = f.split("/");
+  for (let i = 1; i <= segments.length; i++) {
+    if (r.endsWith(`/${segments.slice(0, i).join("/")}`)) return true;
+  }
+  return false;
+}
+
+/** Split a `--files a,b` style value into repo-relative paths. */
+function pathList(config, value) {
+  return String(value ?? "")
+    .split(",")
+    .map((p) => toRepoRelative(config, p))
+    .filter((p) => p && p !== ".");
+}
+
+// ─── File notes ─────────────────────────────────────────────────────────────
+//
+// What earlier agents logged against a file, handed to this agent the moment
+// it opens that file. The index is fetched at session start and with each
+// periodic check-in, so the lookup on every file read is local.
+
+const NOTE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const MAX_SURFACED_NOTES = 500;
+const NOTES_PER_FILE = 3;
+
+function fileNotesPath(cwd) {
+  return path.join(spoolDir(cwd), "file_notes.json");
+}
+
+async function refreshFileNotes(config) {
+  const state = readSessionState(config.cwd);
+  const query = new URLSearchParams({ project: config.project });
+  if (state.session_id) query.set("session_id", state.session_id);
+
+  const result = await apiRequest(config, "GET", `/api/v1/relay/file_notes?${query.toString()}`);
+
+  // A failed fetch is cached as an empty index too, so an unreachable relay
+  // costs one timeout per check-in interval rather than one per file read.
+  // 404 means nothing has been logged for this project yet.
+  const index = {
+    external_id: state.external_id,
+    fetched_ms: Date.now(),
+    paths: result.ok && Array.isArray(result.body?.data?.paths) ? result.body.data.paths : [],
+  };
+  try {
+    ensureSpoolDir(config.cwd);
+    fs.writeFileSync(fileNotesPath(config.cwd), JSON.stringify(index));
+  } catch {
+    // Unwritable checkout: notes simply do not surface.
+  }
+  return index;
+}
+
+/** This run's index, fetched now if there is none yet. */
+async function fileNotesIndex(config) {
+  const cached = readJsonSafe(fileNotesPath(config.cwd));
+  const state = readSessionState(config.cwd);
+  if (Array.isArray(cached.paths) && cached.external_id === state.external_id) return cached;
+  return refreshFileNotes(config);
+}
+
+function ageOf(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return "just now";
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${Math.max(minutes, 1)}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+function noteLine(note) {
+  const ended =
+    note.end_reason && note.end_reason !== "completed" ? `, ended ${note.end_reason}` : "";
+  return `- ${note.event_type}, ${ageOf(note.occurred_at)}, ${note.agent_label}${ended}: ${note.summary}`;
+}
+
+/** Notes bearing on `file`, newest first, one copy of each. */
+function notesForFile(index, file) {
+  const seen = new Set();
+  const found = [];
+  for (const entry of index?.paths ?? []) {
+    if (!pathMatches(entry.path, file) && !pathMatches(file, entry.path)) continue;
+    for (const note of entry.notes ?? []) {
+      const key = `${note.session_id}:${note.sequence}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ ...note, key });
+    }
+  }
+  return found.sort((a, b) =>
+    a.occurred_at === b.occurred_at
+      ? a.key < b.key ? -1 : 1
+      : a.occurred_at < b.occurred_at ? 1 : -1
+  );
+}
+
+/**
+ * The context to hand an agent that just opened `file`, or null.
+ *
+ * Each note is said once per run: the second file under a noted directory, or
+ * the same file read again, says nothing.
+ */
+async function fileNotesContext(config, file) {
+  if (!file || file === ".") return null;
+  const index = await fileNotesIndex(config);
+  if (!index || index.paths.length === 0) return null;
+
+  const state = readSessionState(config.cwd);
+  const surfaced = new Set(Array.isArray(state.surfaced_notes) ? state.surfaced_notes : []);
+  const fresh = notesForFile(index, file)
+    .filter((n) => !surfaced.has(n.key))
+    .slice(0, NOTES_PER_FILE);
+  if (fresh.length === 0) return null;
+
+  writeSessionState(config.cwd, {
+    ...state,
+    surfaced_notes: [...surfaced, ...fresh.map((n) => n.key)].slice(-MAX_SURFACED_NOTES),
+  });
+
+  return [`Notes from earlier agents on ${file}:`, ...fresh.map(noteLine)].join("\n");
 }
 
 // ─── Event construction ─────────────────────────────────────────────────────
@@ -637,7 +826,7 @@ function normaliseToolResponse(response) {
   return { failed, errorText };
 }
 
-function eventsFromClaudeCodeHook(hookName, payload) {
+function eventsFromClaudeCodeHook(config, hookName, payload) {
   const events = [];
   const toolName = payload.tool_name || payload.toolName;
   const toolInput = payload.tool_input || payload.toolInput || {};
@@ -668,9 +857,9 @@ function eventsFromClaudeCodeHook(hookName, payload) {
       // read would bury the signal we care about under file-open noise.
       if (isMutatingTool(toolName)) {
         events.push(
-          makeEvent("tool_call", `${toolName}: ${describeToolInput(toolName, toolInput)}`, {
+          makeEvent("tool_call", `${toolName}: ${describeToolInput(config, toolName, toolInput)}`, {
             tool_name: toolName,
-            files: filesFromToolInput(toolInput),
+            files: filesFromToolInput(config, toolInput),
             importance: 2,
           })
         );
@@ -695,10 +884,10 @@ function eventsFromClaudeCodeHook(hookName, payload) {
       events.push(
         makeEvent(
           failed ? "tool_error" : classifyTool(toolName),
-          `${toolName}: ${describeToolInput(toolName, toolInput)}${failed ? " — FAILED" : ""}`,
+          `${toolName}: ${describeToolInput(config, toolName, toolInput)}${failed ? " — FAILED" : ""}`,
           {
             tool_name: toolName,
-            files: filesFromToolInput(toolInput),
+            files: filesFromToolInput(config, toolInput),
             importance: failed ? 4 : isMutatingTool(toolName) ? 3 : 1,
             payload: failed
               ? { error: redact(errorText).slice(0, 2000) }
@@ -768,17 +957,21 @@ function classifyTool(toolName) {
   return "tool_result";
 }
 
-function filesFromToolInput(input) {
-  const file = input?.file_path || input?.filePath || input?.notebook_path;
-  return file ? [String(file)] : [];
+function rawFileOf(input) {
+  return input?.file_path || input?.filePath || input?.notebook_path || "";
 }
 
-function describeToolInput(toolName, input) {
+function filesFromToolInput(config, input) {
+  const file = rawFileOf(input) && toRepoRelative(config, rawFileOf(input));
+  return file && file !== "." ? [file] : [];
+}
+
+function describeToolInput(config, toolName, input) {
   if (toolName === "Bash") {
     return redact(String(input?.command || "")).slice(0, 300);
   }
-  const file = input?.file_path || input?.filePath || input?.notebook_path;
-  if (file) return String(file);
+  const file = rawFileOf(input);
+  if (file) return toRepoRelative(config, file);
   if (input?.pattern) return `pattern ${String(input.pattern).slice(0, 120)}`;
   if (input?.description) return String(input.description).slice(0, 200);
   return "(no detail)";
@@ -828,14 +1021,20 @@ async function cmdBrief(config, args) {
 }
 
 async function cmdLog(config, args) {
-  const [type, ...rest] = args;
+  const filesAt = args.indexOf("--files");
+  const filesFlag = filesAt >= 0 ? args[filesAt + 1] ?? "" : "";
+  const words = filesAt >= 0 ? [...args.slice(0, filesAt), ...args.slice(filesAt + 2)] : args;
+  const [type, ...rest] = words;
   if (!type) {
-    process.stderr.write("usage: poggle log <event_type> <summary>\n");
+    process.stderr.write("usage: poggle log <event_type> <summary> [--files a,b]\n");
     return 1;
   }
   const summary = redact(rest.join(" ")) || type;
+  const files = pathList(config, filesFlag);
   const externalId = readSessionState(config.cwd).external_id || `cli-${randomUUID()}`;
-  const result = await sendEvents(config, externalId, [makeEvent(type, summary)]);
+  const result = await sendEvents(config, externalId, [
+    makeEvent(type, summary, files.length > 0 ? { files } : {}),
+  ]);
   if (!result.ok) {
     process.stderr.write(`poggle: spooled for retry (${result.error})\n`);
   }
@@ -962,7 +1161,7 @@ async function cmdHook(config, args) {
     writeSessionState(config.cwd, { external_id: externalId });
   }
 
-  const events = eventsFromClaudeCodeHook(hookName, payload);
+  const events = eventsFromClaudeCodeHook(config, hookName, payload);
 
   // Extra context to hand back to the runtime, if this hook supports it.
   const pendingContext = [];
@@ -1009,6 +1208,7 @@ async function cmdHook(config, args) {
 
   if (forceCheckIn || sinceCheckIn > CHECKIN_INTERVAL_MS) {
     const checkin = await performCheckIn(config);
+    if (checkin) await refreshFileNotes(config);
     const update = summariseCheckIn(checkin);
     if (update) {
       // stderr is shown to the person running the agent and never parsed as
@@ -1046,6 +1246,21 @@ async function cmdHook(config, args) {
             hookEventName: "SessionStart",
             additionalContext: pendingContext.join("\n\n---\n\n"),
           },
+        })
+      );
+    }
+  }
+
+  // The moment an agent opens a file is the moment a note about it matters.
+  // Claude Code requires a Read before an Edit, so the note lands before the
+  // first change.
+  if (hookName === "PostToolUse" && NOTE_TOOLS.has(payload.tool_name || payload.toolName)) {
+    const file = filesFromToolInput(config, payload.tool_input || payload.toolInput || {})[0];
+    const context = await fileNotesContext(config, file);
+    if (context) {
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: context },
         })
       );
     }
@@ -1101,9 +1316,9 @@ async function cmdCheckIn(config, args) {
   const checkin = await performCheckIn(config, {
     intent,
     claim: claimFlag
-      ? claimFlag.split(",").map((r) => ({ resource: r.trim(), intent }))
+      ? pathList(config, claimFlag).map((resource) => ({ resource, intent }))
       : undefined,
-    release: releaseFlag ? releaseFlag.split(",").map((r) => r.trim()) : undefined,
+    release: releaseFlag ? pathList(config, releaseFlag) : undefined,
   });
 
   if (!checkin) {
@@ -1125,6 +1340,10 @@ async function cmdCheckIn(config, args) {
         ? [`You hold: ${(checkin.holding ?? []).map((h) => h.resource).join(", ")}`]
         : []),
       ...(checkin.conflicts ?? []).map((c) => `  ! ${c.detail}`),
+      ...(checkin.file_notes ?? []).flatMap((entry) => [
+        `Notes from earlier agents on ${entry.resource}:`,
+        ...(entry.notes ?? []).map((note) => `  ${noteLine(note)}`),
+      ]),
       "",
     ].join("\n")
   );
@@ -1284,6 +1503,7 @@ const USAGE = `poggle — agent context relay
   poggle init [--project <slug>]     install hooks into this repo
   poggle brief [--budget <tokens>]   print the handoff brief for this project
   poggle log <type> <summary>        log one event
+       [--files a,b]                 attach it to files, so the next agent there sees it
   poggle checkpoint --summary "..."  write a distilled checkpoint
   poggle end [--reason <reason>]     close the current session
   poggle checkin [--intent "..."]    check in; see peers, claims, conflicts
