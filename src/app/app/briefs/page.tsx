@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -6,6 +5,7 @@ import { listProjects } from "@/server/repositories/project_repository";
 import { listHandoffBriefs } from "@/server/repositories/session_event_repository";
 import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
+import { ListGroup, ListGroups } from "@/components/ui/list-group";
 
 export const dynamic = "force-dynamic";
 
@@ -76,27 +76,25 @@ export default async function BriefsPage() {
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-12">
+          <ListGroups className="mt-2">
             {withBriefs.map(({ project, briefs }) => (
-              <section key={project.id} className="flex flex-col gap-4">
-                <div className="flex items-baseline gap-3">
-                  <h2 className="t-label-caps text-ink-3">{project.name}</h2>
-                  <Link
-                    href={`/app/projects/${project.slug}`}
-                    className="t-link t-caption"
-                  >
-                    Open project
-                  </Link>
-                </div>
-
-                <ul className="flex flex-col gap-4">
+              <ListGroup
+                key={project.id}
+                id={project.id}
+                title={project.name}
+                count={briefs.length}
+                countLabel={briefs.length === 1 ? "brief" : "briefs"}
+                openHref={`/app/projects/${project.slug}`}
+                openLabel={`Open ${project.name}`}
+              >
+                <ul className="flex flex-col">
                   {briefs.map((brief) => (
                     <li
                       key={brief.id}
-                      className="flex flex-col gap-4 rounded-12 border border-hairline bg-raised p-6"
+                      className="flex flex-col gap-3 border-t border-hairline py-4 first:border-t-0 first:pt-2"
                     >
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                        <span className="t-mono-micro text-ink-4">
+                      <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-1">
+                        <span className="t-mono-micro text-ink-3">
                           {relative(brief.created_at)}
                         </span>
                         <span className="t-mono-micro text-ink-4">
@@ -117,9 +115,9 @@ export default async function BriefsPage() {
                     </li>
                   ))}
                 </ul>
-              </section>
+              </ListGroup>
             ))}
-          </div>
+          </ListGroups>
         )}
       </div>
     </>

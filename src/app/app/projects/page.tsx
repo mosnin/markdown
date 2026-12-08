@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
+import { ListGroup, ListGroups } from "@/components/ui/list-group";
 
 export const dynamic = "force-dynamic";
 
@@ -65,45 +66,65 @@ export default async function ProjectsPage() {
             body="A project appears the first time an agent logs an event against a repository. Install the hooks with poggle init and start an agent."
           />
         ) : (
-          <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">
-            {projects.map((project) => {
-              const live = liveByProject.get(project.id) ?? 0;
-              return (
-                <li key={project.id}>
-                  <Link
-                    href={`/app/projects/${project.slug}`}
-                    className="focus-ring-canvas flex items-center gap-5 px-6 py-5 outline-none transition-colors hover:bg-state-hover"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-3">
-                        <span className="t-body-medium truncate text-ink">
-                          {project.name}
-                        </span>
-                        {live > 0 ? (
-                          <span className="t-label-caps inline-flex items-center gap-2 rounded-full bg-positive-wash px-3 py-1 text-positive-text">
-                            <span className="size-[6px] rounded-full bg-positive-mark" />
-                            {live} live
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="t-caption mt-1 truncate text-ink-3">
-                        {project.slug}
-                      </p>
-                    </div>
-                    <div className="hidden shrink-0 text-right sm:block">
-                      <p className="t-mono-micro text-ink-2">
-                        {project.session_count} session
-                        {project.session_count === 1 ? "" : "s"}
-                      </p>
-                      <p className="t-caption mt-1 text-ink-4">
-                        active {relative(project.last_active_at)}
-                      </p>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <ListGroups className="mt-2">
+            {[
+              {
+                id: "live",
+                title: "Live",
+                rows: projects.filter((p) => (liveByProject.get(p.id) ?? 0) > 0),
+              },
+              {
+                id: "quiet",
+                title: "Quiet",
+                rows: projects.filter((p) => (liveByProject.get(p.id) ?? 0) === 0),
+              },
+            ]
+              .filter((group) => group.rows.length > 0)
+              .map((group) => (
+                <ListGroup
+                  key={group.id}
+                  id={group.id}
+                  title={group.title}
+                  count={group.rows.length}
+                  countLabel={group.rows.length === 1 ? "project" : "projects"}
+                >
+                  <ul className="flex flex-col">
+                    {group.rows.map((project) => {
+                      const live = liveByProject.get(project.id) ?? 0;
+                      return (
+                        <li key={project.id}>
+                          <Link
+                            href={`/app/projects/${project.slug}`}
+                            className="focus-ring-canvas -mx-3 flex min-h-10 items-center gap-4 rounded-8 px-3 outline-none transition-colors duration-[var(--dur-1)] hover:bg-state-hover"
+                          >
+                            <span className="flex min-w-0 flex-1 items-baseline gap-3">
+                              <span className="t-body-medium truncate text-ink">
+                                {project.name}
+                              </span>
+                              <span className="t-caption hidden min-w-0 truncate text-ink-3 sm:inline">
+                                {project.slug}
+                              </span>
+                            </span>
+                            {live > 0 ? (
+                              <span className="t-mono-micro shrink-0 rounded-full border border-hairline px-2 py-0.5 text-positive-text">
+                                {live} live
+                              </span>
+                            ) : null}
+                            <span className="t-mono-micro hidden shrink-0 text-ink-2 sm:inline">
+                              {project.session_count} session
+                              {project.session_count === 1 ? "" : "s"}
+                            </span>
+                            <span className="t-caption shrink-0 text-right text-ink-4">
+                              {relative(project.last_active_at)}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </ListGroup>
+              ))}
+          </ListGroups>
         )}
       </div>
     </>

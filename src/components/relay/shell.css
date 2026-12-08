@@ -1,0 +1,59 @@
+/* ==========================================================================
+   The window, the rail and the inset card (app-shell.tsx).
+
+   From lg the window is the rail's ground: the rail runs full height on it
+   with no card behind it, 236px wide (200px below 1240px), and the work is
+   ONE inset card beside it, 8px in from the window's top, right and bottom
+   edges, with a hairline edge, the 8px corner and one lit hairline along its
+   top inside edge. The card scrolls, and the page's top bar is its first row:
+   a 52px view header that sticks while the page scrolls. Below lg there is
+   no rail and the card is the whole page. Every value is a token.
+   Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md.
+   ========================================================================== */
+
+.app-win {
+  --shell-inset: 8px;
+}
+
+.app-card {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  background: var(--surface-canvas);
+  --header-h: 52px;
+}
+
+.app-card [data-view-head] {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+@media (min-width: 1024px) {
+  .app-win {
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--surface-rail);
+  }
+  .app-card {
+    min-height: 0;
+    margin: var(--shell-inset) var(--shell-inset) var(--shell-inset) 0;
+    overflow-y: auto;
+    border: 1px solid var(--line-hairline);
+    border-radius: var(--radius-8);
+    box-shadow: inset 0 1px 0 var(--surface-raised);
+  }
+  :root.dark .app-card {
+    box-shadow: inset 0 1px 0 var(--state-hover);
+  }
+  .app-rail {
+    width: 200px;
+  }
+}
+
+@media (min-width: 1240px) {
+  .app-rail {
+    width: 236px;
+  }
+}
