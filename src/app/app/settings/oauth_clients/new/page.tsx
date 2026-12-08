@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/jiggicons";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { Separator } from "@/components/ui/separator";
 import { OauthClientWizard } from "./wizard";

@@ -1,7 +1,7 @@
 "use client"
 
 import { ReactNode, RefObject, useEffect, useRef } from "react"
-import { ChevronUp, Loader } from "lucide-react"
+import { ChevronUp, SpinnerArc } from "@/components/jiggicons";
 import { AnimatePresence, motion } from "motion/react"
 
 type PopoverFormProps = {
@@ -138,7 +138,7 @@ export function PopoverFormButton({
           className="flex w-full items-center justify-center"
         >
           {loading ? (
-            <Loader className="animate-spin size-3" />
+            <SpinnerArc animate="none" className="animate-spin size-3" />
           ) : (
             <span>{text}</span>
           )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { updatePassword, type UpdatePasswordState } from "@/app/sign_in/actions";

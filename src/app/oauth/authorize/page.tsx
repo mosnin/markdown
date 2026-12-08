@@ -1,13 +1,7 @@
 import { redirect } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  ExternalLink,
-  ShieldAlert,
-  ShieldCheck,
-  UserCheck,
-} from "lucide-react";
+import { Open, PersonAvailable, ShieldCheckmark, ShieldError, Warning } from "@/components/jiggicons";
 import { getRequestContext } from "@/server/auth/get_request_context";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -260,12 +254,12 @@ export default async function AuthorizePage({ searchParams }: PageProps) {
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 {client!.is_first_party ? (
                   <Badge variant="success" className="gap-1 text-[10px]">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    <ShieldCheckmark animate="none" className="h-3 w-3" aria-hidden="true" />
                     Verified first-party
                   </Badge>
                 ) : (
                   <Badge variant="warning" className="gap-1 text-[10px]">
-                    <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                    <ShieldError animate="none" className="h-3 w-3" aria-hidden="true" />
                     Third-party app
                   </Badge>
                 )}
@@ -277,7 +271,7 @@ export default async function AuthorizePage({ searchParams }: PageProps) {
                     className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
                   >
                     Homepage
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    <Open className="h-3 w-3" aria-hidden="true" />
                   </a>
                 )}
               </div>
@@ -398,7 +392,7 @@ export default async function AuthorizePage({ searchParams }: PageProps) {
 
               {hasAnyWrite && (
                 <div className="mt-3 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2">
-                  <AlertTriangle
+                  <Warning animate="none"
                     className="mt-0.5 h-4 w-4 shrink-0 text-warning"
                     aria-hidden="true"
                   />
@@ -416,7 +410,7 @@ export default async function AuthorizePage({ searchParams }: PageProps) {
             {/* ── Signed-in user ────────────────────────────────────────── */}
             <section>
               <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
-                <UserCheck
+                <PersonAvailable animate="none"
                   className="h-4 w-4 text-muted-foreground"
                   aria-hidden="true"
                 />
@@ -491,7 +485,7 @@ function AuthorizeErrorPage({
     <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-md rounded-xl border border-destructive/30 bg-destructive/5 px-6 py-6 text-center">
         <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-destructive/10">
-          <ShieldAlert
+          <ShieldError animate="none"
             className="h-5 w-5 text-destructive"
             aria-hidden="true"
           />

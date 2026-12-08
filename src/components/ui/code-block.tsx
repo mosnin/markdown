@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Check, Copy } from "lucide-react"
+import { Checkmark, Copy } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { AnimatePresence, motion } from "motion/react"
 
 import { cn } from "@/lib/utils"
@@ -111,6 +112,7 @@ export function CodeBlock({
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(currentCode)
+    chime(Copy)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -222,7 +224,7 @@ export function CodeBlock({
               transition={{ duration: 0.2 }}
               className="absolute inset-0"
             >
-              <Copy className="size-full" />
+              <Copy animate="none" className="size-full" />
             </motion.div>
             <motion.div
               initial={false}
@@ -234,7 +236,7 @@ export function CodeBlock({
               transition={{ duration: 0.2 }}
               className="absolute inset-0"
             >
-              <Check className="size-full" />
+              <Checkmark animate="none" className="size-full" />
             </motion.div>
           </span>
           <span>{copied ? "Copied" : "Copy"}</span>

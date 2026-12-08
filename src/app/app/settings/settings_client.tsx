@@ -24,6 +24,7 @@ import {
   type NotificationPreferences,
 } from "./actions";
 import type { WorkspacePlan } from "@/server/services/subscription_service";
+import { setSoundsEnabled, useSoundsEnabled } from "@/lib/sounds";
 
 // ─── Profile section ──────────────────────────────────────────────────────────
 
@@ -205,6 +206,8 @@ export function AppearanceSection({
           </p>
         </div>
 
+        <SoundsToggle />
+
         <div className="flex items-center justify-end gap-3 pt-1">
           {status === "saved" && (
             <p className="text-xs text-muted-foreground">Theme saved.</p>
@@ -223,6 +226,26 @@ export function AppearanceSection({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** The one sound preference, kept on this device and applied at once. */
+function SoundsToggle() {
+  const enabled = useSoundsEnabled();
+  return (
+    <label
+      htmlFor="settings-sounds"
+      className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-border px-4 py-3 hover:bg-muted/30 transition-colors"
+    >
+      <span className="text-sm font-medium text-foreground">Sounds</span>
+      <input
+        id="settings-sounds"
+        type="checkbox"
+        checked={enabled}
+        onChange={(event) => setSoundsEnabled(event.target.checked)}
+        className="shrink-0 accent-foreground"
+      />
+    </label>
   );
 }
 

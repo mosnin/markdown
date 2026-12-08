@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react"
-import { X } from "lucide-react"
+import { Dismiss } from "@/components/jiggicons";
 import { AnimatePresence, motion, MotionConfig } from "motion/react"
 
 import { cn } from "@/lib/utils"
@@ -275,7 +275,7 @@ export function PopoverCloseButton({ className }: PopoverCloseButtonProps) {
       onClick={closePopover}
       aria-label="Close popover"
     >
-      <X size={16} className="text-zinc-900 dark:text-zinc-100" />
+      <Dismiss size={16} className="text-zinc-900 dark:text-zinc-100" />
     </button>
   )
 }

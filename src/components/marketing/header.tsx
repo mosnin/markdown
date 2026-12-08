@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ChevronDown, Menu, X } from "lucide-react";
+import { ChevronDown, Dismiss, Navigation } from "@/components/jiggicons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Mark } from "@/components/brand/logo";
 import { CutButton } from "@/components/marketing/cut-button";
@@ -180,9 +180,9 @@ export function MarketingHeader(): ReactNode {
               className="focus-ring-canvas flex size-[36px] items-center justify-center rounded-6 text-ink transition-colors duration-[var(--dur-1)] hover:bg-state-hover focus-visible:outline-none md:hidden"
             >
               {open ? (
-                <X size={20} strokeWidth={1.5} aria-hidden="true" />
+                <Dismiss size={20} strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <Menu size={20} strokeWidth={1.5} aria-hidden="true" />
+                <Navigation size={20} strokeWidth={1.5} aria-hidden="true" />
               )}
             </button>
           </div>

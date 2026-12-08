@@ -12,7 +12,7 @@ import {
 } from "react"
 import { useControllableState } from "@radix-ui/react-use-controllable-state"
 import { cva } from "class-variance-authority"
-import { Check } from "lucide-react"
+import { Checkmark } from "@/components/jiggicons";
 
 import { cn } from "@/lib/utils"
 
@@ -568,7 +568,7 @@ function FeaturePollIndicator({
       {...props}
     >
       {isSelected && (
-        <Check
+        <Checkmark animate="none"
           className={cn(
             "h-3 w-3 transition-transform duration-200",
             isSelected ? "scale-100" : "scale-0"
@@ -696,7 +696,7 @@ function FeaturePollFooter({
           </span>
           {hasVoted && (
             <span className="flex items-center gap-1.5 text-primary">
-              <Check className="h-3.5 w-3.5" />
+              <Checkmark animate="none" className="h-3.5 w-3.5" />
               <span>You voted</span>
             </span>
           )}

@@ -2,15 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import {
-  AlertTriangle,
-  ArchiveX,
-  Copy,
-  Pencil,
-  Plus,
-  RefreshCcw,
-  ShieldCheck,
-} from "lucide-react";
+import { Add, ArchiveDismiss, ArrowSync, Copy, Edit, ShieldCheckmark, Warning } from "@/components/jiggicons";
+import { chime } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -97,7 +90,7 @@ export function OauthClientsManager({
         </p>
         <Link href="/app/settings/oauth_clients/new">
           <Button size="sm" type="button">
-            <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+            <Add className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
             Register new client
           </Button>
         </Link>
@@ -214,7 +207,7 @@ function ClientRow({
               <p className="truncate text-sm font-semibold">{row.name}</p>
               {row.is_first_party && (
                 <Badge variant="success" className="gap-1 text-[10px]">
-                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  <ShieldCheckmark animate="none" className="h-3 w-3" aria-hidden="true" />
                   First-party
                 </Badge>
               )}
@@ -292,7 +285,7 @@ function ClientRow({
                 aria-label={`Edit ${row.name}`}
                 className="size-7 p-0"
               >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <Edit className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
               {row.is_confidential && (
                 <Button
@@ -304,7 +297,7 @@ function ClientRow({
                   aria-label={`Rotate secret for ${row.name}`}
                   className="size-7 p-0"
                 >
-                  <RefreshCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowSync className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               )}
               <Button
@@ -316,7 +309,7 @@ function ClientRow({
                 aria-label={`Deprecate ${row.name}`}
                 className="size-7 p-0 text-muted-foreground hover:text-destructive"
               >
-                <ArchiveX className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArchiveDismiss className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </div>
           )}
@@ -590,7 +583,7 @@ function CredentialsDialog({
                 </p>
                 <CopyBlock value={app.client_secret} />
                 <p className="mt-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning">
-                  <AlertTriangle
+                  <Warning animate="none"
                     className="mr-1 inline h-3.5 w-3.5"
                     aria-hidden="true"
                   />
@@ -806,7 +799,10 @@ function DeprecateDialog({
     if (!row) return;
     startTransition(async () => {
       const res = await deprecateOauthClientAction(row.client_id);
-      if (res.ok) onConfirmed();
+      if (res.ok) {
+        chime(ArchiveDismiss);
+        onConfirmed();
+      }
       else setError(res.error);
     });
   }
@@ -897,6 +893,7 @@ function CopyBlock({ value }: { value: string }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
+      chime(Copy);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {

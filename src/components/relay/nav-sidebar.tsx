@@ -3,18 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import {
-  Activity,
-  FileText,
-  FolderGit2,
-  KeyRound,
-  LayoutDashboard,
-  type LucideIcon,
-  Search,
-  Settings,
-  Users,
-  Webhook,
-} from "lucide-react";
+import { Dashboard, DocumentText, Folder, Key, People, Pulse, Search, Settings, Webhook } from "@/components/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import { Mark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +24,7 @@ import { cn } from "@/lib/utils";
 type NavItem = {
   href: string;
   label: string;
-  icon: LucideIcon;
+  icon: JiggiconComponent;
   /** Match nested routes too, e.g. /app/projects/acme-checkout. */
   prefix?: boolean;
 };
@@ -45,17 +35,17 @@ const GROUPS: NavGroup[] = [
   {
     label: "Relay",
     items: [
-      { href: "/app", label: "Overview", icon: LayoutDashboard },
-      { href: "/app/projects", label: "Projects", icon: FolderGit2, prefix: true },
-      { href: "/app/live", label: "Live", icon: Activity, prefix: true },
-      { href: "/app/briefs", label: "Handoff briefs", icon: FileText, prefix: true },
-      { href: "/app/agents", label: "Agents", icon: Users, prefix: true },
+      { href: "/app", label: "Overview", icon: Dashboard },
+      { href: "/app/projects", label: "Projects", icon: Folder, prefix: true },
+      { href: "/app/live", label: "Live", icon: Pulse, prefix: true },
+      { href: "/app/briefs", label: "Handoff briefs", icon: DocumentText, prefix: true },
+      { href: "/app/agents", label: "Agents", icon: People, prefix: true },
     ],
   },
   {
     label: "Settings",
     items: [
-      { href: "/app/settings/relay_keys", label: "Relay keys", icon: KeyRound },
+      { href: "/app/settings/relay_keys", label: "Relay keys", icon: Key },
       {
         href: "/app/settings/workspace/webhooks",
         label: "Webhooks",

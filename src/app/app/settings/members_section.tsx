@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Shield, UserPlus, X } from "lucide-react";
+import { Dismiss, PersonAdd, Shield } from "@/components/jiggicons";
 import {
   Card,
   CardContent,
@@ -192,7 +192,7 @@ function InviteRow({ onInvited }: { onInvited: () => void }) {
           </DropdownMenuContent>
         </DropdownMenu>
         <Button type="submit" size="sm" disabled={pending || !email.trim()}>
-          <UserPlus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+          <PersonAdd className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
           {pending ? "Adding…" : "Add member"}
         </Button>
       </div>
@@ -272,7 +272,7 @@ function MemberRow({
       </div>
       {member.is_owner ? (
         <Badge variant="secondary" className="gap-1">
-          <Shield className="h-3 w-3" aria-hidden="true" />
+          <Shield animate="none" className="h-3 w-3" aria-hidden="true" />
           Owner
         </Badge>
       ) : canEdit ? (
@@ -301,7 +301,7 @@ function MemberRow({
             aria-label={`Remove ${member.email ?? "user"}`}
             className="text-muted-foreground hover:text-destructive"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <Dismiss className="h-4 w-4" aria-hidden="true" />
           </Button>
         </>
       ) : (

@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react"
-import { ArrowLeftIcon } from "lucide-react"
+import { ArrowLeft } from "@/components/jiggicons";
 import { AnimatePresence, motion, MotionConfig, Variants } from "motion/react"
 
 import { cn } from "@/lib/utils"
@@ -412,7 +412,7 @@ export function FloatingPanelCloseButton({
       whileHover={{ scale: 1.1 }}
       whileTap={{ scale: 0.9 }}
     >
-      <ArrowLeftIcon size={16} className="text-zinc-900 dark:text-zinc-100" />
+      <ArrowLeft animate="none" size={16} className="text-zinc-900 dark:text-zinc-100" />
     </motion.button>
   )
 }
@@ -491,7 +491,7 @@ export default {
 //   useState,
 // } from "react"
 // import { AnimatePresence, MotionConfig, motion } from "motion/react"
-// import { ArrowLeftIcon } from "lucide-react"
+// import { ArrowLeft as ArrowLeftIcon } from "@/components/jiggicons"
 
 // import { cn } from "@/lib/utils"
 

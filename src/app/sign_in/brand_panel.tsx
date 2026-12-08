@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Checkmark } from "@/components/jiggicons";
 import * as m from "motion/react-m";
 import { staggerContainer, fadeRiseHero, fadeRise } from "@/lib/motion";
 
@@ -62,7 +62,7 @@ export function BrandPanel() {
               className="flex items-center gap-3 text-sm text-white/70"
             >
               <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/10">
-                <Check className="h-3 w-3 text-white/70" />
+                <Checkmark animate="none" className="h-3 w-3 text-white/70" />
               </div>
               {f}
             </m.li>

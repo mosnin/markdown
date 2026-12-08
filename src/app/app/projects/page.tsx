@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FolderGit2 } from "lucide-react";
+import { Folder } from "@/components/jiggicons";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createClient } from "@/lib/supabase/server";
 import { listProjects } from "@/server/repositories/project_repository";
@@ -60,7 +60,7 @@ export default async function ProjectsPage() {
 
         {projects.length === 0 ? (
           <EmptyState
-            icon={FolderGit2}
+            icon={Folder}
             title="No projects yet"
             body="A project appears the first time an agent logs an event against a repository. Install the hooks with poggle init and start an agent."
           />

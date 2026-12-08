@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/jiggicons";
 import Link from "next/link";
 import { Children, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";

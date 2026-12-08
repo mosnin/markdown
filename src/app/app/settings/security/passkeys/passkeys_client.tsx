@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Key, Plus, Trash2 } from "lucide-react";
+import { Add, Delete, Key } from "@/components/jiggicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { startRegistration } from "@simplewebauthn/browser";
@@ -140,7 +140,7 @@ export function PasskeysManager({
       {/* Credential list */}
       {credentials.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
-          <Key className="mx-auto h-8 w-8 text-muted-foreground/50" />
+          <Key animate="none" className="mx-auto h-8 w-8 text-muted-foreground/50" />
           <p className="mt-2 text-sm text-muted-foreground">
             No passkeys registered yet.
           </p>
@@ -156,7 +156,7 @@ export function PasskeysManager({
               className="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <Key className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <Key animate="none" className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="flex flex-col min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">
                     {cred.deviceName || "Unnamed passkey"}
@@ -176,7 +176,7 @@ export function PasskeysManager({
                 disabled={deletingId === cred.id}
                 onClick={() => handleDelete(cred.id)}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Delete className="h-3.5 w-3.5" />
                 <span className="sr-only">Remove</span>
               </Button>
             </li>
@@ -236,7 +236,7 @@ export function PasskeysManager({
           className="w-fit"
           onClick={() => setShowNameInput(true)}
         >
-          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          <Add className="mr-1.5 h-3.5 w-3.5" />
           Register new passkey
         </Button>
       )}
