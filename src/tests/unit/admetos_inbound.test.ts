@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { BusTokenCache } from "@/lib/admetos/bus";
+import { membershipChangeApplies } from "@/lib/admetos/membership";
 import {
   admetosConsumerConfig,
   CONSUMED_EVENT_TYPES,
@@ -174,6 +175,30 @@ describe("Accounts member events", () => {
     expect(parse(erased({ org: "org_other" }))).toBeNull();
     expect(parse(erased({}, { subject: "urn:admetos:accounts:person:usr_bob" }))).toBeNull();
     expect(parse(erased({}, { source: "adm://govern" }))).toBeNull();
+  });
+
+  it("carries Accounts' membership version, and reads anything but a safe integer >= 1 as unstamped", () => {
+    const parse = (b: string) => memberChange(parseEnvelope(b)!);
+    expect(parse(envelope(MEMBER_ROLE_CHANGED, "usr_ana", { role: "admin", membershipVersion: 7 }))).toEqual({
+      kind: "role_changed",
+      subject: "usr_ana",
+      role: "admin",
+      membershipVersion: 7,
+    });
+    expect(parse(envelope(MEMBER_REMOVED, "usr_ana", { membershipVersion: 3 }))).toMatchObject({ kind: "removed", membershipVersion: 3 });
+    expect(parse(envelope(PERSON_ERASED, "usr_ana", { role: undefined, membershipVersion: 9 }))).toEqual({ kind: "erased", subject: "usr_ana", membershipVersion: 9 });
+    for (const bad of [0, -2, 1.5, "4", null, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(parse(envelope(MEMBER_REMOVED, "usr_ana", { membershipVersion: bad }))).not.toHaveProperty("membershipVersion");
+    }
+  });
+
+  it("applies membership changes newest first: older and, once stamped, unstamped changes do not apply", () => {
+    expect(membershipChangeApplies(undefined, undefined)).toBe(true);
+    expect(membershipChangeApplies(undefined, 1)).toBe(true);
+    expect(membershipChangeApplies(5, 5)).toBe(true);
+    expect(membershipChangeApplies(5, 6)).toBe(true);
+    expect(membershipChangeApplies(5, 4)).toBe(false);
+    expect(membershipChangeApplies(5, undefined)).toBe(false);
   });
 
   it("a signed erasure ends access once; a replay and another org's erasure change nothing", async () => {

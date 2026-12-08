@@ -102,7 +102,8 @@ TRUNCATE public.workspaces, public.workspace_memberships, public.admetos_identit
   public.connections, public.connection_tokens, public.workspace_invitations, public.user_notification_preferences,
   public.user_feed_read_cursors, public.oauth_consents, public.oauth_access_tokens, public.oauth_refresh_tokens,
   public.oauth_authorization_codes, public.webauthn_credentials, public.webauthn_challenges, public.user_agent_preferences,
-  public.operator_notification_preferences, public.admetos_org_ends, public.admetos_agent_blocks;
+  public.operator_notification_preferences, public.admetos_org_ends, public.admetos_agent_blocks,
+  public.admetos_membership_marks;
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('${OWNER}', 'owner@acme.test', '{"full_name":"Olga Owner"}'), ('${ANA}', 'ana@acme.test', '{"full_name":"Ana Lima"}'),
   ('${EVE}', 'eve@other.test', '{"full_name":"Eve Other"}'), ('${BOB}', 'bob@acme.test', '{"full_name":"Bob Acme"}');
@@ -162,6 +163,7 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
     psql(migrationFunction("admetos_end_account_access"));
     psql(fs.readFileSync(path.join(MIGRATIONS, "20261210000001_admetos_person_erased.sql"), "utf8"));
     psql(fs.readFileSync(path.join(MIGRATIONS, "20261212000001_admetos_lifecycle.sql"), "utf8"));
+    psql(fs.readFileSync(path.join(MIGRATIONS, "20261213000001_admetos_membership_versions.sql"), "utf8"));
   }, 60_000);
 
   afterAll(() => {
@@ -365,6 +367,63 @@ describe.skipIf(!enabled)("Admetos member events (real Postgres)", () => {
       expect(agent("evt_a8", "agent_stopped", "govern_deleted", "2026-12-08T13:00:00Z", "agt_other00001")).toBe("applied");
       expect(agent("evt_a9", "agent_active", null, "2026-12-09T00:00:00Z", "agt_other00001")).toBe("unchanged");
       expect(block("agt_other00001")).toBe("govern_deleted");
+    });
+  });
+
+  describe("membership versions", () => {
+    const TYPES = { removed: "member.removed", role_changed: "member.role_changed", erased: "person.erased" } as const;
+    const change = (eventId: string, subject: string, kind: keyof typeof TYPES, version: number | null, role = "member") =>
+      JSON.parse(
+        psql(`SELECT public.admetos_apply_member_change('${ISS}', '${ORG}', '${eventId}', 'com.admetos.accounts.${TYPES[kind]}', '${subject}', '${kind}', '${role}', 'removed', ${version ?? "NULL"})::text;`),
+      ) as { outcome: string; erased?: boolean };
+    const admit = (subject: string, version: number | null) =>
+      psql(`SELECT public.admetos_admit_membership('${ISS}', '${ORG}', '${subject}', ${version ?? "NULL"})::text`) === "true";
+    const mark = (subject: string) =>
+      psql(`SELECT coalesce((SELECT version::text FROM public.admetos_membership_marks WHERE issuer = '${ISS}' AND org_id = '${ORG}' AND subject = '${subject}'), '-')`);
+
+    it("two role changes delivered out of order leave the newer", () => {
+      expect(change("evt_v3", "usr_ana", "role_changed", 3, "admin")).toMatchObject({ outcome: "applied" });
+      expect(change("evt_v2", "usr_ana", "role_changed", 2, "owner")).toEqual({ outcome: "ignored" });
+      expect(identity("usr_ana")).toBe(`${ORG}/admin`);
+      expect(mark("usr_ana")).toBe("3");
+      // Once stamped, an unstamped change is older; a replay of the ignored one is a duplicate.
+      expect(change("evt_unstamped", "usr_ana", "role_changed", null, "owner")).toEqual({ outcome: "ignored" });
+      expect(change("evt_v2", "usr_ana", "role_changed", 2, "owner")).toEqual({ outcome: "duplicate" });
+      expect(identity("usr_ana")).toBe(`${ORG}/admin`);
+    });
+
+    it("a sign-in with a token from before a removal is refused; one from a later change is admitted", () => {
+      expect(change("evt_r5", "usr_ana", "removed", 5)).toMatchObject({ outcome: "applied" });
+      expect(identity("usr_ana")).toBe("-/-");
+      expect(admit("usr_ana", 4)).toBe(false);
+      expect(admit("usr_ana", null)).toBe(false);
+      expect(mark("usr_ana")).toBe("5");
+      expect(admit("usr_ana", 6)).toBe(true);
+      expect(mark("usr_ana")).toBe("6");
+      // The removal is not undone by a late role change from before it.
+      expect(change("evt_c4", "usr_ana", "role_changed", 4, "admin")).toEqual({ outcome: "ignored" });
+    });
+
+    it("a removal for a person Poggle has never seen still sets the mark their later sign-in is checked against", () => {
+      expect(change("evt_r5x", "usr_newcomer", "removed", 5)).toMatchObject({ outcome: "no_member" });
+      expect(mark("usr_newcomer")).toBe("5");
+      expect(admit("usr_newcomer", 4)).toBe(false);
+      expect(admit("usr_newcomer", 5)).toBe(true);
+    });
+
+    it("an erasure applies whatever its version, and the mark outlives it", () => {
+      expect(change("evt_r9", "usr_ana", "removed", 9)).toMatchObject({ outcome: "applied" });
+      expect(change("evt_e2", "usr_ana", "erased", 2)).toMatchObject({ outcome: "applied", erased: true });
+      expect(change("evt_e0", "usr_bob", "erased", null)).toMatchObject({ outcome: "applied", erased: true });
+      expect(mark("usr_ana")).toBe("9");
+      expect(admit("usr_ana", 8)).toBe(false);
+    });
+
+    it("keeps the marks and the functions away from end users", () => {
+      const priv = psql(`SELECT has_table_privilege('authenticated', 'public.admetos_membership_marks', 'SELECT')::text
+        || ',' || has_function_privilege('authenticated', 'public.admetos_admit_membership(text,text,text,bigint)', 'EXECUTE')::text
+        || ',' || has_function_privilege('authenticated', 'public.admetos_apply_member_change(text,text,text,text,text,text,text,text,bigint)', 'EXECUTE')::text`);
+      expect(priv).toBe("false,false,false");
     });
   });
 

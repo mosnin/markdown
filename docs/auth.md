@@ -376,6 +376,23 @@ as signing in would; it never creates a link or a membership and never changes
 a role Poggle granted in a workspace. Both write a `member.removed` or
 `member.role_changed` audit event by the system actor `admetos`.
 
+Membership changes apply newest first, whatever order they arrive in.
+Accounts stamps `membershipVersion` on `member.removed`,
+`member.role_changed` and `person.erased`, and on the `org` claim of a
+sign-in or person token. Poggle keeps the newest version it applied per
+(issuer, org, person) in `admetos_membership_marks`, a row that outlives the
+membership and the account and is never erased
+(`supabase/migrations/20261213000001_admetos_membership_versions.sql`; the rule
+is `membershipChangeApplies` in `src/lib/admetos/membership.ts`). Events go
+through `admetos_apply_member_change`, which admits the change first: one
+older than the mark is recorded and ignored, an unstamped one is older once a
+mark exists, and an erasure applies whatever its version. A sign-in whose
+token is older is refused (`membership_stale`) before anything is written, so a
+token issued before a removal cannot put the org link back; a person token
+that is older is refused on `/api/mcp` (403 `stale_membership`) and never
+moves the mark. `src/tests/integration/admetos_member_events.test.ts` runs the
+ordering cases against real Postgres.
+
 `person.erased` means the person deleted their Admetos account. Accounts sends
 it once per org they belonged to, after `member.removed`, but either may arrive
 first, so `admetos_apply_person_erased` performs the removal itself (audited as

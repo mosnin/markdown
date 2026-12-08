@@ -13,6 +13,7 @@ import {
   admetosTokenKind,
   admitPersonToken,
   type AccountForSubject,
+  type MembershipMarkFor,
   type PersonMcpContext,
   type RoleInWorkspace,
 } from "@/lib/admetos/person_token";
@@ -63,6 +64,21 @@ export function accountForSubjectFrom(admin: SupabaseClient): AccountForSubject 
     if (userError || !user.user) throw new Error(userError?.message ?? "user lookup failed");
     const until = (user.user as { banned_until?: string | null }).banned_until;
     return { userId, suspended: !!until && Date.parse(until) > Date.now() };
+  };
+}
+
+/** The newest membership version applied for the person in the org, from admetos_membership_marks. */
+export function membershipMarkFrom(admin: SupabaseClient): MembershipMarkFor {
+  return async (issuer, orgId, subject) => {
+    const { data, error } = await admin
+      .from("admetos_membership_marks")
+      .select("version")
+      .eq("issuer", issuer)
+      .eq("org_id", orgId)
+      .eq("subject", subject)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? Number((data as { version: number | string }).version) : undefined;
   };
 }
 
@@ -117,6 +133,7 @@ export async function resolveAdmetosBearer(
             workspacesForOrg,
             roleInWorkspace: roleInWorkspaceFrom(admin),
             stopped,
+            membershipMark: (_issuer, orgId, subject) => membershipMarkFrom(admin)(config.issuer, orgId, subject),
           });
     return { ok: true, ctx };
   } catch (err) {

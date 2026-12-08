@@ -12,11 +12,13 @@ import {
   signIn,
   ACCOUNT_ERASED,
   ORG_DELETED,
+  MEMBERSHIP_STALE,
   type AdmetosRepo,
   type OrgClaim,
   type OrgEndReason,
   type SessionRow,
 } from "@/lib/admetos/core";
+import { membershipChangeApplies } from "@/lib/admetos/membership";
 import { backchannelLogout, completeSignIn, endSessionUrl, safeRelativePath, sessionFromCookie, startSignIn } from "@/lib/admetos/flow";
 import type { Discovery } from "@/lib/admetos/oidc";
 import { mintSupabaseToken, SUPABASE_TOKEN_ISSUER } from "@/lib/admetos/supabase_token";
@@ -95,10 +97,12 @@ type MemDb = {
   orgEnds: Map<string, OrgEndReason>;
   sessions: Array<SessionRow & { tokenHash: string }>;
   jtis: Array<{ issuer: string; jti: string }>;
+  /** admetos_membership_marks: newest membership version applied per issuer/org/subject. */
+  marks: Map<string, number>;
 };
 
 function emptyDb(): MemDb {
-  return { users: [], connections: [], connectionTokens: [], identities: [], sessions: [], jtis: [], orgEnds: new Map() };
+  return { users: [], connections: [], connectionTokens: [], identities: [], sessions: [], jtis: [], orgEnds: new Map(), marks: new Map() };
 }
 
 let ids = 0;
@@ -144,6 +148,12 @@ function memoryRepo(db: MemDb): AdmetosRepo {
     async insertIdentity({ issuer, subject, userId }) {
       if (db.identities.some((i) => (i.issuer === issuer && i.subject === subject) || i.userId === userId)) return false;
       db.identities.push({ issuer, subject, userId, org: null });
+      return true;
+    },
+    async admitMembership(issuer, orgId, subject, version) {
+      const key = `${issuer}|${orgId}|${subject}`;
+      if (!membershipChangeApplies(db.marks.get(key), version)) return false;
+      if (version !== undefined) db.marks.set(key, version);
       return true;
     },
     async syncOrg(userId, org) {
@@ -493,6 +503,51 @@ describe("linking", () => {
     expect(back.result.ok).toBe(true);
     expect(db.orgEnds.has(ORG.id)).toBe(false);
     expect(db.identities[0].org).toEqual(ORG);
+  });
+
+  describe("membership versions", () => {
+    const stamped = (version: unknown) => async (n: string): Promise<Tokens> => ({
+      id_token: await idToken(n),
+      access_token: await accessToken({ org: { ...ORG, membershipVersion: version } }),
+    });
+    const mark = (db: MemDb) => db.marks.get(`${ISSUER}|${ORG.id}|sub_ada`);
+
+    it("a sign-in moves the mark, and a token from before a newer change is refused without writing anything", async () => {
+      const db = emptyDb();
+      expect((await callback(db, stamped(3))).result.ok).toBe(true);
+      expect(mark(db)).toBe(3);
+      // Accounts removed them at version 5 (the event moved the mark).
+      db.marks.set(`${ISSUER}|${ORG.id}|sub_ada`, 5);
+      db.identities[0].org = null;
+      const sessions = db.sessions.length;
+
+      expect((await callback(db, stamped(4))).result).toEqual({ ok: false, reason: MEMBERSHIP_STALE });
+      expect((await callback(db, good)).result).toEqual({ ok: false, reason: MEMBERSHIP_STALE });
+      expect(db.identities[0].org).toBeNull();
+      expect(db.sessions).toHaveLength(sessions);
+      expect(mark(db)).toBe(5);
+
+      // Re-added at version 6: the org link comes back.
+      expect((await callback(db, stamped(6))).result.ok).toBe(true);
+      expect(db.identities[0].org).toMatchObject({ id: ORG.id, role: ORG.role });
+      expect(mark(db)).toBe(6);
+    });
+
+    it("a removal recorded before the person ever signed in still refuses their older token", async () => {
+      const db = emptyDb();
+      db.marks.set(`${ISSUER}|${ORG.id}|sub_ada`, 5);
+      expect((await callback(db, stamped(4))).result).toEqual({ ok: false, reason: MEMBERSHIP_STALE });
+      expect(db.identities).toHaveLength(0);
+      expect(db.users).toHaveLength(0);
+    });
+
+    it("an unreadable version is unstamped", async () => {
+      const db = emptyDb();
+      for (const v of [0, -1, 1.5, "7", null]) {
+        expect((await callback(db, stamped(v))).result.ok).toBe(true);
+      }
+      expect(mark(db)).toBeUndefined();
+    });
   });
 
   it("a refused sign-in does not lift an uninstall", async () => {

@@ -16,7 +16,8 @@
 
 export type AdmetosRole = "owner" | "admin" | "member";
 
-export type OrgClaim = { id: string; slug: string; name: string; role: AdmetosRole };
+/** `membershipVersion`: Accounts' stamp on the membership the token was issued under. */
+export type OrgClaim = { id: string; slug: string; name: string; role: AdmetosRole; membershipVersion?: number };
 
 export const ACCOUNT_LINKED_ELSEWHERE = "account_linked_elsewhere";
 export const ACCOUNT_AMBIGUOUS = "account_ambiguous";
@@ -26,6 +27,8 @@ export const IDENTITY_CONFLICT = "identity_conflict";
 export const ACCOUNT_ERASED = "account_erased";
 /** Admetos said the org was deleted; nothing signs in through it again. */
 export const ORG_DELETED = "org_deleted";
+/** The token was issued before a membership change Poggle already applied. */
+export const MEMBERSHIP_STALE = "membership_stale";
 
 export type OrgEndReason = "installation_removed" | "organization_deleted";
 
@@ -60,6 +63,12 @@ export interface AdmetosRepo {
   createUser(user: { email: string; name: string }): Promise<string>;
   /** False when the subject or the account is already linked. */
   insertIdentity(row: { issuer: string; subject: string; userId: string }): Promise<boolean>;
+  /**
+   * Whether a sign-in under membership `version` (undefined: unstamped) is not
+   * older than the newest membership change applied for (issuer, org,
+   * subject); one that is moves the mark (src/lib/admetos/membership.ts).
+   */
+  admitMembership(issuer: string, orgId: string, subject: string, version: number | undefined): Promise<boolean>;
   /** Records the org of the subject's latest sign-in, role included. */
   syncOrg(userId: string, org: OrgClaim, now: number): Promise<void>;
   insertSession(row: Omit<SessionRow, "id" | "revokedAt"> & { tokenHash: string }): Promise<string>;
@@ -130,6 +139,10 @@ export async function signIn(repo: AdmetosRepo, input: SignInInput, now: number)
   // installed there: a sign-in after an uninstall means it is back.
   const ended = await repo.orgEnd(input.org.id);
   if (ended === "organization_deleted") return { ok: false, reason: ORG_DELETED };
+  // A token from before a removal or role change must not put it back.
+  if (!(await repo.admitMembership(input.issuer, input.org.id, input.subject, input.org.membershipVersion))) {
+    return { ok: false, reason: MEMBERSHIP_STALE };
+  }
   const account = await resolveAccount(repo, input);
   if (!account.ok) return account;
   if (ended === "installation_removed") await repo.reinstalled(input.org.id);

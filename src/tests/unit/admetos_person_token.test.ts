@@ -165,6 +165,20 @@ describe("person tokens: acting as the member", () => {
       "temporarily_unavailable",
     );
   });
+  it("refuses a token issued before a newer membership change, and never moves the mark", async () => {
+    const marks = new Map<string, number>([[`${ISSUER}|org_1|usr_ada`, 5]]);
+    const membershipMark = async (iss: string, org: string, sub: string) => marks.get(`${iss}|${org}|${sub}`);
+    const base = { jwks, issuer: ISSUER, accountForSubject, workspacesForOrg, roleInWorkspace: roles({ [WS]: "member" }), membershipMark };
+    const org = (membershipVersion?: unknown) => ({ org: { id: "org_1", slug: "acme", name: "Acme", role: "member", membershipVersion } });
+    await refused(admitPersonToken(await personToken(org(4)), base), 403, "stale_membership");
+    await refused(admitPersonToken(await personToken(org()), base), 403, "stale_membership");
+    await expect(admitPersonToken(await personToken(org(5)), base)).resolves.toMatchObject({ userId: "user-ada", workspaceId: WS });
+    await expect(admitPersonToken(await personToken(org(6)), base)).resolves.toMatchObject({ userId: "user-ada" });
+    expect(marks.get(`${ISSUER}|org_1|usr_ada`)).toBe(5);
+    // With no mark yet, an unstamped token is fine.
+    marks.clear();
+    await expect(admitPersonToken(await personToken(org()), base)).resolves.toMatchObject({ userId: "user-ada" });
+  });
 });
 
 describe("MCP tools and the manifest", () => {

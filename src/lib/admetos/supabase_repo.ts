@@ -104,6 +104,17 @@ export function supabaseRepo(admin: SupabaseClient): AdmetosRepo {
       fail("insertIdentity", error);
     },
 
+    async admitMembership(issuer, orgId, subject, version) {
+      const { data, error } = await admin.rpc("admetos_admit_membership", {
+        p_issuer: issuer,
+        p_org_id: orgId,
+        p_subject: subject,
+        p_version: version ?? null,
+      });
+      if (error) fail("admitMembership", error);
+      return data === true;
+    },
+
     async syncOrg(userId, org, now) {
       const { error } = await admin
         .from("admetos_identities")
