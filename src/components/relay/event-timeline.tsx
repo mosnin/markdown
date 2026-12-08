@@ -90,7 +90,7 @@ export function EventTimeline({
         <h2 className="t-label-caps text-ink-3">Timeline</h2>
         {live ? (
           <span className="t-label-caps inline-flex items-center gap-2 text-positive-text">
-            <span className="size-[6px] rounded-full bg-positive-mark" />
+
             live
           </span>
         ) : null}

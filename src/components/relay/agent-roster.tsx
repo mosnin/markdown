@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
 import type { PeerAgent } from "@/server/services/coordination_service";
 
 /* ==========================================================================
@@ -38,14 +37,7 @@ export function AgentRoster({ agents }: { agents: PeerAgent[] }): ReactNode {
               className="flex flex-col gap-3 rounded-12 border border-hairline bg-raised p-5"
             >
               <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "size-[7px] shrink-0 rounded-full",
-                    agent.status === "active"
-                      ? "bg-positive-mark"
-                      : "bg-neutral-mark",
-                  )}
-                />
+
                 <span className="t-body-medium min-w-0 flex-1 truncate text-ink">
                   {agent.agent_tool}
                 </span>

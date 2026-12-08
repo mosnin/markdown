@@ -81,7 +81,7 @@ export default async function ProjectsPage() {
                         </span>
                         {live > 0 ? (
                           <span className="t-label-caps inline-flex items-center gap-2 rounded-full bg-positive-wash px-3 py-1 text-positive-text">
-                            <span className="size-[6px] rounded-full bg-positive-mark" />
+
                             {live} live
                           </span>
                         ) : null}

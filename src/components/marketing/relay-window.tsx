@@ -121,12 +121,6 @@ const BRIEF: { label: string; value: string }[] = [
   },
 ];
 
-const STATUS_DOT: Record<Agent["status"], string> = {
-  active: "border-positive bg-positive",
-  idle: "border-strong bg-raised",
-  capped: "border-critical bg-critical-wash",
-};
-
 export function RelayWindow({ className }: { className?: string }): ReactNode {
   const reduced = useReducedMotion();
   const hydrated = useHydrated();
@@ -184,9 +178,7 @@ export function RelayWindow({ className }: { className?: string }): ReactNode {
               )}
             >
               <div className="flex items-center gap-3">
-                <span
-                  className={cn("size-[7px] shrink-0 rounded-full border", STATUS_DOT[a.status])}
-                />
+
                 <span className="t-mk-ill-12 flex-1 text-ink">{a.tool}</span>
                 <span className="t-mk-ill-mono-11 text-ink-4">{a.plan}</span>
               </div>
