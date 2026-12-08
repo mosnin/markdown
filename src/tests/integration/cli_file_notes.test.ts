@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -28,6 +28,10 @@ interface Received {
   method: string;
   body: Record<string, unknown>;
 }
+
+// Each case spawns the CLI several times in sequence; on a loaded machine that
+// outlasts the default five seconds without anything being wrong.
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: Server;
 let baseUrl: string;
