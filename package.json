@@ -12,6 +12,7 @@
     "lint:ds:baseline": "OUTTRUE_BASELINE=off oxlint -f json | outtrue-baseline lint/design-system-baseline.json",
     "typecheck": "node scripts/sync-jiggicons.mjs && tsc --noEmit",
     "test": "node scripts/sync-jiggicons.mjs && vitest run",
+    "mcp:check": "MCP_CHECK_VERBOSE=1 vitest run src/tests/integration/mcp_check.test.ts",
     "test:watch": "node scripts/sync-jiggicons.mjs && vitest",
     "test:coverage": "node scripts/sync-jiggicons.mjs && vitest run --coverage",
     "test:db": "POGGLE_DB_TESTS=1 vitest run --config vitest.db.config.ts",
@@ -109,6 +110,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@mcpjam/sdk": "12.2.0",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4",
     "@types/diff": "^8.0.0",

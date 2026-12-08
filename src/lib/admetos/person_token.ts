@@ -11,6 +11,7 @@ import {
   type WorkspacesForOrg,
 } from "./agent_token";
 import { ADMETOS_APP_ID, appAudience } from "./config";
+import { membershipChangeApplies, readMembershipVersion } from "./membership";
 
 /**
  * A person's Admetos access token on /api/mcp (specs/tokens.md, "Access
@@ -64,6 +65,8 @@ export type VerifiedPersonToken = {
   clientId: string;
   orgId: string;
   orgRole: PersonRole;
+  /** Accounts' stamp on the membership the token was issued under, when it has one. */
+  membershipVersion?: number;
   scopes: string[];
   expiresAt: number;
 };
@@ -114,7 +117,7 @@ export async function verifyPersonToken(
   }
   if ("act" in payload) refuse("Delegated tokens are not accepted");
 
-  const org = (payload as { org?: { id?: unknown; role?: unknown } }).org;
+  const org = (payload as { org?: { id?: unknown; role?: unknown; membershipVersion?: unknown } }).org;
   const clientId = (payload as { client_id?: unknown }).client_id;
   const scope = (payload as { scope?: unknown }).scope;
   if (
@@ -143,6 +146,9 @@ export async function verifyPersonToken(
     clientId,
     orgId: org.id,
     orgRole: org.role as PersonRole,
+    ...(readMembershipVersion(org.membershipVersion) === undefined
+      ? {}
+      : { membershipVersion: readMembershipVersion(org.membershipVersion) }),
     scopes,
     expiresAt: payload.exp * 1000,
   };
@@ -153,6 +159,8 @@ export type AccountForSubject = (
   issuer: string,
   subject: string,
 ) => Promise<{ userId: string; suspended: boolean; erased?: boolean } | null>;
+/** The newest membership version applied for (issuer, org, subject), or undefined when none has been. */
+export type MembershipMarkFor = (issuer: string, orgId: string, subject: string) => Promise<number | undefined>;
 /** The person's live role in a workspace, or null when they are not a member. */
 export type RoleInWorkspace = (workspaceId: string, userId: string) => Promise<WorkspaceRole | null>;
 
@@ -179,6 +187,7 @@ export async function admitPersonToken(
     workspacesForOrg: WorkspacesForOrg;
     roleInWorkspace: RoleInWorkspace;
     stopped?: StoppedFor;
+    membershipMark?: MembershipMarkFor;
   },
 ): Promise<PersonMcpContext> {
   const claims = await verifyPersonToken(token, deps);
@@ -186,6 +195,14 @@ export async function admitPersonToken(
   let reachable: Array<{ workspaceId: string; role: WorkspaceRole }>;
   try {
     await refuseIfStopped(deps.stopped, claims.orgId);
+    // Read only: a token never moves the mark, but one issued before a newer
+    // membership change is refused.
+    if (deps.membershipMark) {
+      const mark = await deps.membershipMark(deps.issuer, claims.orgId, claims.subject);
+      if (!membershipChangeApplies(mark, claims.membershipVersion)) {
+        throw new AgentTokenRefusal(403, "stale_membership", "This token was issued before a newer membership change");
+      }
+    }
     account = await deps.accountForSubject(deps.issuer, claims.subject);
     if (account?.erased) throw new AgentTokenRefusal(403, "account_erased", "This Admetos account was deleted");
     if (!account) {

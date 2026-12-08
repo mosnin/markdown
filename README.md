@@ -163,6 +163,7 @@ From `package.json`:
 | `pnpm test:e2e` | `playwright test` (see `e2e/`) |
 | `pnpm ci` | `typecheck && lint && test && build` — full local CI |
 | `pnpm mcp` | `tsx src/server/mcp/index.ts` — run the stdio MCP server |
+| `pnpm mcp:check` | MCPJam check of `/api/mcp`: read tools, 401 and 403, scope fence, tool-surface snapshot (`MCP_CHECK_UPDATE=1` rewrites it, `MCP_EVALS=1` adds model evals) |
 | `pnpm build:mcp` | compile the stdio MCP server to `dist/mcp/` |
 | `pnpm workers:dev` | run both Cloudflare workers locally via `wrangler dev` |
 | `pnpm workers:deploy` | deploy both Cloudflare workers via `wrangler deploy` |

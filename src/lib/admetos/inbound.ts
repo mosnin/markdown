@@ -40,6 +40,7 @@
 // at rest. Without both the endpoint answers 404 and nothing subscribes.
 
 import { admetosBusConfig, type AdmetosBusConfig } from "./bus";
+import { readMembershipVersion } from "./membership";
 
 export const MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
@@ -222,10 +223,11 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
   return { id, type, source, orgid, ...(subject ? { subject } : {}), ...(Number.isFinite(time) ? { time } : {}), data };
 }
 
+// `membershipVersion` is Accounts' stamp on the change (src/lib/admetos/membership.ts).
 export type MemberChange =
-  | { kind: "removed"; subject: string; role: OrgRole; reason: "removed" | "left" }
-  | { kind: "role_changed"; subject: string; role: OrgRole }
-  | { kind: "erased"; subject: string };
+  | { kind: "removed"; subject: string; role: OrgRole; reason: "removed" | "left"; membershipVersion?: number }
+  | { kind: "role_changed"; subject: string; role: OrgRole; membershipVersion?: number }
+  | { kind: "erased"; subject: string; membershipVersion?: number };
 
 /**
  * What an Accounts member event asks of Poggle, or null: not from Accounts,
@@ -239,12 +241,14 @@ export function memberChange(e: InboundEnvelope): MemberChange | null {
   const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 128;
   if (!id(d.org) || d.org !== e.orgid || !id(d.userId)) return null;
   if (e.subject !== `urn:admetos:accounts:person:${d.userId}`) return null;
-  if (e.type === PERSON_ERASED) return { kind: "erased", subject: d.userId };
+  const version = readMembershipVersion(d.membershipVersion);
+  const stamp = version === undefined ? {} : { membershipVersion: version };
+  if (e.type === PERSON_ERASED) return { kind: "erased", subject: d.userId, ...stamp };
   if (typeof d.role !== "string" || !(ROLES as readonly string[]).includes(d.role)) return null;
   const role = d.role as OrgRole;
-  if (e.type === MEMBER_ROLE_CHANGED) return { kind: "role_changed", subject: d.userId, role };
+  if (e.type === MEMBER_ROLE_CHANGED) return { kind: "role_changed", subject: d.userId, role, ...stamp };
   if (d.reason !== "removed" && d.reason !== "left") return null;
-  return { kind: "removed", subject: d.userId, role, reason: d.reason };
+  return { kind: "removed", subject: d.userId, role, reason: d.reason, ...stamp };
 }
 
 /** Why an agent's tokens are refused: revoked or deleted is for good; a Govern status lasts until Govern says active. */
@@ -287,7 +291,8 @@ export function lifecycleChange(e: InboundEnvelope): LifecycleChange | null {
 
 export type MemberOutcome = "applied" | "duplicate" | "no_member" | "ignored" | "unchanged";
 
-export type ApplyResult = { outcome: Exclude<MemberOutcome, "ignored">; userId?: string; memberships?: number; sessions?: number; erased?: boolean };
+/** `ignored`: older than a membership change already applied (an erasure never is). */
+export type ApplyResult = { outcome: Exclude<MemberOutcome, "unchanged">; userId?: string; memberships?: number; sessions?: number; erased?: boolean };
 
 export interface InboundStore {
   /** Sealed secrets of this org's subscriptions. */
