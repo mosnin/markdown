@@ -22,6 +22,12 @@ export const ACCOUNT_LINKED_ELSEWHERE = "account_linked_elsewhere";
 export const ACCOUNT_AMBIGUOUS = "account_ambiguous";
 export const EMAIL_UNVERIFIED = "email_unverified";
 export const IDENTITY_CONFLICT = "identity_conflict";
+/** Admetos said the person deleted their account; nothing fills the link in again. */
+export const ACCOUNT_ERASED = "account_erased";
+/** Admetos said the org was deleted; nothing signs in through it again. */
+export const ORG_DELETED = "org_deleted";
+
+export type OrgEndReason = "installation_removed" | "organization_deleted";
 
 export type SessionRow = {
   id: string;
@@ -36,7 +42,12 @@ export type SessionRow = {
 export type LinkResult = "linked" | "identity_exists" | typeof ACCOUNT_LINKED_ELSEWHERE;
 
 export interface AdmetosRepo {
-  findIdentity(issuer: string, subject: string): Promise<{ userId: string } | null>;
+  /** `erased` once Admetos said the person deleted their account. */
+  findIdentity(issuer: string, subject: string): Promise<{ userId: string; erased?: boolean } | null>;
+  /** Why the org's Admetos access ended (uninstall or deletion), or null. */
+  orgEnd(orgId: string): Promise<OrgEndReason | null>;
+  /** A sign-in through an uninstalled org: Poggle is installed again. Never lifts a deletion. */
+  reinstalled(orgId: string): Promise<void>;
   /** Existing accounts with this email, compared case-insensitively. */
   usersByEmail(email: string): Promise<string[]>;
   /**
@@ -86,6 +97,8 @@ async function resolveAccount(
   input: SignInInput
 ): Promise<{ ok: true; userId: string; linked: boolean; created: boolean } | { ok: false; reason: string }> {
   const known = await repo.findIdentity(input.issuer, input.subject);
+  // Admetos never reuses an erased person's id: refuse rather than refill the link.
+  if (known?.erased) return { ok: false, reason: ACCOUNT_ERASED };
   if (known) return { ok: true, userId: known.userId, linked: false, created: false };
 
   // First sign-in of this subject. Only a verified address may claim an account.
@@ -113,8 +126,13 @@ async function resolveAccount(
 }
 
 export async function signIn(repo: AdmetosRepo, input: SignInInput, now: number): Promise<SignInOutcome> {
+  // Admetos issues a token naming this org and Poggle only while Poggle is
+  // installed there: a sign-in after an uninstall means it is back.
+  const ended = await repo.orgEnd(input.org.id);
+  if (ended === "organization_deleted") return { ok: false, reason: ORG_DELETED };
   const account = await resolveAccount(repo, input);
   if (!account.ok) return account;
+  if (ended === "installation_removed") await repo.reinstalled(input.org.id);
   await repo.syncOrg(account.userId, input.org, now);
   const sessionId = await repo.insertSession({
     userId: account.userId,

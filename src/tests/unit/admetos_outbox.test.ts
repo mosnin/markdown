@@ -455,9 +455,11 @@ describe("outbox migration", () => {
   const DIR = path.resolve(process.cwd(), "supabase/migrations");
   const sql = fs.readFileSync(path.join(DIR, "20261211000001_admetos_outbox.sql"), "utf8");
 
-  it("is the latest migration", () => {
+  it("runs after the Admetos migrations it builds on", () => {
     const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort();
-    expect(files.at(-1)).toBe("20261211000001_admetos_outbox.sql");
+    const at = files.indexOf("20261211000001_admetos_outbox.sql");
+    expect(at).toBeGreaterThan(files.indexOf("20261210000001_admetos_person_erased.sql"));
+    expect(files.indexOf("20261210000001_admetos_person_erased.sql")).toBeGreaterThan(-1);
   });
 
   it("declares the outbox closed to end users, keyed on the change", () => {

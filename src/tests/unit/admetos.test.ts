@@ -10,8 +10,11 @@ import {
   ACCOUNT_LINKED_ELSEWHERE,
   EMAIL_UNVERIFIED,
   signIn,
+  ACCOUNT_ERASED,
+  ORG_DELETED,
   type AdmetosRepo,
   type OrgClaim,
+  type OrgEndReason,
   type SessionRow,
 } from "@/lib/admetos/core";
 import { backchannelLogout, completeSignIn, endSessionUrl, safeRelativePath, sessionFromCookie, startSignIn } from "@/lib/admetos/flow";
@@ -88,13 +91,14 @@ type MemDb = {
   users: MemUser[];
   connections: Array<{ id: string; ownerId: string; status: string }>;
   connectionTokens: Array<{ id: string; connectionId: string; status: string; revokedAt: number | null }>;
-  identities: Array<{ issuer: string; subject: string; userId: string; org: OrgClaim | null }>;
+  identities: Array<{ issuer: string; subject: string; userId: string; org: OrgClaim | null; erased?: boolean }>;
+  orgEnds: Map<string, OrgEndReason>;
   sessions: Array<SessionRow & { tokenHash: string }>;
   jtis: Array<{ issuer: string; jti: string }>;
 };
 
 function emptyDb(): MemDb {
-  return { users: [], connections: [], connectionTokens: [], identities: [], sessions: [], jtis: [] };
+  return { users: [], connections: [], connectionTokens: [], identities: [], sessions: [], jtis: [], orgEnds: new Map() };
 }
 
 let ids = 0;
@@ -114,7 +118,13 @@ function memoryRepo(db: MemDb): AdmetosRepo {
   return {
     async findIdentity(issuer, subject) {
       const row = db.identities.find((i) => i.issuer === issuer && i.subject === subject);
-      return row ? { userId: row.userId } : null;
+      return row ? { userId: row.userId, erased: !!row.erased } : null;
+    },
+    async orgEnd(orgId) {
+      return db.orgEnds.get(orgId) ?? null;
+    },
+    async reinstalled(orgId) {
+      if (db.orgEnds.get(orgId) === "installation_removed") db.orgEnds.delete(orgId);
     },
     async usersByEmail(email) {
       return db.users.filter((u) => u.email.toLowerCase() === email.toLowerCase()).map((u) => u.id);
@@ -455,6 +465,43 @@ describe("linking", () => {
     expect(db.identities[0].org).toEqual(ORG);
     await callback(db, async (n) => ({ id_token: await idToken(n), access_token: await accessToken({ org: { ...ORG, role: "member" } }) }));
     expect(db.identities[0].org?.role).toBe("member");
+  });
+
+  it("refuses an erased person and never fills their link in again", async () => {
+    const db = emptyDb();
+    const first = await callback(db, good);
+    expect(first.result.ok).toBe(true);
+    // What person.erased leaves: the link kept, its org cleared, marked erased.
+    Object.assign(db.identities[0], { org: null, erased: true });
+    const sessionsBefore = db.sessions.length;
+    const again = await callback(db, good);
+    expect(again.result).toEqual({ ok: false, reason: ACCOUNT_ERASED });
+    expect(db.identities[0].org).toBeNull();
+    expect(db.sessions).toHaveLength(sessionsBefore);
+    expect(db.users).toHaveLength(1);
+  });
+
+  it("refuses sign-in through a deleted org, and an uninstalled org is back on sign-in", async () => {
+    const db = emptyDb();
+    db.orgEnds.set(ORG.id, "organization_deleted");
+    expect((await callback(db, good)).result).toEqual({ ok: false, reason: ORG_DELETED });
+    expect(db.identities).toHaveLength(0);
+    expect(db.sessions).toHaveLength(0);
+
+    db.orgEnds.set(ORG.id, "installation_removed");
+    const back = await callback(db, good);
+    expect(back.result.ok).toBe(true);
+    expect(db.orgEnds.has(ORG.id)).toBe(false);
+    expect(db.identities[0].org).toEqual(ORG);
+  });
+
+  it("a refused sign-in does not lift an uninstall", async () => {
+    const db = emptyDb();
+    seedExisting(db, "ada@example.com");
+    seedExisting(db, "ADA@example.com");
+    db.orgEnds.set(ORG.id, "installation_removed");
+    expect((await callback(db, good)).result).toEqual({ ok: false, reason: ACCOUNT_AMBIGUOUS });
+    expect(db.orgEnds.get(ORG.id)).toBe("installation_removed");
   });
 
   it("decides in the pure core, independent of the flow", async () => {

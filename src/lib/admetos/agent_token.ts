@@ -157,6 +157,25 @@ export async function verifyAgentToken(
  */
 export type WorkspacesForOrg = (orgId: string) => Promise<Array<{ workspaceId: string; ownerId: string }>>;
 
+/**
+ * Whether Admetos said access through this org, or by this agent, has ended
+ * (src/lib/admetos/inbound.ts): the org uninstalled Poggle or was deleted, or
+ * the agent was revoked, deleted or stopped in Govern. A token Accounts signed
+ * before that is still valid for up to five minutes; this refuses it.
+ */
+export type StoppedFor = (orgId: string, agentId?: string) => Promise<"org_ended" | "agent_blocked" | null>;
+
+const STOPPED_MESSAGE = {
+  org_ended: "Poggle is no longer installed in this Admetos org",
+  agent_blocked: "This agent was stopped in Admetos",
+} as const;
+
+/** Refuse a token whose org or agent Admetos stopped. Lookup failures are the caller's 503. */
+export async function refuseIfStopped(stopped: StoppedFor | undefined, orgId: string, agentId?: string): Promise<void> {
+  const reason = stopped ? await stopped(orgId, agentId) : null;
+  if (reason) throw new AgentTokenRefusal(403, reason, STOPPED_MESSAGE[reason]);
+}
+
 export type AgentMcpContext = {
   userId: string;
   workspaceId: string;
@@ -173,13 +192,15 @@ export type AgentMcpContext = {
  */
 export async function admitAgentToken(
   token: string,
-  deps: { jwks: JWTVerifyGetKey; issuer: string; workspacesForOrg: WorkspacesForOrg },
+  deps: { jwks: JWTVerifyGetKey; issuer: string; workspacesForOrg: WorkspacesForOrg; stopped?: StoppedFor },
 ): Promise<AgentMcpContext> {
   const claims = await verifyAgentToken(token, deps);
   let candidates: Array<{ workspaceId: string; ownerId: string }>;
   try {
+    await refuseIfStopped(deps.stopped, claims.orgId, claims.agent.id);
     candidates = await deps.workspacesForOrg(claims.orgId);
-  } catch {
+  } catch (err) {
+    if (err instanceof AgentTokenRefusal) throw err;
     throw new AgentTokenRefusal(503, "temporarily_unavailable", "Could not look up the workspace");
   }
   if (candidates.length === 0) {

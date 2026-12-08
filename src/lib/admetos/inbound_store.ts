@@ -55,6 +55,34 @@ export function supabaseInboundStore(admin: SupabaseClient): InboundStore {
       return out;
     },
 
+    async applyLifecycle({ issuer, orgId, eventId, type, change, now }) {
+      const { data, error } =
+        change.kind === "org_ended"
+          ? await admin.rpc("admetos_apply_org_ended", {
+              p_issuer: issuer,
+              p_org_id: orgId,
+              p_event_id: eventId,
+              p_type: type,
+              p_reason: change.reason,
+            })
+          : await admin.rpc("admetos_apply_agent_change", {
+              p_org_id: orgId,
+              p_event_id: eventId,
+              p_type: type,
+              p_kind: change.kind,
+              p_agent_id: change.agentId,
+              p_block: change.kind === "agent_stopped" ? change.block : null,
+              // An event without a usable time counts as now.
+              p_at: new Date(change.at ?? now).toISOString(),
+            });
+      if (error) fail("applyLifecycle", error);
+      const r = (data ?? {}) as { outcome?: string; sessions?: number };
+      if (r.outcome !== "applied" && r.outcome !== "duplicate" && r.outcome !== "unchanged") {
+        fail("applyLifecycle", { message: "unexpected result" });
+      }
+      return { outcome: r.outcome, ...(typeof r.sessions === "number" ? { sessions: r.sessions } : {}) };
+    },
+
     async record({ orgId, eventId, type }) {
       const { error } = await admin
         .from("admetos_inbound_events")

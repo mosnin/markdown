@@ -43,12 +43,28 @@ export function supabaseRepo(admin: SupabaseClient): AdmetosRepo {
     async findIdentity(issuer, subject) {
       const { data, error } = await admin
         .from("admetos_identities")
-        .select("user_id")
+        .select("user_id, erased_at")
         .eq("issuer", issuer)
         .eq("subject", subject)
         .maybeSingle();
       if (error) fail("findIdentity", error);
-      return data ? { userId: data.user_id as string } : null;
+      return data ? { userId: data.user_id as string, erased: data.erased_at !== null } : null;
+    },
+
+    async orgEnd(orgId) {
+      const { data, error } = await admin.from("admetos_org_ends").select("reason").eq("org_id", orgId).maybeSingle();
+      if (error) fail("orgEnd", error);
+      const reason = (data as { reason?: string } | null)?.reason;
+      return reason === "installation_removed" || reason === "organization_deleted" ? reason : null;
+    },
+
+    async reinstalled(orgId) {
+      const { error } = await admin
+        .from("admetos_org_ends")
+        .delete()
+        .eq("org_id", orgId)
+        .eq("reason", "installation_removed");
+      if (error) fail("reinstalled", error);
     },
 
     async usersByEmail(email) {

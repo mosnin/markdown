@@ -66,6 +66,26 @@
       {
         "filter": "com.admetos.accounts.person.erased",
         "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.installation.removed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.organization.deleted",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.accounts.agent.revoked",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.status_changed",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
+      },
+      {
+        "filter": "com.admetos.govern.agent.deleted",
+        "endpoint": "https://poggle.xyz/api/webhooks/admetos"
       }
     ]
   },

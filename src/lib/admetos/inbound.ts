@@ -13,8 +13,26 @@
 //   com.admetos.accounts.member.role_changed  the org role on their identity
 //     link is set, as signing in would; never a new link or membership
 //   com.admetos.accounts.person.erased        they deleted their Admetos
-//     account: the removal above, then their account is erased (see
-//     supabase/migrations/20261210000001_admetos_person_erased.sql)
+//     account: the removal above, then, on the first such event from any
+//     org, their account is erased (see
+//     supabase/migrations/20261212000001_admetos_lifecycle.sql)
+//
+// And the org and agent lifecycle (same migration):
+//
+//   com.admetos.accounts.installation.removed  (appId poggle) the org's
+//     Admetos sessions end and its tokens are refused until a sign-in through
+//     the org shows Poggle is installed again
+//   com.admetos.accounts.organization.deleted  the same for good, and its
+//     people's memberships in the org's workspaces and their org links end
+//   com.admetos.accounts.agent.revoked         the agent's tokens are refused
+//     for the org for good (Accounts' operator kill switch, ADR 0011)
+//   com.admetos.govern.agent.deleted           the same, from Govern
+//   com.admetos.govern.agent.status_changed    any status but active refuses
+//     the agent's tokens; active lifts only an older Govern status block
+//
+// Admetos's events spec says the two org events cannot reach the app being
+// removed or a deleted workspace's apps (the grant is gone when the event
+// fans out). Poggle handles them anyway.
 //
 // Inert unless the bus is configured (ADMETOS_EVENTS_URL, ADMETOS_ISSUER,
 // ADMETOS_CLIENT_ID, ADMETOS_CLIENT_SECRET) AND ADMETOS_WEBHOOK_SECRET_KEY
@@ -26,10 +44,28 @@ import { admetosBusConfig, type AdmetosBusConfig } from "./bus";
 export const MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
 export const PERSON_ERASED = "com.admetos.accounts.person.erased";
+export const INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
+export const ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
+export const AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
+export const GOVERN_AGENT_STATUS_CHANGED = "com.admetos.govern.agent.status_changed";
+export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
 /** What Poggle subscribes to, one subscription per type per org. Must equal the manifest's `events.subscribes`. */
-export const CONSUMED_EVENT_TYPES = [MEMBER_REMOVED, MEMBER_ROLE_CHANGED, PERSON_ERASED] as const;
+export const CONSUMED_EVENT_TYPES = [
+  MEMBER_REMOVED,
+  MEMBER_ROLE_CHANGED,
+  PERSON_ERASED,
+  INSTALLATION_REMOVED,
+  ORGANIZATION_DELETED,
+  AGENT_REVOKED,
+  GOVERN_AGENT_STATUS_CHANGED,
+  GOVERN_AGENT_DELETED,
+] as const;
 
+/** Poggle's id in the Admetos manifest: an uninstall is about Poggle only when it names this. */
+export const ADMETOS_APP_ID = "poggle";
 const ACCOUNTS_SOURCE = "adm://accounts";
+const GOVERN_SOURCE = "adm://govern";
+const AGENT_ID = /^agt_[A-Za-z0-9_]{8,64}$/;
 const ROLES = ["owner", "admin", "member"] as const;
 type OrgRole = (typeof ROLES)[number];
 
@@ -160,6 +196,8 @@ export type InboundEnvelope = {
   source: string;
   orgid: string;
   subject?: string;
+  /** Envelope time in epoch milliseconds, when it parses. */
+  time?: number;
   data: Record<string, unknown>;
 };
 
@@ -180,7 +218,8 @@ export function parseEnvelope(rawBody: string): InboundEnvelope | null {
   if (e.specversion !== "1.0" || !id || !type || !source || !orgid) return null;
   const data = e.data && typeof e.data === "object" && !Array.isArray(e.data) ? (e.data as Record<string, unknown>) : {};
   const subject = str(e.subject);
-  return { id, type, source, orgid, ...(subject ? { subject } : {}), data };
+  const time = typeof e.time === "string" ? Date.parse(e.time) : NaN;
+  return { id, type, source, orgid, ...(subject ? { subject } : {}), ...(Number.isFinite(time) ? { time } : {}), data };
 }
 
 export type MemberChange =
@@ -208,9 +247,45 @@ export function memberChange(e: InboundEnvelope): MemberChange | null {
   return { kind: "removed", subject: d.userId, role, reason: d.reason };
 }
 
+/** Why an agent's tokens are refused: revoked or deleted is for good; a Govern status lasts until Govern says active. */
+export type AgentBlockReason = "revoked" | "govern_deleted" | "govern_status";
+
+export type LifecycleChange =
+  | { kind: "org_ended"; reason: "installation_removed" | "organization_deleted" }
+  | { kind: "agent_stopped"; agentId: string; block: AgentBlockReason; at: number | null }
+  | { kind: "agent_active"; agentId: string; at: number | null };
+
+/**
+ * What an org or agent lifecycle event asks of Poggle, or null. Accounts
+ * events come from Accounts and name the envelope's org in `data.org`; an
+ * uninstall is about Poggle only when its appId is `poggle`; Govern events
+ * come from Govern; an agent is named by its `agt_` id.
+ */
+export function lifecycleChange(e: InboundEnvelope): LifecycleChange | null {
+  if (e.type === GOVERN_AGENT_STATUS_CHANGED || e.type === GOVERN_AGENT_DELETED) {
+    if (e.source !== GOVERN_SOURCE && !e.source.startsWith(`${GOVERN_SOURCE}/`)) return null;
+    const agentId = typeof e.data.agentId === "string" ? e.data.agentId : (e.subject ?? "");
+    if (!AGENT_ID.test(agentId)) return null;
+    const at = e.time ?? null;
+    if (e.type === GOVERN_AGENT_DELETED) return { kind: "agent_stopped", agentId, block: "govern_deleted", at };
+    if (typeof e.data.status !== "string" || !e.data.status) return null;
+    return e.data.status === "active"
+      ? { kind: "agent_active", agentId, at }
+      : { kind: "agent_stopped", agentId, block: "govern_status", at };
+  }
+  if (e.type !== INSTALLATION_REMOVED && e.type !== ORGANIZATION_DELETED && e.type !== AGENT_REVOKED) return null;
+  if (e.source !== ACCOUNTS_SOURCE || e.data.org !== e.orgid) return null;
+  if (e.type === ORGANIZATION_DELETED) return { kind: "org_ended", reason: "organization_deleted" };
+  if (e.type === INSTALLATION_REMOVED) {
+    return e.data.appId === ADMETOS_APP_ID ? { kind: "org_ended", reason: "installation_removed" } : null;
+  }
+  const agentId = typeof e.data.agentId === "string" ? e.data.agentId : "";
+  return AGENT_ID.test(agentId) ? { kind: "agent_stopped", agentId, block: "revoked", at: e.time ?? null } : null;
+}
+
 // ── Delivery ─────────────────────────────────────────────────────────────
 
-export type MemberOutcome = "applied" | "duplicate" | "no_member" | "ignored";
+export type MemberOutcome = "applied" | "duplicate" | "no_member" | "ignored" | "unchanged";
 
 export type ApplyResult = { outcome: Exclude<MemberOutcome, "ignored">; userId?: string; memberships?: number; sessions?: number; erased?: boolean };
 
@@ -219,6 +294,15 @@ export interface InboundStore {
   sealedSecrets(orgId: string): Promise<Array<{ subscriptionId: string; sealedSecret: string }>>;
   /** Record (org, event id) and apply the change in one transaction; a recorded event is a duplicate. */
   apply(input: { issuer: string; orgId: string; eventId: string; type: string; change: MemberChange }): Promise<ApplyResult>;
+  /** Record (org, event id) and apply an org or agent lifecycle change in one transaction. */
+  applyLifecycle(input: {
+    issuer: string;
+    orgId: string;
+    eventId: string;
+    type: string;
+    change: LifecycleChange;
+    now: number;
+  }): Promise<{ outcome: "applied" | "duplicate" | "unchanged"; sessions?: number }>;
   /** Record (org, event id) for an event Poggle acknowledges and ignores. */
   record(input: { orgId: string; eventId: string; type: string }): Promise<void>;
 }
@@ -242,6 +326,18 @@ export async function receiveDelivery(
     if (s) secrets.push(s);
   }
   if ((await checkSignature(secrets, rawBody, signature, nowSeconds)) !== "ok") return { status: 401 };
+  const lifecycle = lifecycleChange(e);
+  if (lifecycle) {
+    const r = await store.applyLifecycle({
+      issuer: cfg.issuer,
+      orgId: e.orgid,
+      eventId: e.id,
+      type: e.type,
+      change: lifecycle,
+      now: nowSeconds * 1000,
+    });
+    return { status: 204, outcome: r.outcome };
+  }
   const change = memberChange(e);
   if (!change) {
     await store.record({ orgId: e.orgid, eventId: e.id, type: e.type });
