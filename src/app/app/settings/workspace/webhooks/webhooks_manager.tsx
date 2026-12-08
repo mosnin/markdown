@@ -34,7 +34,7 @@ import {
   updateContentWebhookAction,
   type ContentWebhookRow,
 } from "./actions";
-import { SUPPORTED_EVENT_TYPES } from "@/server/services/content_webhook_service";
+import { SUPPORTED_EVENT_TYPES } from "@/server/domain/constants/content_webhook_constants";
 
 /**
  * Workspace admin surface for content webhooks.
