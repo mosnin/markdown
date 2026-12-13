@@ -70,7 +70,7 @@ runs a check on demand; `list_context_drift` and `GET
 
 The first check that finds a record drifted queues `drift.detected`
 (`com.admetos.poggle.drift.detected`) through the outbox, in the same
-transaction. It links `about` the record's subject and `mentions` each drifted
+transaction, and keeps what that check saw (`drifted_at`, `drift_snapshot`). The event is delivered from that snapshot, so a later check (one that cannot read the Graph, say) never takes it back. It links `about` the record's subject and `mentions` each drifted
 belief's URN, and carries counts and ids, never excerpts.
 
 ## Verifying a claimed effect

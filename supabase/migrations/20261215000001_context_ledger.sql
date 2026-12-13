@@ -42,6 +42,11 @@ CREATE TABLE public.context_records (
   missing          integer     NOT NULL DEFAULT 0 CHECK (missing >= 0),
   unchecked        integer     NOT NULL DEFAULT 0 CHECK (unchecked >= 0),
   checked_at       timestamptz,
+  -- What the first check that found drift saw, written once and never
+  -- changed: drift.detected is delivered from this, so a later check
+  -- (say, while the Graph is down) cannot take the notification back.
+  drifted_at       timestamptz,
+  drift_snapshot   jsonb,
   created_by       uuid        REFERENCES auth.users(id) ON DELETE SET NULL,
   client_id        text        CHECK (client_id IS NULL OR char_length(client_id) <= 200),
   created_at       timestamptz NOT NULL DEFAULT now()
@@ -203,9 +208,27 @@ BEGIN
          checked_at   = now()
    WHERE id = p_record_id;
 
-  -- Published once per record: the first check that finds drift. The key is
-  -- the record and its decision time, so a later check cannot queue it again.
-  IF v_status = 'drifted' AND v_rec.drift_status IS DISTINCT FROM 'drifted' THEN
+  -- Published once per record: the first check that finds drift. What it
+  -- found is kept beside the record and the event is delivered from that.
+  IF v_status = 'drifted' AND v_rec.drift_snapshot IS NULL THEN
+    UPDATE public.context_records
+       SET drifted_at = now(),
+           drift_snapshot = jsonb_build_object(
+             'stale',        (p_summary ->> 'stale')::integer,
+             'contradicted', (p_summary ->> 'contradicted')::integer,
+             'missing',      (p_summary ->> 'missing')::integer,
+             'beliefs',      v_rec.items_total,
+             'urns', coalesce((
+               SELECT jsonb_agg(u ORDER BY u)
+                 FROM (SELECT DISTINCT ci.urn AS u
+                         FROM public.context_items ci
+                        WHERE ci.record_id = p_record_id
+                          AND ci.urn IS NOT NULL
+                          AND ci.result IN ('stale', 'contradicted', 'missing')
+                        LIMIT 100) d
+             ), '[]'::jsonb)
+           )
+     WHERE id = p_record_id;
     PERFORM public.admetos_outbox_enqueue(v_rec.workspace_id, 'drift.detected', 'context_record', v_rec.id, v_rec.decided_at);
   END IF;
 

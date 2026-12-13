@@ -98,7 +98,15 @@ describe.skipIf(!databaseUrl())("context ledger (PostgreSQL)", () => {
     const rec = await db.query("SELECT drift_status, stale, unchecked, checked_at IS NOT NULL AS checked FROM public.context_records WHERE id = $1", [id]);
     expect(rec.rows[0]).toEqual({ drift_status: "drifted", stale: 1, unchecked: 1, checked: true });
 
+    await saveDrift(db, id, "unchecked", ["unchecked", "unchecked"]);
     await saveDrift(db, id, "drifted", ["contradicted", "unchecked"]);
+    const snap = await db.query("SELECT drift_status, drift_snapshot, drifted_at IS NOT NULL AS at FROM public.context_records WHERE id = $1", [id]);
+    // The snapshot is what the first drifting check saw; later checks never change it.
+    expect(snap.rows[0]).toEqual({
+      drift_status: "drifted",
+      drift_snapshot: { stale: 1, contradicted: 0, missing: 0, beliefs: 2, urns: ["urn:admetos:operate:task:t1"] },
+      at: true,
+    });
     expect(await outboxFor(db, id)).toEqual([
       expect.objectContaining({ type: "drift.detected", subject: `urn:admetos:poggle:context_record:${id}`, org_id: ORG }),
     ]);

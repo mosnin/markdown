@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 
 /** One agent's decisions, by run, and which of them drifted. */
 export default async function AgentDriftPage({ params }: { params: Promise<{ agent: string }> }) {
-  const agent = decodeURIComponent((await params).agent);
+  // Next hands the segment over already decoded.
+  const { agent } = await params;
   const ctx = await requireAuthenticatedUser();
   const report = await driftReport(
     createAdminClient(),

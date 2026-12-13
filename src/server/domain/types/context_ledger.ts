@@ -17,6 +17,9 @@ export interface ContextRecord {
   missing: number;
   unchecked: number;
   checked_at: string | null;
+  /** When the first check found drift, and what it saw then (never changed). */
+  drifted_at: string | null;
+  drift_snapshot: { stale: number; contradicted: number; missing: number; beliefs: number; urns: string[] } | null;
   created_by: string | null;
   client_id: string | null;
   created_at: string;
