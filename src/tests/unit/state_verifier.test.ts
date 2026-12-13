@@ -93,6 +93,39 @@ describe("url_serves", () => {
     expect(JSON.stringify(res)).not.toContain("<h1>");
   });
 
+  it("answers a status-only check without waiting on a body that never ends", async () => {
+    const open = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new TextEncoder().encode("partial")); } });
+    const f = vi.fn(async () => new Response(open, { status: 200 }));
+    const probe = httpUrlProbe(f as unknown as typeof fetch);
+    expect(await probe("https://example.org/stream", { readBody: false })).toMatchObject({ ok: true, status: 200 });
+    const asked: Array<boolean | undefined> = [];
+    const spy: UrlProbe = async (_u, o) => (asked.push(o?.readBody), ok(_u, o));
+    await check({ effect: "url_serves", url: "https://example.org/" }, undefined, LATER, spy);
+    await check({ effect: "url_serves", url: "https://example.org/", contains: "Launch" }, undefined, LATER, spy);
+    expect(asked).toEqual([false, true]);
+  });
+
+  it("verifies a real server that flushes 200 and leaves the body open", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: hello\n\n"); // and never end
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    // The SSRF guard refuses loopback, so the public URL is pointed at the local server here.
+    const local = ((_u: string, init?: RequestInit) => fetch(`http://127.0.0.1:${port}/`, init)) as unknown as typeof fetch;
+    try {
+      const started = Date.now();
+      const res = await checkEffect({ effect: "url_serves", url: "https://example.org/stream" }, { graph: fakeGraph({}), probe: httpUrlProbe(local), now: () => LATER });
+      expect(res.result).toBe("verified");
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
   it("refuses private addresses and follows no redirects", async () => {
     const f = vi.fn(async () => new Response("moved", { status: 301, headers: { location: "http://127.0.0.1/" } }));
     const probe = httpUrlProbe(f as unknown as typeof fetch);

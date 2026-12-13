@@ -81,7 +81,8 @@ export function effectSubject(e: ClaimedEffect): string {
   return e.effect === "url_serves" ? e.url : e.urn;
 }
 
-export type UrlProbe = (url: string) => Promise<
+/** `readBody: false` answers from the status alone and never waits on the body (a status-only check of a streaming endpoint must not time out). */
+export type UrlProbe = (url: string, opts?: { readBody?: boolean }) => Promise<
   | { ok: true; status: number; contentType: string | null; text: string; bytes: number }
   | { ok: false; reason: string }
 >;
@@ -203,9 +204,10 @@ export async function checkEffect(effect: ClaimedEffect, deps: VerifierDeps): Pr
 }
 
 async function checkUrl(effect: Extract<ClaimedEffect, { effect: "url_serves" }>, deps: VerifierDeps): Promise<StateCheck> {
-  const answer = await deps.probe(effect.url);
+  const answer = await deps.probe(effect.url, { readBody: effect.contains !== undefined });
   if (!answer.ok) return stateCheck("unknown", [{ source: "fetch", detail: `The URL could not be fetched: ${answer.reason}.` }]);
-  const observed: Record<string, unknown> = { status: answer.status, content_type: answer.contentType, bytes: answer.bytes };
+  const observed: Record<string, unknown> = { status: answer.status, content_type: answer.contentType };
+  if (effect.contains !== undefined) observed.bytes = answer.bytes;
   const statusOk = effect.status === undefined ? answer.status >= 200 && answer.status < 300 : answer.status === effect.status;
   const wanted = effect.status === undefined ? "a 2xx status" : `status ${effect.status}`;
   if (!statusOk) {

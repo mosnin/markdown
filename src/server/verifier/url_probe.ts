@@ -6,10 +6,11 @@ import { FETCH_TIMEOUT_MS, MAX_READ_BYTES, type UrlProbe } from "@/lib/verifier/
  * redirect is the answer), a deadline, and at most MAX_READ_BYTES read. The
  * SSRF guard is the one the agent web_fetch tool uses: http(s) only, no
  * loopback, private, link-local or internal hostnames. The body is read only
- * to look for the claimed text and is never kept.
+ * when the claim names text to look for, and is never kept.
  */
 export function httpUrlProbe(doFetch: typeof fetch = fetch): UrlProbe {
-  return async (url) => {
+  return async (url, opts) => {
+    const readBody = opts?.readBody ?? true;
     const guard = ssrfCheck(url);
     if (!guard.ok) return { ok: false, reason: guard.reason ?? "url not allowed" };
     const controller = new AbortController();
@@ -23,6 +24,11 @@ export function httpUrlProbe(doFetch: typeof fetch = fetch): UrlProbe {
       });
       let text = "";
       let bytes = 0;
+      if (!readBody) {
+        // The status is the whole answer: never wait on a body that may not end.
+        await res.body?.cancel().catch(() => {});
+        return { ok: true, status: res.status, contentType: res.headers.get("content-type"), text, bytes };
+      }
       const reader = res.body?.getReader();
       if (reader) {
         const decoder = new TextDecoder();
