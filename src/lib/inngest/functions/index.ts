@@ -15,6 +15,7 @@ import { publishAdmetosEvent } from "./publish_admetos_event";
 import { ensureAdmetosSubscriptions } from "./ensure_admetos_subscriptions";
 import { retryContentWebhooks } from "./retry_content_webhooks";
 import { drainAdmetosOutbox } from "./drain_admetos_outbox";
+import { checkContextDrift } from "./check_context_drift";
 
 export const allFunctions = [
   executeManualTrigger,
@@ -26,6 +27,7 @@ export const allFunctions = [
   ensureAdmetosSubscriptions,
   retryContentWebhooks,
   drainAdmetosOutbox,
+  checkContextDrift,
 ];
 
 export {
@@ -38,5 +40,6 @@ export {
   ensureAdmetosSubscriptions,
   retryContentWebhooks,
   drainAdmetosOutbox,
+  checkContextDrift,
 };
 export { runAgentExecution } from "./run_agent_execution";

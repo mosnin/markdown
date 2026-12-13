@@ -10,6 +10,7 @@ import {
   type PoggleEvent,
 } from "@/lib/admetos/bus";
 import {
+  contextRecordCard,
   foreignLink,
   link,
   logEntryCard,
@@ -294,6 +295,59 @@ export async function admetosSnapshot(
           failed: String(r.failed),
           unevaluable: String(r.unevaluable),
           total: String(r.total),
+        },
+      };
+    }
+    case "drift.detected": {
+      const { data } = await admin
+        .from("context_records")
+        .select("id, workspace_id, agent_ref, run_ref, subject_urn, decided_at, drift_status, stale, contradicted, missing, items_total")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const r = data as {
+        id: string;
+        workspace_id: string;
+        agent_ref: string;
+        run_ref: string | null;
+        subject_urn: string | null;
+        decided_at: string;
+        drift_status: string | null;
+        stale: number;
+        contradicted: number;
+        missing: number;
+        items_total: number;
+      } | null;
+      if (!r || r.workspace_id !== req.workspaceId || r.drift_status !== "drifted") return null;
+      // The records the agent was wrong about, so their owners can see it. URNs only.
+      const { data: items } = await admin
+        .from("context_items")
+        .select("urn, result")
+        .eq("record_id", r.id)
+        .in("result", ["stale", "contradicted", "missing"])
+        .limit(100);
+      const links: Link[] = [];
+      const about = r.subject_urn ? foreignLink("about", r.subject_urn) : null;
+      if (about) links.push(about);
+      for (const urn of new Set(((items ?? []) as { urn: string | null }[]).flatMap((i) => (i.urn ? [i.urn] : [])))) {
+        if (links.length >= 20) break;
+        const l = foreignLink("mentions", urn);
+        if (l && l.urn !== about?.urn) links.push(l);
+      }
+      return {
+        event: req.event,
+        recordId: r.id,
+        at: ms(r.decided_at, now),
+        subject: poggleUrn("context_record", r.id),
+        object: contextRecordCard(),
+        links,
+        ids: {
+          contextRecordId: r.id,
+          agent: r.agent_ref,
+          ...(r.run_ref ? { run: r.run_ref } : {}),
+          beliefs: String(r.items_total),
+          stale: String(r.stale),
+          contradicted: String(r.contradicted),
+          missing: String(r.missing),
         },
       };
     }

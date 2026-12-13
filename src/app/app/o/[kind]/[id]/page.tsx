@@ -14,7 +14,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * (`https://poggle.xyz/app/o/<kind>/<id>`, declared in the manifest).
  *
  * A session and its log live on their project's page, so those redirect
- * there; a verification opens its run. A note has no page of its own in the
+ * there; a verification opens its run, a context record its drift view and
+ * a state check its result. A note has no page of its own in the
  * app, so it is shown here, read only. Everything is checked against the
  * signed-in workspace: a record from another workspace, a trashed note and an
  * id that does not exist all answer the same not found, because existence is
@@ -59,6 +60,18 @@ export default async function ObjectPage({
     const { data: run } = await admin.from("eval_runs").select("workspace_id").eq("id", id).maybeSingle();
     if (!run || run.workspace_id !== workspaceId) notFound();
     redirect(`/app/evals/runs/${id}`);
+  }
+
+  if (kind === "context_record") {
+    const { data: rec } = await admin.from("context_records").select("workspace_id").eq("id", id).maybeSingle();
+    if (!rec || rec.workspace_id !== workspaceId) notFound();
+    redirect(`/app/drift/records/${id}`);
+  }
+
+  if (kind === "state_check") {
+    const { data: check } = await admin.from("state_checks").select("workspace_id").eq("id", id).maybeSingle();
+    if (!check || check.workspace_id !== workspaceId) notFound();
+    redirect(`/app/checks/${id}`);
   }
 
   const { data: note } = await admin

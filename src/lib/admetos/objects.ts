@@ -13,6 +13,8 @@ import { z } from "zod";
  *   log_entry  -> message   one line an agent logged in a session
  *   note       -> document  a markdown note in the workspace
  *   verification -> run     one check of a subject against an eval suite
+ *   context_record -> document  what an agent believed when it decided
+ *   state_check  -> run     one check that a claimed effect is real
  *
  * The shapes are copied from @admetos/contracts (packages/contracts/src/
  * objects.ts) because Poggle does not depend on the platform packages.
@@ -114,7 +116,7 @@ export interface ObjectDeclaration {
   description?: string;
 }
 
-export type PoggleKind = "session" | "log_entry" | "note" | "verification";
+export type PoggleKind = "session" | "log_entry" | "note" | "verification" | "context_record" | "state_check";
 
 /**
  * Poggle's nouns in the shared model. Must equal `objects` in the manifest (a
@@ -146,6 +148,18 @@ export const POGGLE_OBJECTS: readonly ObjectDeclaration[] = [
     is: "run",
     url: `${POGGLE_ORIGIN}/app/o/verification/{id}`,
     description: "One check of a subject against an eval suite, with its verdict and evidence.",
+  },
+  {
+    kind: "context_record",
+    is: "document",
+    url: `${POGGLE_ORIGIN}/app/o/context_record/{id}`,
+    description: "What an agent believed when it decided, and where the Graph disagreed.",
+  },
+  {
+    kind: "state_check",
+    is: "run",
+    url: `${POGGLE_ORIGIN}/app/o/state_check/{id}`,
+    description: "One check that an effect an agent claimed is real: verified, refuted or unknown.",
   },
 ];
 
@@ -208,6 +222,11 @@ export function verificationCard(v: { suite_name: string; verdict: string }): Ob
     title: clip(v.suite_name || "Verification", 200),
     state: v.verdict === "pass" ? "succeeded" : "failed",
   };
+}
+
+/** A context record that drifted: a fixed title, never the decision or a belief. */
+export function contextRecordCard(): ObjectCard {
+  return { is: "document", title: "Context drift" };
 }
 
 /** A link to any app's record by its URN, or null when it is not one. */

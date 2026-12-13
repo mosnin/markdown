@@ -66,10 +66,17 @@ export interface AdmetosPublishEvent {
   };
 }
 
+// ─── the context ledger ─────────────────────────────────────────────────
+export interface ContextCheckEvent {
+  name: "poggle/context.check";
+  data: { workspaceId: string; recordId: string };
+}
+
 export type AppEvents = {
   "note.created": NoteCreatedEvent;
   "note.updated": NoteUpdatedEvent;
   "agent_trigger.manual": AgentTriggerManualEvent;
   "workflow.run": WorkflowRunEvent;
   "admetos/publish": AdmetosPublishEvent;
+  "poggle/context.check": ContextCheckEvent;
 };

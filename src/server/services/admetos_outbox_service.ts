@@ -109,6 +109,7 @@ const KIND: Record<PoggleEvent, PoggleKind> = {
   "note.created": "note",
   "verification.passed": "verification",
   "verification.failed": "verification",
+  "drift.detected": "context_record",
 };
 
 /**

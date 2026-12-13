@@ -27,6 +27,7 @@ export const POGGLE_EVENTS = {
   "note.created": "A note was created.",
   "verification.passed": "A subject passed an eval suite's gate.",
   "verification.failed": "A subject failed an eval suite's gate.",
+  "drift.detected": "An agent decided on context the Graph did not back: stale, contradicted or missing.",
 } as const;
 export type PoggleEvent = keyof typeof POGGLE_EVENTS;
 
@@ -243,13 +244,14 @@ export function busTokenKey(
 
 /**
  * A machine token for the bus in one org, with one scope: `events:publish`
- * to publish, `events:subscribe` to manage webhook subscriptions.
+ * to publish, `events:subscribe` to manage webhook subscriptions,
+ * `events:read` to read the Graph (src/lib/graph/graph_reader.ts).
  */
 export async function machineToken(
   cfg: AdmetosBusConfig,
   orgId: string,
   deps: PublishDeps,
-  scope: "events:publish" | "events:subscribe" = "events:publish",
+  scope: "events:publish" | "events:subscribe" | "events:read" = "events:publish",
 ): Promise<TokenResult> {
   const key = busTokenKey(cfg, orgId, scope);
   const now = deps.now();

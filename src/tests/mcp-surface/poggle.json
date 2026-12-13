@@ -5,6 +5,11 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "check_context_drift": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "check_in": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -45,6 +50,11 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "get_context_record": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "get_eval_suite": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -61,6 +71,11 @@
       "readOnlyHint": true
     },
     "get_note": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_state_check": {
       "destructiveHint": false,
       "openWorldHint": false,
       "readOnlyHint": true
@@ -90,6 +105,11 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "list_context_drift": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "list_eval_suites": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -115,6 +135,11 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "record_context": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "search_agent_history": {
       "destructiveHint": false,
       "openWorldHint": false,
@@ -138,6 +163,16 @@
     "verify": {
       "destructiveHint": true,
       "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "verify_state": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "verify_url": {
+      "destructiveHint": true,
+      "openWorldHint": true,
       "readOnlyHint": false
     },
     "write_to_branch": {
@@ -203,6 +238,23 @@
         "type": "object"
       },
       "name": "add_eval_cases"
+    },
+    {
+      "description": "Compare a context record's beliefs with the Admetos Graph as it stood at the decision. Each belief is consistent, stale (changed after it was read), contradicted (the Graph already said otherwise), missing (the Graph has no such record) or unchecked. The first drift found is published.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "record_id": {
+            "description": "Record id, or its urn:admetos:poggle:context_record URN.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "type": "object"
+      },
+      "name": "check_context_drift"
     },
     {
       "description": "Report what you are doing and find out what other agents on this project have been doing since you last asked. CALL THIS: (1) immediately after get_handoff_brief when you start, (2) before your first edit to any file, claiming it, (3) after finishing a chunk of work, releasing what you no longer need, and (4) every few minutes during long stretches of work. It renews your claims, returns what changed, and tells you if another agent edited something you claimed — a collision you hear about now is a merge conflict you do not get later. If it returns conflicts, read the named files again before you touch them: your copy is stale. Notes earlier agents left on the files you claim come back in file_notes; read them before you edit. Claiming is advisory and costs nothing; the whole value is that the other agent gets told, so claim early rather than perfectly.",
@@ -447,6 +499,23 @@
       "name": "get_context_bundle"
     },
     {
+      "description": "One context record: the decision, each belief's hash and excerpt, and its drift result once checked.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "record_id": {
+            "description": "Record id, or its urn:admetos:poggle:context_record URN.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "record_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_context_record"
+    },
+    {
       "description": "One eval suite by slug or id: its cases, its baseline and its latest runs.",
       "inputSchema": {
         "additionalProperties": false,
@@ -515,6 +584,23 @@
         "type": "object"
       },
       "name": "get_note"
+    },
+    {
+      "description": "One state check: the claimed effect, the answer and its evidence.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "description": "Check id, or its urn:admetos:poggle:state_check URN.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_state_check"
     },
     {
       "description": "One verification run: its verdict, pass rate, baseline and the evidence for each case.",
@@ -594,6 +680,22 @@
         "type": "object"
       },
       "name": "list_branches"
+    },
+    {
+      "description": "Context drift per agent and per run over the latest records, optionally for one agent or one run.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_context_drift"
     },
     {
       "description": "List the eval suites in this workspace with their pass threshold and baseline.",
@@ -720,6 +822,47 @@
       "name": "read_transcript_window"
     },
     {
+      "description": "Record what you believed when you made a decision: the context pack, the memories you retrieved and the tool results you acted on. Each belief is {kind: 'context_pack'|'memory'|'tool_result', ref, hash (SHA-256 hex) or content (hashed here and never stored), excerpt?, urn? (the Admetos record it is about), observed_at?, facts? (the card fields you took from it, e.g. {state:'open'})}. Poggle later compares the beliefs with the Admetos Graph and reports drift.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "description": "Who decided. An Admetos agent's own token names it.",
+            "type": "string"
+          },
+          "beliefs": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          },
+          "decided_at": {
+            "description": "When the decision was made (ISO 8601). Defaults to now.",
+            "type": "string"
+          },
+          "decision": {
+            "description": "A short label for the decision, at most 280 characters.",
+            "type": "string"
+          },
+          "run": {
+            "description": "The run the decision belongs to.",
+            "type": "string"
+          },
+          "subject": {
+            "description": "The Admetos URN the decision was about.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beliefs"
+        ],
+        "type": "object"
+      },
+      "name": "record_context"
+    },
+    {
       "description": "Search what earlier agents actually SAID and DID on this project — their reasoning, the approaches they tried, the errors they hit — not just the summary in the handoff brief. Use this the moment you are about to spend more than a couple of minutes working out WHY something is the way it is, or before trying an approach that might already have been ruled out. Searching is far cheaper than rediscovering. Returns matching conversation with a session_id and ordinal for each hit.",
       "inputSchema": {
         "additionalProperties": false,
@@ -844,6 +987,80 @@
       "name": "verify"
     },
     {
+      "description": "Check that an effect you claim is real, against the Admetos Graph: {effect:'record_exists', urn}, {effect:'field_changed', urn, field, value}, {effect:'record_deleted', urn} or {effect:'message_sent', urn}, each with at? (when it happened). Answers verified, refuted or unknown with evidence; unknown when the Graph cannot tell.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "description": "When the effect happened (ISO 8601).",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "field_changed",
+              "message_sent",
+              "record_deleted",
+              "record_exists"
+            ],
+            "type": "string"
+          },
+          "field": {
+            "description": "field_changed: the card field.",
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "urn": {
+            "type": "string"
+          },
+          "value": {
+            "description": "field_changed: the value it now holds."
+          }
+        },
+        "required": [
+          "effect",
+          "urn"
+        ],
+        "type": "object"
+      },
+      "name": "verify_state"
+    },
+    {
+      "description": "Check that a URL serves: one GET from Poggle, no redirects followed. Verified when it answers the status (any 2xx by default) and, if given, contains the text; refuted when it answers otherwise; unknown when it cannot be reached.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "contains": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "verify_url"
+    },
+    {
       "description": "Batch-write operations (create, update, append notes) onto a branch this client owns. Each operation lands as a branch head; nothing touches main until a human promotes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -903,6 +1120,11 @@
         "context:write"
       ]
     },
+    "check_context_drift": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
     "check_in": {
       "com.admetos/scopes": [
         "context:write"
@@ -943,6 +1165,11 @@
         "context:read"
       ]
     },
+    "get_context_record": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
     "get_eval_suite": {
       "com.admetos/scopes": [
         "context:read"
@@ -959,6 +1186,11 @@
       ]
     },
     "get_note": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_state_check": {
       "com.admetos/scopes": [
         "context:read"
       ]
@@ -988,6 +1220,11 @@
         "context:write"
       ]
     },
+    "list_context_drift": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
     "list_eval_suites": {
       "com.admetos/scopes": [
         "context:read"
@@ -1013,6 +1250,11 @@
         "context:read"
       ]
     },
+    "record_context": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
     "search_agent_history": {
       "com.admetos/scopes": [
         "context:read"
@@ -1034,6 +1276,16 @@
       ]
     },
     "verify": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "verify_state": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "verify_url": {
       "com.admetos/scopes": [
         "context:write"
       ]
