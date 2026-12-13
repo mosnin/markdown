@@ -34,7 +34,7 @@ import {
 
 export type ScopeRiskTier = "safe" | "propose-write" | "generate";
 
-export type ScopeGroup = "read" | "propose" | "generate" | "branch" | "relay";
+export type ScopeGroup = "read" | "propose" | "generate" | "branch" | "relay" | "evals";
 
 export interface ScopeDescription {
   /** Canonical scope string, e.g. "context:read". */
@@ -134,6 +134,25 @@ export const SCOPE_DESCRIPTIONS: Record<OAuthCapabilityScope, ScopeDescription> 
     writeCapable: true,
     badgeVariant: "info",
   },
+  "evals:read": {
+    scope: "evals:read",
+    title: "Read your eval suites",
+    description: "List eval suites and read verification runs, their verdicts and the evidence for each case.",
+    group: "evals",
+    tier: "safe",
+    writeCapable: false,
+    badgeVariant: "success",
+  },
+  "evals:write": {
+    scope: "evals:write",
+    title: "Run verifications",
+    description:
+      "Create eval suites and cases, check outputs against a suite and set its baseline. A run is kept as recorded and cannot be edited.",
+    group: "evals",
+    tier: "propose-write",
+    writeCapable: true,
+    badgeVariant: "info",
+  },
 };
 
 /** Human-readable label for a group header in the consent UI. */
@@ -143,6 +162,7 @@ export const SCOPE_GROUP_LABELS: Record<ScopeGroup, string> = {
   generate: "Generate",
   branch: "Branch",
   relay: "Agent session relay",
+  evals: "Evals",
 };
 
 /** Returns true if the capability-scope set contains at least one writer. */

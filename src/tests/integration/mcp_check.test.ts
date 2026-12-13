@@ -21,7 +21,7 @@ const GONE = "cso_a_gonegonegone";
 const SNAPSHOT = fileURLToPath(new URL("../mcp-surface/poggle.json", import.meta.url));
 
 const grants: Record<string, { scope: string[]; role: string | null }> = {
-  [FULL]: { scope: ["context:read", "context:search", "context:bundles", "context:propose", "context:generate", "context:branch", "relay:read", "relay:write"], role: "member" },
+  [FULL]: { scope: ["context:read", "context:search", "context:bundles", "context:propose", "context:generate", "context:branch", "relay:read", "relay:write", "evals:read", "evals:write"], role: "member" },
   [READ]: { scope: ["context:read"], role: "member" },
   [GONE]: { scope: ["context:read"], role: null },
 };
@@ -118,7 +118,7 @@ describe("Poggle MCP check", { timeout: 120_000 }, () => {
       readTools: [
         "list_boxes", "get_box_overview", "list_folder_contents", "get_note", "get_linked_notes", "search_workspace",
         "semantic_search", "get_context_bundle", "get_branch_diff", "list_branches", "list_agent_sessions",
-        "search_agent_history", "read_transcript_window", "list_active_agents",
+        "search_agent_history", "read_transcript_window", "list_active_agents", "list_eval_suites",
       ],
       fixtures: {
         get_box_overview: { box_id: BOX },

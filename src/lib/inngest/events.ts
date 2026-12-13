@@ -1,3 +1,5 @@
+import type { PoggleEvent } from "@/lib/admetos/bus";
+
 /**
  * Typed event registry for the Inngest client.
  *
@@ -57,7 +59,7 @@ export interface AdmetosPublishEvent {
   name: "admetos/publish";
   data: {
     workspaceId: string;
-    event: "session.started" | "session.ended" | "log_entry.created" | "note.created";
+    event: PoggleEvent;
     recordId: string;
     /** The W3C traceparent of the request that made the change, when it had one. */
     traceparent?: string;

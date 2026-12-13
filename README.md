@@ -56,6 +56,9 @@ Feature areas that are implemented in this repo (see the subsystem map in
   stdio MCP server (`pnpm mcp`) for local connectors
   (`src/app/api/mcp/route.ts`, `src/server/mcp/`).
 - **Canonical HTTP API** — versioned JSON API under `/api/v1` (`src/app/api/v1/`).
+- **Evals and verification**: eval suites with deterministic graders and a
+  `verify` gate that answers pass, hold or fail with evidence per case, over
+  MCP and `/api/v1/verify` (`src/lib/evals/`, `docs/evals_and_verification_v1.md`).
 - **Auth** — Supabase Auth with passkeys (WebAuthn) and email-based sign-in
   (`src/app/sign_in/`, `src/app/api/auth/webauthn/`).
 - **Billing** — Creem-backed subscription tier with a Pro and Business plan
@@ -256,6 +259,7 @@ being written by another agent) for the deployment playbook.
 | `docs/canonical_api_v1.md` | Versioned HTTP API (`/api/v1`) |
 | `docs/connections_v1.md` | Legacy connection-secret auth model |
 | `docs/machine_write_v1.md` | Write proposals and generated notes |
+| `docs/evals_and_verification_v1.md` | Eval suites, graders and the verification gate |
 
 ### Object model, versioning, trust
 

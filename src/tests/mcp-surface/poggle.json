@@ -1,27 +1,150 @@
 {
   "annotations": {
-    "check_in": null,
-    "create_branch": null,
-    "create_generated_note": null,
-    "create_write_proposal": null,
-    "get_box_overview": null,
-    "get_branch_diff": null,
-    "get_context_bundle": null,
-    "get_handoff_brief": null,
-    "get_linked_notes": null,
-    "get_note": null,
-    "list_active_agents": null,
-    "list_agent_sessions": null,
-    "list_boxes": null,
-    "list_branches": null,
-    "list_folder_contents": null,
-    "log_agent_event": null,
-    "post_notice": null,
-    "read_transcript_window": null,
-    "search_agent_history": null,
-    "search_workspace": null,
-    "semantic_search": null,
-    "write_to_branch": null
+    "add_eval_cases": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "check_in": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "create_branch": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "create_eval_suite": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "create_generated_note": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "create_write_proposal": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "get_box_overview": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_branch_diff": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_context_bundle": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_eval_suite": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_handoff_brief": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_linked_notes": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_note": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "get_verification": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_active_agents": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_agent_sessions": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_boxes": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_branches": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_eval_suites": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "list_folder_contents": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "log_agent_event": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "post_notice": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "read_transcript_window": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "search_agent_history": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "search_workspace": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "semantic_search": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "set_eval_baseline": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "verify": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "write_to_branch": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
   },
   "capabilities": {
     "tools": {}
@@ -55,6 +178,32 @@
   "schemaVersion": 1,
   "target": "poggle",
   "tools": [
+    {
+      "description": "Add cases to a suite. A case whose key already exists is replaced.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "suite": {
+            "description": "Suite slug or id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cases",
+          "suite"
+        ],
+        "type": "object"
+      },
+      "name": "add_eval_cases"
+    },
     {
       "description": "Report what you are doing and find out what other agents on this project have been doing since you last asked. CALL THIS: (1) immediately after get_handoff_brief when you start, (2) before your first edit to any file, claiming it, (3) after finishing a chunk of work, releasing what you no longer need, and (4) every few minutes during long stretches of work. It renews your claims, returns what changed, and tells you if another agent edited something you claimed — a collision you hear about now is a merge conflict you do not get later. If it returns conflicts, read the named files again before you touch them: your copy is stale. Notes earlier agents left on the files you claim come back in file_notes; read them before you edit. Claiming is advisory and costs nothing; the whole value is that the other agent gets told, so claim early rather than perfectly.",
       "inputSchema": {
@@ -126,6 +275,40 @@
         "type": "object"
       },
       "name": "create_branch"
+    },
+    {
+      "description": "Create an eval suite, optionally with cases. A case has a key, an input, and either expected (equals) or a grader: {kind:'equals',expected}, {kind:'contains',expected}, {kind:'regex',pattern,flags?}, {kind:'json_schema',schema}, {kind:'numeric',expected,tolerance,relative?} or {kind:'model',rubric}. must:true fails the gate whatever the pass rate.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pass_threshold": {
+            "description": "Share of checked cases that must pass, 0 to 1. Default 1.",
+            "type": "number"
+          },
+          "slug": {
+            "description": "Lowercase letters, digits and dashes. Defaults to one made from the name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "create_eval_suite"
     },
     {
       "description": "Create a note directly in a folder that is explicitly marked as accepting generated content. Requires context:generate scope AND the folder's accepts_generated_notes flag. Reusable skills and agents still require proposals.",
@@ -264,6 +447,23 @@
       "name": "get_context_bundle"
     },
     {
+      "description": "One eval suite by slug or id: its cases, its baseline and its latest runs.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "suite": {
+            "description": "Suite slug or id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suite"
+        ],
+        "type": "object"
+      },
+      "name": "get_eval_suite"
+    },
+    {
       "description": "Read what earlier agent sessions did on a project before you: the goal, what is blocked or already failed, decisions taken, what was left in flight, and why the last session stopped. Call this FIRST on any project you have not worked on in this session — it is far cheaper than rediscovering the work by reading files. Returns markdown sized to a token budget. Follow it with check_in so the other agents on this project can see you arrive and you can see what they are holding.",
       "inputSchema": {
         "additionalProperties": false,
@@ -315,6 +515,23 @@
         "type": "object"
       },
       "name": "get_note"
+    },
+    {
+      "description": "One verification run: its verdict, pass rate, baseline and the evidence for each case.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "description": "Run id, or its urn:admetos:poggle:verification URN.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "name": "get_verification"
     },
     {
       "description": "See which agents are working on this project right now, what each says it is doing, and which files each has claimed. Use before starting a chunk of work to pick something nobody else is on.",
@@ -377,6 +594,15 @@
         "type": "object"
       },
       "name": "list_branches"
+    },
+    {
+      "description": "List the eval suites in this workspace with their pass threshold and baseline.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "name": "list_eval_suites"
     },
     {
       "description": "Folders and notes at one hierarchy level inside a box. Pass folder_id=null for box-root contents.",
@@ -573,6 +799,51 @@
       "name": "semantic_search"
     },
     {
+      "description": "Make a run its suite's baseline. Later runs that pass the threshold but fall below this pass rate hold.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "name": "set_eval_baseline"
+    },
+    {
+      "description": "The gate: check a subject (any Admetos URN, urn:admetos:<app>:<kind>:<id>) against a suite. Give one output every case reads, or outputs keyed by case key. Answers pass, hold or fail with evidence per case, and records the run. Hold means something could not be checked or the pass rate fell below the baseline: a person decides.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "output": {
+            "description": "One output graded by every case."
+          },
+          "outputs": {
+            "description": "Outputs keyed by case key; a key here wins over output.",
+            "type": "object"
+          },
+          "suite": {
+            "description": "Suite slug or id.",
+            "type": "string"
+          },
+          "urn": {
+            "description": "What is being verified.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "suite",
+          "urn"
+        ],
+        "type": "object"
+      },
+      "name": "verify"
+    },
+    {
       "description": "Batch-write operations (create, update, append notes) onto a branch this client owns. Each operation lands as a branch head; nothing touches main until a human promotes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -627,12 +898,22 @@
     }
   ],
   "toolsMetadata": {
+    "add_eval_cases": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
     "check_in": {
       "com.admetos/scopes": [
         "context:write"
       ]
     },
     "create_branch": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "create_eval_suite": {
       "com.admetos/scopes": [
         "context:write"
       ]
@@ -662,6 +943,11 @@
         "context:read"
       ]
     },
+    "get_eval_suite": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
     "get_handoff_brief": {
       "com.admetos/scopes": [
         "context:read"
@@ -673,6 +959,11 @@
       ]
     },
     "get_note": {
+      "com.admetos/scopes": [
+        "context:read"
+      ]
+    },
+    "get_verification": {
       "com.admetos/scopes": [
         "context:read"
       ]
@@ -695,6 +986,11 @@
     "list_branches": {
       "com.admetos/scopes": [
         "context:write"
+      ]
+    },
+    "list_eval_suites": {
+      "com.admetos/scopes": [
+        "context:read"
       ]
     },
     "list_folder_contents": {
@@ -730,6 +1026,16 @@
     "semantic_search": {
       "com.admetos/scopes": [
         "context:read"
+      ]
+    },
+    "set_eval_baseline": {
+      "com.admetos/scopes": [
+        "context:write"
+      ]
+    },
+    "verify": {
+      "com.admetos/scopes": [
+        "context:write"
       ]
     },
     "write_to_branch": {

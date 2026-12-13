@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { gradeDeterministic, parseGrader, type Grader } from "@/lib/evals/graders";
+import { fakeModelGrader, guardedModelGrader, unconfiguredModelGrader } from "@/lib/evals/model_grader";
+
+function grade(grader: unknown, output: unknown, expected?: unknown) {
+  const g = parseGrader(grader, expected);
+  if (!g.ok) throw new Error(g.error);
+  return gradeDeterministic(g.grader, output).result;
+}
+
+describe("parseGrader", () => {
+  it("reads expected alone as equals", () => {
+    expect(parseGrader(undefined, "yes")).toEqual({ ok: true, grader: { kind: "equals", expected: "yes" } });
+  });
+
+  it("refuses a case with neither expected nor a grader", () => {
+    expect(parseGrader(undefined)).toEqual({ ok: false, error: "a case needs expected or a grader" });
+  });
+
+  it("refuses an unknown kind, a pattern that does not compile and a schema it cannot check", () => {
+    expect(parseGrader({ kind: "vibes" })).toMatchObject({ ok: false, error: "unknown grader kind: vibes" });
+    expect(parseGrader({ kind: "regex", pattern: "(" })).toMatchObject({ ok: false });
+    expect(parseGrader({ kind: "regex", pattern: "a".repeat(201) })).toMatchObject({ ok: false });
+    expect(parseGrader({ kind: "regex", pattern: "a", flags: "g" })).toMatchObject({ ok: false });
+  });
+
+  it("fills an equals grader's expected from the case", () => {
+    expect(parseGrader({ kind: "equals" }, 3)).toEqual({ ok: true, grader: { kind: "equals", expected: 3 } });
+  });
+});
+
+describe("deterministic graders", () => {
+  it("equals compares text trimmed, and values structurally", () => {
+    expect(grade({ kind: "equals", expected: "Paris" }, " Paris\n")).toBe("pass");
+    expect(grade({ kind: "equals", expected: "Paris" }, "paris")).toBe("fail");
+    expect(grade({ kind: "equals", expected: "Paris", ignoreCase: true }, "paris")).toBe("pass");
+    expect(grade({ kind: "equals", expected: { a: 1, b: [2, 3] } }, { b: [2, 3], a: 1 })).toBe("pass");
+    expect(grade({ kind: "equals", expected: { a: 1 } }, '{"a":1}')).toBe("pass");
+    expect(grade({ kind: "equals", expected: { a: 1 } }, { a: 2 })).toBe("fail");
+  });
+
+  it("contains finds text, optionally ignoring case", () => {
+    expect(grade({ kind: "contains", expected: "refund" }, "We issued a refund.")).toBe("pass");
+    expect(grade({ kind: "contains", expected: "Refund" }, "we issued a refund")).toBe("fail");
+    expect(grade({ kind: "contains", expected: "Refund", ignoreCase: true }, "we issued a refund")).toBe("pass");
+  });
+
+  it("regex matches the output", () => {
+    expect(grade({ kind: "regex", pattern: "^INV-\\d{4}$" }, "INV-2041")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^INV-\\d{4}$" }, "INV-20")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "^inv", flags: "i" }, "INV-1")).toBe("pass");
+  });
+
+  it("json_schema checks objects and JSON text", () => {
+    const schema = {
+      type: "object",
+      properties: { total: { type: "number" }, currency: { type: "string" } },
+      required: ["total", "currency"],
+    };
+    expect(grade({ kind: "json_schema", schema }, { total: 12, currency: "EUR" })).toBe("pass");
+    expect(grade({ kind: "json_schema", schema }, '{"total":12,"currency":"EUR"}')).toBe("pass");
+    expect(grade({ kind: "json_schema", schema }, { total: "12", currency: "EUR" })).toBe("fail");
+    expect(grade({ kind: "json_schema", schema }, "not json")).toBe("fail");
+  });
+
+  it("numeric allows an absolute or relative tolerance", () => {
+    expect(grade({ kind: "numeric", expected: 10, tolerance: 0.5 }, 10.4)).toBe("pass");
+    expect(grade({ kind: "numeric", expected: 10, tolerance: 0.5 }, "10.6")).toBe("fail");
+    expect(grade({ kind: "numeric", expected: 200, tolerance: 0.05, relative: true }, 209)).toBe("pass");
+    expect(grade({ kind: "numeric", expected: 200, tolerance: 0.05, relative: true }, 211)).toBe("fail");
+    expect(grade({ kind: "numeric", expected: 0.3, tolerance: 0 }, 0.1 + 0.2)).toBe("pass");
+    expect(grade({ kind: "numeric", expected: 1, tolerance: 0 }, "one")).toBe("fail");
+  });
+
+  it("a missing output and a model grader are neutral, never a pass", () => {
+    expect(grade({ kind: "contains", expected: "x" }, undefined)).toBe("neutral");
+    expect(gradeDeterministic({ kind: "model", rubric: "polite" } as Grader, "hi").result).toBe("neutral");
+  });
+});
+
+describe("model grader port", () => {
+  const req = { rubric: "polite", input: null, output: "hello" };
+
+  it("answers neutral when no model is configured", async () => {
+    expect((await unconfiguredModelGrader.grade(req)).result).toBe("neutral");
+  });
+
+  it("the fake decides deterministically", async () => {
+    expect((await fakeModelGrader(() => true).grade(req)).result).toBe("pass");
+    expect((await fakeModelGrader(() => false).grade(req)).result).toBe("fail");
+    expect((await fakeModelGrader(() => null).grade(req)).result).toBe("neutral");
+  });
+
+  it("a thrown error or a slow answer becomes neutral", async () => {
+    const broken = guardedModelGrader({ grade: async () => { throw new Error("down"); } });
+    expect(await broken.grade(req)).toEqual({ result: "neutral", detail: "the model grader failed" });
+    const slow = guardedModelGrader({ grade: () => new Promise(() => {}) }, 5);
+    expect((await slow.grade(req)).detail).toBe("the model grader did not answer in time");
+  });
+});

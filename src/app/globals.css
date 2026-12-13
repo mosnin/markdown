@@ -391,6 +391,9 @@
   --shadow-sticky-up: var(--elev-sticky-up);
   --shadow-thumb: var(--elev-thumb);
 
+  /* The width of an app page's column (max-w-page). */
+  --container-page: 1100px;
+
   /* Spacing — the 4pt scale (§6.1). This REMAPS Tailwind's numeric spacing
      utilities, so p-6 is 16px, gap-4 is 8px and so on. Every margin, padding
      and gap in the product is one of these twelve steps; a value off the scale

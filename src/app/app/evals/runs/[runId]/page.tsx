@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getRunDetail } from "@/server/services/eval_service";
+import { NotFoundError } from "@/server/domain/errors";
+import { outputText } from "@/lib/evals/graders";
+import { PageHeader } from "@/components/ui/page-header";
+import { Topbar, Breadcrumb } from "@/components/relay/topbar";
+import { CaseResultWord, Verdict, percent, relative } from "@/components/evals/verdict";
+
+export const dynamic = "force-dynamic";
+
+/** One verification: the verdict, why, and the evidence for every case. */
+export default async function RunPage({ params }: { params: Promise<{ runId: string }> }) {
+  const { runId } = await params;
+  const ctx = await requireAuthenticatedUser();
+  const { run, suite, results } = await getRunDetail(
+    createAdminClient(),
+    { workspaceId: ctx.workspace.id, userId: ctx.user.id, clientId: null },
+    runId,
+  ).catch((err) => {
+    if (err instanceof NotFoundError) notFound();
+    throw err;
+  });
+
+  return (
+    <>
+      <Topbar
+        breadcrumb={
+          <Breadcrumb
+            segments={[
+              { label: "Evals", href: "/app/evals" },
+              { label: suite.name, href: `/app/evals/${encodeURIComponent(suite.slug)}` },
+              { label: "Verification" },
+            ]}
+          />
+        }
+      />
+      <div className="mx-auto flex w-full max-w-page flex-col gap-8 px-6 pb-16">
+        <PageHeader
+          title={<Verdict verdict={run.verdict} inherit />}
+          description={run.reasons.join(" ")}
+          meta={
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="t-mono-micro min-w-0 break-all text-ink-2">{run.subject_urn}</span>
+              <span className="t-mono-micro text-ink-4">
+                {run.passed} passed, {run.failed} failed
+                {run.unevaluable ? `, ${run.unevaluable} not checked` : ""}
+              </span>
+              <span className="t-mono-micro text-ink-4">{percent(run.pass_rate)}</span>
+              {run.baseline_pass_rate !== null ? (
+                <span className="t-mono-micro text-ink-4">baseline {percent(run.baseline_pass_rate)}</span>
+              ) : null}
+              <span className="t-mono-micro text-ink-4">{relative(run.created_at)}</span>
+            </div>
+          }
+        />
+
+        <section className="flex flex-col gap-3">
+          <h2 className="t-group-label text-ink-3">Evidence</h2>
+          {results.length === 0 ? (
+            <p className="t-caption text-ink-3">
+              The suite had no cases. <Link href={`/app/evals/${encodeURIComponent(suite.slug)}`} className="underline">Open the suite</Link>
+            </p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">
+              {results.map((r) => {
+                const output = r.output === null || r.output === undefined ? "" : outputText(r.output);
+                return (
+                  <li key={r.id} className="flex flex-col gap-1 px-6 py-3">
+                    <div className="flex items-center gap-4">
+                      <span className="t-mono-micro min-w-0 truncate text-ink">{r.case_key}</span>
+                      {r.must ? <span className="t-mono-micro shrink-0 text-ink-3">Required</span> : null}
+                      <span className="ml-auto shrink-0">
+                        <CaseResultWord result={r.result} />
+                      </span>
+                    </div>
+                    <p className="t-caption text-ink-2">{r.detail}</p>
+                    {output ? (
+                      <pre className="t-mono-micro max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-8 bg-inset px-3 py-2 text-ink-3">
+                        {output.length > 1200 ? `${output.slice(0, 1200)}...` : output}
+                      </pre>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

@@ -37,6 +37,23 @@ import {
   searchTranscripts,
 } from "@/server/services/transcript_service";
 import {
+  addCases,
+  createSuite,
+  getRunDetail,
+  getSuiteDetail,
+  listSuites,
+  setBaseline,
+  verify,
+  type EvalActor,
+} from "@/server/services/eval_service";
+import { targetArguments, toolAnnotations } from "@/lib/admetos/tool_policy";
+import {
+  AppError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "@/server/domain/errors";
+import {
   answerNotice,
   checkIn,
   listActiveAgents,
@@ -574,6 +591,107 @@ const TOOLS: ToolDef[] = [
       additionalProperties: false,
     },
   },
+
+  // Eval suites and the verification gate.
+  {
+    name: "list_eval_suites",
+    description: "List the eval suites in this workspace with their pass threshold and baseline.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "get_eval_suite",
+    description: "One eval suite by slug or id: its cases, its baseline and its latest runs.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: {
+      type: "object",
+      properties: { suite: { type: "string", description: "Suite slug or id." } },
+      required: ["suite"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "create_eval_suite",
+    description:
+      "Create an eval suite, optionally with cases. A case has a key, an input, and either expected (equals) or a grader: " +
+      "{kind:'equals',expected}, {kind:'contains',expected}, {kind:'regex',pattern,flags?}, {kind:'json_schema',schema}, " +
+      "{kind:'numeric',expected,tolerance,relative?} or {kind:'model',rubric}. must:true fails the gate whatever the pass rate.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        slug: { type: "string", description: "Lowercase letters, digits and dashes. Defaults to one made from the name." },
+        description: { type: "string" },
+        pass_threshold: { type: "number", description: "Share of checked cases that must pass, 0 to 1. Default 1." },
+        cases: { type: "array", items: { type: "object" }, maxItems: 100 },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "add_eval_cases",
+    description: "Add cases to a suite. A case whose key already exists is replaced.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        suite: { type: "string", description: "Suite slug or id." },
+        cases: { type: "array", items: { type: "object" }, minItems: 1, maxItems: 100 },
+      },
+      required: ["suite", "cases"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "verify",
+    description:
+      "The gate: check a subject (any Admetos URN, urn:admetos:<app>:<kind>:<id>) against a suite. Give one output every case reads, " +
+      "or outputs keyed by case key. Answers pass, hold or fail with evidence per case, and records the run. " +
+      "Hold means something could not be checked or the pass rate fell below the baseline: a person decides.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        urn: { type: "string", description: "What is being verified." },
+        suite: { type: "string", description: "Suite slug or id." },
+        output: { description: "One output graded by every case." },
+        outputs: { type: "object", description: "Outputs keyed by case key; a key here wins over output." },
+      },
+      required: ["urn", "suite"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_verification",
+    description: "One verification run: its verdict, pass rate, baseline and the evidence for each case.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: {
+      type: "object",
+      properties: { run_id: { type: "string", description: "Run id, or its urn:admetos:poggle:verification URN." } },
+      required: ["run_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_eval_baseline",
+    description: "Make a run its suite's baseline. Later runs that pass the threshold but fall below this pass rate hold.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: { run_id: { type: "string" } },
+      required: ["run_id"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 // ─── Auth context ────────────────────────────────────────────────────────────
@@ -658,6 +776,8 @@ async function dispatchTool(
     "write_to_branch",
     "create_generated_note",
     "create_write_proposal",
+    "create_eval_suite",
+    "add_eval_cases",
   ]);
   if (RATE_LIMITED_WRITE_TOOLS.has(name)) {
     const rl = await apiWriteLimit(ctx.clientId);
@@ -1554,6 +1674,15 @@ async function dispatchTool(
       return { project: project.slug, agents, active_count: agents.length };
     }
 
+    case "list_eval_suites":
+    case "get_eval_suite":
+    case "create_eval_suite":
+    case "add_eval_cases":
+    case "verify":
+    case "get_verification":
+    case "set_eval_baseline":
+      return dispatchEvalTool(name, args, ctx, admin);
+
     case "post_notice": {
       const slug = toProjectSlug(String(args.project ?? ""));
       if (!slug) throw toolError(-32602, "project is not a usable identifier");
@@ -1589,6 +1718,80 @@ async function dispatchTool(
     default:
       throw toolError(-32601, `Unknown tool: ${name}`);
   }
+}
+
+/** The eval tools: one service under them, its errors read back as JSON-RPC errors. */
+async function dispatchEvalTool(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: McpCallContext,
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<unknown> {
+  const actor: EvalActor = { workspaceId: ctx.workspaceId, userId: ctx.userId, clientId: ctx.clientId };
+  try {
+    switch (name) {
+      case "list_eval_suites": {
+        const suites = await listSuites(admin, actor);
+        return {
+          suites: suites.map((s) => ({
+            id: s.id,
+            slug: s.slug,
+            name: s.name,
+            description: s.description,
+            pass_threshold: s.pass_threshold,
+            baseline_run_id: s.baseline_run_id,
+          })),
+        };
+      }
+      case "get_eval_suite": {
+        const d = await getSuiteDetail(admin, actor, String(args.suite ?? ""));
+        return {
+          suite: { id: d.suite.id, slug: d.suite.slug, name: d.suite.name, description: d.suite.description, pass_threshold: d.suite.pass_threshold },
+          baseline: d.baseline ? { run_id: d.baseline.id, pass_rate: d.baseline.pass_rate } : null,
+          cases: d.cases.map((c) => ({ key: c.key, input: c.input, expected: c.expected, grader: c.grader, must: c.must })),
+          runs: d.runs.map((r) => ({ run_id: r.id, subject: r.subject_urn, verdict: r.verdict, pass_rate: r.pass_rate, at: r.created_at })),
+        };
+      }
+      case "create_eval_suite": {
+        const { suite, cases } = await createSuite(admin, actor, args);
+        return { suite: { id: suite.id, slug: suite.slug, name: suite.name, pass_threshold: suite.pass_threshold }, cases: cases.length };
+      }
+      case "add_eval_cases": {
+        const cases = await addCases(admin, actor, String(args.suite ?? ""), args.cases);
+        return { suite: String(args.suite), written: cases.map((c) => c.key) };
+      }
+      case "verify":
+        return await verify(admin, actor, args);
+      case "get_verification": {
+        const { run, suite, results } = await getRunDetail(admin, actor, String(args.run_id ?? ""));
+        return {
+          run_id: run.id,
+          subject: run.subject_urn,
+          suite: { id: suite.id, slug: suite.slug, name: suite.name },
+          verdict: run.verdict,
+          pass_rate: run.pass_rate,
+          baseline_pass_rate: run.baseline_pass_rate,
+          regressed: run.regressed,
+          passed: run.passed,
+          failed: run.failed,
+          unevaluable: run.unevaluable,
+          total: run.total,
+          reasons: run.reasons,
+          at: run.created_at,
+          evidence: results.map((r) => ({ case: r.case_key, result: r.result, detail: r.detail, must: r.must, grader: r.grader })),
+        };
+      }
+      case "set_eval_baseline":
+        return await setBaseline(admin, actor, String(args.run_id ?? ""));
+    }
+  } catch (err) {
+    if (err instanceof ValidationError) throw toolError(-32602, err.message);
+    if (err instanceof NotFoundError) throw toolError(-32004, err.message);
+    if (err instanceof ConflictError) throw toolError(-32009, err.message);
+    if (err instanceof AppError) throw toolError(-32603, "Tool error");
+    throw err;
+  }
+  throw toolError(-32601, `Unknown tool: ${name}`);
 }
 
 function toolError(code: number, message: string): Error {
@@ -1649,6 +1852,9 @@ export async function POST(req: NextRequest) {
             name: t.name,
             description: t.description,
             inputSchema: t.inputSchema,
+            // What the manifest's mcp.tools declares, so the gateway and the
+            // caller are told the same thing.
+            annotations: toolAnnotations(t.name),
             // The Admetos MCP gateway lists a tool only when the token it
             // holds for the caller carries this scope.
             _meta: { "com.admetos/scopes": [admetosScopeForTool([t.scope, ...(t.extraScopes ?? [])])] },
@@ -1659,7 +1865,9 @@ export async function POST(req: NextRequest) {
       const params = (body.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
       if (!params.name) return rpcError(body.id, -32602, "name is required");
       try {
-        const result = await dispatchTool(params.name, params.arguments ?? {}, ctx);
+        // A target named by its Poggle URN is read back to the id the tool takes.
+        const args = targetArguments(params.name, params.arguments) ?? params.arguments ?? {};
+        const result = await dispatchTool(params.name, args, ctx);
 
         // Audit every tool call so machine activity is traceable.
         // Use the unified auditMcp writer so the attribution shape
@@ -1684,6 +1892,11 @@ export async function POST(req: NextRequest) {
           content: [
             { type: "text", text: JSON.stringify(result, null, 2) },
           ],
+          // The same answer as structured content, which is what an observe
+          // or compensation pointer (`/result/...`) in the manifest reads.
+          ...(result && typeof result === "object" && !Array.isArray(result)
+            ? { structuredContent: result }
+            : {}),
         });
       } catch (err) {
         const e = err as Error & { rpcCode?: number };

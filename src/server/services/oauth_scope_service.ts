@@ -47,7 +47,9 @@ export type OAuthCapabilityScope =
   | "context:generate"
   | "context:branch"
   | "relay:read"
-  | "relay:write";
+  | "relay:write"
+  | "evals:read"
+  | "evals:write";
 
 /**
  * A box-narrowing scope. The full scope string is `context:box:<uuid>`;
@@ -101,6 +103,17 @@ export const OAUTH_SCOPES: Record<OAuthCapabilityScope, { label: string; descrip
     label: "Log agent session context",
     description:
       "Open sessions and append events to the agent session log. Append-only: this scope cannot edit or delete anything already logged.",
+    minRole: "member",
+  },
+  "evals:read": {
+    label: "Read eval suites",
+    description: "List eval suites and read verification runs and their evidence.",
+    minRole: "viewer",
+  },
+  "evals:write": {
+    label: "Run verifications",
+    description:
+      "Create eval suites and cases, verify outputs against a suite and set a suite's baseline. Runs are kept as written.",
     minRole: "member",
   },
 };

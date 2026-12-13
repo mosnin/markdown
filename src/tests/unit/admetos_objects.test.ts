@@ -81,7 +81,7 @@ describe("pinned to @admetos/contracts", () => {
 });
 
 describe("manifest", () => {
-  it("declares session, log entry and note on Poggle's own host, one {id} each", () => {
+  it("declares session, log entry, note and verification on Poggle's own host, one {id} each", () => {
     expect(manifest.id).toBe("poggle");
     expect(manifest.homepage).toBe("https://poggle.xyz");
     expect(JSON.stringify(manifest)).not.toContain("example.com");
@@ -90,6 +90,7 @@ describe("manifest", () => {
       session: "thread",
       log_entry: "message",
       note: "document",
+      verification: "run",
     });
     for (const o of manifest.objects) {
       expect(o.url.startsWith("https://poggle.xyz/app/o/")).toBe(true);

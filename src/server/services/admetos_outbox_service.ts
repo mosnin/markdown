@@ -107,6 +107,8 @@ const KIND: Record<PoggleEvent, PoggleKind> = {
   "session.ended": "session",
   "log_entry.created": "log_entry",
   "note.created": "note",
+  "verification.passed": "verification",
+  "verification.failed": "verification",
 };
 
 /**

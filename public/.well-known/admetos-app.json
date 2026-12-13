@@ -52,6 +52,14 @@
       {
         "type": "com.admetos.poggle.note.created",
         "description": "A note was created."
+      },
+      {
+        "type": "com.admetos.poggle.verification.passed",
+        "description": "A subject passed an eval suite's gate."
+      },
+      {
+        "type": "com.admetos.poggle.verification.failed",
+        "description": "A subject failed an eval suite's gate."
       }
     ],
     "subscribes": [
@@ -90,7 +98,184 @@
     ]
   },
   "mcp": {
-    "url": "https://poggle.xyz/api/mcp"
+    "url": "https://poggle.xyz/api/mcp",
+    "tools": [
+      {
+        "name": "list_boxes",
+        "effect": "read"
+      },
+      {
+        "name": "get_box_overview",
+        "effect": "read"
+      },
+      {
+        "name": "list_folder_contents",
+        "effect": "read"
+      },
+      {
+        "name": "get_note",
+        "effect": "read",
+        "target": {
+          "argument": "note_id"
+        }
+      },
+      {
+        "name": "get_linked_notes",
+        "effect": "read",
+        "target": {
+          "argument": "note_id"
+        }
+      },
+      {
+        "name": "search_workspace",
+        "effect": "read"
+      },
+      {
+        "name": "semantic_search",
+        "effect": "read"
+      },
+      {
+        "name": "get_context_bundle",
+        "effect": "read",
+        "target": {
+          "argument": "note_id"
+        }
+      },
+      {
+        "name": "create_write_proposal",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "create_generated_note",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "create_branch",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "write_to_branch",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "get_branch_diff",
+        "effect": "read"
+      },
+      {
+        "name": "list_branches",
+        "effect": "read"
+      },
+      {
+        "name": "get_handoff_brief",
+        "effect": "read"
+      },
+      {
+        "name": "list_agent_sessions",
+        "effect": "read"
+      },
+      {
+        "name": "log_agent_event",
+        "effect": "write",
+        "irreversible": true,
+        "compensation": "none"
+      },
+      {
+        "name": "search_agent_history",
+        "effect": "read"
+      },
+      {
+        "name": "read_transcript_window",
+        "effect": "read",
+        "target": {
+          "argument": "session_id"
+        }
+      },
+      {
+        "name": "check_in",
+        "effect": "write",
+        "compensation": "manual"
+      },
+      {
+        "name": "list_active_agents",
+        "effect": "read"
+      },
+      {
+        "name": "post_notice",
+        "effect": "write",
+        "irreversible": true,
+        "compensation": "none"
+      },
+      {
+        "name": "list_eval_suites",
+        "effect": "read"
+      },
+      {
+        "name": "get_eval_suite",
+        "effect": "read"
+      },
+      {
+        "name": "create_eval_suite",
+        "effect": "write",
+        "compensation": "manual",
+        "observe": {
+          "tool": "get_eval_suite",
+          "arguments": {
+            "suite": "/result/suite/slug"
+          }
+        }
+      },
+      {
+        "name": "add_eval_cases",
+        "effect": "write",
+        "cardinality": {
+          "records": {
+            "argument": "cases",
+            "max": 100
+          }
+        },
+        "compensation": "manual",
+        "observe": {
+          "tool": "get_eval_suite",
+          "arguments": {
+            "suite": "/arguments/suite"
+          }
+        }
+      },
+      {
+        "name": "verify",
+        "effect": "write",
+        "irreversible": true,
+        "compensation": "none",
+        "observe": {
+          "tool": "get_verification",
+          "arguments": {
+            "run_id": "/result/run_id"
+          }
+        }
+      },
+      {
+        "name": "get_verification",
+        "effect": "read",
+        "target": {
+          "argument": "run_id"
+        }
+      },
+      {
+        "name": "set_eval_baseline",
+        "effect": "write",
+        "compensation": "manual",
+        "observe": {
+          "tool": "get_eval_suite",
+          "arguments": {
+            "suite": "/result/suite"
+          }
+        }
+      }
+    ]
   },
   "objects": [
     {
@@ -110,6 +295,12 @@
       "is": "document",
       "url": "https://poggle.xyz/app/o/note/{id}",
       "description": "A markdown note agents and people share."
+    },
+    {
+      "kind": "verification",
+      "is": "run",
+      "url": "https://poggle.xyz/app/o/verification/{id}",
+      "description": "One check of a subject against an eval suite, with its verdict and evidence."
     }
   ],
   "categories": [
