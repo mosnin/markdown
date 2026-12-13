@@ -10,6 +10,7 @@ import {
   type PoggleEvent,
 } from "@/lib/admetos/bus";
 import {
+  contextRecordCard,
   foreignLink,
   link,
   logEntryCard,
@@ -294,6 +295,54 @@ export async function admetosSnapshot(
           failed: String(r.failed),
           unevaluable: String(r.unevaluable),
           total: String(r.total),
+        },
+      };
+    }
+    case "drift.detected": {
+      // Delivered from what the first drifting check saw, never from the live
+      // record: a later check may have changed its status or counts since.
+      const { data } = await admin
+        .from("context_records")
+        .select("id, workspace_id, agent_ref, run_ref, subject_urn, decided_at, drift_snapshot")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const r = data as {
+        id: string;
+        workspace_id: string;
+        agent_ref: string;
+        run_ref: string | null;
+        subject_urn: string | null;
+        decided_at: string;
+        drift_snapshot: { stale?: number; contradicted?: number; missing?: number; beliefs?: number; urns?: unknown } | null;
+      } | null;
+      if (!r || r.workspace_id !== req.workspaceId || !r.drift_snapshot) return null;
+      const snap = r.drift_snapshot;
+      const count = (n: unknown) => String(typeof n === "number" && Number.isFinite(n) ? n : 0);
+      // The records the agent was wrong about, so their owners can see it. URNs only.
+      const links: Link[] = [];
+      const about = r.subject_urn ? foreignLink("about", r.subject_urn) : null;
+      if (about) links.push(about);
+      const urns = Array.isArray(snap.urns) ? snap.urns.filter((u): u is string => typeof u === "string") : [];
+      for (const urn of new Set(urns)) {
+        if (links.length >= 20) break;
+        const l = foreignLink("mentions", urn);
+        if (l && l.urn !== about?.urn) links.push(l);
+      }
+      return {
+        event: req.event,
+        recordId: r.id,
+        at: ms(r.decided_at, now),
+        subject: poggleUrn("context_record", r.id),
+        object: contextRecordCard(),
+        links,
+        ids: {
+          contextRecordId: r.id,
+          agent: r.agent_ref,
+          ...(r.run_ref ? { run: r.run_ref } : {}),
+          beliefs: count(snap.beliefs),
+          stale: count(snap.stale),
+          contradicted: count(snap.contradicted),
+          missing: count(snap.missing),
         },
       };
     }

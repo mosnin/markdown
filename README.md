@@ -59,6 +59,10 @@ Feature areas that are implemented in this repo (see the subsystem map in
 - **Evals and verification**: eval suites with deterministic graders and a
   `verify` gate that answers pass, hold or fail with evidence per case, over
   MCP and `/api/v1/verify` (`src/lib/evals/`, `docs/evals_and_verification_v1.md`).
+- **Context ledger and state checks**: agents record what they believed at a
+  decision; Poggle compares it with the Admetos Graph and reports drift per
+  agent and run, and checks claimed tool effects (verified, refuted or unknown)
+  (`src/lib/ledger/`, `src/lib/verifier/`, `docs/context_ledger_and_state_verification_v1.md`).
 - **Auth** — Supabase Auth with passkeys (WebAuthn) and email-based sign-in
   (`src/app/sign_in/`, `src/app/api/auth/webauthn/`).
 - **Billing** — Creem-backed subscription tier with a Pro and Business plan
@@ -260,6 +264,7 @@ being written by another agent) for the deployment playbook.
 | `docs/connections_v1.md` | Legacy connection-secret auth model |
 | `docs/machine_write_v1.md` | Write proposals and generated notes |
 | `docs/evals_and_verification_v1.md` | Eval suites, graders and the verification gate |
+| `docs/context_ledger_and_state_verification_v1.md` | Context ledger, drift against the Graph, and state verification |
 
 ### Object model, versioning, trust
 

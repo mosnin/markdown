@@ -25,6 +25,7 @@
       "org:read",
       "events:publish",
       "events:subscribe",
+      "events:read",
       "context:read",
       "context:write"
     ],
@@ -60,6 +61,10 @@
       {
         "type": "com.admetos.poggle.verification.failed",
         "description": "A subject failed an eval suite's gate."
+      },
+      {
+        "type": "com.admetos.poggle.drift.detected",
+        "description": "An agent decided on context the Graph did not back: stale, contradicted or missing."
       }
     ],
     "subscribes": [
@@ -274,6 +279,70 @@
             "suite": "/result/suite"
           }
         }
+      },
+      {
+        "name": "record_context",
+        "effect": "write",
+        "observe": {
+          "tool": "get_context_record",
+          "arguments": {
+            "record_id": "/result/record_id"
+          }
+        }
+      },
+      {
+        "name": "check_context_drift",
+        "effect": "write",
+        "irreversible": true,
+        "target": {
+          "argument": "record_id"
+        },
+        "compensation": "none",
+        "observe": {
+          "tool": "get_context_record",
+          "arguments": {
+            "record_id": "/arguments/record_id"
+          }
+        }
+      },
+      {
+        "name": "get_context_record",
+        "effect": "read",
+        "target": {
+          "argument": "record_id"
+        }
+      },
+      {
+        "name": "list_context_drift",
+        "effect": "read"
+      },
+      {
+        "name": "verify_state",
+        "effect": "write",
+        "observe": {
+          "tool": "get_state_check",
+          "arguments": {
+            "check_id": "/result/check_id"
+          }
+        }
+      },
+      {
+        "name": "verify_url",
+        "effect": "external",
+        "compensation": "none",
+        "observe": {
+          "tool": "get_state_check",
+          "arguments": {
+            "check_id": "/result/check_id"
+          }
+        }
+      },
+      {
+        "name": "get_state_check",
+        "effect": "read",
+        "target": {
+          "argument": "check_id"
+        }
       }
     ]
   },
@@ -301,6 +370,18 @@
       "is": "run",
       "url": "https://poggle.xyz/app/o/verification/{id}",
       "description": "One check of a subject against an eval suite, with its verdict and evidence."
+    },
+    {
+      "kind": "context_record",
+      "is": "document",
+      "url": "https://poggle.xyz/app/o/context_record/{id}",
+      "description": "What an agent believed when it decided, and where the Graph disagreed."
+    },
+    {
+      "kind": "state_check",
+      "is": "run",
+      "url": "https://poggle.xyz/app/o/state_check/{id}",
+      "description": "One check that an effect an agent claimed is real: verified, refuted or unknown."
     }
   ],
   "categories": [

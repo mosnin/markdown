@@ -80,6 +80,8 @@ export const TARGET_KINDS: Readonly<Record<string, PoggleKind>> = {
   note_id: "note",
   session_id: "session",
   run_id: "verification",
+  record_id: "context_record",
+  check_id: "state_check",
 };
 
 /**

@@ -81,7 +81,7 @@ describe("pinned to @admetos/contracts", () => {
 });
 
 describe("manifest", () => {
-  it("declares session, log entry, note and verification on Poggle's own host, one {id} each", () => {
+  it("declares session, log entry, note, verification, context record and state check on Poggle's own host, one {id} each", () => {
     expect(manifest.id).toBe("poggle");
     expect(manifest.homepage).toBe("https://poggle.xyz");
     expect(JSON.stringify(manifest)).not.toContain("example.com");
@@ -91,6 +91,8 @@ describe("manifest", () => {
       log_entry: "message",
       note: "document",
       verification: "run",
+      context_record: "document",
+      state_check: "run",
     });
     for (const o of manifest.objects) {
       expect(o.url.startsWith("https://poggle.xyz/app/o/")).toBe(true);
@@ -212,6 +214,34 @@ describe("snapshot", () => {
     expect(note?.object).toEqual({ is: "document", title: "Runbook" });
     expect(await admetosSnapshot(admin, { workspaceId: "other", event: "note.created", recordId: NOTE })).toBeNull();
     expect(await admetosSnapshot(admin, { workspaceId: "other", event: "session.started", recordId: SESSION })).toBeNull();
+  });
+
+  it("drift.detected is delivered from what the first drifting check saw, whatever the record says now", async () => {
+    const REC = "77777777-7777-4777-8777-777777777777";
+    const later = fakeAdmin({
+      context_records: [
+        {
+          id: REC,
+          workspace_id: WS,
+          agent_ref: "agt_x1",
+          run_ref: "run_1",
+          subject_urn: "urn:admetos:operate:task:t1",
+          decided_at: "2026-12-13T10:00:00Z",
+          // A later check could not read the Graph: the live status moved on.
+          drift_status: "unchecked",
+          stale: 0,
+          drift_snapshot: { stale: 1, contradicted: 0, missing: 1, beliefs: 3, urns: ["urn:admetos:operate:task:t2", "urn:admetos:operate:task:t1"] },
+        },
+      ],
+    });
+    const change = await admetosSnapshot(later, { workspaceId: WS, event: "drift.detected", recordId: REC });
+    expect(change?.ids).toMatchObject({ contextRecordId: REC, stale: "1", missing: "1", beliefs: "3" });
+    expect(change?.links.map((l) => [l.rel, l.urn])).toEqual([
+      ["about", "urn:admetos:operate:task:t1"],
+      ["mentions", "urn:admetos:operate:task:t2"],
+    ]);
+    const never = fakeAdmin({ context_records: [{ id: REC, workspace_id: WS, agent_ref: "a", decided_at: "2026-12-13T10:00:00Z", drift_snapshot: null }] });
+    expect(await admetosSnapshot(never, { workspaceId: WS, event: "drift.detected", recordId: REC })).toBeNull();
   });
 });
 

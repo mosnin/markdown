@@ -46,6 +46,16 @@ import {
   verify,
   type EvalActor,
 } from "@/server/services/eval_service";
+import {
+  checkDrift,
+  driftReport,
+  getRecordDetail,
+  getStateCheckDetail,
+  recordContext,
+  scheduleDriftCheck,
+  verifyState,
+} from "@/server/services/context_ledger_service";
+import { GRAPH_EFFECTS, stateCheck } from "@/lib/verifier/effects";
 import { targetArguments, toolAnnotations } from "@/lib/admetos/tool_policy";
 import {
   AppError,
@@ -692,6 +702,124 @@ const TOOLS: ToolDef[] = [
       additionalProperties: false,
     },
   },
+
+  // The context ledger and the state verifier.
+  {
+    name: "record_context",
+    description:
+      "Record what you believed when you made a decision: the context pack, the memories you retrieved and the tool results you acted on. " +
+      "Each belief is {kind: 'context_pack'|'memory'|'tool_result', ref, hash (SHA-256 hex) or content (hashed here and never stored), excerpt?, " +
+      "urn? (the Admetos record it is about), observed_at?, facts? (the card fields you took from it, e.g. {state:'open'})}. " +
+      "Poggle later compares the beliefs with the Admetos Graph and reports drift.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent: { type: "string", description: "Who decided. An Admetos agent's own token names it." },
+        run: { type: "string", description: "The run the decision belongs to." },
+        decision: { type: "string", description: "A short label for the decision, at most 280 characters." },
+        subject: { type: "string", description: "The Admetos URN the decision was about." },
+        decided_at: { type: "string", description: "When the decision was made (ISO 8601). Defaults to now." },
+        beliefs: { type: "array", items: { type: "object" }, minItems: 1, maxItems: 50 },
+      },
+      required: ["beliefs"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "check_context_drift",
+    description:
+      "Compare a context record's beliefs with the Admetos Graph as it stood at the decision. Each belief is consistent, stale (changed after it was read), " +
+      "contradicted (the Graph already said otherwise), missing (the Graph has no such record) or unchecked. The first drift found is published.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: { record_id: { type: "string", description: "Record id, or its urn:admetos:poggle:context_record URN." } },
+      required: ["record_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_context_record",
+    description: "One context record: the decision, each belief's hash and excerpt, and its drift result once checked.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: {
+      type: "object",
+      properties: { record_id: { type: "string", description: "Record id, or its urn:admetos:poggle:context_record URN." } },
+      required: ["record_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "list_context_drift",
+    description: "Context drift per agent and per run over the latest records, optionally for one agent or one run.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: {
+      type: "object",
+      properties: { agent: { type: "string" }, run: { type: "string" } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "verify_state",
+    description:
+      "Check that an effect you claim is real, against the Admetos Graph: {effect:'record_exists', urn}, {effect:'field_changed', urn, field, value}, " +
+      "{effect:'record_deleted', urn} or {effect:'message_sent', urn}, each with at? (when it happened). " +
+      "Answers verified, refuted or unknown with evidence; unknown when the Graph cannot tell.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        effect: { type: "string", enum: ["record_exists", "field_changed", "record_deleted", "message_sent"] },
+        urn: { type: "string" },
+        field: { type: "string", description: "field_changed: the card field." },
+        value: { description: "field_changed: the value it now holds." },
+        at: { type: "string", description: "When the effect happened (ISO 8601)." },
+        agent: { type: "string" },
+        run: { type: "string" },
+      },
+      required: ["effect", "urn"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "verify_url",
+    description:
+      "Check that a URL serves: one GET from Poggle, no redirects followed. Verified when it answers the status (any 2xx by default) and, if given, " +
+      "contains the text; refuted when it answers otherwise; unknown when it cannot be reached.",
+    scope: "evals:write",
+    writes: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string" },
+        status: { type: "integer" },
+        contains: { type: "string" },
+        at: { type: "string" },
+        agent: { type: "string" },
+        run: { type: "string" },
+      },
+      required: ["url"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_state_check",
+    description: "One state check: the claimed effect, the answer and its evidence.",
+    scope: "evals:read",
+    writes: false,
+    inputSchema: {
+      type: "object",
+      properties: { check_id: { type: "string", description: "Check id, or its urn:admetos:poggle:state_check URN." } },
+      required: ["check_id"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 // ─── Auth context ────────────────────────────────────────────────────────────
@@ -778,6 +906,9 @@ async function dispatchTool(
     "create_write_proposal",
     "create_eval_suite",
     "add_eval_cases",
+    "check_context_drift",
+    "verify_state",
+    "verify_url",
   ]);
   if (RATE_LIMITED_WRITE_TOOLS.has(name)) {
     const rl = await apiWriteLimit(ctx.clientId);
@@ -1681,6 +1812,13 @@ async function dispatchTool(
     case "verify":
     case "get_verification":
     case "set_eval_baseline":
+    case "record_context":
+    case "check_context_drift":
+    case "get_context_record":
+    case "list_context_drift":
+    case "verify_state":
+    case "verify_url":
+    case "get_state_check":
       return dispatchEvalTool(name, args, ctx, admin);
 
     case "post_notice": {
@@ -1783,6 +1921,49 @@ async function dispatchEvalTool(
       }
       case "set_eval_baseline":
         return await setBaseline(admin, actor, String(args.run_id ?? ""));
+      case "record_context":
+        return await recordContext(admin, actor, args, { schedule: scheduleDriftCheck });
+      case "check_context_drift":
+        return await checkDrift(admin, actor, String(args.record_id ?? ""));
+      case "get_context_record": {
+        const { record, items } = await getRecordDetail(admin, actor, String(args.record_id ?? ""));
+        return {
+          record_id: record.id,
+          agent: record.agent_ref,
+          run: record.run_ref,
+          decision: record.decision,
+          subject: record.subject_urn,
+          decided_at: record.decided_at,
+          drift: record.drift_status,
+          checked_at: record.checked_at,
+          beliefs: items.map((i) => ({
+            kind: i.kind,
+            ref: i.ref,
+            urn: i.urn,
+            hash: i.hash,
+            excerpt: i.excerpt,
+            observed_at: i.observed_at,
+            facts: i.facts,
+            result: i.result,
+            detail: i.detail,
+          })),
+        };
+      }
+      case "list_context_drift": {
+        const report = await driftReport(admin, actor, {
+          agent: typeof args.agent === "string" ? args.agent : undefined,
+          run: typeof args.run === "string" ? args.run : undefined,
+        });
+        return { agents: report.agents.slice(0, 100), runs: report.runs.slice(0, 100) };
+      }
+      case "verify_state":
+        return await verifyState(admin, actor, args, { allow: GRAPH_EFFECTS });
+      case "verify_url":
+        return await verifyState(admin, actor, { ...args, effect: "url_serves" }, { allow: ["url_serves"] });
+      case "get_state_check": {
+        const c = await getStateCheckDetail(admin, actor, String(args.check_id ?? ""));
+        return { check_id: c.id, effect: c.effect, subject: c.subject, claimed: c.claimed, ...stateCheck(c.result, c.evidence), agent: c.agent_ref, run: c.run_ref, at: c.created_at };
+      }
     }
   } catch (err) {
     if (err instanceof ValidationError) throw toolError(-32602, err.message);
