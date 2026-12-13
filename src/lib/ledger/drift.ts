@@ -156,7 +156,14 @@ export function judgeBelief(belief: Belief, answer: GraphAnswer | null, decidedA
     return { result: "missing", detail: "The Graph has no live record of this: it was removed, or never had a card." };
   }
   const base = { graph_urn: record.urn, graph_time: record.time };
-  if (!belief.facts) return { ...base, result: "consistent", detail: "The record exists in the Graph. No facts were given to compare." };
+  const changed = ms(record.time);
+  // The Graph keeps only the current card. One set after the decision says
+  // nothing about what was true then, whether it agrees now or not.
+  const changedAfter = decided !== null && changed !== null && changed > decided;
+  if (!belief.facts) {
+    if (changedAfter) return { ...base, result: "unchecked", detail: "The record changed after the decision, so what it said then cannot be read." };
+    return { ...base, result: "consistent", detail: "The record exists in the Graph. No facts were given to compare." };
+  }
 
   const mismatches: NonNullable<DriftJudgement["mismatches"]> = [];
   const compared: string[] = [];
@@ -168,12 +175,11 @@ export function judgeBelief(belief: Belief, answer: GraphAnswer | null, decidedA
   if (compared.length === 0) {
     return { ...base, result: "unchecked", detail: "None of the facts is a field the Graph's card carries." };
   }
-  if (mismatches.length === 0) {
-    return { ...base, result: "consistent", detail: `The Graph agrees on ${compared.join(", ")}.` };
-  }
-  const fields = mismatches.map((m) => m.field).join(", ");
-  const changed = ms(record.time);
-  if (decided !== null && changed !== null && changed > decided) {
+  if (changedAfter) {
+    if (mismatches.length === 0) {
+      return { ...base, result: "unchecked", detail: `The Graph agrees on ${compared.join(", ")} now, but the record changed after the decision, so what it said then cannot be read.` };
+    }
+    const fields = mismatches.map((m) => m.field).join(", ");
     return {
       ...base,
       mismatches,
@@ -181,6 +187,10 @@ export function judgeBelief(belief: Belief, answer: GraphAnswer | null, decidedA
       detail: `The Graph differs on ${fields}, but the record changed after the decision, so what it said then cannot be read.`,
     };
   }
+  if (mismatches.length === 0) {
+    return { ...base, result: "consistent", detail: `The Graph agrees on ${compared.join(", ")}.` };
+  }
+  const fields = mismatches.map((m) => m.field).join(", ");
   const observed = ms(belief.observed_at);
   if (observed !== null && changed !== null && changed > observed) {
     return { ...base, mismatches, result: "stale", detail: `The record changed after the agent read it and before it decided: ${fields}.` };

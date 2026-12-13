@@ -107,7 +107,28 @@ export type HttpGraphDeps = {
   fetch: typeof fetch;
   now: () => number;
   cache?: BusTokenCache;
+  /** The deadline for the request and its body, in ms (8 s by default). */
+  timeoutMs?: number;
 };
+
+/** A promise that rejects once the signal aborts, so a body that never ends cannot outlast the deadline. */
+function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new Error("aborted"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e);
+      },
+    );
+  });
+}
 
 /** The Graph of one org over HTTP, with a machine token scoped `events:read`. */
 export function httpGraphReader(cfg: AdmetosBusConfig, orgId: string, deps: HttpGraphDeps): GraphReader {
@@ -122,22 +143,29 @@ export function httpGraphReader(cfg: AdmetosBusConfig, orgId: string, deps: Http
       );
       if (!tok.ok) return { kind: "unavailable", reason: `no Graph token: ${"reason" in tok.outcome ? tok.outcome.reason : "refused"}` };
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      let res: Response;
+      const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? TIMEOUT_MS);
+      // The deadline covers the body too: a stalled body is unavailable, not a hang.
       try {
-        res = await deps.fetch(`${cfg.eventsUrl}/v1/graph/nodes/${encodeURIComponent(urn)}`, {
+        const res = await deps.fetch(`${cfg.eventsUrl}/v1/graph/nodes/${encodeURIComponent(urn)}`, {
           headers: { authorization: `Bearer ${tok.token}`, accept: "application/json" },
           signal: controller.signal,
         });
+        if (res.status === 404) return { kind: "absent" };
+        if (!res.ok) return { kind: "unavailable", reason: `Graph answered HTTP ${res.status}` };
+        let body: unknown;
+        try {
+          body = await untilAborted(res.json(), controller.signal);
+        } catch {
+          if (controller.signal.aborted) return { kind: "unavailable", reason: "Graph timed out" };
+          return { kind: "unavailable", reason: "Graph answer unreadable" };
+        }
+        const node = parseGraphNode(body);
+        return node ? { kind: "found", node } : { kind: "unavailable", reason: "Graph answer unreadable" };
       } catch (err) {
         return { kind: "unavailable", reason: `Graph unreachable: ${err instanceof Error ? err.message : String(err)}` };
       } finally {
         clearTimeout(timer);
       }
-      if (res.status === 404) return { kind: "absent" };
-      if (!res.ok) return { kind: "unavailable", reason: `Graph answered HTTP ${res.status}` };
-      const node = parseGraphNode(await res.json().catch(() => null));
-      return node ? { kind: "found", node } : { kind: "unavailable", reason: "Graph answer unreadable" };
     },
   };
 }

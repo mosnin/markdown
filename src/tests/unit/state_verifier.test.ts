@@ -133,6 +133,12 @@ describe("the Graph reader", () => {
     expect(await down.node(URN)).toMatchObject({ kind: "unavailable" });
   });
 
+  it("answers unavailable when the body stalls past the deadline", async () => {
+    const stalled = fakeFetch(() => ({ status: 200, ok: true, json: () => new Promise(() => {}) }) as unknown as Response);
+    const g = httpGraphReader(cfg, "org_1", { fetch: stalled as unknown as typeof fetch, now: () => 0, cache: new BusTokenCache(), timeoutMs: 20 });
+    await expect(g.node(URN)).resolves.toMatchObject({ kind: "unavailable" });
+  });
+
   it("drops malformed records rather than trusting them", () => {
     expect(parseGraphNode({ id: URN, records: [{ urn: URN, time: SET_AT, card: "nope" }, { urn: URN, time: SET_AT, card: { is: "work" } }], recent: [{ id: 1 }] })).toMatchObject({
       records: [{ urn: URN }],

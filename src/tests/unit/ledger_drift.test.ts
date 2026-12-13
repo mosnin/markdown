@@ -76,6 +76,11 @@ describe("judging a belief against the Graph", () => {
     expect(judgeBelief(belief(), node({ is: "work", title: "T", state: "done" }, "2026-12-13T11:00:00Z"), DECIDED_AT).result).toBe("unchecked");
   });
 
+  it("stays unchecked when the record changed after the decision even if it agrees now", () => {
+    expect(judgeBelief(belief(), node({ is: "work", title: "T", state: "open" }, "2026-12-13T11:00:00Z"), DECIDED_AT).result).toBe("unchecked");
+    expect(judgeBelief(belief({ facts: null }), node({ is: "work", title: "T", state: "open" }, "2026-12-13T11:00:00Z"), DECIDED_AT).result).toBe("unchecked");
+  });
+
   it("is missing when the Graph has no record", () => {
     expect(judgeBelief(belief(), { kind: "absent" }, DECIDED_AT).result).toBe("missing");
   });
