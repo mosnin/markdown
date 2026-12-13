@@ -25,6 +25,8 @@ export const POGGLE_EVENTS = {
   "session.ended": "An agent's working session ended.",
   "log_entry.created": "An agent logged a decision, blocker, checkpoint or limit.",
   "note.created": "A note was created.",
+  "verification.passed": "A subject passed an eval suite's gate.",
+  "verification.failed": "A subject failed an eval suite's gate.",
 } as const;
 export type PoggleEvent = keyof typeof POGGLE_EVENTS;
 

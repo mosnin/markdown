@@ -35,8 +35,8 @@ export const ADMETOS_AGENT_SCOPES = [ADMETOS_AGENT_READ_SCOPE, ADMETOS_AGENT_WRI
  * agent from another app writes through review, never straight into notes.
  */
 const POGGLE_SCOPES_FOR: Record<(typeof ADMETOS_AGENT_SCOPES)[number], OAuthScope[]> = {
-  "context:read": ["context:read", "context:search", "context:bundles", "relay:read"],
-  "context:write": ["context:propose", "relay:write"],
+  "context:read": ["context:read", "context:search", "context:bundles", "relay:read", "evals:read"],
+  "context:write": ["context:propose", "relay:write", "evals:write"],
 };
 
 export function poggleScopesFor(admetosScopes: readonly string[]): OAuthScope[] {

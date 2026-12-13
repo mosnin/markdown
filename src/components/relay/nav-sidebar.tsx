@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { Dashboard, DocumentText, Folder, Key, People, Pulse, Search, Settings, Webhook } from "@/components/jiggicons";
+import { Dashboard, DocumentText, Folder, Key, People, Pulse, Search, Settings, ShieldCheckmark, Webhook } from "@/components/jiggicons";
 import type { JiggiconComponent } from "jiggicons-react";
 import { Mark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -42,6 +42,10 @@ const GROUPS: NavGroup[] = [
       { href: "/app/briefs", label: "Handoff briefs", icon: DocumentText, prefix: true },
       { href: "/app/agents", label: "Agents", icon: People, prefix: true },
     ],
+  },
+  {
+    label: "Verify",
+    items: [{ href: "/app/evals", label: "Evals", icon: ShieldCheckmark, prefix: true }],
   },
   {
     label: "Settings",

@@ -12,6 +12,7 @@ import { z } from "zod";
  *   session    -> thread    an agent's working session in a project
  *   log_entry  -> message   one line an agent logged in a session
  *   note       -> document  a markdown note in the workspace
+ *   verification -> run     one check of a subject against an eval suite
  *
  * The shapes are copied from @admetos/contracts (packages/contracts/src/
  * objects.ts) because Poggle does not depend on the platform packages.
@@ -113,7 +114,7 @@ export interface ObjectDeclaration {
   description?: string;
 }
 
-export type PoggleKind = "session" | "log_entry" | "note";
+export type PoggleKind = "session" | "log_entry" | "note" | "verification";
 
 /**
  * Poggle's nouns in the shared model. Must equal `objects` in the manifest (a
@@ -139,6 +140,12 @@ export const POGGLE_OBJECTS: readonly ObjectDeclaration[] = [
     is: "document",
     url: `${POGGLE_ORIGIN}/app/o/note/{id}`,
     description: "A markdown note agents and people share.",
+  },
+  {
+    kind: "verification",
+    is: "run",
+    url: `${POGGLE_ORIGIN}/app/o/verification/{id}`,
+    description: "One check of a subject against an eval suite, with its verdict and evidence.",
   },
 ];
 
@@ -192,4 +199,18 @@ export function noteCard(n: { title: string }): ObjectCard {
 
 export function link(rel: LinkRelation, kind: PoggleKind, id: string, is: UniversalKind, title?: string): Link {
   return { rel, urn: poggleUrn(kind, id), is, ...(title ? { title: clip(title, 200) } : {}) };
+}
+
+/** A verification: the suite's name and how it went. Never an output or a case. */
+export function verificationCard(v: { suite_name: string; verdict: string }): ObjectCard {
+  return {
+    is: "run",
+    title: clip(v.suite_name || "Verification", 200),
+    state: v.verdict === "pass" ? "succeeded" : "failed",
+  };
+}
+
+/** A link to any app's record by its URN, or null when it is not one. */
+export function foreignLink(rel: LinkRelation, urn: string): Link | null {
+  return OBJECT_URN_PATTERN.test(urn) && urn.length <= 256 ? { rel, urn } : null;
 }

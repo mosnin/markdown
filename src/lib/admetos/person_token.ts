@@ -42,8 +42,8 @@ const FOREIGN_AUDIENCES = ["urn:admetos:mcp", "urn:admetos:events"];
  * the role gate on every write tool still applies.
  */
 const PERSON_SCOPES_FOR: Record<(typeof ADMETOS_AGENT_SCOPES)[number], OAuthScope[]> = {
-  "context:read": ["context:read", "context:search", "context:bundles", "relay:read"],
-  "context:write": ["context:propose", "context:generate", "context:branch", "relay:write"],
+  "context:read": ["context:read", "context:search", "context:bundles", "relay:read", "evals:read"],
+  "context:write": ["context:propose", "context:generate", "context:branch", "relay:write", "evals:write"],
 };
 
 export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";

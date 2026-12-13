@@ -176,6 +176,9 @@ describe("oauth_scope_service — registry invariants", () => {
         // appending to the append-only session log.
         "relay:read",
         "relay:write",
+        // Eval suites and the verification gate.
+        "evals:read",
+        "evals:write",
       ])
     );
   });

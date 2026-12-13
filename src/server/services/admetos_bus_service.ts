@@ -10,12 +10,14 @@ import {
   type PoggleEvent,
 } from "@/lib/admetos/bus";
 import {
+  foreignLink,
   link,
   logEntryCard,
   noteCard,
   poggleUrn,
   sessionCard,
   sessionTitle,
+  verificationCard,
   type Link,
 } from "@/lib/admetos/objects";
 
@@ -239,6 +241,60 @@ export async function admetosSnapshot(
         object: noteCard(n),
         links: [],
         ids: { noteId: n.id },
+      };
+    }
+    case "verification.passed":
+    case "verification.failed": {
+      const { data } = await admin
+        .from("eval_runs")
+        .select("id, workspace_id, suite_id, subject_urn, verdict, pass_rate, passed, failed, unevaluable, total, created_at")
+        .eq("id", req.recordId)
+        .maybeSingle();
+      const r = data as {
+        id: string;
+        workspace_id: string;
+        suite_id: string;
+        subject_urn: string;
+        verdict: string;
+        pass_rate: number | string | null;
+        passed: number;
+        failed: number;
+        unevaluable: number;
+        total: number;
+        created_at: string;
+      } | null;
+      if (!r || r.workspace_id !== req.workspaceId) return null;
+      // The event names the verdict the run recorded, never another.
+      if ((req.event === "verification.passed") !== (r.verdict === "pass")) return null;
+      if (r.verdict !== "pass" && r.verdict !== "fail") return null;
+      const { data: suite } = await admin
+        .from("eval_suites")
+        .select("id, slug, name, workspace_id")
+        .eq("id", r.suite_id)
+        .maybeSingle();
+      const s = suite as { id: string; slug: string; name: string; workspace_id: string } | null;
+      if (!s || s.workspace_id !== r.workspace_id) return null;
+      const about = foreignLink("about", r.subject_urn);
+      const rate = r.pass_rate === null ? null : Number(r.pass_rate);
+      return {
+        event: req.event,
+        recordId: r.id,
+        at: ms(r.created_at, now),
+        subject: poggleUrn("verification", r.id),
+        object: verificationCard({ suite_name: s.name, verdict: r.verdict }),
+        links: about ? [about] : [],
+        ids: {
+          verificationId: r.id,
+          suiteId: s.id,
+          suite: s.slug,
+          verdict: r.verdict,
+          subjectUrn: r.subject_urn,
+          ...(rate !== null && Number.isFinite(rate) ? { passRate: String(rate) } : {}),
+          passed: String(r.passed),
+          failed: String(r.failed),
+          unevaluable: String(r.unevaluable),
+          total: String(r.total),
+        },
       };
     }
   }

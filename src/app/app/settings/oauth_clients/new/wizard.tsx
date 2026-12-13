@@ -531,13 +531,14 @@ function ScopesStep(props: {
     generate: [],
     branch: [],
     relay: [],
+    evals: [],
   };
   for (const s of ALL_SCOPES) {
     const g = SCOPE_DESCRIPTIONS[s].group;
     groups[g].push(s);
   }
 
-  const groupOrder: ScopeGroup[] = ["read", "relay", "propose", "generate", "branch"];
+  const groupOrder: ScopeGroup[] = ["read", "relay", "evals", "propose", "generate", "branch"];
 
   return (
     <Card>

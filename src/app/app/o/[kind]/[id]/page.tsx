@@ -14,10 +14,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * (`https://poggle.xyz/app/o/<kind>/<id>`, declared in the manifest).
  *
  * A session and its log live on their project's page, so those redirect
- * there. A note has no page of its own in the app, so it is shown here, read
- * only. Everything is checked against the signed-in workspace: a record from
- * another workspace, a trashed note and an id that does not exist all answer
- * the same not found, because existence is information.
+ * there; a verification opens its run. A note has no page of its own in the
+ * app, so it is shown here, read only. Everything is checked against the
+ * signed-in workspace: a record from another workspace, a trashed note and an
+ * id that does not exist all answer the same not found, because existence is
+ * information.
  */
 export default async function ObjectPage({
   params,
@@ -52,6 +53,12 @@ export default async function ObjectPage({
     const slug = (project as { slug?: string } | undefined)?.slug;
     if (!slug) notFound();
     redirect(`/app/projects/${encodeURIComponent(slug)}`);
+  }
+
+  if (kind === "verification") {
+    const { data: run } = await admin.from("eval_runs").select("workspace_id").eq("id", id).maybeSingle();
+    if (!run || run.workspace_id !== workspaceId) notFound();
+    redirect(`/app/evals/runs/${id}`);
   }
 
   const { data: note } = await admin
