@@ -101,13 +101,13 @@ function fakeDb(tables: Record<string, Row[]>) {
     };
     return q;
   };
-  const insertOutbox = (event: "note.created", recordId: string, at: number, now: number, over: Partial<OutboxRow> = {}) => {
+  const insertOutbox = (event: "note.created" | "revision.recorded", recordId: string, at: number, now: number, over: Partial<OutboxRow> = {}) => {
     // What the trigger writes, in the same transaction as the change.
     const row: OutboxRow = {
       id: `ob-${++seq}`,
       org_id: "org_1",
       type: event,
-      subject: poggleUrn("note", recordId),
+      subject: poggleUrn(event === "note.created" ? "note" : "revision", recordId),
       data: { workspaceId: WS, event, recordId, at },
       traceparent: null,
       idempotency_key: outboxKey(event, recordId, at),
@@ -488,5 +488,26 @@ describe("outbox migration", () => {
     const enqueue = sql.slice(sql.indexOf("FUNCTION public.admetos_outbox_enqueue("), sql.indexOf("$$;", sql.indexOf("FUNCTION public.admetos_outbox_enqueue(")));
     expect(enqueue).toMatch(/EXCEPTION WHEN OTHERS THEN\s+--[^\n]*\n[^\n]*\n\s+RAISE WARNING/);
     expect(enqueue).toContain("now() + interval '1 minute'");
+  });
+});
+
+describe("workspace journal delivery", () => {
+  it.each(["active", "revoked", "moved"] as const)("publishes only authorized metadata when %s", async (mode) => {
+    const db = world();
+    const bus = fakeBus();
+    db.tables.record_notices = [{ id: NOTE, workspace_id: WS, org_id: "org_1", origin: "custom",
+      seq: 2, created_at: new Date(CREATED).toISOString(), stream: "private-stream", title: "secret" }];
+    db.tables.record_publications = mode === "revoked" ? [] :
+      [{workspace_id: WS, org_id:"org_1", origin:"custom"}];
+    db.insertOutbox("revision.recorded", NOTE, CREATED, T0);
+    if (mode === "moved") db.tables.admetos_identities![0]!.org_id = "org_2";
+    bus.at(T0 + 61000);
+    const result = await drainAdmetosOutbox(db.client, bus.deps(), bus.now);
+    expect(result.published).toBe(mode === "active" ? 1 : 0);
+    expect(bus.posts).toHaveLength(result.published);
+    if (mode === "active") {
+      expect(bus.posts[0]?.type).toBe("com.admetos.poggle.revision.recorded");
+      expect(JSON.stringify(bus.posts)).not.toMatch(/private-stream|secret/);
+    }
   });
 });

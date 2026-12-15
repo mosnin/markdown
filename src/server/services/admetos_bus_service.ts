@@ -150,6 +150,24 @@ export async function admetosSnapshot(
 ): Promise<PoggleChange | null> {
   const now = Date.now();
   switch (req.event) {
+    case "revision.recorded": {
+      const notice = await admin.from("record_notices")
+        .select("id,workspace_id,org_id,origin,seq,created_at")
+        .eq("workspace_id",req.workspaceId).eq("id",req.recordId).maybeSingle();
+      if (notice.error) throw Error("Cannot resolve record notice");
+      const row = notice.data;
+      if (!row) return null;
+      const publication = await admin.from("record_publications").select("org_id")
+        .eq("workspace_id",req.workspaceId).eq("origin",row.origin).eq("org_id",row.org_id).maybeSingle();
+      if (publication.error) throw Error("Cannot verify publication settings");
+      if (!publication.data) return null;
+      return {
+        event:req.event, recordId:row.id, at:ms(row.created_at,now),
+        subject:poggleUrn("revision",row.id),
+        object:{is:"document",title:"Workspace revision"}, links:[],
+        ids:{revisionId:row.id, sequence:row.seq, origin:row.origin},
+      };
+    }
     case "session.started":
     case "session.ended": {
       const { data } = await admin

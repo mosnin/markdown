@@ -7,6 +7,9 @@ import { record, inspect } from "@/server/services/assurance";
 export const POST = withApiHandler(async (request: NextRequest) => {
   const auth = await evalApiActor(request, "assurance:write");
   if (!auth.ok) return auth.response;
+  const target = request.headers.get("X-Poggle-Workspace");
+  if (target !== null && target !== auth.actor.workspaceId)
+    return E_BAD_REQUEST("Workspace mismatch.");
   try {
     return apiOk(await record(auth.actor, await request.json()));
   } catch {
@@ -18,6 +21,9 @@ export const POST = withApiHandler(async (request: NextRequest) => {
 export const GET = withApiHandler(async (request: NextRequest) => {
   const auth = await evalApiActor(request, "records:read");
   if (!auth.ok) return auth.response;
+  const target = request.headers.get("X-Poggle-Workspace");
+  if (target !== null && target !== auth.actor.workspaceId)
+    return E_BAD_REQUEST("Workspace mismatch.");
   const p = request.nextUrl.searchParams;
   try {
     return apiOk(

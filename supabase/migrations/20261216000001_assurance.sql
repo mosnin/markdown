@@ -76,3 +76,6 @@ create view public.record_history with (security_invoker=true) as
  from public.assurance_events;
 revoke all on public.record_history from public,anon,authenticated,service_role;
 grant select on public.record_history to service_role;
+
+select public.apply_identity_gate('public.assurance_events'::regclass);
+select public.apply_identity_gate('public.record_entries'::regclass);

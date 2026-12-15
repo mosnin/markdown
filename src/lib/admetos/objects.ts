@@ -116,7 +116,7 @@ export interface ObjectDeclaration {
   description?: string;
 }
 
-export type PoggleKind = "session" | "log_entry" | "note" | "verification" | "context_record" | "state_check";
+export type PoggleKind = "revision" | "session" | "log_entry" | "note" | "verification" | "context_record" | "state_check";
 
 /**
  * Poggle's nouns in the shared model. Must equal `objects` in the manifest (a
@@ -125,6 +125,12 @@ export type PoggleKind = "session" | "log_entry" | "note" | "verification" | "co
  * redirect at /app/o/<kind>/<id>.
  */
 export const POGGLE_OBJECTS: readonly ObjectDeclaration[] = [
+  {
+    kind: "revision",
+    is: "document",
+    url: `${POGGLE_ORIGIN}/app/o/revision/{id}`,
+    description: "A revision in a workspace journal.",
+  },
   {
     kind: "session",
     is: "thread",

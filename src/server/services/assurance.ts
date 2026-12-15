@@ -6,6 +6,7 @@ import {
   command,
   type Snapshot,
 } from "@/lib/assurance/process";
+import { admetosOrgForWorkspace } from "./admetos_bus_service";
 import { z } from "zod";
 
 type Actor = {
@@ -108,6 +109,10 @@ export async function record(actor: Actor, input: unknown, human = false) {
   }
   const { rows, check, drift } = await inspect(w, c.run);
   if ((rows[0]?.seq ?? 0) !== c.expected) throw Error("Stale revision");
+  const bound = c.action === "open" ? c.contract : rows[0]?.snapshot.contract;
+  if (c.action !== "stop" && c.action !== "reject" &&
+      (!bound || bound.org !== await admetosOrgForWorkspace(createAdminClient(), w)))
+    throw Error("Assurance requires the linked workspace organization");
   const snapshot = apply(
     rows[0]?.snapshot ?? null,
     c,

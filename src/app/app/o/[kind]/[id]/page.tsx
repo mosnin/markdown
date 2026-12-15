@@ -33,6 +33,14 @@ export default async function ObjectPage({
   const admin = createAdminClient();
   const workspaceId = ctx.workspace.id;
 
+  if (kind === "revision") {
+    const {data} = await admin.from("record_notices")
+      .select("stream,origin,seq").eq("workspace_id",workspaceId).eq("id",id).maybeSingle();
+    if (!data) notFound();
+    const target = data.origin === "custom" ? "records?id=" : "assurance?run=";
+    redirect(`/app/${target}${data.stream}&before=${data.seq + 1}`);
+  }
+
   if (kind === "session" || kind === "log_entry") {
     let sessionId = id;
     if (kind === "log_entry") {
