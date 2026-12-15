@@ -1,5 +1,7 @@
 # Poggle
 
+[Workspace records and optional process assurance](docs/records.md)
+
 A workspace for notes and AI agents. Poggle combines a realtime markdown note
 editor, a typed object model (boxes → folders → notes / files / skills /
 agents), a visual workflow builder, entity-centric knowledge graph retrieval,

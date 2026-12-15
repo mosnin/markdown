@@ -23,6 +23,7 @@ export default async function ChecksPage() {
     <>
       <Topbar breadcrumb={<Breadcrumb segments={[{ label: "Checks" }]} />} />
       <div className="mx-auto flex w-full max-w-page flex-col px-6 pb-16">
+        <Link className="mt-4 underline" href="/app/assurance">Process assurance</Link>
         <PageHeader
           size="display"
           title="Checks"
