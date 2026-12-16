@@ -10,8 +10,8 @@ import { declineInvitationClientAction } from "./decline_action";
  * Accept / decline buttons for the invitation page.
  *
  * Accept requires authentication — if the user is not signed in,
- * the server action will redirect to /sign_in. Decline does not
- * require authentication (it just marks the invitation as declined).
+ * the server action will redirect to /sign_in. Decline is only
+ * honoured for the signed-in user the invitation is addressed to.
  */
 export function InviteActions({ token }: { token: string }) {
   const router = useRouter();

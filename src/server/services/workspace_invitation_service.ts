@@ -236,7 +236,9 @@ function escapeHtml(s: string): string {
  * — the only INSERT policy on `workspace_memberships` — and a direct insert
  * is rejected. The RPC proves the caller holds a valid, pending, non-expired
  * invitation addressed to their own email, then inserts the membership and
- * marks the invitation accepted in a single transaction.
+ * marks the invitation accepted in a single transaction. It takes who is
+ * accepting from the session (`auth.uid()` and the JWT's email, migration
+ * 20261217000001); `p_user_id` and `p_user_email` are only compared with it.
  *
  * We still validate the invitation in TS first (lookup, expiry, email match,
  * already-a-member) so the caller gets precise, friendly errors and so the
@@ -336,20 +338,22 @@ export async function acceptInvitation(
 
 /**
  * Decline an invitation by token.
+ *
+ * Goes through the `decline_workspace_invitation` SECURITY DEFINER function
+ * (migration 20261217000001): the invitee has no UPDATE policy on
+ * `workspace_invitations`, because a row they could write was a row they
+ * could point at another workspace. The function declines only a pending
+ * invitation addressed to the signed-in user's own email.
  */
 export async function declineInvitation(
   supabase: SupabaseClient,
   token: string
 ): Promise<WorkspaceInvitation> {
-  const { data, error } = await supabase
-    .from("workspace_invitations")
-    .update({ status: "declined" })
-    .eq("token", token)
-    .eq("status", "pending")
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc("decline_workspace_invitation", {
+    p_token: token,
+  });
 
-  if (error) throw new Error("Invitation not found or already used.");
+  if (error || !data) throw new Error("Invitation not found or already used.");
 
   return data as WorkspaceInvitation;
 }
