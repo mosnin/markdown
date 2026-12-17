@@ -948,3 +948,42 @@ it.each(["before", "after"])("recovers %s publication of a learned session", asy
   expect(f.calls).toHaveLength(4);
   expect(f.effects.size).toBe(2);
 });
+
+it("reuses one published replacement through repeated interruptions before retirement", async () => {
+  const f = await fixture();
+  f.connect();
+  await f.log("deny 403 first");
+  const entries = readdirSync(join(f.dir, ".poggle"), { recursive: true, withFileTypes: true });
+  const row = entries.find(e => e.parentPath.endsWith("/spool") && e.name.endsWith(".json"))!;
+  const original = entries.find(e => /^hold\..*\.json$/.test(e.name))!;
+  const holds = () => readdirSync(original.parentPath).filter(name => /^hold\..*\.json$/.test(name)).sort();
+  const file = join(row.parentPath, row.name);
+  const parked = join(f.dir, "parked");
+  renameSync(file, parked);
+  await f.log("independent");
+  const hook = join(f.dir, "interrupt-retire.cjs");
+  writeFileSync(hook, `
+    const fs = require("node:fs"), remove = fs.rmSync;
+    fs.rmSync = (name, options) => {
+      if (require("node:path").basename(name) === process.env.CUT)
+        process.kill(process.pid, "SIGKILL");
+      return remove(name, options);
+    };
+  `);
+  await f.interruptRetry(hook, original.name);
+  const pair = holds();
+  expect(pair).toHaveLength(2);
+  expect(pair).toContain(original.name);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await f.interruptRetry(hook, original.name);
+    expect(holds()).toEqual(pair);
+    expect(f.effects.size).toBe(1);
+  }
+  expect(await f.retry()).toMatchObject({ state:"access", pending:0 });
+  expect(holds()).toEqual(pair.filter(name => name !== original.name));
+  expect(f.effects.size).toBe(1);
+  renameSync(parked, file);
+  expect(await f.retry()).toMatchObject({ state:"empty", pending:0 });
+  expect(holds()).toEqual([]);
+  expect(f.effects.size).toBe(2);
+});

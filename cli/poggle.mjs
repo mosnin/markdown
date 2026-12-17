@@ -873,13 +873,35 @@ function reconcileDispatches(config, files, session, refusals) {
   }
 }
 
-function writeRefusal(config, reason, kind, sessionId, tags, ids, rebind = false) {
+// Tie an interrupted publication to one exact source file, not just to a
+// reason or event set. Keep the ordinary marker seal readable by older CLIs.
+function rebindProof(config, source, seal) {
+  return createHmac("sha256", config.token)
+    .update(JSON.stringify(["poggle.relay.rebind.v1", source, seal])).digest("hex");
+}
+
+function publishedReplacements(config, refusals, sessionId) {
+  const published = new Map();
+  for (const { binding, ref } of refusals) {
+    if (binding?.kind !== "remote.v2" || binding.session_id !== sessionId ||
+        typeof binding.rebindFrom !== "string" || !digestPattern.test(binding.rebindFrom) ||
+        binding.rebindProof !== rebindProof(config, binding.rebindFrom, binding.seal)) continue;
+    published.set(binding.rebindFrom, ref);
+  }
+  return published;
+}
+
+function writeRefusal(config, reason, kind, sessionId, tags, ids, rebind = null) {
   const name = "hold." + randomUUID() + ".json";
   const marker = { reason };
   if (kind) {
     Object.assign(marker, { kind, tags, session_id: sessionId });
     if (ids) marker.ids = ids;
     marker.seal = refusalSeal(config, name, marker);
+    if (rebind) {
+      marker.rebindFrom = rebind.fingerprint;
+      marker.rebindProof = rebindProof(config, marker.rebindFrom, marker.seal);
+    }
   }
   // Only a rebind has an existing hold that survives until publication.
   // Its staging file must not become an orphan hold if either link survives
@@ -1360,10 +1382,19 @@ async function sendEvents(config, externalId, events, sessionExtra = {}, manual 
     if (!state.session_id) {
       try {
         const covered = new Set(eventTags(config, queued.slice(0, stop)));
+        const published = publishedReplacements(config, snapshot.refusals, acknowledgedSessionId);
         for (const { binding, reason, ref } of snapshot.refusals) {
           if (binding?.kind !== "remote.v2" || binding.session_id !== null) continue;
           if (canProveClearance && binding.tags.every(tag => covered.has(tag))) continue;
-          writeRefusal(config, reason, binding.kind, acknowledgedSessionId, binding.tags, binding.ids, true);
+          const prior = published.get(ref.fingerprint);
+          if (prior) {
+            // Publication may have succeeded just before interruption. Verify
+            // the same target still exists before retiring only its source.
+            const current = readRefusal(config, path.join(config.stateDir, prior.name));
+            if (current.ref.fingerprint !== prior.fingerprint) throw new DamagedQueue();
+          } else {
+            writeRefusal(config, reason, binding.kind, acknowledgedSessionId, binding.tags, binding.ids, ref);
+          }
           clearMatchingRefusals(config, [ref]);
         }
       } catch {

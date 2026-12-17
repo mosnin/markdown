@@ -699,6 +699,16 @@ all files, verify the original scope and retry the unchanged queue. A
 surviving staging file alone cannot prove delivery. Ordinary hold.*
 orphans still require review.
 
+If publication succeeded and retirement was interrupted, the next retry
+can reuse that exact replacement. A separate keyed proof binds the source
+file fingerprint to the new marker seal. A retry verifies the published
+file again before retiring the source. A missing or changed target during
+this step stops cleanup. A missing or invalid proof on a valid marker does
+not authorize retirement or deduplication. Existing holds remain readable.
+Separate sources and different sessions retain their own obligations even
+when event IDs match. This does not compact older duplicates or serialize
+simultaneous writers.
+
 Keep edits separate. A matching ID alone cannot clear a refusal. An unverified receipt or an
 explicit evidence_unknown error also preserves the exact submitted events.
 A local cleanup failure after a matched receipt binds the submitted events
