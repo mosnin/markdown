@@ -355,3 +355,7 @@ existing `snake_case` file naming in `src/components/product/` and
 
 No `LICENSE` file is present at the repo root. Treat the source as
 proprietary unless and until one is added.
+
+## Prisma Postgres verification datastore
+
+See [Prisma Postgres verification datastore](docs/prisma-postgres.md) for the independent PostgreSQL kernel, operator migration commands, provider selection, testing and the remaining migration boundaries.

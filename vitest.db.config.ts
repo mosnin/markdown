@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    // Legacy suites are migration-source regression tests. Native suites explicitly test Prisma.
+    env: { POGGLE_VERIFICATION_STORE: "legacy" },
     include: ["src/tests/db/**/*.test.ts"],
     globalSetup: ["src/tests/db/global_setup.ts"],
     fileParallelism: false,

@@ -1,3 +1,5 @@
+import {usePrismaVerification} from "@/server/prisma-postgres/db";
+import {prismaVerification} from "@/server/prisma-postgres/verification";
 import { isDeepStrictEqual } from "node:util";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -62,6 +64,7 @@ export async function inspect(
   run: string,
   before = 2147483647,
 ) {
+  if (usePrismaVerification()) return prismaVerification().inspect(workspace,run,before);
   z.uuid().parse(run);
   const { data, error } = await query(workspace)
     .eq("run", run)
@@ -81,6 +84,7 @@ export async function inspect(
   };
 }
 export async function recent(workspace: string) {
+  if (usePrismaVerification()) return prismaVerification().recent(workspace);
   const { data, error } = await query(workspace)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -89,6 +93,7 @@ export async function recent(workspace: string) {
   return (data as Row[]).filter((r) => !seen.has(r.run) && !!seen.add(r.run));
 }
 export async function record(actor: Actor, input: unknown, human = false) {
+  if (usePrismaVerification()) return prismaVerification().record(actor,input,human);
   const c = command.parse(input);
   if (
     !actor.userId ||

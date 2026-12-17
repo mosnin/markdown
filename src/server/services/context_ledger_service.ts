@@ -1,3 +1,5 @@
+import {usePrismaVerification} from "@/server/prisma-postgres/db";
+import {prismaContext} from "@/server/prisma-postgres/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { OBJECT_URN_PATTERN } from "@/lib/admetos/objects";
@@ -129,7 +131,7 @@ export async function scheduleDriftCheck(req: { workspaceId: string; recordId: s
 export async function graphForWorkspace(admin: SupabaseClient, workspaceId: string): Promise<GraphReader> {
   const cfg = admetosBusConfig();
   if (!cfg) return unavailableGraph("Admetos is not configured");
-  const org = await admetosOrgForWorkspace(admin, workspaceId);
+  const org = usePrismaVerification() ? await prismaContext().organization(workspaceId) : await admetosOrgForWorkspace(admin, workspaceId);
   if (!org) return unavailableGraph("the workspace is not in an Admetos org");
   return httpGraphReader(cfg, org, { fetch: admetosFetch, now: Date.now });
 }
@@ -162,7 +164,7 @@ export async function checkDrift(
   deps: { graph?: GraphReader; publish?: typeof scheduleAdmetosEvent } = {},
 ): Promise<DriftCheckResult> {
   const record = await requireRecord(admin, actor, recordId);
-  const items = await listContextItems(admin, record.id);
+  const items = await listContextItems(admin, record.id,actor.workspaceId);
   const graph = deps.graph ?? (await graphForWorkspace(admin, actor.workspaceId));
   const answers = new Map<string, GraphAnswer>();
   for (const urn of new Set(items.flatMap((i) => (i.urn ? [i.urn] : [])))) {
@@ -179,8 +181,8 @@ export async function checkDrift(
   }));
   const counts = countResults(judged.map((j) => j.result));
   const status = driftStatus(counts);
-  await saveDrift(admin, record.id, { ...counts, status }, judged);
-  if (status === "drifted" && record.drift_status !== "drifted") {
+  await saveDrift(admin, record.id, { ...counts, status }, judged,actor.workspaceId);
+  if (!usePrismaVerification() && status === "drifted" && record.drift_status !== "drifted") {
     await (deps.publish ?? scheduleAdmetosEvent)({ workspaceId: actor.workspaceId, event: "drift.detected", recordId: record.id });
   }
   return {
@@ -199,7 +201,7 @@ export async function getRecordDetail(
   recordId: string,
 ): Promise<{ record: ContextRecord; items: ContextItem[] }> {
   const record = await requireRecord(admin, actor, recordId);
-  return { record, items: await listContextItems(admin, record.id) };
+  return { record, items: await listContextItems(admin, record.id,actor.workspaceId) };
 }
 
 export type DriftRollup = {

@@ -1,0 +1,73 @@
+import { Pool } from "pg";
+import { z } from "zod";
+
+export interface SqlSession {
+  query<T>(sql: string, params?: unknown[]): Promise<{rows:T[]}>;
+}
+export interface Database {
+  transaction<T>(run: (sql: SqlSession)=>Promise<T>): Promise<T>;
+}
+export function prismaConnection(value: string | undefined, direct = false): string {
+  if (!value) throw Error("Prisma Postgres connection is not configured");
+  try {
+    const url = new URL(value);
+    if (!["postgres:","postgresql:"].includes(url.protocol) ||
+        !(direct ? url.hostname==="db.prisma.io" : ["pooled.db.prisma.io","db.prisma.io"].includes(url.hostname)) ||
+        (url.port && url.port !== "5432") || !url.username || !url.password ||
+        url.searchParams.getAll("sslmode").length !== 1 || url.searchParams.get("sslmode") !== "require" ||
+        [...url.searchParams.keys()].some(k=>k!=="sslmode") || url.hash)
+      throw Error();
+    // Explicit TLS certificate verification, not provider URL overrides.
+    url.search = "";
+    return url.toString();
+  } catch { throw Error("Use the authorized Prisma Postgres TCP connection with sslmode=require"); }
+}
+export class PgDatabase implements Database {
+  private pool: Pool;
+  private direct: boolean;
+  constructor(connection: string | undefined, direct = false) {
+    this.direct=direct;
+    this.pool = new Pool({connectionString:prismaConnection(connection,direct),ssl:{rejectUnauthorized:true},
+      max:5,connectionTimeoutMillis:5000,idleTimeoutMillis:10000,statement_timeout:10000});
+  }
+  async transaction<T>(run: (sql:SqlSession)=>Promise<T>):Promise<T>{
+    const client=await this.pool.connect();
+    let discard=false;
+    try {
+      await client.query("BEGIN");
+      if(!this.direct){
+        const r=await client.query("select not r.rolsuper and not r.rolbypassrls and not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='poggle' and c.relkind='r' and pg_has_role(current_user,c.relowner,'MEMBER')) and not has_table_privilege(current_user,'poggle.record_entries','UPDATE,DELETE,TRUNCATE') and not has_table_privilege(current_user,'poggle.assurance_events','UPDATE,DELETE,TRUNCATE') as safe from pg_roles r where r.rolname=current_user");
+        if(r.rows[0]?.safe!==true)throw Error("Prisma runtime login has unsafe privileges");
+      }
+      const result=await run({query:async <R>(sql:string,params?:unknown[])=>{
+        const result=await client.query(sql,params);
+        return {rows:result.rows as R[]};
+      }});
+      await client.query("COMMIT");return result;
+    } catch(error) {
+      try{await client.query("ROLLBACK")}catch{discard=true}
+      throw error;
+    }finally{client.release(discard)}
+  }
+  close(){return this.pool.end()}
+}
+export async function scoped<T>(db:Database,workspace:string,run:(sql:SqlSession)=>Promise<T>,write=false) {
+  z.uuid().parse(workspace);
+  return db.transaction(async sql=>{
+    await sql.query("select set_config('poggle.workspace_id',$1,true)",[workspace]);
+    if(write) await sql.query("select pg_advisory_xact_lock(hashtextextended($1,0))",[workspace]);
+    const ws=await sql.query<{workspace_id:string}>("select workspace_id from poggle.workspaces where workspace_id=$1",[workspace]);
+    if(ws.rows.length!==1)throw Error("Workspace is not provisioned");
+    return run(sql);
+  });
+}
+let current:PgDatabase|undefined;
+export function prismaDatabase() {
+  return current ??= new PgDatabase(process.env.POGGLE_PRISMA_DATABASE_URL);
+}
+export function usePrismaVerification() {
+  const value=process.env.POGGLE_VERIFICATION_STORE;
+  if(value==="legacy")return false;
+  if(value===undefined||value==="prisma")return true;
+  throw Error("Invalid verification datastore");
+}

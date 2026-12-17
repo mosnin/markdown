@@ -91,7 +91,7 @@ describe("checking drift", () => {
     expect(res.status).toBe("drifted");
     expect(res.beliefs.map((b) => b.result)).toEqual(["stale", "consistent", "unchecked"]);
     expect(node).toHaveBeenCalledTimes(1);
-    expect(repo.saveDrift).toHaveBeenCalledWith(admin, RECORD_ID, expect.objectContaining({ status: "drifted", stale: 1, consistent: 1, unchecked: 1 }), expect.any(Array));
+    expect(repo.saveDrift).toHaveBeenCalledWith(admin, RECORD_ID, expect.objectContaining({ status: "drifted", stale: 1, consistent: 1, unchecked: 1 }), expect.any(Array), "ws-1");
     expect(publish).toHaveBeenCalledWith({ workspaceId: "ws-1", event: "drift.detected", recordId: RECORD_ID });
   });
 

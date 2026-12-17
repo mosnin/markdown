@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    // Legacy suites are migration-source regression tests. Native suites explicitly test Prisma.
+    env: { POGGLE_VERIFICATION_STORE: "legacy" },
     include: ["src/tests/**/*.test.ts", "src/tests/**/*.test.tsx"],
     // The database tests need a PostgreSQL cluster: `pnpm test:db`
     // (vitest.db.config.ts). The default run stays offline and fast.
