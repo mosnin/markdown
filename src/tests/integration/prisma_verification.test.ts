@@ -1,3 +1,4 @@
+import {inspectReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
 import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -305,8 +306,39 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    expect((await call(verify,"get_verification",{run_id:first.run_id})).result.structuredContent).toEqual(first);
    expect((await call(other,"get_verification",{run_id:first.run_id})).error.code).toBe(-32004);
    expect((await call(verify,"verify",{...args,output:"different"})).error.code).toBe(-32009);
+   const scope={organization:pins.organization,workspace:w,installation:"pilot"};
+   const reviewer={pins,installation:scope.installation,reviewerId:"reviewer",grantId:"human",clientId:"web"};
+   const expiresAt=Math.floor(Date.now()/1000)+300;
+   const grant={...scope,revoked:false,notBefore:1,expiresAt};
+   const facts:ReviewFacts={
+    ...scope,operation:args.operation,runId:first.run_id,subject:args.urn,subjectRevision:args.subject_revision,
+    validUntil:expiresAt,stage:"pending",emergencyStop:false,superseded:false,
+    submittedBy:{...scope,principal:"writer",ancestors:[],lineageComplete:true},
+    contributors:[],contributorsComplete:true,submitterGrant:"worker",
+    submitterTokenDigest:tokenDigest(verify.split(".")[1]),
+    principals:[
+     {...scope,id:"writer",aliases:["writerAlias"],kind:"agent",status:"active"},
+     {...scope,id:"reviewer",aliases:["reviewAlias"],kind:"human",status:"active"},
+    ],
+    grants:[
+     {...grant,id:"worker",holder:"writerAlias",parent:null,clientId:"runner",scopes:["evals:verify"]},
+     {...grant,id:"human",holder:"reviewAlias",parent:null,clientId:"web",scopes:["evals:review"]},
+    ],
+   };
+   const inspect=()=>inspectReview(db,reviewer,"approve",async()=>facts);
+   expect(await inspect()).toBe("eligible");
+   expect(await inspectReview(db,reviewer,"reject",async()=>({
+    ...facts,submitterTokenDigest:"0".repeat(64),
+   }))).toBe("unconfirmed");
+   expect(await inspectReview(db,reviewer,"approve",async()=>({
+    ...facts,grants:facts.grants.map(g=>g.id==="human"?{...g,revoked:true}:g),
+   }))).toBe("ineligible");
+   const republished=await call(publish,"create_eval_suite",{...suite,expected_revision:1});
+   expect(republished.result.structuredContent.revision).toBe(2);
+   expect(await inspect()).toBe("stale");
    await engine.query("update poggle.api_tokens set revoked_at=now() where client_id='runner'");
    expect((await rpc(verify,"tools/list")).status).toBe(401);
+   expect(await inspect()).toBe("unconfirmed");
   } finally {vi.unstubAllEnvs();server.closeAllConnections();server.close()}
  },20000);
  it("restricts the final grant check and rolls back publication on revocation",async()=>{

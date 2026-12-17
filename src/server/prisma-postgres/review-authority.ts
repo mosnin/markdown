@@ -1,0 +1,153 @@
+import { reviewEligibility, type ReviewBinding, type ReviewState } from "@/lib/evals/review-eligibility";
+import { scoped, type Database, type SqlSession } from "./db";
+
+type Scope = Pick<ReviewState,"organization"|"workspace"|"installation">;
+type Principal = Scope & {
+  id:string;
+  aliases:readonly string[];
+  kind:"human"|"agent";
+  status:"active"|"suspended"|"erased";
+};
+type Delegation = Scope & {
+  id:string;
+  holder:string;
+  parent:string|null;
+  clientId:string;
+  scopes:readonly string[];
+  notBefore:number;
+  expiresAt:number;
+  revoked:boolean;
+};
+export type ReviewFacts = Omit<ReviewState,"submitter"|"reviewer"|"now"|"suiteDigest"> & {
+  principals:readonly Principal[];
+  grants:readonly Delegation[];
+  // Immutable server side references captured for this operation at submission.
+  submitterGrant:string;
+  submitterTokenDigest:string;
+};
+export type ReviewerSession = ReviewBinding & { grantId:string; clientId:string };
+type Stored = {run_id:string; result:unknown; suite_id:string};
+type Current = {organization:string; digest:string; observed_at:number};
+
+function key(value:unknown) {
+  if (typeof value !== "string" || !value || value.length > 256 || value.trim() !== value ||
+      Array.from(value).some(c => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127))
+    throw Error("Invalid identity reference");
+  return value;
+}
+
+function directory(facts:ReviewFacts) {
+  const people = new Map<string,Principal>();
+  const grants = new Map<string,Delegation>();
+  const { organization, workspace, installation } = facts;
+  function checkScope(row:Scope) {
+    if (row.organization !== organization || row.workspace !== workspace || row.installation !== installation)
+      throw Error("Mixed identity scopes");
+  }
+  if (!Array.isArray(facts.principals) || !Array.isArray(facts.grants)) throw Error("Missing identity records");
+  for (const person of facts.principals) {
+    checkScope(person);
+    if (!Array.isArray(person.aliases) || !["human","agent"].includes(person.kind))
+      throw Error("Invalid principal");
+    for (const name of [person.id,...person.aliases]) {
+      if (people.has(key(name))) throw Error("Ambiguous identity");
+      people.set(name,person);
+    }
+  }
+  // Never reinterpret a historical alias using today's owner. Every saved
+  // participant and ancestor must already be a canonical, resolvable identity.
+  if (!Array.isArray(facts.contributors)) throw Error("Missing contributors");
+  for (const snapshot of [facts.submittedBy,...facts.contributors]) {
+    if (!Array.isArray(snapshot.ancestors)) throw Error("Missing history");
+    for (const id of [snapshot.principal,...snapshot.ancestors]) {
+      const person = people.get(key(id));
+      if (!person || person.id !== id || person.status !== "active") throw Error("Unverified history");
+    }
+  }
+  for (const grant of facts.grants) {
+    checkScope(grant);
+    if (grants.has(key(grant.id))) throw Error("Ambiguous grant");
+    grants.set(grant.id,grant);
+  }
+
+  // Each chain is a single authoritative path. Only explicit null ends it.
+  return function resolve(grantId:string, client:string, permission:string) {
+    let cursor:string|null = key(grantId);
+    const seen = new Set<string>();
+    const chain:Principal[] = [];
+    let notBefore = 0, expiresAt = Number.MAX_SAFE_INTEGER, active = true;
+    while (cursor !== null) {
+      const grant:Delegation|undefined = grants.get(key(cursor));
+      if (!grant || !Array.isArray(grant.scopes) || !Number.isSafeInteger(grant.notBefore) ||
+          !Number.isSafeInteger(grant.expiresAt) || grant.notBefore < 0 || grant.expiresAt <= grant.notBefore)
+        throw Error("Missing or malformed grant");
+      if (chain.length === 0 && key(grant.clientId) !== key(client)) throw Error("Client mismatch");
+      const holder = people.get(key(grant.holder));
+      if (!holder || seen.has(holder.id)) throw Error("Unresolved or cyclic delegation");
+      seen.add(holder.id);
+      chain.push(holder);
+      notBefore = Math.max(notBefore,grant.notBefore);
+      expiresAt = Math.min(expiresAt,grant.expiresAt);
+      active = active && holder.status === "active" && grant.revoked === false && grant.scopes.includes(permission);
+      cursor = grant.parent;
+    }
+    const [leaf,...parents] = chain;
+    return {
+      organization, workspace, installation, principal:leaf.id, clientId:client,
+      ancestors:parents.reverse().map(person=>person.id), lineageComplete:true,
+      human:leaf.kind === "human", active, notBefore, expiresAt, scopes:active ? [permission] : [],
+    };
+  };
+}
+
+// The provider reads identity, current artifact and original contributor records
+// from trusted storage for this exact run. No request body or token claims.
+type ReadFacts = (sql:SqlSession, workspace:string, runId:string)=>Promise<ReviewFacts>;
+
+export async function inspectReview(
+  db:Database, session:ReviewerSession, action:"approve"|"reject", readFacts:ReadFacts,
+) {
+  const binding = { ...session, pins:{...session.pins} };
+  const { workspace, operation, actor, client_id, organization } = binding.pins;
+  try {
+    return await scoped(db,workspace,async sql=>{
+      const saved = await sql.query<Stored>(
+        `SELECT run_id,result,suite_id FROM poggle.eval_decisions
+         WHERE workspace_id=$1 AND operation=$2 AND actor=$3 AND client_id=$4`,
+        [workspace,operation,actor,client_id]);
+      if (saved.rows.length !== 1) return "unconfirmed";
+      const row = saved.rows[0];
+      return reviewEligibility(row.result,binding,action,async()=>{
+        const facts = await readFacts(sql,workspace,row.run_id);
+        if (facts.workspace !== workspace || facts.organization !== organization ||
+            facts.installation !== binding.installation || facts.runId !== row.run_id ||
+            facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
+            !/^[a-f0-9]{64}$/.test(facts.submitterTokenDigest)) throw Error("Wrong review context");
+        const resolve = directory(facts);
+        const submitter = resolve(facts.submitterGrant,client_id,"evals:verify");
+        const reviewer = resolve(binding.grantId,binding.clientId,"evals:review");
+        // Sample the database clock after waiting for the provider. Republished
+        // suites invalidate the original pin, even after reverting content.
+        const current = await sql.query<Current>(
+          `WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS at_time)
+           SELECT w.organization,latest.digest,
+             floor(extract(epoch FROM observed.at_time))::double precision AS observed_at
+           FROM poggle.eval_revisions original
+           JOIN poggle.workspaces w ON w.workspace_id=original.workspace_id
+           JOIN poggle.eval_revisions latest ON latest.workspace_id=original.workspace_id
+             AND latest.slug=original.slug
+           CROSS JOIN observed
+           JOIN poggle.api_tokens t ON t.workspace_id=original.workspace_id AND t.digest=$3
+             AND t.actor=$4 AND t.client_id=$5 AND t.revoked_at IS NULL
+             AND t.expires_at>observed.at_time AND 'evals:verify'=ANY(t.scopes)
+           WHERE original.workspace_id=$1 AND original.id=$2
+           ORDER BY latest.revision DESC LIMIT 1`,[workspace,row.suite_id,facts.submitterTokenDigest,actor,client_id]);
+        const head = current.rows[0];
+        if (!head || head.organization !== organization) throw Error("Workspace unavailable");
+        return {...facts,submitter,reviewer,now:head.observed_at,suiteDigest:head.digest};
+      });
+    });
+  } catch {
+    return "unconfirmed";
+  }
+}
