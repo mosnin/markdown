@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { scoped,type Database } from "./db";
+import { scoped, UnsafeRuntimePrivileges, type Database } from "./db";
 import type {Actor} from "./verification";
 
 export function tokenDigest(secret:string) {
@@ -30,7 +30,11 @@ export async function authenticatePrincipal(db:Database,header:string|null) {
       return t ? {digest,organization:t.organization,scopes:t.scopes,
         actor:{workspaceId:w,userId:t.actor,clientId:t.client_id}} : null;
     });
-  }catch{return null}
+  } catch (error) {
+    // Report a service hold to evaluation clients, not an invalid credential.
+    if (error instanceof UnsafeRuntimePrivileges) throw error;
+    return null;
+  }
 }
 
 export class AuthorizationExpired extends Error {}

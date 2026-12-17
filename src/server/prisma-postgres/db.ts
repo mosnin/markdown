@@ -22,6 +22,34 @@ export function prismaConnection(value: string | undefined, direct = false): str
     return url.toString();
   } catch { throw Error("Use the authorized Prisma Postgres TCP connection with sslmode=require"); }
 }
+export class UnsafeRuntimePrivileges extends Error {}
+
+// Check effective grants on every checkout, including inherited and column grants.
+// A pooled session can outlive both a role change and its subsequent repair.
+const runtimeCheck = `
+  WITH protected_tables(name) AS (
+    VALUES ('workspaces'),('api_tokens'),('record_entries'),('assurance_events'),
+           ('eval_revisions'),('eval_decisions')
+  )
+  SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
+    AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
+    AND (SELECT count(*)=(SELECT count(*) FROM protected_tables) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+         WHERE n.nspname='poggle' AND c.relkind IN ('r','p')
+           AND c.relname IN (SELECT name FROM protected_tables))
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='poggle' AND c.relkind IN ('r','p') AND (
+        pg_has_role(current_user,c.relowner,'MEMBER')
+        OR (c.relname IN (SELECT name FROM protected_tables) AND (
+          NOT c.relrowsecurity OR NOT c.relforcerowsecurity
+          OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
+          OR has_any_column_privilege(current_user,c.oid,'UPDATE')
+          OR (c.relname IN ('workspaces','api_tokens')
+              AND has_any_column_privilege(current_user,c.oid,'INSERT'))
+        ))
+      )
+    ) AS safe FROM pg_roles r WHERE r.rolname=current_user`;
+
 export class PgDatabase implements Database {
   private pool: Pool;
   private direct: boolean;
@@ -36,8 +64,8 @@ export class PgDatabase implements Database {
     try {
       await client.query("BEGIN");
       if(!this.direct){
-        const r=await client.query("select not r.rolsuper and not r.rolbypassrls and not exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='poggle' and c.relkind='r' and pg_has_role(current_user,c.relowner,'MEMBER')) and not has_table_privilege(current_user,'poggle.record_entries','UPDATE,DELETE,TRUNCATE') and not has_table_privilege(current_user,'poggle.assurance_events','UPDATE,DELETE,TRUNCATE') as safe from pg_roles r where r.rolname=current_user");
-        if(r.rows[0]?.safe!==true)throw Error("Prisma runtime login has unsafe privileges");
+        const r=await client.query(runtimeCheck);
+        if(r.rows[0]?.safe!==true)throw new UnsafeRuntimePrivileges("Prisma runtime login has unsafe privileges");
       }
       const result=await run({query:async <R>(sql:string,params?:unknown[])=>{
         const result=await client.query(sql,params);

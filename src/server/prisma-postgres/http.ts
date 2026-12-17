@@ -44,7 +44,12 @@ export function verificationServer(db:Database){
   }
   if(!records&&!assurance)return response(res,404,{error_code:"not_found"});
   if(method!=="GET"&&method!=="POST")return response(res,405,{error_code:"method_not_allowed"});
-  const actor=await authenticate(db,req.headers.authorization??null,method==="GET"?"records:read":records?"records:write":"assurance:write");
+  let actor;
+  try {
+    actor=await authenticate(db,req.headers.authorization??null,method==="GET"?"records:read":records?"records:write":"assurance:write");
+  } catch {
+    return response(res,503,{error_code:"verification_unconfirmed"});
+  }
   if(!actor)return response(res,401,{error_code:"unauthorized"});
   if(req.headers["x-poggle-workspace"]!==actor.workspaceId)return response(res,400,{error_code:"workspace_mismatch"});
   try{
