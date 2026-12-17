@@ -1,3 +1,4 @@
+import {dispatcherDatabase,dispatchCloudflareNotices} from "@/server/prisma-postgres/cloudflare-notices";
 import {inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
 import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
 import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
@@ -482,5 +483,51 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    await engine.query("update poggle.api_tokens set revoked_at=now() where workspace_id=$1",[w]);
    expect(await authenticate(db,token,"records:read")).toBeNull();
   }finally{server.closeAllConnections();server.close()}
+ });
+
+ it("filters stale bindings before limiting, rejects expired leases and retries the same queue event",async()=>{
+  await engine.exec("create role poggle_dispatcher nologin; create role queue_login nologin in role poggle_dispatcher");
+  await engine.exec(readFileSync("prisma/grant_dispatcher.sql","utf8"));
+  const dispatcher=dispatcherDatabase({transaction:async <T>(run:(sql:SqlSession)=>Promise<T>)=>engine.transaction(async(tx:any)=>{
+   await tx.exec("set local role queue_login");
+   return run({query:async <R>(sql:string,params?:unknown[])=>tx.query(sql,params) as Promise<{rows:R[]}>});
+  })});
+  const queueStore=new VerificationStore(dispatcher);
+  for(const sql of ["select digest from poggle.api_tokens","select * from poggle.eval_decisions",
+    "select * from poggle.eval_reviews","update poggle.outbox set organization='other' where false",
+    "update poggle.workspaces set publish_events=true where false"])
+   await expect(dispatcher.transaction(tx=>tx.query(sql))).rejects.toThrow(/permission denied/);
+  const id=randomUUID(),config={workspace:id,organization:"pilot",accountId:"a".repeat(32),queueId:"c".repeat(32),token:"fake"};
+  await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values($1,'pilot',true)",[id]);
+  await engine.query(`insert into poggle.outbox(workspace_id,organization,origin,stream,seq,created_at)
+    values($1,'previous','custom',$2,1,now()-interval '1 hour'),($1,'pilot','verification',$3,1,now())`,[id,randomUUID(),randomUUID()]);
+  await engine.exec("grant select on poggle.api_tokens to poggle_dispatcher");
+  await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
+  await engine.exec("revoke select on poggle.api_tokens from poggle_dispatcher");
+  expect(await queueStore.claimNotices(id,1,60,"previous")).toEqual([]);
+  const [row]=await queueStore.claimNotices(id,1,60,"pilot");
+  expect(row.organization).toBe("pilot");
+  const publish=(enabled:boolean)=>engine.query("update poggle.workspaces set publish_events=$2 where workspace_id=$1",[id,enabled]);
+  const expire=()=>engine.query("update poggle.outbox set lease_until=clock_timestamp()-interval '1 second' where workspace_id=$1",[id]);
+  await publish(false);
+  expect(await queueStore.acknowledgeNotice(id,row.id,row.lease_id)).toBe(false);
+  await expire();
+  expect(await queueStore.claimNotices(id)).toEqual([]);
+  await publish(true);
+  expect(await queueStore.acknowledgeNotice(id,row.id,row.lease_id)).toBe(false);
+  const sent:string[]=[];
+  const dispatch=()=>dispatchCloudflareNotices(queueStore,config,async (_url,options)=>{
+   sent.push(String(options.body));
+   if(sent.length===1) throw Error("lost response");
+   return Response.json({success:true});
+  });
+  expect(await dispatch()).toEqual({claimed:1,confirmed:0,pending:1});
+  expect((await dispatch()).claimed).toBe(0);
+  await expire();
+  expect(await dispatch()).toEqual({claimed:1,confirmed:1,pending:0});
+  expect(sent).toHaveLength(2);
+  expect(sent[0]).toEqual(sent[1]);
+  expect(JSON.parse(sent[1]).body.event_id).toBe(row.id);
+  expect(await queueStore.claimNotices(id)).toEqual([]);
  });
 });

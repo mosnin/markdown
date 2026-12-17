@@ -79,17 +79,32 @@ export class VerificationStore {
      await notice(sql,w,"assurance",c.run,c.expected+1);return dated(saved);
    },true);
  }
- async claimNotices(w:string,limit=50,leaseSeconds=60){
+ async claimNotices(w:string,limit=50,leaseSeconds=60,organization?:string){
    z.number().int().min(1).max(100).parse(limit);z.number().int().min(10).max(300).parse(leaseSeconds);
    const lease=randomUUID();
    return scoped(this.db,w,async sql=>(await sql.query<{id:string;organization:string;origin:string;seq:number;created_at:string;lease_id:string}>(
-     "with picked as (select id from poggle.outbox where workspace_id=$1 and delivered_at is null and (lease_until is null or lease_until<now()) order by created_at,id limit $2 for update skip locked) update poggle.outbox o set lease_id=$3,lease_until=now()+make_interval(secs=>$4),attempts=attempts+1 from picked where o.workspace_id=$1 and o.id=picked.id and exists(select 1 from poggle.workspaces w where w.workspace_id=$1 and publish_events and w.organization=o.organization) returning o.id,o.organization,o.origin,o.seq,o.created_at,o.lease_id",
-     [w,limit,lease,leaseSeconds])).rows.map(dated),true);
+     `WITH picked AS (
+       SELECT o.id FROM poggle.outbox o
+       JOIN poggle.workspaces ws ON ws.workspace_id=o.workspace_id AND ws.organization=o.organization
+       WHERE o.workspace_id=$1 AND ws.publish_events AND ($5::text IS NULL OR ws.organization=$5)
+         AND o.delivered_at IS NULL AND (o.lease_until IS NULL OR o.lease_until<clock_timestamp())
+       ORDER BY o.created_at,o.id LIMIT $2 FOR UPDATE OF o SKIP LOCKED
+     ) UPDATE poggle.outbox o SET lease_id=$3,
+       lease_until=clock_timestamp()+make_interval(secs=>$4),attempts=attempts+1
+       FROM picked WHERE o.workspace_id=$1 AND o.id=picked.id
+       RETURNING o.id,o.organization,o.origin,o.seq,o.created_at,o.lease_id`,
+     [w,limit,lease,leaseSeconds,organization??null])).rows.map(dated),true);
  }
  async acknowledgeNotice(w:string,id:string,lease:string){
    z.uuid().parse(id);z.uuid().parse(lease);
    return scoped(this.db,w,async sql=>(await sql.query<{id:string}>(
-     "update poggle.outbox set delivered_at=now(),lease_until=null,lease_id=null where workspace_id=$1 and id=$2 and lease_id=$3 and delivered_at is null and lease_until>=now() returning id",[w,id,lease])).rows.length===1,true);
+     `UPDATE poggle.outbox o SET delivered_at=clock_timestamp(),lease_until=NULL,lease_id=NULL
+       WHERE o.workspace_id=$1 AND o.id=$2 AND o.lease_id=$3 AND o.delivered_at IS NULL
+       AND o.lease_until>=clock_timestamp() AND EXISTS (
+         SELECT 1 FROM poggle.workspaces ws WHERE ws.workspace_id=o.workspace_id
+           AND ws.organization=o.organization AND ws.publish_events)
+       RETURNING o.id`,
+     [w,id,lease])).rows.length===1,true);
  }
 
  // Only a trusted server verifier may call these methods. No public endpoint

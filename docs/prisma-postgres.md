@@ -1,5 +1,7 @@
 # Prisma Postgres verification datastore
 
+See the [Cloudflare pilot](cloudflare-prisma.md) for the optional queue publisher, restricted dispatcher grants, delivery semantics and staged performance tests.
+
 Poggle's verification kernel has a native PostgreSQL implementation for Prisma Postgres. It uses node-postgres, parameterized SQL, explicit transactions, and provider-neutral SQL migrations rather than mapping the old hosted API onto a different database. Prisma Postgres supports ordinary PostgreSQL clients; Prisma ORM is not required. The database provider is Prisma Postgres, not Supabase.
 
 ## What is migrated
