@@ -53,3 +53,35 @@ The signed in workspace review pages show current suites, the latest verdict per
 The SQL integration test takes `POGGLE_PGLITE_MODULE` pointing to a locally installed @electric-sql/pglite package (0.6.1 used in verification). Run `pnpm exec vitest run src/tests/integration/prisma_verification.test.ts` with that variable set. The SQL tests exercise the actual migration and restricted role in a disposable PostgreSQL engine, not Prisma's hosted service, independently of the legacy provider. Run a real Prisma Postgres integration and concurrent TCP client test before promotion. Tests without the module exercise only the connection validator; the engine-backed tests are explicitly skipped, never counted as passed.
 
 No actual managed database is provisioned by this commit. Production is not promoted. Keep the legacy database read-only as the authoritative migration source until imported counts and hashes, foreign keys, access boundaries, and rollback are independently verified. No user data is deleted by this work.
+
+## Evaluation authority and receipts
+
+Apply migration `0003_evaluation_authority` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
+
+On publication, verification, replay and lookup, the last database statement checks the credential digest, actor, client, workspace, organization, scope, revocation and expiry. It takes a shared row lock on the matching token and workspace until commit. A change committed before this check can cancel the transaction, including its outbox entry. A later revocation leaves the committed history intact. Browser reviews independently recheck workspace membership through the existing identity service after reading the data. The browser check is separate from the database transaction.
+
+### Signed decisions
+
+Set all five server variables together in a secret manager. Use a dedicated Ed25519 key per environment. Keep the private key out of source control and consumer processes.
+
+* `POGGLE_RECEIPT_PRIVATE_KEY` holds the PKCS8 private PEM with actual newlines.
+* `POGGLE_RECEIPT_KID` identifies the key.
+* `POGGLE_RECEIPT_ISSUER` identifies this issuer.
+* `POGGLE_RECEIPT_AUDIENCE` names the intended consumer.
+* `POGGLE_RECEIPT_ENVIRONMENT` identifies the environment.
+
+Use `require_receipt: true` on the initial HTTP or MCP verification submission and every retry for protected consumers. With all variables absent, only requests that omit this flag can create unsigned decisions. Partial configuration or a bad key prevents new decisions. An identical retry returns the stored result even after key rotation or expiry. A different flag on an existing operation conflicts. Never upgrade a historical unsigned decision by signing it on retrieval.
+
+Pass the complete decision including its receipt to `verifyReceipt` in `src/lib/evals/receipt.ts`. Supply trusted pins from configuration and the original request. Never derive trust from the response.
+
+```ts
+const verified = await verifyReceipt(response.data, {
+  publicKey, kid, iss, aud, environment, organization, actor, client_id, workspace,
+  operation: request.operation, subject: request.urn,
+  subject_revision: request.subject_revision, suite_digest: request.suite_digest,
+});
+```
+
+The public key is an Ed25519 SPKI PEM. Version 1 uses an EdDSA compact JWT with type `poggle.verification.v1+jwt` and a five minute lifetime. Its SHA256 digest covers the complete decision without the receipt field, including the run, evidence, revision, threshold and verdict. The reference encoder uses JavaScript JSON serialization with recursively sorted object keys and unchanged array order. The verifier also recomputes the verdict from evidence. Reject a missing or invalid receipt, including expiry. Preserve the original record for audit.
+
+A verified pass authenticates a historical result. Before acting, separately confirm current authority, suite and subject freshness, corrections, approvals, emergency stop state and operation uniqueness. Keep the protected action on hold when live checks are unavailable. A fail blocks the action.

@@ -1,3 +1,4 @@
+import { withCurrentMembership } from "@/server/auth/get_request_context";
 import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
 import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import Link from "next/link";
@@ -19,7 +20,7 @@ export default async function EvalsPage() {
   const ctx = await requireAuthenticatedUser();
   const native = usePrismaVerification();
   const { suites, runs } = native
-    ? await new EvaluationReview(prismaDatabase(),ctx.workspace.id).overview()
+    ? await withCurrentMembership(ctx, new EvaluationReview(prismaDatabase(),ctx.workspace.id).overview())
     : await legacyOverview(ctx.workspace.id);
   const latest = new Map<string, (typeof runs)[number]>();
   for (const r of runs) if (!latest.has(r.suite_id)) latest.set(r.suite_id, r);

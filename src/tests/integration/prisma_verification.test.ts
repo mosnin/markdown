@@ -1,8 +1,11 @@
+import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
+import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
 import { renderToStaticMarkup } from "react-dom/server";
 import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
-import {randomBytes,randomUUID} from "node:crypto";
+import {verifyReceipt} from "@/lib/evals/receipt";
+import {generateKeyPairSync,randomBytes,randomUUID} from "node:crypto";
 import {beforeAll,afterAll,expect,it,describe,vi} from "vitest";
 import {ContextStore} from "@/server/prisma-postgres/context";
 import {stateCheck} from "@/lib/verifier/effects";
@@ -12,11 +15,13 @@ import {tokenDigest,authenticate} from "@/server/prisma-postgres/auth";
 import {verificationServer} from "@/server/prisma-postgres/http";
 import {RecordConflict} from "@/lib/records";
 
-const injected=vi.hoisted(()=>({db:null as Database|null}));
+const injected=vi.hoisted(()=>({membership:vi.fn().mockResolvedValue("viewer"),db:null as Database|null}));
 vi.mock("@/server/prisma-postgres/db",async importOriginal=>{
  const real=await importOriginal<typeof import("@/server/prisma-postgres/db")>();
  return {...real,prismaDatabase:()=>{if(!injected.db)throw Error("native test database missing");return injected.db}};
 });
+vi.mock("@/lib/supabase/server",()=>({createClient:async()=>({})}));
+vi.mock("@/server/repositories/workspace_membership_repository",()=>({getWorkspaceRole:injected.membership}));
 vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>{throw Error("legacy database must not be accessed")}}));
 vi.mock("@/server/auth/require_authenticated_user",()=>({
  requireAuthenticatedUser:async()=>({workspace:{id:w},user:{id:"reviewer"}}),
@@ -50,6 +55,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   engine=new PGlite();
   await engine.exec(readFileSync("prisma/migrations/0001_verification/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0002_evaluations/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0003_evaluation_authority/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values ($1,'org',true),($2,'other',false)",[w,foreign]);
@@ -215,6 +221,11 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
     expect(run).toContain(request.operation);
     expect(run).toContain("First failed case");
     expect(run).toContain(request.subject_revision);
+    expect(injected.membership).toHaveBeenCalledWith({},w,"reviewer");
+    injected.membership.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    await expect(Overview()).rejects.toThrow(/404/);
+    await expect(Suite({params:Promise.resolve({slug:"release"}),searchParams:Promise.resolve({})})).rejects.toThrow(/404/);
+    await expect(Run({params:Promise.resolve({runId:a.data.run_id})})).rejects.toThrow(/404/);
    } finally {vi.unstubAllEnvs()}
    await expect(review.suite("release","-1")).rejects.toThrow();
    await expect(new EvaluationReview(db,foreign).run(a.data.run_id)).rejects.toThrow();
@@ -255,12 +266,36 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    const suite={slug:"mcp",name:"MCP",cases:[{key:"build",must:true,expected:"ok"}],expected_revision:0};
    expect((await call(verify,"create_eval_suite",suite)).error.code).toBe(-32601);
    const pub=(await call(publish,"create_eval_suite",suite)).result.structuredContent;
-   const args={operation:randomUUID(),suite:suite.slug,suite_digest:pub.suite_digest,subject_revision:contract.revision,urn:contract.task,output:"ok"};
+   const args={require_receipt:true,operation:randomUUID(),suite:suite.slug,suite_digest:pub.suite_digest,subject_revision:contract.revision,urn:contract.task,output:"ok"};
    expect((await call(publish,"verify",args)).error.code).toBe(-32601);
+   const keys=generateKeyPairSync("ed25519");
+   const publicKey=keys.publicKey.export({format:"pem",type:"spki"}).toString();
+   const privateKey=keys.privateKey.export({format:"pem",type:"pkcs8"}).toString();
+   const pins={publicKey,kid:"test1",iss:"poggle",aud:"pipes",environment:"test",organization:"org",
+    actor:"writer",client_id:"runner",workspace:w,operation:args.operation,subject:args.urn,
+    subject_revision:args.subject_revision,suite_digest:pub.suite_digest};
+   for(const field of ["PRIVATE_KEY","KID","ISSUER","AUDIENCE","ENVIRONMENT"])
+    vi.stubEnv("POGGLE_RECEIPT_"+field,undefined);
+   expect((await call(verify,"verify",args)).error.code).toBe(-32603);
+   vi.stubEnv("POGGLE_RECEIPT_KID",pins.kid);
+   const unprotected={...args,require_receipt:undefined};
+   expect((await call(verify,"verify",unprotected)).error.code).toBe(-32603);
+   vi.stubEnv("POGGLE_RECEIPT_ISSUER",pins.iss);
+   vi.stubEnv("POGGLE_RECEIPT_AUDIENCE",pins.aud);
+   vi.stubEnv("POGGLE_RECEIPT_ENVIRONMENT",pins.environment);
+   vi.stubEnv("POGGLE_RECEIPT_PRIVATE_KEY","malformed");
+   expect((await call(verify,"verify",args)).error.code).toBe(-32603);
+   expect((await engine.query("select * from poggle.eval_decisions where operation=$1",[args.operation])).rows).toHaveLength(0);
+   vi.stubEnv("POGGLE_RECEIPT_PRIVATE_KEY",privateKey);
    const first=(await call(verify,"verify",args)).result.structuredContent;
    expect(first).toMatchObject({verdict:"pass",gate_verdict:"go",operation:args.operation});
+   expect((await verifyReceipt(first,pins)).decision.run_id).toBe(first.run_id);
+   // Retries must recover the exact receipt even when the signer is offline.
+   vi.stubEnv("POGGLE_RECEIPT_PRIVATE_KEY",undefined);
    const replay=await fetch(base+"v1/verify",{method:"POST",headers:{authorization:verify,"x-poggle-workspace":w},body:JSON.stringify(args)});
-   expect((await replay.json()).data).toEqual(first);
+   const retry=(await replay.json()).data;
+   expect(retry).toEqual(first);
+   expect((await verifyReceipt(retry,pins)).decision.verdict).toEqual("pass");
    const byRun=await fetch(base+"v1/verifications/"+first.run_id,{headers:{authorization:verify,"x-poggle-workspace":w}});
    expect((await byRun.json()).data).toEqual(first);
    const review=new EvaluationReview(db,w);
@@ -272,8 +307,73 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    expect((await call(verify,"verify",{...args,output:"different"})).error.code).toBe(-32009);
    await engine.query("update poggle.api_tokens set revoked_at=now() where client_id='runner'");
    expect((await rpc(verify,"tools/list")).status).toBe(401);
-  } finally {server.closeAllConnections();server.close()}
+  } finally {vi.unstubAllEnvs();server.closeAllConnections();server.close()}
  },20000);
+ it("restricts the final grant check and rolls back publication on revocation",async()=>{
+  const secret=randomBytes(32).toString("base64url"), digest=tokenDigest(secret);
+  await engine.query("insert into poggle.api_tokens(workspace_id,digest,actor,client_id,scopes,expires_at) values($1,$2,'writer','editor',array['evals:publish'],now()+interval '1 hour')",[w,digest]);
+  const grant=(tenant:string,scope:string)=>scoped(db,tenant,async sql=>
+    (await sql.query<{ok:boolean}>("select poggle.evaluation_granted($1,$2,'writer','editor',$3,'org') as ok",[w,digest,scope])).rows[0].ok);
+  expect(await grant(w,"evals:publish")).toBe(true);
+  expect(await grant(foreign,"evals:publish")).toBe(false);
+  expect(await grant(w,"evals:verify")).toBe(false);
+  await expect(scoped(db,w,sql=>sql.query("update poggle.api_tokens set revoked_at=null where digest=$1",[digest]))).rejects.toThrow();
+  let transactions=0;
+  const race:Database={transaction:async run=>{
+    if(++transactions===2)
+      await engine.query("update poggle.api_tokens set revoked_at=clock_timestamp() where digest=$1",[digest]);
+    return db.transaction(run);
+  }};
+  const response=await evaluationApi(race,new Request("http://local.invalid/",{
+    method:"POST",headers:{authorization:"Bearer pgl_"+w+"."+secret,"x-poggle-workspace":w},
+    body:JSON.stringify({slug:"unauthorized",name:"Test",expected_revision:0,cases:[{key:"a",expected:"ok"}]})
+  }),true);
+  expect(response.status).toBe(401);
+  expect((await engine.query("select id from poggle.eval_revisions where slug='unauthorized'")).rows).toHaveLength(0);
+ });
+ it.each(["HTTP","MCP"])("refuses %s if authority is withdrawn between grading and commit",async transport=>{
+  const key=async(scope:string)=>{
+   const secret=randomBytes(32).toString("base64url");
+   await engine.query("insert into poggle.api_tokens(workspace_id,digest,actor,client_id,scopes,expires_at) values($1,$2,'writer','race',array[$3::text],now()+interval '1 hour')",[w,tokenDigest(secret),scope]);
+   return {header:"Bearer pgl_"+w+"."+secret,digest:tokenDigest(secret)};
+  };
+  const publisher=await key("evals:publish");
+  const post=(auth:string,body:unknown)=>new Request("http://local.invalid/",{
+   method:"POST",headers:{authorization:auth,"x-poggle-workspace":w},body:JSON.stringify(body)
+  });
+  const slug="race"+transport.toLowerCase();
+  const pub=await evaluationApi(db,post(publisher.header,{
+   slug,name:"Race",expected_revision:0,cases:[{key:"build",must:true,expected:"ok"}]
+  }),true);
+  const suite_digest=(await pub.json()).data.suite_digest;
+  for (const change of ["revoked_at=clock_timestamp()","expires_at=clock_timestamp()",
+   "scopes=array['records:read']","actor='other'","client_id='new'","organization"]) {
+   const credential=await key("evals:verify");
+   const args={operation:randomUUID(),suite:slug,suite_digest,subject_revision:contract.revision,urn:contract.task,output:"ok"};
+   const before=(await engine.query("select id from poggle.outbox")).rows.length;
+   let read=false,changed=false;
+   const race:Database={transaction:async run=>{
+    if(read&&!changed) {
+     if(change==="organization") await engine.query("update poggle.workspaces set organization='changed' where workspace_id=$1",[w]);
+     else await engine.query("update poggle.api_tokens set "+change+" where workspace_id=$1 and digest=$2",[w,credential.digest]);
+     changed=true;
+    }
+    return db.transaction(tx=>run({query:async <T>(statement:string,values?:unknown[])=>{
+     const r=await tx.query<T>(statement,values);
+     if(statement.includes("FROM poggle.eval_revisions"))read=true;
+     return r;
+    }}));
+   }};
+   const response=transport==="HTTP"
+    ? await evaluationApi(race,post(credential.header,args),false)
+    : await evaluationMcp(race,post(credential.header,{id:1,jsonrpc:"2.0",method:"tools/call",params:{name:"verify",arguments:args}}));
+   if(change==="organization") await engine.query("update poggle.workspaces set organization='org' where workspace_id=$1",[w]);
+   expect(changed).toBe(true);
+   expect(response.status).toBe(401);
+   expect((await engine.query("select * from poggle.eval_decisions where operation=$1",[args.operation])).rows).toHaveLength(0);
+   expect((await engine.query("select id from poggle.outbox")).rows).toHaveLength(before);
+  }
+ });
  it("native API authenticates only scoped unexpired credentials and rejects wrong destination",async()=>{
   expect(await authenticate(db,token,"records:read")).toEqual(actor);
   expect(await authenticate(db,token.replace(w,foreign),"records:read")).toBeNull();

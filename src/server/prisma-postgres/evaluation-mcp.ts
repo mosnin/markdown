@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RecordConflict } from "@/lib/records";
-import { authenticatePrincipal } from "./auth";
+import { authenticatePrincipal, AuthorizationExpired } from "./auth";
 import type { Database } from "./db";
 import { readEvaluationJson } from "./evaluation-api";
 import { Evaluations, EvaluationMissing, InvalidEvaluation, publication, submission } from "./evaluations";
@@ -57,7 +57,7 @@ export async function evaluationMcp(db:Database, req:Request):Promise<Response> 
     const name=body.params?.name;
     if(!available.some(t=>t.name===name)) return error(-32601,"Tool unavailable");
     const args=body.params?.arguments??{};
-    const service=new Evaluations(db);
+    const service=new Evaluations(db,identity.digest,identity.organization);
     let result:unknown;
     switch(name) {
       case "list_eval_suites":
@@ -76,6 +76,7 @@ export async function evaluationMcp(db:Database, req:Request):Promise<Response> 
     }
     return respond({result:{structuredContent:result,content:[{type:"text",text:JSON.stringify(result)}]}});
   } catch (e) {
+    if(e instanceof AuthorizationExpired) return error(-32001,"Evaluation credential required",401);
     if(e instanceof SyntaxError) return error(-32700,"Invalid JSON");
     if(e instanceof z.ZodError || e instanceof InvalidEvaluation) return error(-32602,"Invalid evaluation input");
     if(e instanceof RecordConflict) return error(-32009,"Revision or operation conflict");

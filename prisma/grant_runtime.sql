@@ -9,3 +9,4 @@ GRANT SELECT,INSERT ON poggle.context_records,poggle.context_items TO poggle_run
 GRANT UPDATE(drift_status,consistent,stale,contradicted,missing,unchecked,checked_at,drifted_at,drift_snapshot) ON poggle.context_records TO poggle_runtime;
 GRANT UPDATE(result,detail,evidence) ON poggle.context_items TO poggle_runtime;
 GRANT SELECT,INSERT ON poggle.eval_revisions,poggle.eval_decisions TO poggle_runtime;
+GRANT EXECUTE ON FUNCTION poggle.evaluation_granted(uuid,text,text,text,text,text) TO poggle_runtime;

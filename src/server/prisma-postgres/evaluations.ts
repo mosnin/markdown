@@ -1,10 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { OBJECT_URN_PATTERN } from "@/lib/contracts/object_urn";
+import { signDecision } from "./evaluation-signing";
+import { evaluationHash as hash } from "@/lib/evals/receipt";
 import { parseGrader } from "@/lib/evals/graders";
 import { OPERATE_VERDICT, runSuite } from "@/lib/evals/verdict";
 import { RecordConflict } from "@/lib/records";
 import { scoped, type Database, type SqlSession } from "./db";
+import { AuthorizationExpired } from "./auth";
 import { notice, type Actor } from "./verification";
 
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/);
@@ -21,6 +24,7 @@ const definition = z.strictObject({
 });
 export const publication = definition.extend({ expected_revision: z.number().int().min(0).max(2147483646) });
 export const submission = z.strictObject({
+  require_receipt: z.literal(true).optional(),
   operation: z.uuid(), suite: slug, suite_digest: digest, subject_revision: digest,
   urn: z.string().max(256).regex(OBJECT_URN_PATTERN),
   output: z.unknown().optional(), outputs: z.record(z.string(), z.unknown()).optional(),
@@ -28,14 +32,6 @@ export const submission = z.strictObject({
 
 export class InvalidEvaluation extends Error {}
 export class EvaluationMissing extends Error {}
-
-// Object order may change on the JSONB round trip. Array order is significant.
-function hash(value: unknown) {
-  return createHash("sha256").update(JSON.stringify(value, (_, v) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.keys(v).sort().map(k => [k,v[k]])) : v
-  )).digest("hex");
-}
 
 function compile(suite: z.infer<typeof definition>) {
   const seen = new Set<string>();
@@ -64,10 +60,23 @@ async function prior(sql:SqlSession, actor:Actor, operation:string) {
 }
 
 export class Evaluations {
-  constructor(private db: Database) {}
+  constructor(private db: Database, private tokenHash: string, private organization: string) {}
+
+  private authorized<T>(actor:Actor, scope:"evals:publish"|"evals:verify",
+    work:(sql:SqlSession)=>Promise<T>, write=false) {
+    return scoped(this.db,actor.workspaceId,async sql => {
+      const result = await work(sql);
+      // Check last, even on replay. A denial rolls back the decision and notice.
+      const grant = await sql.query<{allowed:boolean}>(
+        "SELECT poggle.evaluation_granted($1,$2,$3,$4,$5,$6) AS allowed",
+        [actor.workspaceId,this.tokenHash,actor.userId,actor.clientId,scope,this.organization]);
+      if (grant.rows[0]?.allowed !== true) throw new AuthorizationExpired();
+      return result;
+    },write);
+  }
 
   async list(actor:Actor) {
-    return scoped(this.db,actor.workspaceId,async sql => (await sql.query(
+    return this.authorized(actor,"evals:verify",async sql => (await sql.query(
       `SELECT DISTINCT ON (slug) id,slug,revision,digest AS suite_digest,case_count,
        definition->>'name' AS name FROM poggle.eval_revisions
        WHERE workspace_id=$1 ORDER BY slug,revision DESC LIMIT 500`, [actor.workspaceId])).rows);
@@ -77,7 +86,7 @@ export class Evaluations {
     const {expected_revision, ...suite} = publication.parse(raw);
     compile(suite);
     const w = actor.workspaceId;
-    return scoped(this.db,w,async sql => {
+    return this.authorized(actor,"evals:publish",async sql => {
       const current = await latest(sql,w,suite.slug);
       if ((current?.revision ?? 0) !== expected_revision) throw new RecordConflict();
       const revision = expected_revision + 1;
@@ -94,7 +103,7 @@ export class Evaluations {
 
   async lookup(actor:Actor, operation:string) {
     z.uuid().parse(operation);
-    return scoped(this.db,actor.workspaceId,async sql => {
+    return this.authorized(actor,"evals:verify",async sql => {
       const row = await prior(sql,actor,operation);
       if (!row) throw new EvaluationMissing();
       return row.result;
@@ -103,7 +112,7 @@ export class Evaluations {
 
   async byRun(actor:Actor, runId:string) {
     z.uuid().parse(runId);
-    return scoped(this.db,actor.workspaceId,async sql => {
+    return this.authorized(actor,"evals:verify",async sql => {
       const row = (await sql.query<{result:unknown}>(
         "SELECT result FROM poggle.eval_decisions WHERE workspace_id=$1 AND run_id=$2 AND actor=$3 AND client_id=$4",
         [actor.workspaceId,runId,actor.userId,actor.clientId])).rows[0];
@@ -121,7 +130,7 @@ export class Evaluations {
       if (saved && saved.fingerprint !== fingerprint) throw new RecordConflict();
       return saved;
     };
-    const initial = await scoped(this.db,w,async sql => {
+    const initial = await this.authorized(actor,"evals:verify",async sql => {
       const saved = await read(sql);
       if (saved) return { saved };
       const row = await latest(sql,w,input.suite);
@@ -141,7 +150,7 @@ export class Evaluations {
       baselinePassRate:suite.baseline_pass_rate,
     });
     if (evidence.length !== row.case_count) throw new InvalidEvaluation();
-    const result = {
+    const decision = {
       workspace:w, operation:input.operation, run_id:randomUUID(), subject:input.urn,
       subject_revision:input.subject_revision, suite_digest:row.digest,
       suite:{ id:row.id, name:suite.name, slug:suite.slug, revision:row.revision },
@@ -151,10 +160,13 @@ export class Evaluations {
       regressed:summary.regressed, reasons:summary.reasons,
       evidence:evidence.map(({key,result,detail,must,grader})=>({case:key,result,detail,must,grader})),
     };
-    return scoped(this.db,w,async sql => {
+    return this.authorized(actor,"evals:verify",async sql => {
       const saved = await read(sql);
       if (saved) return saved.result;
       if ((await latest(sql,w,input.suite))?.id !== row.id) throw new RecordConflict();
+      const signed = {...decision,suite:{...decision.suite,pass_threshold:suite.pass_threshold}};
+      const receipt = await signDecision(this.organization,actor,signed,input.require_receipt);
+      const result = receipt ? {...signed,receipt} : decision;
       await sql.query(
         `INSERT INTO poggle.eval_decisions
          (workspace_id,operation,run_id,suite_id,actor,client_id,fingerprint,result)

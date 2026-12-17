@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 import { RecordConflict } from "@/lib/records";
-import { authenticate } from "./auth";
+import { authenticatePrincipal, AuthorizationExpired } from "./auth";
 import { type Database } from "./db";
 import { Evaluations, EvaluationMissing, InvalidEvaluation } from "./evaluations";
 
@@ -25,11 +25,13 @@ export async function readEvaluationJson(req: Request) {
 
 export async function evaluationApi(db:Database, req:Request, publish:boolean, runId?:string) {
   try {
-    const actor = await authenticate(db, req.headers.get("authorization"), publish && req.method === "POST" ? "evals:publish" : "evals:verify");
-    if (!actor) return reply(401,{error_code:"unauthorized"});
+    const identity = await authenticatePrincipal(db, req.headers.get("authorization"));
+    const scope = publish && req.method === "POST" ? "evals:publish" : "evals:verify";
+    if (!identity?.scopes.includes(scope)) return reply(401,{error_code:"unauthorized"});
+    const { actor } = identity;
     if (req.headers.get("x-poggle-workspace") !== actor.workspaceId)
       return reply(400,{error_code:"workspace_mismatch"});
-    const service = new Evaluations(db);
+    const service = new Evaluations(db,identity.digest,identity.organization);
     const query = new URL(req.url).searchParams;
     if (runId !== undefined && !publish && req.method === "GET" && !query.size)
       return reply(200,{data:await service.byRun(actor,runId)});
@@ -42,6 +44,7 @@ export async function evaluationApi(db:Database, req:Request, publish:boolean, r
     return publish ? reply(201,{data:await service.publish(actor,input)})
       : reply(200,{data:await service.verify(actor,input)});
   } catch (error) {
+    if (error instanceof AuthorizationExpired) return reply(401,{error_code:"unauthorized"});
     if (error instanceof RecordConflict) return reply(409,{error_code:"revision_or_operation_conflict"});
     if (error instanceof EvaluationMissing) return reply(404,{error_code:"not_found"});
     if (error instanceof ZodError || error instanceof InvalidEvaluation || error instanceof SyntaxError)

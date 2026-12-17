@@ -1,3 +1,4 @@
+import { withCurrentMembership } from "@/server/auth/get_request_context";
 import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
 import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
@@ -19,7 +20,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
   const { runId } = await params;
   const ctx = await requireAuthenticatedUser();
   const { run, suite, results } = await (usePrismaVerification()
-    ? new EvaluationReview(prismaDatabase(),ctx.workspace.id).run(runId)
+    ? withCurrentMembership(ctx, new EvaluationReview(prismaDatabase(),ctx.workspace.id).run(runId))
     : getRunDetail(
     createAdminClient(),
     { workspaceId: ctx.workspace.id, userId: ctx.user.id, clientId: null },

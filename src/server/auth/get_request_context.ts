@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { getWorkspaceRole } from "@/server/repositories/workspace_membership_repository";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { type User } from "@supabase/supabase-js";
@@ -159,3 +161,14 @@ async function resolveRequestContext(): Promise<RequestContext> {
  * same pattern applied to repository reads.
  */
 export const getRequestContext = cache(resolveRequestContext);
+
+/** Recheck the exact membership after a sensitive read. Never bootstrap or
+ * choose a replacement workspace when access disappears during the render. */
+export async function withCurrentMembership<T>(
+  ctx: {workspace:{id:string}; user:{id:string}}, pending: Promise<T>,
+): Promise<T> {
+  const result = await pending;
+  const role = await getWorkspaceRole(await createClient(), ctx.workspace.id, ctx.user.id);
+  if (!role) notFound();
+  return result;
+}

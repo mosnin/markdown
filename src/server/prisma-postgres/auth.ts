@@ -21,8 +21,16 @@ export async function authenticatePrincipal(db:Database,header:string|null) {
   // A nonexistent workspace and an invalid token produce the same response.
   try {
     return await scoped(db,w,async sql=>{
-      const t=(await sql.query<{actor:string;client_id:string;scopes:string[]}>("select actor,client_id,scopes from poggle.api_tokens where workspace_id=$1 and digest=$2 and revoked_at is null and expires_at>now()",[w,tokenDigest(match[2])])).rows[0];
-      return t ? {actor:{workspaceId:w,userId:t.actor,clientId:t.client_id},scopes:t.scopes} : null;
+      const digest=tokenDigest(match[2]);
+      const t=(await sql.query<{actor:string;client_id:string;scopes:string[];organization:string}>(
+        `SELECT actor,client_id,scopes,organization FROM poggle.api_tokens
+         JOIN poggle.workspaces USING (workspace_id)
+         WHERE workspace_id=$1 AND digest=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()`,
+        [w,digest])).rows[0];
+      return t ? {digest,organization:t.organization,scopes:t.scopes,
+        actor:{workspaceId:w,userId:t.actor,clientId:t.client_id}} : null;
     });
   }catch{return null}
 }
+
+export class AuthorizationExpired extends Error {}

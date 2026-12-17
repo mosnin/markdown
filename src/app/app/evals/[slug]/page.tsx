@@ -1,3 +1,4 @@
+import { withCurrentMembership } from "@/server/auth/get_request_context";
 import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
 import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
@@ -28,7 +29,7 @@ export default async function SuitePage({ params, searchParams }: { params: Prom
   const {revision} = await searchParams;
   if (Array.isArray(revision) || (revision !== undefined && !usePrismaVerification())) notFound();
   const detail = await (usePrismaVerification()
-    ? new EvaluationReview(prismaDatabase(),ctx.workspace.id).suite(slug,revision)
+    ? withCurrentMembership(ctx, new EvaluationReview(prismaDatabase(),ctx.workspace.id).suite(slug,revision))
     : getSuiteDetail(
     createAdminClient(),
     { workspaceId: ctx.workspace.id, userId: ctx.user.id, clientId: null },
