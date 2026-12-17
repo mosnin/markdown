@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 const unresolved = {
   evidence_conflict: "Zero pending does not resolve this conflict. Unrelated delivery cannot clear it. Preserve both versions and the marker. Stop writers. Verify the original session and evidence before running poggle retry to check saved receipts. Keep unresolved differences for review.",
   conflict: "The conflict is unresolved. Check the original account and session. Recover any missing events before retrying.",
-  access: "The access refusal is unresolved. Check the original session and recover any missing events before retrying.",
+  access: "The access refusal is unresolved. Independent delivery does not clear it. Check the original session and recover any missing events before retrying.",
   destination: "The destination refusal is unresolved. Verify the original destination and recover any missing events before retrying.",
 };
 

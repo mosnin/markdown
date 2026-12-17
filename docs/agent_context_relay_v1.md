@@ -691,6 +691,14 @@ destination marker. A plain 409 saves an identity conflict marker. Each
 uses remote.v2 to seal the event IDs and content fingerprints. Editing a
 refused row cannot bypass a known session mismatch. If an older scoped
 marker has no ID list, restore the original session before any retry.
+When a refusal precedes the first session, an independent receipt can
+establish that session without clearing the refusal. Publish the newly
+sealed hold before retiring the original or advancing the session cache.
+Only this replacement uses rebind.*.tmp staging. If interrupted, preserve
+all files, verify the original scope and retry the unchanged queue. A
+surviving staging file alone cannot prove delivery. Ordinary hold.*
+orphans still require review.
+
 Keep edits separate. A matching ID alone cannot clear a refusal. An unverified receipt or an
 explicit evidence_unknown error also preserves the exact submitted events.
 A local cleanup failure after a matched receipt binds the submitted events

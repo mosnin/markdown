@@ -159,8 +159,8 @@ function loadConfig(cwd) {
 
 // Capture the destination once per invocation. A late acknowledgement can
 // update only that session, even if another hook has since become active.
-function writeLocalJson(file, value, exclusive = false) {
-  const temp = file + "." + randomUUID() + ".tmp";
+function writeLocalJson(file, value, exclusive = false, stagingBase = file) {
+  const temp = stagingBase + "." + randomUUID() + ".tmp";
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   try {
     fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flag: "wx" });
@@ -873,7 +873,7 @@ function reconcileDispatches(config, files, session, refusals) {
   }
 }
 
-function writeRefusal(config, reason, kind, sessionId, tags, ids) {
+function writeRefusal(config, reason, kind, sessionId, tags, ids, rebind = false) {
   const name = "hold." + randomUUID() + ".json";
   const marker = { reason };
   if (kind) {
@@ -881,7 +881,11 @@ function writeRefusal(config, reason, kind, sessionId, tags, ids) {
     if (ids) marker.ids = ids;
     marker.seal = refusalSeal(config, name, marker);
   }
-  writeLocalJson(path.join(config.stateDir, name), marker, true);
+  // Only a rebind has an existing hold that survives until publication.
+  // Its staging file must not become an orphan hold if either link survives
+  // a crash. Ordinary hold temporaries still require reconciliation.
+  const staging = rebind ? path.join(config.stateDir, "rebind") : undefined;
+  writeLocalJson(path.join(config.stateDir, name), marker, true, staging);
 }
 
 function persistRefusal(config, reason, payload, previous = []) {
@@ -1359,7 +1363,7 @@ async function sendEvents(config, externalId, events, sessionExtra = {}, manual 
         for (const { binding, reason, ref } of snapshot.refusals) {
           if (binding?.kind !== "remote.v2" || binding.session_id !== null) continue;
           if (canProveClearance && binding.tags.every(tag => covered.has(tag))) continue;
-          writeRefusal(config, reason, binding.kind, acknowledgedSessionId, binding.tags, binding.ids);
+          writeRefusal(config, reason, binding.kind, acknowledgedSessionId, binding.tags, binding.ids, true);
           clearMatchingRefusals(config, [ref]);
         }
       } catch {
@@ -2610,7 +2614,7 @@ function cmdStatus(config, jsonVersion, bindingError) {
       ...(reason === "no_session" ? ["Check the original checkout, account and session."]
         : snapshot.error ? ["Preserve this queue. Restore its original files before retrying."] : []),
       ...(reason === "access" && pending === 0
-        ? ["The access refusal is unresolved. Check the original session and recover any missing events before retrying."] : []),
+        ? ["The access refusal is unresolved. Independent delivery does not clear it. Check the original session and recover any missing events before retrying."] : []),
       ...(reason === "conflict" && pending === 0
         ? ["The conflict is unresolved. Check the original account and session. Recover any missing events before retrying."] : []),
       ...(reason === "destination" && pending === 0

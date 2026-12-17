@@ -72,7 +72,7 @@ async function fixture() {
   };
   const url = await receiver();
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-  async function invoke(args: string[], opts: Record<string, string> = {}, input = {}, stdoutOnly = false) {
+  async function invoke(args: string[], opts: Record<string, string> = {}, input = {}, stdoutOnly = false, expectKill = false) {
     const child = spawn(process.execPath, [join(process.cwd(), "cli/poggle.mjs"), ...args], {
       cwd: dir, timeout: 7500, env: {
         NODE_ENV: "test", PATH: process.env.PATH, HOME: dir, POGGLE_API_URL: url,
@@ -84,8 +84,9 @@ async function fixture() {
     child.stdout.on("data", b => { output += b; });
     child.stderr.on("data", b => { diagnostic += b; });
     child.stdin.end(JSON.stringify(input));
-    const [code] = await once(child, "close");
-    expect(code).toBe(0);
+    const [code, signal] = await once(child, "close");
+    if (expectKill) expect(signal).toBe("SIGKILL");
+    else expect(code).toBe(0);
     return stdoutOnly ? output : output + diagnostic;
   }
   return {
@@ -95,6 +96,7 @@ async function fixture() {
     close: () => invoke(["end"]),
     status: (...args: string[]) => invoke(["status", ...args]),
     report: async (args: string[] = [], opts: Record<string, string> = {}) => JSON.parse(await invoke(["status", "--json-v2", ...args], opts)),
+    interruptRetry: (hook: string, side: string) => invoke(["retry"], { NODE_OPTIONS: `--require="${hook}"`, CUT: side }, {}, false, true),
     retryWith: async (opts: Record<string, string>) => JSON.parse(await invoke(["retry", "--json-v2"], opts, {}, true)),
     retry: async (...args: string[]) => JSON.parse(await invoke(["retry", "--json-v2", ...args], {}, {}, true)),
     replayPrevious: () => { stale = true; },
@@ -912,5 +914,37 @@ it("pins a first refusal to the session learned from an independent receipt", as
   writeFileSync(cache, session);
   writeFileSync(file, original);
   expect(await f.retry()).toMatchObject({state:"empty",pending:0});
+  expect(f.effects.size).toBe(2);
+});
+
+it.each(["before", "after"])("recovers %s publication of a learned session", async side => {
+  const f = await fixture();
+  f.connect();
+  await f.log("deny 403 first");
+  const entries = readdirSync(join(f.dir, ".poggle"), { recursive: true, withFileTypes: true });
+  const row = entries.find(e => e.parentPath.endsWith("/spool") && e.name.endsWith(".json"))!;
+  const file = join(row.parentPath, row.name);
+  const parked = join(f.dir, "parked");
+  renameSync(file, parked);
+  await f.log("independent");
+  const hook = join(f.dir, "interrupt.cjs");
+  writeFileSync(hook, `
+    const fs = require("node:fs"), link = fs.linkSync;
+    fs.linkSync = (src, dst) => {
+      if (!require("node:path").basename(dst).startsWith("hold.")) return link(src, dst);
+      if (process.env.CUT === "after") link(src, dst);
+      process.kill(process.pid, "SIGKILL");
+    };
+  `);
+  await f.interruptRetry(hook, side);
+  expect(f.effects.size).toBe(1);
+  expect(await f.retry()).toMatchObject({ state: "access", pending: 0 });
+  expect(f.calls[2].keys).toEqual(f.calls[1].keys);
+  expect(f.effects.size).toBe(1);
+  renameSync(parked, file);
+  expect(await f.retry()).toMatchObject({ state: "empty", pending: 0 });
+  expect(f.calls[3].keys).toEqual(f.calls[0].keys);
+  await f.retry();
+  expect(f.calls).toHaveLength(4);
   expect(f.effects.size).toBe(2);
 });
