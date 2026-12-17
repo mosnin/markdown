@@ -1,3 +1,4 @@
+import type { SubmissionSource } from "./submission-origin";
 import { ZodError } from "zod";
 import { RecordConflict } from "@/lib/records";
 import { authenticatePrincipal, AuthorizationExpired } from "./auth";
@@ -23,7 +24,7 @@ export async function readEvaluationJson(req: Request) {
   return JSON.parse(Buffer.concat(parts).toString("utf8"));
 }
 
-export async function evaluationApi(db:Database, req:Request, publish:boolean, runId?:string) {
+export async function evaluationApi(db:Database, req:Request, publish:boolean, runId?:string, source?:SubmissionSource) {
   try {
     const identity = await authenticatePrincipal(db, req.headers.get("authorization"));
     const scope = publish && req.method === "POST" ? "evals:publish" : "evals:verify";
@@ -31,7 +32,7 @@ export async function evaluationApi(db:Database, req:Request, publish:boolean, r
     const { actor } = identity;
     if (req.headers.get("x-poggle-workspace") !== actor.workspaceId)
       return reply(400,{error_code:"workspace_mismatch"});
-    const service = new Evaluations(db,identity.digest,identity.organization);
+    const service = new Evaluations(db,identity.digest,identity.organization,source);
     const query = new URL(req.url).searchParams;
     if (runId !== undefined && !publish && req.method === "GET" && !query.size)
       return reply(200,{data:await service.byRun(actor,runId)});

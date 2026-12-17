@@ -58,6 +58,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0002_evaluations/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0003_evaluation_authority/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0004_evaluation_reviews/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0005_submission_origin/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
@@ -248,7 +249,11 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   };
   const publish=await key("evals:publish","publisher"), verify=await key("evals:verify","runner");
   const other=await key("evals:verify","other");
-  const server=verificationServer(db);
+  const server=verificationServer(db,async (_sql,target)=>({
+      ...target,installation:"pilot",submitterGrant:"worker",contributors:[],contributorsComplete:true,
+      submittedBy:{workspace:target.workspace,organization:target.organization,installation:"pilot",
+        principal:target.actor,ancestors:[],lineageComplete:true},
+    }));
   await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
   try {
    const addr=server.address();if(!addr||typeof addr==="string")throw Error("listen");
@@ -328,6 +333,24 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
     ],
    };
    const inspect=()=>inspectReview(db,reviewer,"approve",async()=>facts);
+   const original=(await engine.query(
+     "select submission_origin from poggle.eval_decisions where run_id=$1",[first.run_id])).rows[0];
+   expect(original.submission_origin).toMatchObject({version:1,binding:{runId:first.run_id,
+     submitterTokenDigest:facts.submitterTokenDigest},history:{submittedBy:["writer"],contributors:[]}});
+   for (const view of [first,retry,await review.run(first.run_id)]) {
+     expect(JSON.stringify(view)).not.toContain(facts.submitterTokenDigest);
+     expect(JSON.stringify(view)).not.toContain("submission_origin");
+   }
+   const replacement=await key("evals:verify","runner");
+   expect((await call(replacement,"verify",args)).result.structuredContent).toEqual(first);
+   expect(await inspectReview(db,reviewer,"approve",async()=>({
+     ...facts,submitterTokenDigest:tokenDigest(replacement.split(".")[1]),
+   }))).toBe("unconfirmed");
+   expect(await inspectReview(db,reviewer,"reject",async()=>({
+     ...facts,contributors:[facts.submittedBy],
+   }))).toBe("unconfirmed");
+   await expect(scoped(db,w,sql=>sql.query(
+     "update poggle.eval_decisions set submission_origin=null where run_id=$1",[first.run_id]))).rejects.toThrow();
    expect(await inspect()).toBe("eligible");
    expect(await inspectReview(db,reviewer,"reject",async()=>({
     ...facts,submitterTokenDigest:"0".repeat(64),
@@ -343,6 +366,10 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    const source:ReviewSource={read:async()=>({revision:"policy1",facts})};
    const countReviews=async()=>Number((await engine.query(
      "select count(*) n from poggle.eval_reviews where run_id=$1",[first.run_id])).rows[0].n);
+   const substituted:ReviewSource={read:async()=>({revision:"policy1",facts:{
+     ...facts,submitterTokenDigest:tokenDigest(replacement.split(".")[1]),
+   }})};
+   expect(await recordReview(writer,reviewer,input,substituted)).toBe("unconfirmed");
    expect(await recordReview(db,reviewer,input,source)).toBe("unconfirmed");
    expect(await countReviews()).toBe(0);
    let staged=false;

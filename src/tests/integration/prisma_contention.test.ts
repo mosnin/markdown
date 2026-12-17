@@ -57,7 +57,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     await owner.query("create role migrator; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
     await owner.query("alter role runner password '" + local.password + "'");
     await owner.query("grant create on database postgres to migrator; set role migrator");
-    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews"])
+    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin"])
       await owner.query(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
@@ -81,7 +81,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     ["update(title)", "record_entries"], ["delete", "assurance_events"],
     ["insert", "eval_reviews"], ["select(reason)", "eval_reviews"],
     ["update(reason)", "eval_reviews"], ["delete", "eval_reviews"],
-    ["update(result)", "eval_decisions"], ["truncate", "eval_revisions"],
+    ["update(submission_origin)", "eval_decisions"], ["update(result)", "eval_decisions"], ["truncate", "eval_revisions"],
   ])("refuses inherited %s on %s before application work", async (grant, table) => {
     const access = grant + " on poggle." + table;
     await owner.query("grant " + access + " to poggle_runtime");
@@ -155,7 +155,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     const verifier = await key("evals:verify");
     const keys = generateKeyPairSync("ed25519");
     const publicKey = keys.publicKey.export({type:"spki",format:"pem"}).toString();
-    const server = verificationServer(db);
+    const server = verificationServer(db,async (_sql,target)=>({
+      ...target,installation:"pilot",submitterGrant:"submit",contributors:[],contributorsComplete:true,
+      submittedBy:{workspace:target.workspace,organization:target.organization,installation:"pilot",
+        principal:target.actor,ancestors:[],lineageComplete:true},
+    }));
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     try {
       const address = server.address();

@@ -1,3 +1,4 @@
+import { confirmOrigin } from "./submission-origin";
 import { z } from "zod";
 import { evaluationHash } from "@/lib/evals/receipt";
 import { reviewEligibility, type ReviewBinding, type ReviewState } from "@/lib/evals/review-eligibility";
@@ -28,7 +29,7 @@ export type ReviewFacts = Omit<ReviewState,"submitter"|"reviewer"|"now"|"suiteDi
   submitterTokenDigest:string;
 };
 export type ReviewerSession = ReviewBinding & { grantId:string; clientId:string };
-type Stored = {run_id:string; result:unknown; suite_id:string; reviewed:boolean};
+type Stored = {submission_origin:unknown; run_id:string; result:unknown; suite_id:string; reviewed:boolean};
 type Current = {organization:string; digest:string; observed_at:number};
 
 function key(value:unknown) {
@@ -123,7 +124,7 @@ async function assessReview(
 ) {
   const { workspace, operation, actor, client_id, organization } = binding.pins;
   const saved = await sql.query<Stored>(
-    `SELECT run_id,result,suite_id, EXISTS (
+    `SELECT run_id,result,suite_id,submission_origin, EXISTS (
        SELECT 1 FROM poggle.eval_reviews r WHERE r.workspace_id=d.workspace_id AND r.run_id=d.run_id
      ) AS reviewed FROM poggle.eval_decisions d
      WHERE workspace_id=$1 AND operation=$2 AND actor=$3 AND client_id=$4`,
@@ -136,6 +137,11 @@ async function assessReview(
         facts.installation !== binding.installation || facts.runId !== row.run_id ||
         facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
         !/^[a-f0-9]{64}$/.test(facts.submitterTokenDigest)) throw Error("Wrong review context");
+    confirmOrigin(row.submission_origin,{
+      organization, workspace, actor, clientId:client_id, operation, runId:row.run_id,
+      subject:binding.pins.subject, subjectRevision:binding.pins.subject_revision,
+      suiteDigest:binding.pins.suite_digest, submitterTokenDigest:facts.submitterTokenDigest,
+    },facts);
     const resolve = directory(facts);
     const submitter = resolve(facts.submitterGrant,client_id,"evals:verify");
     const reviewer = resolve(binding.grantId,binding.clientId,"evals:review");

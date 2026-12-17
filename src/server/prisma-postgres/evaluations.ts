@@ -1,3 +1,4 @@
+import { captureOrigin, type SubmissionSource } from "./submission-origin";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { OBJECT_URN_PATTERN } from "@/lib/contracts/object_urn";
@@ -60,7 +61,7 @@ async function prior(sql:SqlSession, actor:Actor, operation:string) {
 }
 
 export class Evaluations {
-  constructor(private db: Database, private tokenHash: string, private organization: string) {}
+  constructor(private db: Database, private tokenHash: string, private organization: string, private source?: SubmissionSource) {}
 
   private authorized<T>(actor:Actor, scope:"evals:publish"|"evals:verify",
     work:(sql:SqlSession)=>Promise<T>, write=false) {
@@ -167,11 +168,17 @@ export class Evaluations {
       const signed = {...decision,suite:{...decision.suite,pass_threshold:suite.pass_threshold}};
       const receipt = await signDecision(this.organization,actor,signed,input.require_receipt);
       const result = receipt ? {...signed,receipt} : decision;
+      if (!actor.userId || !actor.clientId) throw new AuthorizationExpired();
+      const origin = await captureOrigin(sql,{
+        organization:this.organization, workspace:w, actor:actor.userId, clientId:actor.clientId,
+        operation:input.operation, runId:result.run_id, subject:input.urn,
+        subjectRevision:input.subject_revision, suiteDigest:row.digest, submitterTokenDigest:this.tokenHash,
+      },this.source);
       await sql.query(
         `INSERT INTO poggle.eval_decisions
-         (workspace_id,operation,run_id,suite_id,actor,client_id,fingerprint,result)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [w,input.operation,result.run_id,row.id,actor.userId,actor.clientId,fingerprint,JSON.stringify(result)]);
+         (workspace_id,operation,run_id,suite_id,actor,client_id,fingerprint,result,submission_origin)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [w,input.operation,result.run_id,row.id,actor.userId,actor.clientId,fingerprint,JSON.stringify(result),JSON.stringify(origin)]);
       if (summary.verdict !== "hold") await notice(sql,w,"verification",result.run_id,1);
       return result;
     },true);

@@ -1,3 +1,4 @@
+import type { SubmissionSource } from "./submission-origin";
 import { z } from "zod";
 import { RecordConflict } from "@/lib/records";
 import { authenticatePrincipal, AuthorizationExpired } from "./auth";
@@ -24,7 +25,7 @@ const rpc = z.object({
   method:z.string(), params:z.record(z.string(),z.unknown()).optional(),
 });
 
-export async function evaluationMcp(db:Database, req:Request):Promise<Response> {
+export async function evaluationMcp(db:Database, req:Request, source?:SubmissionSource):Promise<Response> {
   let id:string|number|null=null;
   const respond=(payload:object,status=200)=>Response.json({jsonrpc:"2.0",id,...payload},
     {status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -57,7 +58,7 @@ export async function evaluationMcp(db:Database, req:Request):Promise<Response> 
     const name=body.params?.name;
     if(!available.some(t=>t.name===name)) return error(-32601,"Tool unavailable");
     const args=body.params?.arguments??{};
-    const service=new Evaluations(db,identity.digest,identity.organization);
+    const service=new Evaluations(db,identity.digest,identity.organization,source);
     let result:unknown;
     switch(name) {
       case "list_eval_suites":

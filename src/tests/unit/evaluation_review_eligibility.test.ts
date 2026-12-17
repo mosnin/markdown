@@ -1,3 +1,4 @@
+import { captureOrigin, confirmOrigin } from "@/server/prisma-postgres/submission-origin";
 import { inspectReview, recordReview, type ReviewSource } from "@/server/prisma-postgres/review-authority";
 import type { Database } from "@/server/prisma-postgres/db";
 import { expect, it, vi } from "vitest";
@@ -117,6 +118,15 @@ function authorityFixture() {
   ];
   const facts = {...state,principals,grants,submitterGrant:"workerGrant",submitterTokenDigest:"a".repeat(64)};
   const head = {organization:scope.organization,digest:state.suiteDigest,observed_at:120};
+  const submission_origin = {
+    version:1,binding:{
+      organization:scope.organization, workspace:scope.workspace, actor:binding.pins.actor,
+      clientId:binding.pins.client_id, operation:state.operation, runId:state.runId,
+      subject:state.subject, subjectRevision:state.subjectRevision, suiteDigest:state.suiteDigest,
+      submitterTokenDigest:facts.submitterTokenDigest,
+    },history:{installation:scope.installation,submitterGrant:"workerGrant",
+      submittedBy:["author","owner"],contributors:[["helper","team"]]},
+  };
   const ledger = { row:"", allowed:true, failCommit:false, checks:0 };
   const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>{
     let staged = ledger.row;
@@ -125,7 +135,7 @@ function authorityFixture() {
         if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
         if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
         if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{
-          result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
+          submission_origin,result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
         }]};
         if (sql.includes("JOIN poggle.api_tokens")) return {rows:[head]};
         if (sql.includes("evaluation_granted")) {
@@ -173,7 +183,12 @@ for (const action of ["approve","reject"] as const) {
     for (const principal of ["reviewAlias","removed"])
       expect(await check({contributors:[{...facts.contributors[0],principal}]})).toBe("unconfirmed");
     expect(await check({contributors:[{...facts.contributors[0],ancestors:["boss"]}]})).toBe("unconfirmed");
-    expect(await check({contributors:[{...facts.contributors[0],ancestors:["manager"]}]})).toBe("conflict");
+    // A rewritten history is unconfirmed even if the replacement would conflict.
+    expect(await check({contributors:[{...facts.contributors[0],ancestors:["manager"]}]})).toBe("unconfirmed");
+    expect(await change(3,{holder:"team"})).toBe("conflict");
+    expect(await check({contributors:[]})).toBe("unconfirmed");
+    expect(await check({submittedBy:{...facts.submittedBy,ancestors:[]}})).toBe("unconfirmed");
+    expect(await check({submitterTokenDigest:"b".repeat(64)})).toBe("unconfirmed");
     expect(await check({submitterTokenDigest:null})).toBe("unconfirmed");
     expect(await check({runId:"other"})).toBe("unconfirmed");
     expect(await check({principals:facts.principals.map(p=>p.id==="manager"?{...p,status:"erased"}:p)})).toBe("ineligible");
@@ -235,3 +250,43 @@ for (const action of ["approve","reject"] as const) {
     }
   });
 }
+
+it("binds a complete original history and strips unrelated provider fields",async()=>{
+  const {facts,db}=authorityFixture();
+  const target={organization:facts.organization,workspace:facts.workspace,actor:"author",clientId:"agent",
+    operation:facts.operation,runId:facts.runId,subject:facts.subject,subjectRevision:facts.subjectRevision,
+    suiteDigest:facts.suiteDigest,submitterTokenDigest:facts.submitterTokenDigest};
+  const origin=await db.transaction(sql=>captureOrigin(sql,target,async()=>({...facts,...target})));
+  expect(JSON.stringify(origin).includes("principals")).toBe(false);
+  expect(origin.history?.contributors[0].join("/")).toBe("helper/team");
+  confirmOrigin(JSON.parse(JSON.stringify(origin)),target,facts);
+  const partial=await db.transaction(sql=>captureOrigin(sql,target));
+  for (const saved of [null,partial,{...origin,version:2}]) {
+    let blocked=false;
+    try { confirmOrigin(saved,target,facts); } catch { blocked=true; }
+    expect(blocked).toBe(true);
+  }
+  facts.contributors[0].ancestors.length=0;
+  expect(origin.history?.contributors[0].join("/")).toBe("helper/team");
+});
+
+it("denies mismatched submission pins and incomplete or cyclic chains",async()=>{
+  const {facts,db}=authorityFixture();
+  const target={organization:facts.organization,workspace:facts.workspace,actor:"author",clientId:"agent",
+    operation:facts.operation,runId:facts.runId,subject:facts.subject,subjectRevision:facts.subjectRevision,
+    suiteDigest:facts.suiteDigest,submitterTokenDigest:facts.submitterTokenDigest};
+  for (const patch of [
+    ...Object.keys(target).map(field=>({[field]:"different"})),
+    {contributorsComplete:false},{submitterGrant:" "},
+    {submittedBy:{...facts.submittedBy,principal:"other"}},
+    {submittedBy:{...facts.submittedBy,ancestors:["author"]}},
+    {contributors:[{...facts.contributors[0],installation:"elsewhere"}]},
+    {contributors:[{...facts.contributors[0],lineageComplete:false}]},
+  ]) {
+    let blocked=false;
+    try {
+      await db.transaction(sql=>captureOrigin(sql,target,async()=>({...facts,...target,...patch})));
+    } catch { blocked=true; }
+    expect(blocked).toBe(true);
+  }
+});

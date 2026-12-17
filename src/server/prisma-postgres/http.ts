@@ -1,3 +1,4 @@
+import type { SubmissionSource } from "./submission-origin";
 import { evaluationMcp } from "./evaluation-mcp";
 import { Readable } from "node:stream";
 import { evaluationApi } from "./evaluation-api";
@@ -17,7 +18,7 @@ async function body(req:IncomingMessage){
  for await(const chunk of req){size+=Buffer.byteLength(chunk);if(size>65536)throw new RangeError("body limit");pieces.push(Buffer.from(chunk))}
  return JSON.parse(Buffer.concat(pieces).toString("utf8"));
 }
-export function verificationServer(db:Database){
+export function verificationServer(db:Database, source?:SubmissionSource){
  const store=new VerificationStore(db);
  return createServer({requestTimeout:15000,headersTimeout:8000},async(req,res)=>{
   let url:URL;
@@ -37,7 +38,7 @@ export function verificationServer(db:Database){
      }};
      if(method==="POST"){init.body=Readable.toWeb(req) as ReadableStream<Uint8Array>;init.duplex="half"}
      const request=new Request(url,init);
-     const result=mcp ? await evaluationMcp(db,request) : await evaluationApi(db,request,url.pathname==="/api/v1/eval_suites",runId);
+     const result=mcp ? await evaluationMcp(db,request,source) : await evaluationApi(db,request,url.pathname==="/api/v1/eval_suites",runId,source);
      if(result.status===202){res.writeHead(202);res.end();return}
      return response(res,result.status,await result.json());
    } catch {return response(res,400,{error_code:"invalid_request"})}

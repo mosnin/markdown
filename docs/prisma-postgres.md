@@ -56,7 +56,7 @@ No actual managed database is provisioned by this commit. Production is not prom
 
 ## Evaluation authority and receipts
 
-Apply migrations through `0004_evaluation_reviews` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
+Apply migrations through `0005_submission_origin` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
 
 On publication, verification, replay and lookup, the last database statement checks the credential digest, actor, client, workspace, organization, scope, revocation and expiry. It takes a shared row lock on the matching token and workspace until commit. A change committed before this check can cancel the transaction, including its outbox entry. A later revocation leaves the committed history intact. Browser reviews independently recheck workspace membership through the existing identity service after reading the data. The browser check is separate from the database transaction.
 
@@ -113,6 +113,14 @@ The provider must source the submitter grant ID and token digest from immutable 
 Each delegation names one holder and one parent grant. Only an explicit null parent terminates a chain. Aliases resolve inside the same organization, workspace and installation. Conflicting aliases, missing grants or repeated canonical principals block review. Every ancestor must be active and authorize the requested action. The effective window is the intersection of all grant windows. The final query checks the original token, current organization, latest suite and database time after the provider read.
 
 The adapter does not lock authority through a write. Keep writes disabled until the trusted identity provider and immutable submission history are installed and the final transaction can repeat checks under lock. Test concurrent revocation and emergency stop before opening any review endpoint.
+
+#### Submission identity
+
+Migration `0005_submission_origin` adds a nullable private column to the existing immutable decision row. The original token digest, organization, actor, client, operation, run, subject and revision pins are captured in the same insert. A replay returns the original decision without replacing its origin. Protect access to the runtime role and database backups. Only the public result travels in the receipt, HTTP, MCP and operator projections.
+
+A server can pass a trusted `SubmissionSource` to `verificationServer` for both transports. It must bind the authenticated token to the installation and grant, verify the subject and its complete ordered contributors and resolve canonical delegation chains under local transaction locks. A provider failure aborts the write. The capture limits are 256 contributors and 64 ancestors per participant. No live source is installed by default.
+
+Without that source a verification still records its native token binding. Review stays unconfirmed for token only rows and all earlier decisions. Never reconstruct missing lineage from current grants. For a new review, verify again with a new operation under an authorized source. Keep the original evidence. A replacement credential may retrieve the same actor and client result but cannot replace the original review authority. Stop review writers before rollback, retain the column and keep older writers out of the review path.
 
 #### Transactional review history
 
