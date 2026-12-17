@@ -1,4 +1,4 @@
-import { inspectReview } from "@/server/prisma-postgres/review-authority";
+import { inspectReview, recordReview, type ReviewSource } from "@/server/prisma-postgres/review-authority";
 import type { Database } from "@/server/prisma-postgres/db";
 import { expect, it, vi } from "vitest";
 import { reviewEligibility } from "@/lib/evals/review-eligibility";
@@ -6,6 +6,7 @@ import { reviewEligibility } from "@/lib/evals/review-eligibility";
 // Exercise the policy after the signature boundary. The independent receipt
 // suite covers JOSE verification, tampering, invalid pins and evidence.
 vi.mock("@/lib/evals/receipt", () => ({
+  evaluationHash: (value:unknown) => JSON.stringify(value),
   verifyReceipt: async (raw:unknown) => {
     if (!raw) throw Error("untrusted");
     return raw;
@@ -116,16 +117,36 @@ function authorityFixture() {
   ];
   const facts = {...state,principals,grants,submitterGrant:"workerGrant",submitterTokenDigest:"a".repeat(64)};
   const head = {organization:scope.organization,digest:state.suiteDigest,observed_at:120};
-  const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>work({
-    query:async (sql:string)=>{
-      if (sql.includes("set_config")) return {rows:[]};
-      if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
-      if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{result:receipt,run_id:state.runId,suite_id:"suite"}]};
-      if (sql.includes("JOIN poggle.api_tokens")) return {rows:[head]};
-      throw Error("Unexpected query");
-    },
-  })} as unknown as Database;
-  return {db,session,facts,head};
+  const ledger = { row:"", allowed:true, failCommit:false, checks:0 };
+  const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>{
+    let staged = ledger.row;
+    const result = await work({
+      query:async (sql:string,args:unknown[]=[])=>{
+        if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
+        if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
+        if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{
+          result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
+        }]};
+        if (sql.includes("JOIN poggle.api_tokens")) return {rows:[head]};
+        if (sql.includes("evaluation_granted")) {
+          ledger.checks++;
+          return {rows:[{allowed:ledger.allowed}]};
+        }
+        if (sql.includes("INSERT INTO poggle.eval_reviews")) {
+          if (staged) return {rows:[]};
+          staged=JSON.stringify(args);
+          return {rows:[{}]};
+        }
+        if (sql.includes("SELECT request_id FROM poggle.eval_reviews"))
+          return {rows:staged===JSON.stringify(args)?[{}]:[]};
+        throw Error("Unexpected query");
+      },
+    });
+    if (ledger.failCommit) throw Error("Commit failed");
+    ledger.row=staged;
+    return result;
+  }} as unknown as Database;
+  return {db,session,facts,head,ledger};
 }
 
 for (const action of ["approve","reject"] as const) {
@@ -165,5 +186,52 @@ for (const action of ["approve","reject"] as const) {
     head.observed_at=120;
     head.organization="other";
     expect(await check()).toBe("unconfirmed");
+  });
+}
+
+for (const action of ["approve","reject"] as const) {
+  it("stores one immutable " + action + " with exact replay only",async()=>{
+    const {db,session,facts,ledger}=authorityFixture();
+    const input={request_id:"8a671c02-6239-489d-bc46-d713183ab471",action,reason:"Examined evidence"};
+    const source:ReviewSource={read:async()=>({revision:"r1",facts})};
+    const save=(patch:object={})=>recordReview(db,session,{...input,...patch},source);
+    expect(await save({reason:" "})).toBe("invalid_request");
+    expect(await save({reviewer:"forged"})).toBe("invalid_request");
+    expect(await save()).toBe("recorded");
+    const original=ledger.row;
+    expect(!!original).toBe(true);
+    expect(await save()).toBe("replayed");
+    expect(ledger.checks).toBe(2);
+    expect(await save({reason:"replaced"})).toBe("conflict");
+    expect(await save({action:action==="approve"?"reject":"approve"})).toBe("conflict");
+    expect(await save({request_id:"7881f3ac-ef4e-4438-a120-c87acaf090e0"})).toBe("conflict");
+    ledger.allowed=false;
+    expect(await save()).toBe("unconfirmed");
+    expect(ledger.row).toBe(original);
+  });
+
+  it("rolls back " + action + " on late changes or commit failure",async()=>{
+    for (const failure of ["revision","stop","authority","expiry","suite","token","provider","commit"]) {
+      const {db,session,facts,ledger,head}=authorityFixture();
+      let finalized=false;
+      const source:ReviewSource={read:async(_sql,_workspace,_run,phase)=>{
+        if (phase==="final") {
+          finalized=true;
+          if (failure==="revision") return {revision:"r2",facts};
+          if (failure==="stop") return {revision:"r1",facts:{...facts,emergencyStop:true}};
+          if (failure==="authority") return {revision:"r1",facts:{...facts,grants:[]}};
+          if (failure==="expiry") head.observed_at=250;
+          if (failure==="suite") head.digest="changed";
+          if (failure==="token") ledger.allowed=false;
+          if (failure==="commit") ledger.failCommit=true;
+          if (failure==="provider") throw Error("Source unavailable");
+        }
+        return {revision:"r1",facts};
+      }};
+      const input={request_id:"8a671c02-6239-489d-bc46-d713183ab471",action,reason:"Verified"};
+      expect(await recordReview(db,session,input,source)).toBe("unconfirmed");
+      expect(finalized).toBe(true);
+      expect(ledger.row).toBe("");
+    }
   });
 }

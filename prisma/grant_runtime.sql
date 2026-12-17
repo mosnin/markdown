@@ -10,3 +10,4 @@ GRANT UPDATE(drift_status,consistent,stale,contradicted,missing,unchecked,checke
 GRANT UPDATE(result,detail,evidence) ON poggle.context_items TO poggle_runtime;
 GRANT SELECT,INSERT ON poggle.eval_revisions,poggle.eval_decisions TO poggle_runtime;
 GRANT EXECUTE ON FUNCTION poggle.evaluation_granted(uuid,text,text,text,text,text) TO poggle_runtime;
+GRANT SELECT(workspace_id,run_id) ON poggle.eval_reviews TO poggle_runtime;

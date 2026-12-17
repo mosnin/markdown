@@ -29,7 +29,7 @@ export class UnsafeRuntimePrivileges extends Error {}
 const runtimeCheck = `
   WITH protected_tables(name) AS (
     VALUES ('workspaces'),('api_tokens'),('record_entries'),('assurance_events'),
-           ('eval_revisions'),('eval_decisions')
+           ('eval_revisions'),('eval_decisions'),('eval_reviews')
   )
   SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
     AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
@@ -44,6 +44,9 @@ const runtimeCheck = `
           NOT c.relrowsecurity OR NOT c.relforcerowsecurity
           OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
           OR has_any_column_privilege(current_user,c.oid,'UPDATE')
+          OR (c.relname='eval_reviews' AND (
+            has_any_column_privilege('poggle_runtime',c.oid,'INSERT')
+            OR has_column_privilege('poggle_runtime',c.oid,'reason','SELECT')))
           OR (c.relname IN ('workspaces','api_tokens')
               AND has_any_column_privilege(current_user,c.oid,'INSERT'))
         ))

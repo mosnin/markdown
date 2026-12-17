@@ -1,4 +1,4 @@
-import {inspectReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
+import {inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
 import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
 import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -57,8 +57,10 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0001_verification/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0002_evaluations/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0003_evaluation_authority/migration.sql","utf8"));
-  await engine.exec("create role poggle_runtime nologin");
+  await engine.exec(readFileSync("prisma/migrations/0004_evaluation_reviews/migration.sql","utf8"));
+  await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
+  await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values ($1,'org',true),($2,'other',false)",[w,foreign]);
   const secret=randomBytes(32).toString("base64url");
   token="Bearer pgl_"+w+"."+secret;
@@ -333,8 +335,40 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    expect(await inspectReview(db,reviewer,"approve",async()=>({
     ...facts,grants:facts.grants.map(g=>g.id==="human"?{...g,revoked:true}:g),
    }))).toBe("ineligible");
+   const writer:Database={transaction:async run=>engine.transaction(async(tx:any)=>{
+     await tx.exec("set local role reviewer_login");
+     return run({query:async <T>(sql:string,params?:unknown[])=>tx.query(sql,params) as Promise<{rows:T[]}>});
+   })};
+   const input={request_id:randomUUID(),action:"approve",reason:"Verified the supplied evidence"};
+   const source:ReviewSource={read:async()=>({revision:"policy1",facts})};
+   const countReviews=async()=>Number((await engine.query(
+     "select count(*) n from poggle.eval_reviews where run_id=$1",[first.run_id])).rows[0].n);
+   expect(await recordReview(db,reviewer,input,source)).toBe("unconfirmed");
+   expect(await countReviews()).toBe(0);
+   let staged=false;
+   const revoked:ReviewSource={read:async(sql,workspace,runId,phase)=>{
+     if(phase==="final") {
+       staged=(await sql.query("select run_id from poggle.eval_reviews where workspace_id=$1 and run_id=$2",
+         [workspace,runId])).rows.length===1;
+       return {revision:"policy2",facts:{...facts,emergencyStop:true}};
+     }
+     return {revision:"policy1",facts};
+   }};
+   expect(await recordReview(writer,reviewer,input,revoked)).toBe("unconfirmed");
+   expect(staged).toBe(true);
+   expect(await countReviews()).toBe(0);
+   expect(await recordReview(writer,reviewer,input,source)).toBe("recorded");
+   expect(await recordReview(writer,reviewer,input,source)).toBe("replayed");
+   expect(await recordReview(writer,reviewer,{...input,reason:"different"},source)).toBe("conflict");
+   expect(await recordReview(writer,reviewer,{...input,request_id:randomUUID(),action:"reject"},source)).toBe("conflict");
+   expect(await countReviews()).toBe(1);
+   expect(await inspect()).toBe("stale");
+   expect(await scoped(writer,foreign,async sql=>(await sql.query("select * from poggle.eval_reviews")).rows)).toEqual([]);
+   await expect(scoped(writer,w,sql=>sql.query("delete from poggle.eval_reviews"))).rejects.toThrow();
+   await expect(scoped(writer,w,sql=>sql.query("update poggle.eval_reviews set reason='changed'"))).rejects.toThrow();
    const republished=await call(publish,"create_eval_suite",{...suite,expected_revision:1});
    expect(republished.result.structuredContent.revision).toBe(2);
+   expect(await recordReview(writer,reviewer,input,source)).toBe("stale");
    expect(await inspect()).toBe("stale");
    await engine.query("update poggle.api_tokens set revoked_at=now() where client_id='runner'");
    expect((await rpc(verify,"tools/list")).status).toBe(401);

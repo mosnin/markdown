@@ -56,7 +56,7 @@ No actual managed database is provisioned by this commit. Production is not prom
 
 ## Evaluation authority and receipts
 
-Apply migration `0003_evaluation_authority` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
+Apply migrations through `0004_evaluation_reviews` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
 
 On publication, verification, replay and lookup, the last database statement checks the credential digest, actor, client, workspace, organization, scope, revocation and expiry. It takes a shared row lock on the matching token and workspace until commit. A change committed before this check can cancel the transaction, including its outbox entry. A later revocation leaves the committed history intact. Browser reviews independently recheck workspace membership through the existing identity service after reading the data. The browser check is separate from the database transaction.
 
@@ -88,7 +88,7 @@ A verified pass authenticates a historical result. Before acting, separately con
 
 ### Runtime permission checks and recovery
 
-Before serving traffic, apply migrations 0001 through 0003 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. The six required tables are workspaces, api_tokens, record_entries, assurance_events, eval_revisions and eval_decisions. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens or workspaces, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
+Before serving traffic, apply migrations 0001 through 0004 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. The seven required tables are workspaces, api_tokens, record_entries, assurance_events, eval_revisions, eval_decisions and eval_reviews. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens or workspaces, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
 
 If verification is unconfirmed (HTTP 503 or MCP error code -32603), hold the protected operation. Inspect service logs for the unsafe privileges error. Check the runtime login and inherited memberships against prisma/grant_runtime.sql as the operator. Reapplying GRANT does not remove excess permissions. Restore the restricted role and forced policies before retrying. Use Retry view to read the existing decision. For an uncertain submission, look up its operation UUID first and reuse that UUID and identical inputs for a retry. A historical receipt cannot establish current release eligibility.
 
@@ -113,3 +113,17 @@ The provider must source the submitter grant ID and token digest from immutable 
 Each delegation names one holder and one parent grant. Only an explicit null parent terminates a chain. Aliases resolve inside the same organization, workspace and installation. Conflicting aliases, missing grants or repeated canonical principals block review. Every ancestor must be active and authorize the requested action. The effective window is the intersection of all grant windows. The final query checks the original token, current organization, latest suite and database time after the provider read.
 
 The adapter does not lock authority through a write. Keep writes disabled until the trusted identity provider and immutable submission history are installed and the final transaction can repeat checks under lock. Test concurrent revocation and emergency stop before opening any review endpoint.
+
+#### Transactional review history
+
+Migration `0004_evaluation_reviews` adds one terminal review per workspace and run. Apply all migrations and refresh `prisma/grant_runtime.sql` before starting the new runtime. The shared role can check for a review using workspace and run identifiers. It cannot read reasons or insert reviews.
+
+The optional writer requires a separate NOLOGIN group named `poggle_review_writer`. Apply `prisma/grant_review.sql` as migration owner. Only the dedicated review server login should inherit both the runtime and writer groups. Keep this access disabled during qualification. No HTTP or MCP review endpoint is enabled.
+
+`recordReview` accepts a server selected session and a command with a request UUID, an action of `approve` or `reject` and a reason. Retain the same request UUID for an identical retry. The review row is the audit event. It stores the reviewer, client, grant, installation, reason, authority revision and digest alongside the run reference and request. Preserve the immutable authority inputs separately so the revision can be audited. Never place token secrets in the reason.
+
+The server supplies a trusted `ReviewSource`. Both reads must use stable ordering and return the same revision and facts for unchanged authority. The final read must lock the source of membership, delegation, artifact version, supersession and emergency stop state in the supplied transaction until commit. Avoid network calls and cached session claims. The source stage describes the upstream workflow, independent of the tentative local review. An identity provider that cannot provide these guarantees cannot be used to enable writes.
+
+A workspace advisory lock serializes Poggle writers. The server checks eligibility, stages the review, reads authority again, locks the original native credential and workspace, and checks the signed decision and current suite against database time. A changed snapshot or final denial rolls back the transaction. A confirmed new row returns `recorded`. A matching retry with current eligibility returns `replayed`. A conflicting request or decision returns `conflict`. On `unconfirmed`, keep the operation held and reconcile using the original request. An ambiguous commit may already have succeeded. Review history is independent of release and never executes an effect.
+
+For rollback stop review writers, remove the dedicated writer membership, preserve all audit rows and reconcile in flight requests before restoring a compatible service. Do not drop review history.

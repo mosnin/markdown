@@ -1,3 +1,4 @@
+import {recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -53,12 +54,13 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     observer = new Client({ ...local, user: "postgres" });
     await owner.connect();
     await observer.connect();
-    await owner.query("create role migrator; create role poggle_runtime; create role runner login in role poggle_runtime");
+    await owner.query("create role migrator; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
     await owner.query("alter role runner password '" + local.password + "'");
     await owner.query("grant create on database postgres to migrator; set role migrator");
-    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority"])
+    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews"])
       await owner.query(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
+    await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
     await owner.query("reset role");
     await owner.query("insert into poggle.workspaces values ($1,'org',true)", [workspace]);
     db = new PgDatabase("postgresql://fixture:fixture@db.prisma.io/postgres?sslmode=require");
@@ -77,6 +79,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     ["update(organization)", "workspaces"], ["delete", "eval_decisions"],
     ["insert(actor)", "api_tokens"], ["trigger", "workspaces"],
     ["update(title)", "record_entries"], ["delete", "assurance_events"],
+    ["insert", "eval_reviews"], ["select(reason)", "eval_reviews"],
+    ["update(reason)", "eval_reviews"], ["delete", "eval_reviews"],
     ["update(result)", "eval_decisions"], ["truncate", "eval_revisions"],
   ])("refuses inherited %s on %s before application work", async (grant, table) => {
     const access = grant + " on poggle." + table;
@@ -199,7 +203,47 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         join poggle.outbox o on o.workspace_id=d.workspace_id and o.stream=d.run_id
         where d.operation=$1 and o.origin='verification'`,[args.operation]);
       expect(persisted.rows).toEqual([{result:first}]);
-      await owner.query("update poggle.api_tokens set revoked_at=clock_timestamp() where digest=$1",[verifier.digest]);
+      // A concurrent revocation is visible only once it commits. Wait for
+      // the review's final row lock, then let the revocation win.
+      const scope = {organization:pins.organization,workspace,installation:"pilot"};
+      const session = {pins,installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
+      const expiresAt = Math.floor(Date.now()/1000)+300;
+      const grant = {...scope,revoked:false,notBefore:1,expiresAt,parent:null};
+      const facts:ReviewFacts = {
+        ...scope,operation:args.operation,runId:first.run_id,subject:args.urn,subjectRevision:args.subject_revision,
+        validUntil:expiresAt,stage:"pending",emergencyStop:false,superseded:false,
+        submittedBy:{...scope,principal:pins.actor,ancestors:[],lineageComplete:true},
+        contributors:[],contributorsComplete:true,submitterGrant:"submit",submitterTokenDigest:verifier.digest,
+        principals:[
+          {...scope,id:pins.actor,aliases:[],kind:"agent",status:"active"},
+          {...scope,id:"human",aliases:[],kind:"human",status:"active"},
+        ],
+        grants:[
+          {...grant,id:"submit",holder:pins.actor,clientId:pins.client_id,scopes:["evals:verify"]},
+          {...grant,id:"review",holder:"human",clientId:"web",scopes:["evals:review"]},
+        ],
+      };
+      await owner.query("grant poggle_review_writer to runner");
+      try {
+        await owner.query("begin");
+        const pid = (await owner.query("select pg_backend_pid() pid")).rows[0].pid;
+        await owner.query("update poggle.api_tokens set revoked_at=clock_timestamp() where digest=$1",[verifier.digest]);
+        const review = recordReview(db,session,{
+          request_id:randomUUID(),action:"approve",reason:"Review in flight",
+        },{read:async()=>({revision:"r1",facts})});
+        await vi.waitFor(async()=>{
+          const blocked = await observer.query(`select 1 from pg_stat_activity where usename='runner'
+            and query like 'SELECT poggle.evaluation_granted%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+          expect(blocked.rowCount).toBe(1);
+        },{interval:10,timeout:2500});
+        await owner.query("commit");
+        expect(await review).toBe("unconfirmed");
+        expect((await observer.query("select request_id from poggle.eval_reviews where run_id=$1",
+          [first.run_id])).rowCount).toBe(0);
+      } finally {
+        await owner.query("rollback");
+        await owner.query("revoke poggle_review_writer from runner");
+      }
       expect((await post("v1/verify",verifier.authorization,args)).status).toBe(401);
     } finally {
       vi.unstubAllEnvs();

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { evaluationHash } from "@/lib/evals/receipt";
 import { reviewEligibility, type ReviewBinding, type ReviewState } from "@/lib/evals/review-eligibility";
 import { scoped, type Database, type SqlSession } from "./db";
 
@@ -26,7 +28,7 @@ export type ReviewFacts = Omit<ReviewState,"submitter"|"reviewer"|"now"|"suiteDi
   submitterTokenDigest:string;
 };
 export type ReviewerSession = ReviewBinding & { grantId:string; clientId:string };
-type Stored = {run_id:string; result:unknown; suite_id:string};
+type Stored = {run_id:string; result:unknown; suite_id:string; reviewed:boolean};
 type Current = {organization:string; digest:string; observed_at:number};
 
 function key(value:unknown) {
@@ -108,45 +110,123 @@ export async function inspectReview(
   db:Database, session:ReviewerSession, action:"approve"|"reject", readFacts:ReadFacts,
 ) {
   const binding = { ...session, pins:{...session.pins} };
+  try {
+    return await scoped(db,binding.pins.workspace,sql=>assessReview(sql,binding,action,readFacts));
+  } catch {
+    return "unconfirmed";
+  }
+}
+
+async function assessReview(
+  sql:SqlSession, binding:ReviewerSession, action:"approve"|"reject", readFacts:ReadFacts,
+  phase:"inspect"|"prepare"|"final"="inspect",
+) {
   const { workspace, operation, actor, client_id, organization } = binding.pins;
+  const saved = await sql.query<Stored>(
+    `SELECT run_id,result,suite_id, EXISTS (
+       SELECT 1 FROM poggle.eval_reviews r WHERE r.workspace_id=d.workspace_id AND r.run_id=d.run_id
+     ) AS reviewed FROM poggle.eval_decisions d
+     WHERE workspace_id=$1 AND operation=$2 AND actor=$3 AND client_id=$4`,
+    [workspace,operation,actor,client_id]);
+  if (saved.rows.length !== 1) return "unconfirmed";
+  const row = saved.rows[0];
+  return reviewEligibility(row.result,binding,action,async()=>{
+    const facts = await readFacts(sql,workspace,row.run_id);
+    if (facts.workspace !== workspace || facts.organization !== organization ||
+        facts.installation !== binding.installation || facts.runId !== row.run_id ||
+        facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
+        !/^[a-f0-9]{64}$/.test(facts.submitterTokenDigest)) throw Error("Wrong review context");
+    const resolve = directory(facts);
+    const submitter = resolve(facts.submitterGrant,client_id,"evals:verify");
+    const reviewer = resolve(binding.grantId,binding.clientId,"evals:review");
+    if (phase === "final") {
+      // Lock the original token and workspace before sampling expiry. An
+      // already pending revocation must be visible after the lock wait.
+      const grant = await sql.query<{allowed:boolean}>(
+        "SELECT poggle.evaluation_granted($1,$2,$3,$4,'evals:verify',$5) AS allowed",
+        [workspace,facts.submitterTokenDigest,actor,client_id,organization]);
+      if (grant.rows[0]?.allowed !== true) throw Error("Grant unavailable");
+    }
+    // Sample the database clock after waiting for the provider. Republished
+    // suites invalidate the original pin, even after reverting content.
+    const current = await sql.query<Current>(
+      `WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS at_time)
+       SELECT w.organization,latest.digest,
+         floor(extract(epoch FROM observed.at_time))::double precision AS observed_at
+       FROM poggle.eval_revisions original
+       JOIN poggle.workspaces w ON w.workspace_id=original.workspace_id
+       JOIN poggle.eval_revisions latest ON latest.workspace_id=original.workspace_id
+         AND latest.slug=original.slug
+       CROSS JOIN observed
+       JOIN poggle.api_tokens t ON t.workspace_id=original.workspace_id AND t.digest=$3
+         AND t.actor=$4 AND t.client_id=$5 AND t.revoked_at IS NULL
+         AND t.expires_at>observed.at_time AND 'evals:verify'=ANY(t.scopes)
+       WHERE original.workspace_id=$1 AND original.id=$2
+       ORDER BY latest.revision DESC LIMIT 1`,[workspace,row.suite_id,facts.submitterTokenDigest,actor,client_id]);
+    const head = current.rows[0];
+    if (!head || head.organization !== organization) throw Error("Workspace unavailable");
+    return {...facts,submitter,reviewer,now:head.observed_at,suiteDigest:head.digest,
+      stage:phase === "inspect" && row.reviewed ? "closed" : facts.stage};
+  });
+}
+
+const reviewInput = z.strictObject({
+  request_id:z.uuid().transform(id=>id.toLowerCase()),
+  action:z.enum(["approve","reject"]),
+  reason:z.string().trim().min(1).max(2000),
+});
+
+// The final read MUST lock the authoritative rows for the remainder of this
+// transaction, including the stop switch, delegation, membership and artifact.
+// No remote calls. The revision identifies immutable, retrievable audit inputs.
+export type ReviewSource = {
+  read: (sql:SqlSession, workspace:string, runId:string, phase:"prepare"|"final") =>
+    Promise<{revision:string; facts:ReviewFacts}>;
+};
+
+export async function recordReview(
+  db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource,
+) {
+  const parsed = reviewInput.safeParse(raw);
+  if (!parsed.success) return "invalid_request";
+  const { request_id, action, reason } = parsed.data;
+  const binding = { ...session, pins:{...session.pins} };
+  const { workspace } = binding.pins;
   try {
     return await scoped(db,workspace,async sql=>{
-      const saved = await sql.query<Stored>(
-        `SELECT run_id,result,suite_id FROM poggle.eval_decisions
-         WHERE workspace_id=$1 AND operation=$2 AND actor=$3 AND client_id=$4`,
-        [workspace,operation,actor,client_id]);
-      if (saved.rows.length !== 1) return "unconfirmed";
-      const row = saved.rows[0];
-      return reviewEligibility(row.result,binding,action,async()=>{
-        const facts = await readFacts(sql,workspace,row.run_id);
-        if (facts.workspace !== workspace || facts.organization !== organization ||
-            facts.installation !== binding.installation || facts.runId !== row.run_id ||
-            facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
-            !/^[a-f0-9]{64}$/.test(facts.submitterTokenDigest)) throw Error("Wrong review context");
-        const resolve = directory(facts);
-        const submitter = resolve(facts.submitterGrant,client_id,"evals:verify");
-        const reviewer = resolve(binding.grantId,binding.clientId,"evals:review");
-        // Sample the database clock after waiting for the provider. Republished
-        // suites invalidate the original pin, even after reverting content.
-        const current = await sql.query<Current>(
-          `WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS at_time)
-           SELECT w.organization,latest.digest,
-             floor(extract(epoch FROM observed.at_time))::double precision AS observed_at
-           FROM poggle.eval_revisions original
-           JOIN poggle.workspaces w ON w.workspace_id=original.workspace_id
-           JOIN poggle.eval_revisions latest ON latest.workspace_id=original.workspace_id
-             AND latest.slug=original.slug
-           CROSS JOIN observed
-           JOIN poggle.api_tokens t ON t.workspace_id=original.workspace_id AND t.digest=$3
-             AND t.actor=$4 AND t.client_id=$5 AND t.revoked_at IS NULL
-             AND t.expires_at>observed.at_time AND 'evals:verify'=ANY(t.scopes)
-           WHERE original.workspace_id=$1 AND original.id=$2
-           ORDER BY latest.revision DESC LIMIT 1`,[workspace,row.suite_id,facts.submitterTokenDigest,actor,client_id]);
-        const head = current.rows[0];
-        if (!head || head.organization !== organization) throw Error("Workspace unavailable");
-        return {...facts,submitter,reviewer,now:head.observed_at,suiteDigest:head.digest};
-      });
-    });
+      const audit = { runId:"", revision:"", digest:"" };
+      const check = (phase:"prepare"|"final") =>
+        assessReview(sql,binding,action,async (tx,w,runId)=>{
+          const {revision,facts} = await source.read(tx,w,runId,phase);
+          const digest = evaluationHash({version:1,binding,revision:key(revision),facts});
+          if (phase === "prepare") Object.assign(audit,{runId,revision,digest});
+          else if (runId !== audit.runId || digest !== audit.digest) throw Error("Authority changed");
+          return facts;
+        },phase);
+
+      const initial = await check("prepare");
+      if (initial !== "eligible") return initial;
+      const args = [workspace,audit.runId,request_id,action,reason,binding.reviewerId,
+        binding.clientId,binding.grantId,binding.installation,audit.revision,audit.digest];
+      const inserted = await sql.query(
+        `INSERT INTO poggle.eval_reviews
+         (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,
+          authority_revision,authority_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         ON CONFLICT DO NOTHING RETURNING request_id`,args);
+      if (!inserted.rows.length) {
+        const same = await sql.query(
+          `SELECT request_id FROM poggle.eval_reviews
+           WHERE workspace_id=$1 AND run_id=$2 AND request_id=$3 AND action=$4 AND reason=$5
+             AND reviewer=$6 AND client_id=$7 AND grant_id=$8 AND installation=$9
+             AND authority_revision=$10 AND authority_digest=$11`,args);
+        if (same.rows.length !== 1) return "conflict";
+      }
+      // Throw inside the transaction. Returning a denial here would commit
+      // the tentative audit row after a failed authorization check.
+      if (await check("final") !== "eligible") throw Error("Review not confirmed");
+      return inserted.rows.length ? "recorded" : "replayed";
+    },true);
   } catch {
     return "unconfirmed";
   }
