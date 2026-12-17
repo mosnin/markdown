@@ -31,6 +31,7 @@ export function RevisionForm({ saveAction, children, historyHref, draft }: {
   const [message, setMessage] = useState("");
   const [recovered, setRecovered] = useState<RevisionDraft | null>(null);
   const recoveredBytes = useRef<string | null>(null);
+  const [canDiscardRecovered, setCanDiscardRecovered] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   // Store only after an explicit operator choice, on this browser, for an
   // existing authorized record. Nothing is restored or submitted on mount.
@@ -68,6 +69,7 @@ export function RevisionForm({ saveAction, children, historyHref, draft }: {
     setDraftBusy(true);
     setRecovered(null);
     recoveredBytes.current = null;
+    setCanDiscardRecovered(false);
     try {
       const key = draftKey(draft.scope);
       const raw = localStorage.getItem(key);
@@ -76,10 +78,12 @@ export function RevisionForm({ saveAction, children, historyHref, draft }: {
       if (localStorage.getItem(key) !== raw) { setMessage("Saved draft changed. Recover it again."); return; }
       if (!value) {
         recoveredBytes.current = raw;
+        setCanDiscardRecovered(true);
         setMessage("Saved draft cannot be opened. It may be expired, foreign, or encrypted with an unavailable key. Discard explicitly to replace it.");
         return;
       }
       recoveredBytes.current = raw;
+      setCanDiscardRecovered(true);
       setRecovered(value);
       setMessage("Review the saved draft below before restoring it.");
     } catch { setMessage("Saved draft unavailable on this browser."); }
@@ -131,6 +135,7 @@ export function RevisionForm({ saveAction, children, historyHref, draft }: {
       setKeeping(false);
       setRecovered(null);
       recoveredBytes.current = null;
+      setCanDiscardRecovered(false);
       setMessage("Saved browser draft discarded. Current editor text remains.");
     } catch { setMessage("Could not discard browser draft."); }
   }
@@ -176,7 +181,7 @@ export function RevisionForm({ saveAction, children, historyHref, draft }: {
                 try { if (await persist(data)) setKeeping(true); } finally { setDraftBusy(false); }
               }}>{keeping ? "Update browser draft" : "Keep draft on this browser"}</Button>
               <Button type="button" variant="secondary" onClick={recover}>Recover saved draft</Button>
-              {(keeping || recovered || recoveredBytes.current !== null) && <Button type="button" variant="secondary" onClick={discard}>Discard saved draft</Button>}
+              {(keeping || recovered || canDiscardRecovered) && <Button type="button" variant="secondary" onClick={discard}>Discard saved draft</Button>}
             </div>
             {message && <p role="status" className="t-caption">{message}</p>}
             {recovered && (

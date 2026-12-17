@@ -344,7 +344,7 @@ it("recovers a lost response through the real HTTP handler after scope and ident
     await run("hook", "PreToolUse");
     await run("log", "note", "A");
     expect(f.keys.size).toBe(1);
-    expect(await status()).toMatchObject({ pending: 1, state: "pending" });
+    expect(await status()).toMatchObject({ pending: 1, state: "evidence_unknown" });
     f.write = false;
     expect(await status("retry")).toMatchObject({ pending: 1, state: "access" });
     await run("log", "note", "B");

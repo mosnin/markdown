@@ -163,7 +163,7 @@ it("retries only the named pending session and leaves the other writer active", 
   await f.log();
   const first = f.calls[0].ids[0];
   await f.invoke(["hook", "UserPromptSubmit"], { session_id: "other", prompt: "new work" });
-  expect(await f.snapshot("--session", "owner")).toMatchObject({ state: "pending", pending: 1 });
+  expect(await f.snapshot("--session", "owner")).toMatchObject({ state: "evidence_unknown", pending: 1 });
   await f.retry("--session", "owner");
   expect(f.calls[2]).toMatchObject({ session: "owner", ids: [first] });
   await f.log();
@@ -226,7 +226,7 @@ it("keeps the cached session open when a cap event is still waiting for delivery
     session_id: "owner", tool_name: "Read",
     tool_response: "Error: Usage limit reached. Your limit will reset at 3pm.",
   });
-  expect(await f.snapshot()).toMatchObject({ state: "pending", pending: 2 });
+  expect(await f.snapshot()).toMatchObject({ state: "evidence_unknown", pending: 2 });
   expect(f.ancillary).not.toContain("PATCH");
 });
 
@@ -243,7 +243,7 @@ it("reports a missing named queue as unknown without falling back to active work
   const result = await f.retry("--session", "missing", "--json");
   expect(JSON.parse(result.stdout)).toMatchObject({ state: "no_session", pending: null });
   expect(f.calls).toHaveLength(1);
-  expect(await f.snapshot()).toMatchObject({ state: "pending", pending: 1 });
+  expect(await f.snapshot()).toMatchObject({ state: "evidence_unknown", pending: 1 });
 });
 
 it.each(["individual", "scoped legacy"])(
@@ -592,8 +592,18 @@ it.each(["other", "changed", "exact"] as const)("binds interrupted dispatches to
   const row = mode === "changed" ? {...event(1), summary: "replacement"} : event(mode === "other" ? 3 : 1);
   writeFileSync(f.legacy, [event(0), row, event(4)].map(e => JSON.stringify(e)).join("\n") + "\n");
   await f.retry();
-  expect(await f.snapshot()).toMatchObject({state: mode === "exact" ? "empty" : "evidence_unknown", pending: 0});
-  expect(readdirSync(f.root).includes(name)).toBe(mode !== "exact");
+  if (mode === "changed") {
+    // A failed refusal write leaves only the intent. Sending the replacement
+    // could cause an ID only receiver to discard it as a duplicate.
+    expect(await f.snapshot()).toMatchObject({state: "evidence_conflict", pending: 3});
+    expect(f.calls).toHaveLength(2);
+    expect(readFileSync(f.legacy, "utf8")).toContain("replacement");
+    expect(readFileSync(join(f.root, name), "utf8")).toEqual(raw);
+    writeFileSync(f.legacy, [event(0), event(1), event(4)].map(e => JSON.stringify(e)).join("\n") + "\n");
+    await f.retry();
+  }
+  expect(await f.snapshot()).toMatchObject({state: mode === "other" ? "evidence_unknown" : "empty", pending: 0});
+  expect(readdirSync(f.root).includes(name)).toBe(mode === "other");
   expect(f.calls).toHaveLength(3);
   expect(f.effects.size).toBe(4);
 });
@@ -835,7 +845,7 @@ it.each(["503","disconnect-before","disconnect-after"] as const)("preserves unco
   if(mode==="503")f.replies.push(503);
   else f.disconnects.push(mode==="disconnect-after");
   await f.retry();
-  expect(await f.snapshot()).toMatchObject({state:"pending",pending:1});
+  expect(await f.snapshot()).toMatchObject({state:"evidence_unknown",pending:1});
   // The physical queue may be restored externally; an unrelated entry cannot
   // satisfy the existing uncertainty even when it has a valid receipt.
   writeFileSync(f.legacy,unrelated);
@@ -852,9 +862,43 @@ it.each(["503","disconnect-before","disconnect-after"] as const)("preserves unco
 });
 it("automatically clears transport uncertainty when the exact work remains",async()=>{
   const f=await fixture();await f.log();f.disconnects.push(true);await f.log();
-  expect(await f.snapshot()).toMatchObject({state:"pending",pending:1});
+  expect(await f.snapshot()).toMatchObject({state:"evidence_unknown",pending:1});
   await f.log();
   expect(await f.snapshot()).toMatchObject({state:"empty",pending:0});
   expect(f.effects.size).toBe(3);
   expect(refusalNames(f.root)).toEqual([]);
 });
+
+it.each([["receipt", "evidence_unknown"], ["access", "access"], ["transport", "evidence_unknown"]] as const)(
+  "does not dispatch held events to a mismatched cached session: %s",
+  async (kind, reason) => {
+    const f = await fixture();
+    await f.log();
+    if (kind === "receipt") f.stale.malformed = d => ({...d, last_sequence: 0});
+    else if (kind === "access") f.replies.push(403);
+    else f.disconnects.push(true);
+    writeFileSync(f.legacy, JSON.stringify(event(1)) + "\n");
+    await f.retry();
+    f.stale.malformed = null;
+    expect(await f.snapshot()).toMatchObject({state: reason, pending: 1});
+    const sessionPath = join(f.root, "session.json");
+    const original = readFileSync(sessionPath, "utf8");
+    const originalMarkers = readdirSync(f.root).filter(n => n.startsWith("hold."));
+    const calls = f.calls.length;
+    writeFileSync(sessionPath, JSON.stringify({...JSON.parse(original), session_id: "other-session"}));
+    await f.retry();
+    expect(f.calls).toHaveLength(calls);
+    expect(readdirSync(f.root).filter(n => n.startsWith("hold."))).toEqual(originalMarkers);
+    expect(await f.snapshot()).toMatchObject({state: reason, pending: 1});
+    await f.invoke(["end"]);
+    expect(f.ancillary).toEqual([]);
+    writeFileSync(sessionPath, original);
+    await f.retry();
+    expect(f.calls).toHaveLength(calls + 1);
+    expect(f.calls.at(-1)).toMatchObject({session: serverId, ids: ["id1"]});
+    expect(await f.snapshot()).toMatchObject({state: "empty", pending: 0});
+    expect(f.effects.size).toBe(2);
+    await f.retry();
+    expect(f.calls).toHaveLength(calls + 1);
+  },
+);
