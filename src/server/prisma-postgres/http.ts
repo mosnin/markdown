@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { evaluationApi } from "./evaluation-api";
 import { createServer,type IncomingMessage,type ServerResponse } from "node:http";
 import { ZodError } from "zod";
 import {RecordConflict,filter} from "@/lib/records";
@@ -21,6 +23,19 @@ export function verificationServer(db:Database){
   try{url=new URL(req.url??"/","http://poggle.invalid")}catch{return response(res,400,{error_code:"invalid_url"})}
   const method=req.method;
   const records=url.pathname==="/api/v1/records",assurance=url.pathname==="/api/v1/assurance";
+  if(url.pathname==="/api/v1/verify" || url.pathname==="/api/v1/eval_suites"){
+   if(method!=="POST" && method!=="GET")
+     return response(res,405,{error_code:"method_not_allowed"});
+   try {
+     const init:RequestInit & {duplex?:"half"} = {method,headers:{
+       authorization:req.headers.authorization??"",
+       "x-poggle-workspace":String(req.headers["x-poggle-workspace"]??""),
+     }};
+     if(method==="POST"){init.body=Readable.toWeb(req) as ReadableStream<Uint8Array>;init.duplex="half"}
+     const result=await evaluationApi(db,new Request(url,init),url.pathname==="/api/v1/eval_suites");
+     return response(res,result.status,await result.json());
+   } catch {return response(res,400,{error_code:"invalid_request"})}
+  }
   if(!records&&!assurance)return response(res,404,{error_code:"not_found"});
   if(method!=="GET"&&method!=="POST")return response(res,405,{error_code:"method_not_allowed"});
   const actor=await authenticate(db,req.headers.authorization??null,method==="GET"?"records:read":records?"records:write":"assurance:write");

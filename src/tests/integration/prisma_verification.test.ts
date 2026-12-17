@@ -43,6 +43,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   const {PGlite}=createRequire(import.meta.url)(modulePath!);
   engine=new PGlite();
   await engine.exec(readFileSync("prisma/migrations/0001_verification/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0002_evaluations/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values ($1,'org',true),($2,'other',false)",[w,foreign]);
@@ -92,6 +93,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   expect(await store.record(actor,open)).toEqual(saved);
   await expect(store.record(actor,{...open,run:randomUUID(),request:randomUUID(),contract:{...contract,org:"other"}})).rejects.toThrow();
   await expect(store.record(actor,{run,request:randomUUID(),expected:1,action:"approve",evidence:"not human"})).rejects.toThrow();
+  await expect(store.record(actor,{run,request:randomUUID(),expected:1,action:"reject",evidence:"not human"})).rejects.toThrow("Human review required");
   await store.appendCheck(w,run,{subject:contract.task,effect:"record_exists",result:"verified"},[{type:"fixture"}]);
   await store.observeDrift(w,run,randomUUID(),true);
   expect(await store.holdStale(w)).toBe(1);
@@ -131,6 +133,62 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    expect(await repos.listStateChecks(unavailable,w)).not.toHaveLength(0);
   }finally{vi.unstubAllEnvs()}
  });
+ it("publishes complete pinned revisions and recovers exactly one decision over HTTP",async()=>{
+  const auth = async (scope:string) => {
+   const secret=randomBytes(32).toString("base64url");
+   await engine.query("insert into poggle.api_tokens(workspace_id,digest,actor,client_id,scopes,expires_at) values($1,$2,'writer','fixture',array[$3::text],now()+interval '1 hour')",[w,tokenDigest(secret),scope]);
+   return "Bearer pgl_"+w+"."+secret;
+  };
+  const publisher=await auth("evals:publish"), verifier=await auth("evals:verify");
+  const server=verificationServer(db);
+  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  try {
+   const addr=server.address(); if(!addr||typeof addr==="string") throw Error("listen");
+   const call=async(path:string,authorization:string,body?:unknown)=>{
+    const response=await fetch("http://127.0.0.1:"+addr.port+"/api/v1/"+path,{
+     headers:{authorization,"x-poggle-workspace":w},method:body?"POST":"GET",body:JSON.stringify(body)
+    });
+    return {status:response.status,...await response.json()};
+   };
+   const cases=[{key:"smoke",expected:"OK"},{key:"required",expected:"OK",must:true}];
+   const suite={slug:"release",name:"Release",expected_revision:0,cases,pass_threshold:0.5};
+   expect((await call("eval_suites",verifier,suite)).status).toBe(401);
+   expect((await call("eval_suites",publisher,{...suite,cases:[cases[0],{key:"required",must:true,grader:{kind:"retired"}}]})).status).toBe(400);
+   expect((await engine.query("select * from poggle.eval_revisions")).rows).toHaveLength(0);
+   const published=await call("eval_suites",publisher,suite);
+   expect(published).toMatchObject({status:201,data:{revision:1,case_count:2}});
+   expect((await call("eval_suites",publisher,suite)).status).toBe(409);
+   expect((await call("eval_suites",verifier)).data.suites[0].suite_digest).toBe(published.data.suite_digest);
+   const request={operation:randomUUID(),suite:suite.slug,suite_digest:published.data.suite_digest,
+    urn:contract.task,subject_revision:contract.revision,outputs:{smoke:"OK",required:"NO"}};
+   expect((await call("verify",publisher,request)).status).toBe(401);
+   // An unavailable outbox must roll back the decision as well.
+   await engine.exec("revoke insert on poggle.outbox from poggle_runtime");
+   try {
+    expect((await call("verify",verifier,request)).status).toBe(503);
+    expect((await engine.query("select * from poggle.eval_decisions")).rows).toHaveLength(0);
+   } finally { await engine.exec("grant insert on poggle.outbox to poggle_runtime") }
+   const [a,b]=await Promise.all([call("verify",verifier,request),call("verify",verifier,request)]);
+   expect(a).toMatchObject({status:200,data:{total:2,verdict:"fail",gate_verdict:"stop"}});
+   expect(b).toEqual(a);
+   expect(await call("verify?operation="+request.operation,verifier)).toEqual(a);
+   expect((await call("verify",verifier,{...request,subject_revision:"b".repeat(64)})).status).toBe(409);
+   expect((await engine.query("select * from poggle.eval_decisions")).rows).toHaveLength(1);
+   expect((await engine.query("select * from poggle.outbox where origin='verification'")).rows).toHaveLength(1);
+   const hold=await call("verify",verifier,{...request,operation:randomUUID(),outputs:{smoke:"OK"}});
+   expect(hold.data).toMatchObject({verdict:"hold",gate_verdict:"hold"});
+   expect((await engine.query("select * from poggle.outbox where origin='verification'")).rows).toHaveLength(1);
+   const pass=await call("verify",verifier,{...request,operation:randomUUID(),outputs:{smoke:"OK",required:"OK"}});
+   expect(pass.data).toMatchObject({verdict:"pass",gate_verdict:"go"});
+   expect((await call("eval_suites",publisher,{...suite,expected_revision:1})).status).toBe(201);
+   expect((await call("verify",verifier,{...request,operation:randomUUID()})).status).toBe(409);
+   expect(await call("verify",verifier,request)).toEqual(a);
+   await scoped(db,foreign,async sql=>{
+    expect((await sql.query("select * from poggle.eval_decisions")).rows).toHaveLength(0);
+    expect((await sql.query("select * from poggle.eval_revisions")).rows).toHaveLength(0);
+   });
+  } finally {server.closeAllConnections();server.close()}
+ },20000);
  it("native API authenticates only scoped unexpired credentials and rejects wrong destination",async()=>{
   expect(await authenticate(db,token,"records:read")).toEqual(actor);
   expect(await authenticate(db,token.replace(w,foreign),"records:read")).toBeNull();

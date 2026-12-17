@@ -141,8 +141,12 @@ export function apply(
   function halt(reason: string): Snapshot {
     return { ...s, stage: "halted", reason, reviewer: undefined };
   }
-  if (c.action === "stop" || (c.action === "reject" && s.stage === "review"))
+  if (c.action === "stop") return halt(c.evidence);
+  if (c.action === "reject") {
+    if (s.stage !== "review" || s.contributors.includes(user))
+      throw Error("Independent reviewer required");
     return halt(c.evidence);
+  }
   if (s.stage === "halted") {
     if (c.action !== "resume" || drift || s.spent > p.budgetCents)
       throw Error("Resolve the hold first");

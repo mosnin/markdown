@@ -6,7 +6,7 @@ import type {Actor} from "./verification";
 export function tokenDigest(secret:string) {
   return createHash("sha256").update("poggle.prisma.token.v1\0").update(secret).digest("hex");
 }
-type Scope="records:read"|"records:write"|"assurance:write";
+type Scope="records:read"|"records:write"|"assurance:write"|"evals:publish"|"evals:verify";
 export async function authenticate(db:Database,header:string|null,scope:Scope):Promise<Actor|null> {
   const match=/^Bearer pgl_([a-f0-9-]{36})\.([A-Za-z0-9_-]{43})$/.exec(header??"");
   if(!match||!z.uuid().safeParse(match[1]).success)return null;

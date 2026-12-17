@@ -1,3 +1,5 @@
+import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { evaluationApi } from "@/server/prisma-postgres/evaluation-api";
 import { type NextRequest } from "next/server";
 import { withApiHandler } from "@/server/api/with_api_handler";
 import { apiOk, E_BAD_REQUEST } from "@/lib/api/response";
@@ -5,11 +7,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { evalApiActor } from "@/server/auth/eval_api_auth";
 import { createSuite, listSuites } from "@/server/services/eval_service";
 
-/**
- * GET  /api/v1/eval_suites  the workspace's suites (`evals:read`).
- * POST /api/v1/eval_suites  create one, with cases (`evals:write`).
- */
+// Native publication and discovery use separate credentials. See docs/prisma-postgres.md.
 export const GET = withApiHandler(async (request: NextRequest) => {
+  if (usePrismaVerification()) return evaluationApi(prismaDatabase(), request, true);
   const auth = await evalApiActor(request, "evals:read");
   if (!auth.ok) return auth.response;
   const suites = await listSuites(createAdminClient(), auth.actor);
@@ -17,6 +17,7 @@ export const GET = withApiHandler(async (request: NextRequest) => {
 });
 
 export const POST = withApiHandler(async (request: NextRequest) => {
+  if (usePrismaVerification()) return evaluationApi(prismaDatabase(), request, true);
   const auth = await evalApiActor(request, "evals:write");
   if (!auth.ok) return auth.response;
   let body: unknown;

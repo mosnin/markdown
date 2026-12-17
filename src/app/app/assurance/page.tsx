@@ -24,7 +24,7 @@ export default async function Assurance({
     ? {
         running: [s.step < s.contract.steps.length ? "step" : "submit"],
         review: s.contributors.includes(user.id)
-          ? ["reject"]
+          ? []
           : ["approve", "reject"],
         approved: ["canary"],
         canary: ["complete"],

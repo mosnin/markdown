@@ -13,7 +13,7 @@ type History=Omit<StoredRecord,"workspace_id"|"request">&{origin:"custom"|"assur
 function dated<R extends {created_at:string}>(row:R):R {
   return {...row,created_at:new Date(row.created_at).toISOString()};
 }
-export async function notice(sql:SqlSession,w:string,origin:"custom"|"assurance"|"state_check"|"drift",stream:string,seq:number){
+export async function notice(sql:SqlSession,w:string,origin:"custom"|"assurance"|"state_check"|"drift"|"verification",stream:string,seq:number){
   await sql.query("insert into poggle.outbox(workspace_id,organization,origin,stream,seq) select workspace_id,organization,$2,$3,$4 from poggle.workspaces where workspace_id=$1 and publish_events",[w,origin,stream,seq]);
 }
 async function signals(sql:SqlSession,w:string,run:string) {
@@ -64,7 +64,7 @@ export class VerificationStore {
  }
  async record(actor:Actor,input:unknown,human=false){
    const c=command.parse(input),w=actor.workspaceId;
-   if(!actor.userId||(!human&&["approve","resume","complete","canary"].includes(c.action)))throw Error("Human review required");
+   if(!actor.userId||(!human&&["approve","reject","resume","complete","canary"].includes(c.action)))throw Error("Human review required");
    return scoped(this.db,w,async sql=>{
      const old=(await sql.query<Row>("select "+checkpointSelect+" from poggle.assurance_events where workspace_id=$1 and request=$2",[w,c.request])).rows[0];
      if(old){if(old.actor!==actor.userId||old.client_id!==actor.clientId||!isDeepStrictEqual(old.command,c))throw Error("Request conflict");return dated(old)}
@@ -73,7 +73,7 @@ export class VerificationStore {
      const sig=await signals(sql,w,c.run);
      const contract=c.action==="open"?c.contract:head?.snapshot.contract;
      const org=(await sql.query<{organization:string}>("select organization from poggle.workspaces where workspace_id=$1",[w])).rows[0]?.organization;
-     if(c.action!=="stop"&&c.action!=="reject"&&(!contract||contract.org!==org))throw Error("Assurance requires the linked workspace organization");
+     if(c.action!=="stop"&&(!contract||contract.org!==org))throw Error("Assurance requires the linked workspace organization");
      const snapshot=apply(head?.snapshot??null,c,actor.userId!,Date.now(),sig.check,sig.drift);
      const saved=(await sql.query<Row>("insert into poggle.assurance_events(workspace_id,run,seq,request,actor,client_id,command,snapshot,check_id,drift) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning "+checkpointSelect,[w,c.run,c.expected+1,c.request,actor.userId,actor.clientId,JSON.stringify(c),JSON.stringify(snapshot),sig.check?.id??null,sig.drift])).rows[0];
      await notice(sql,w,"assurance",c.run,c.expected+1);return dated(saved);

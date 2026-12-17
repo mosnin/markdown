@@ -97,7 +97,7 @@ export async function record(actor: Actor, input: unknown, human = false) {
   const c = command.parse(input);
   if (
     !actor.userId ||
-    (!human && ["approve", "resume", "complete", "canary"].includes(c.action))
+    (!human && ["approve","reject", "resume", "complete", "canary"].includes(c.action))
   )
     throw Error("Human review required");
   const w = actor.workspaceId;
@@ -115,7 +115,7 @@ export async function record(actor: Actor, input: unknown, human = false) {
   const { rows, check, drift } = await inspect(w, c.run);
   if ((rows[0]?.seq ?? 0) !== c.expected) throw Error("Stale revision");
   const bound = c.action === "open" ? c.contract : rows[0]?.snapshot.contract;
-  if (c.action !== "stop" && c.action !== "reject" &&
+  if (c.action !== "stop" &&
       (!bound || bound.org !== await admetosOrgForWorkspace(createAdminClient(), w)))
     throw Error("Assurance requires the linked workspace organization");
   const snapshot = apply(

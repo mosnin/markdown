@@ -71,6 +71,9 @@ describe("Process assurance", () => {
   it("requires procedure and independent review", () => {
     expect(() => act(start(), "submit")).toThrow();
     expect(() => act(review(), "approve")).toThrow();
+    expect(() => act(review(), "reject")).toThrow();
+    expect(act(review(), "reject", "independent").stage).toBe("halted");
+    expect(act(review(), "stop").stage).toBe("halted");
     expect(() => act(canary(), "complete")).toThrow();
     expect(act(act(canary(), "sample", "bot", sample), "complete").stage).toBe(
       "complete",

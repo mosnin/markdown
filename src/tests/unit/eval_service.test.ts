@@ -11,7 +11,7 @@ const repo = vi.hoisted(() => ({
   listEvalSuites: vi.fn(),
   recordEvalRun: vi.fn(),
   setEvalSuiteBaseline: vi.fn(),
-  upsertEvalCase: vi.fn(),
+  upsertEvalCases: vi.fn(),
 }));
 vi.mock("@/server/repositories/eval_repository", () => repo);
 vi.mock("@/server/services/admetos_bus_service", () => ({ scheduleAdmetosEvent: vi.fn() }));
@@ -47,6 +47,21 @@ beforeEach(() => {
 });
 
 describe("verify", () => {
+  it("never lets a legacy client write a parallel verdict in native mode", async () => {
+    vi.stubEnv("POGGLE_VERIFICATION_STORE", "prisma");
+    try {
+      await expect(verify(admin,actor,{urn:URN,suite:SUITE.slug})).rejects.toThrow("pinned suite");
+      expect(repo.getEvalSuite).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("never drops an unreadable required case from the denominator", async () => {
+    repo.listEvalCases.mockResolvedValue([storedCase("smoke", {expected:"OK"}),
+      storedCase("critical", {must:true,grader:{kind:"retired"}})]);
+    const publish=vi.fn();
+    await expect(verify(admin, actor, {urn:URN,suite:SUITE.slug,output:"OK"}, {publish})).rejects.toBeInstanceOf(ValidationError);
+    expect(repo.recordEvalRun).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
   it("passes, records the run with its evidence and publishes verification.passed", async () => {
     const publish = vi.fn();
     const res = await verify(admin, actor, { urn: URN, suite: "invoice-totals", outputs: { total: 42, currency: "12 EUR" } }, { publish });

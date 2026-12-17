@@ -4,9 +4,30 @@ Poggle's verification kernel has a native PostgreSQL implementation for Prisma P
 
 ## What is migrated
 
-Records and immutable revisions; assurance checkpoints and review transitions; context records and beliefs; state checks; context drift; tenant-bound API credentials; and a transactional revision/check/drift outbox. The existing Records, Assurance, context ledger and state verifier repositories route to the native store by default (or explicitly with `POGGLE_VERIFICATION_STORE=prisma`). That mode refuses absent/malformed Prisma configuration; it never falls back to the legacy store. The independent verification HTTP server exposes the existing Records and Assurance agent API paths without Supabase auth or data services. Its keys cannot execute human-only assurance transitions.
+Immutable evaluation suites, decisions and operation recovery, records and immutable revisions; assurance checkpoints and review transitions; context records and beliefs; state checks; context drift; tenant-bound API credentials; and a transactional revision/check/drift outbox. The existing Records, Assurance, context ledger and state verifier repositories route to the native store by default (or explicitly with `POGGLE_VERIFICATION_STORE=prisma`). That mode refuses absent/malformed Prisma configuration; it never falls back to the legacy store. The independent verification HTTP server exposes the existing Records, Assurance, eval_suites and verify agent API paths without Supabase auth or data services. Its keys cannot execute human-only assurance transitions.
 
-An explicit legacy selection remains solely for old-schema compatibility and migration-source regression tests. The old application remains retained as a migration source and transitional UI, authentication, file storage, realtime, existing relay, evaluations, notes, and other product services have not yet been migrated. The native outbox supports bounded leasing and lease-bound acknowledgement, not a deployed delivery worker. Do not enable the switch for a live application before data export/import, access binding, and those integration gates are complete. No automatic dual writes, legacy fallback in Prisma mode, or silent switching of existing data are implemented. The isolated service needs only native database access; the existing UI still uses its legacy sign-in and workspace resolution.
+An explicit legacy selection remains solely for old-schema compatibility and migration-source regression tests. The old application remains retained as a migration source and transitional UI, authentication, file storage, realtime, existing relay, evaluation UI and MCP, notes, and other product services have not yet been migrated. The native outbox supports bounded leasing and lease-bound acknowledgement, not a deployed delivery worker. Do not enable the switch for a live application before data export/import, access binding, and those integration gates are complete. No automatic dual writes, legacy fallback in Prisma mode, or silent switching of existing data are implemented. The isolated service needs only native database access; the existing UI still uses its legacy sign-in and workspace resolution.
+
+## Native verification API
+
+Apply both numbered migrations in order with the migration runner. Existing installations must rerun the runtime grants after upgrading. The runner verifies all previously recorded hashes. The evaluation tables allow the runtime to select and insert only.
+
+Both the independent server and Next routes require a native bearer key and matching X-Poggle-Workspace header. Use separate principals for publication and evaluation. Old OAuth clients need migration. Legacy evaluation writes and verification refuse native mode. Historical UI and MCP reads are still bound to the legacy store.
+
+1. With evals:publish, POST /api/v1/eval_suites. Include the entire suite and expected_revision (zero for creation). Each accepted publication returns a fresh revision and suite_digest. An earlier digest cannot silently select a later definition.
+2. With evals:verify, GET /api/v1/eval_suites for the latest metadata of up to 500 suites. Pin the intended digest before starting work.
+3. With evals:verify, POST /api/v1/verify. Generate and retain one operation UUID before sending. A subject revision is a 64 character lowercase hexadecimal digest. Use the exact suite digest returned by publication.
+4. If the response is lost, GET /api/v1/verify?operation=UUID with the original actor and client. An identical POST returns the same historical decision. Changed inputs under the same UUID return 409. A stale digest on a new operation also returns 409. A historical result does not confer current permission.
+
+Example publication
+
+    {"slug":"release","name":"Release","expected_revision":0,"cases":[{"key":"build","must":true,"expected":"OK"}]}
+
+Example submission with placeholders
+
+    {"operation":"<uuid>","suite":"release","suite_digest":"<suite digest>","subject_revision":"<artifact digest>","urn":"urn:admetos:symbolic:build:demo","outputs":{"build":"OK"}}
+
+The endpoint accepts up to 512000 bytes. Local grading can repeat during a race. The decision and optional workspace outbox entry commit once per operation. Holds are stored without publishing a pass or fail. Model checks without a configured grader remain unevaluated. No external side effects are performed by this evaluator. Live revocation across providers, signed portable receipts, automatic notification delivery, and the protected consumer workflow remain pending.
 
 ## Configure an isolated Prisma Postgres instance
 

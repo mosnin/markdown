@@ -1,3 +1,4 @@
+import { usePrismaVerification } from "@/server/prisma-postgres/db";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { slugify } from "@/lib/slugify";
@@ -17,7 +18,7 @@ import {
   listEvalSuites,
   recordEvalRun,
   setEvalSuiteBaseline,
-  upsertEvalCase,
+  upsertEvalCases,
 } from "@/server/repositories/eval_repository";
 import { scheduleAdmetosEvent } from "@/server/services/admetos_bus_service";
 
@@ -29,6 +30,13 @@ import { scheduleAdmetosEvent } from "@/server/services/admetos_bus_service";
  * the caller's workspace, and answers not found otherwise (existence is
  * information).
  */
+
+// Legacy callers (including older MCP tools) cannot issue a second verdict
+// or mutate a different suite store while native verification is selected.
+function requireLegacyEvaluationStore() {
+  if (usePrismaVerification())
+    throw new ValidationError("Use the native evaluation API with a pinned suite revision");
+}
 
 export type EvalActor = { workspaceId: string; userId: string | null; clientId: string | null };
 
@@ -83,6 +91,7 @@ export async function createSuite(
   actor: EvalActor,
   raw: unknown,
 ): Promise<{ suite: EvalSuite; cases: EvalCase[] }> {
+  requireLegacyEvaluationStore();
   const parsed = SuiteInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? "invalid suite");
   const input = parsed.data;
@@ -111,24 +120,12 @@ async function writeCases(
   cases: ReturnType<typeof checkedCases>,
   startAt: number,
 ): Promise<EvalCase[]> {
-  const out: EvalCase[] = [];
-  let position = startAt;
-  for (const c of cases) {
-    out.push(
-      await upsertEvalCase(admin, {
-        suite_id: suite.id,
-        workspace_id: suite.workspace_id,
-        key: c.key,
-        input: c.input,
-        expected: c.expected,
-        // A case given only `expected` keeps grader null: equals is implied.
-        grader: c.grader.kind === "equals" && c.expected !== undefined && c.grader.ignoreCase === undefined ? null : c.grader,
-        must: c.must,
-        position: position++,
-      }),
-    );
-  }
-  return out;
+  return upsertEvalCases(admin, cases.map((c,index) => ({
+    suite_id: suite.id, workspace_id: suite.workspace_id,
+    key: c.key, input: c.input, expected: c.expected,
+    grader: c.grader.kind === "equals" && c.expected !== undefined && c.grader.ignoreCase === undefined ? null : c.grader,
+    must: c.must, position: startAt + index,
+  })));
 }
 
 export async function addCases(
@@ -137,6 +134,7 @@ export async function addCases(
   suiteRef: string,
   raw: unknown,
 ): Promise<EvalCase[]> {
+  requireLegacyEvaluationStore();
   if (!Array.isArray(raw) || raw.length === 0) throw new ValidationError("cases must be a non-empty array");
   if (raw.length > MAX_CASES_PER_CALL) throw new ValidationError(`at most ${MAX_CASES_PER_CALL} cases per call`);
   const suite = await requireSuite(admin, actor, suiteRef);
@@ -215,6 +213,7 @@ export async function verify(
   raw: unknown,
   deps: { model?: ModelGrader; publish?: typeof scheduleAdmetosEvent } = {},
 ): Promise<VerifyResult> {
+  requireLegacyEvaluationStore();
   const parsed = VerifyInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? "invalid request");
   const input = parsed.data;
@@ -228,9 +227,10 @@ export async function verify(
 
   const suite = await requireSuite(admin, actor, input.suite);
   const stored = await listEvalCases(admin, suite.id);
-  const cases = stored.flatMap((c) => {
+  const cases = stored.map((c) => {
     const grader = storedGrader(c);
-    return grader ? [{ id: c.id, key: c.key, input: c.input, grader, must: c.must }] : [];
+    if (!grader) throw new ValidationError("Cannot verify a suite containing an unreadable grader");
+    return { id: c.id, key: c.key, input: c.input, grader, must: c.must };
   });
   const baseline = suite.baseline_run_id ? await getEvalRun(admin, actor.workspaceId, suite.baseline_run_id) : null;
 
@@ -302,6 +302,7 @@ export async function setBaseline(
   actor: EvalActor,
   runId: string,
 ): Promise<{ suite: string; baseline_run_id: string; baseline_pass_rate: number | null }> {
+  requireLegacyEvaluationStore();
   const { run, suite } = await getRunDetail(admin, actor, runId);
   if (run.pass_rate === null) throw new ValidationError("a run with nothing checked cannot be a baseline");
   await setEvalSuiteBaseline(admin, suite.id, run.id);

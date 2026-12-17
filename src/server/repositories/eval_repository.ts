@@ -105,26 +105,14 @@ export interface UpsertEvalCaseInput {
 }
 
 /** A case is addressed by its key; writing the same key again replaces it. */
-export async function upsertEvalCase(supabase: SupabaseClient, input: UpsertEvalCaseInput): Promise<EvalCase> {
-  const { data, error } = await supabase
-    .from("eval_cases")
-    .upsert(
-      {
-        suite_id: input.suite_id,
-        workspace_id: input.workspace_id,
-        key: input.key,
-        input: input.input ?? null,
-        expected: input.expected === undefined ? null : input.expected,
-        grader: input.grader,
-        must: input.must,
-        position: input.position,
-      },
-      { onConflict: "suite_id,key" },
-    )
-    .select("*")
-    .single();
+export async function upsertEvalCases(supabase: SupabaseClient, inputs: UpsertEvalCaseInput[]): Promise<EvalCase[]> {
+  if (!inputs.length) return [];
+  // A single statement prevents publishing just the successful prefix.
+  const { data, error } = await supabase.from("eval_cases")
+    .upsert(inputs.map(c => ({ ...c, expected: c.expected ?? null })), { onConflict: "suite_id,key" })
+    .select("*");
   if (error) throw error;
-  return data as EvalCase;
+  return data as EvalCase[];
 }
 
 export async function listEvalCases(supabase: SupabaseClient, suiteId: string): Promise<EvalCase[]> {

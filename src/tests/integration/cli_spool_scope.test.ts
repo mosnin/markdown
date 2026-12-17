@@ -35,8 +35,8 @@ async function fixture() {
       const keys = events.map((e: { client_event_id: string; }) => e.client_event_id);
       const labels = events.map((e: { summary: string; }) => e.summary);
       calls.push({ owner, keys, labels });
-      if (labels[0]?.startsWith("deny ") && calls.length === 2) {
-        res.writeHead(Number(labels[0].slice(5)));
+      if (labels[0]?.startsWith("deny ") && (calls.length === 2 || (labels[0] === "deny 403 first" && calls.length === 1))) {
+        res.writeHead(Number(labels[0].split(" ")[1]));
         res.end("{}");
         return;
       }
@@ -891,3 +891,26 @@ it.each([[401, "access"], [403, "access"], [400, "destination"], [404, "destinat
     expect(readFileSync(review, "utf8")).toBe(edit);
   },
 );
+
+it("pins a first refusal to the session learned from an independent receipt", async () => {
+  const f = await fixture();
+  f.connect();
+  await f.log("deny 403 first");
+  const entries = readdirSync(join(f.dir, ".poggle"), { recursive: true, withFileTypes: true });
+  const row = entries.find(e => e.parentPath.endsWith("/spool") && e.name.endsWith(".json"))!;
+  const file = join(row.parentPath,row.name);
+  const original = readFileSync(file,"utf8");
+  renameSync(file,join(f.dir,"parked"));
+  await f.log("independent");
+  expect(await f.retry()).toMatchObject({state:"access",pending:0});
+  const cache = join(row.parentPath,"..","session.json");
+  const session = readFileSync(cache,"utf8");
+  writeFileSync(cache, JSON.stringify({...JSON.parse(session),session_id:"other"}));
+  writeFileSync(file,JSON.stringify({...JSON.parse(original),summary:"edited"}));
+  await f.retry();
+  expect(f.calls).toHaveLength(2);
+  writeFileSync(cache, session);
+  writeFileSync(file, original);
+  expect(await f.retry()).toMatchObject({state:"empty",pending:0});
+  expect(f.effects.size).toBe(2);
+});

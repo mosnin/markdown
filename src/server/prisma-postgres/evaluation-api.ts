@@ -1,0 +1,49 @@
+import { ZodError } from "zod";
+import { RecordConflict } from "@/lib/records";
+import { authenticate } from "./auth";
+import { type Database } from "./db";
+import { Evaluations, EvaluationMissing, InvalidEvaluation } from "./evaluations";
+
+const reply = (status:number, body:unknown) => Response.json(body, {
+  status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"},
+});
+
+async function json(req: Request) {
+  const reader = req.body?.getReader();
+  if (!reader) throw new InvalidEvaluation();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    size += chunk.value.byteLength;
+    if (size > 512000) { await reader.cancel(); throw new InvalidEvaluation(); }
+    parts.push(chunk.value);
+  }
+  return JSON.parse(Buffer.concat(parts).toString("utf8"));
+}
+
+export async function evaluationApi(db:Database, req:Request, publish:boolean) {
+  try {
+    const actor = await authenticate(db, req.headers.get("authorization"), publish && req.method === "POST" ? "evals:publish" : "evals:verify");
+    if (!actor) return reply(401,{error_code:"unauthorized"});
+    if (req.headers.get("x-poggle-workspace") !== actor.workspaceId)
+      return reply(400,{error_code:"workspace_mismatch"});
+    const service = new Evaluations(db);
+    const query = new URL(req.url).searchParams;
+    if (publish && req.method === "GET" && !query.size)
+      return reply(200,{data:{suites:await service.list(actor)}});
+    if (!publish && req.method === "GET" && query.size === 1 && query.has("operation"))
+      return reply(200,{data:await service.lookup(actor,query.get("operation")!)});
+    if (req.method !== "POST" || query.size) return reply(400,{error_code:"invalid_request"});
+    const input = await json(req);
+    return publish ? reply(201,{data:await service.publish(actor,input)})
+      : reply(200,{data:await service.verify(actor,input)});
+  } catch (error) {
+    if (error instanceof RecordConflict) return reply(409,{error_code:"revision_or_operation_conflict"});
+    if (error instanceof EvaluationMissing) return reply(404,{error_code:"not_found"});
+    if (error instanceof ZodError || error instanceof InvalidEvaluation || error instanceof SyntaxError)
+      return reply(400,{error_code:"invalid_request"});
+    return reply(503,{error_code:"verification_unconfirmed"});
+  }
+}

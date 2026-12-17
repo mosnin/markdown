@@ -1349,6 +1349,24 @@ async function sendEvents(config, externalId, events, sessionExtra = {}, manual 
       return { ok: false, held: true, sent, error: "evidence_unknown" };
     }
 
+    // A refusal can predate the first server session. Before publishing a
+    // session or retiring this dispatch, pin outstanding remote refusals to
+    // the validated receipt. Write first, then retire only the exact old file.
+    // A different concurrent marker remains a reason to pause.
+    if (!state.session_id) {
+      try {
+        const covered = new Set(eventTags(config, queued.slice(0, stop)));
+        for (const { binding, reason, ref } of snapshot.refusals) {
+          if (binding?.kind !== "remote.v2" || binding.session_id !== null) continue;
+          if (canProveClearance && binding.tags.every(tag => covered.has(tag))) continue;
+          writeRefusal(config, reason, binding.kind, acknowledgedSessionId, binding.tags, binding.ids);
+          clearMatchingRefusals(config, [ref]);
+        }
+      } catch {
+        return { ok: false, held: true, sent, error: "could not bind refusal to acknowledged session" };
+      }
+    }
+
     // If the proof cannot be saved, do not detach any acknowledged rows.
     // A deliberate retry can obtain a fresh receipt for the same event IDs.
     try {
