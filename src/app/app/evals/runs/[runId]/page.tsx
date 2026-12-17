@@ -24,6 +24,9 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
     throw err;
   });
 
+  const firstFailed = results.find((r) => r.result === "fail");
+  const firstUnchecked = results.find((r) => r.result === "neutral");
+
   return (
     <>
       <Topbar
@@ -58,7 +61,23 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
         />
 
         <section className="flex flex-col gap-3">
-          <h2 className="t-group-label text-ink-3">Evidence</h2>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="t-group-label text-ink-3">Evidence</h2>
+            {firstFailed || firstUnchecked ? (
+              <nav aria-label="Jump to evidence" className="t-caption flex flex-wrap gap-x-6 gap-y-3 text-ink-2">
+                {firstFailed ? (
+                  <a className="underline underline-offset-2" href={`#case-${firstFailed.id}`}>
+                    First failed case
+                  </a>
+                ) : null}
+                {firstUnchecked ? (
+                  <a className="underline underline-offset-2" href={`#case-${firstUnchecked.id}`}>
+                    First unchecked case
+                  </a>
+                ) : null}
+              </nav>
+            ) : null}
+          </div>
           {results.length === 0 ? (
             <p className="t-caption text-ink-3">
               The suite had no cases. <Link href={`/app/evals/${encodeURIComponent(suite.slug)}`} className="underline">Open the suite</Link>
@@ -68,15 +87,20 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
               {results.map((r) => {
                 const output = r.output === null || r.output === undefined ? "" : outputText(r.output);
                 return (
-                  <li key={r.id} className="flex flex-col gap-1 px-6 py-3">
-                    <div className="flex items-center gap-4">
-                      <span className="t-mono-micro min-w-0 truncate text-ink">{r.case_key}</span>
+                  <li
+                    key={r.id}
+                    id={`case-${r.id}`}
+                    tabIndex={-1}
+                    className="flex scroll-mt-12 flex-col gap-1 px-6 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="t-mono-micro min-w-0 [overflow-wrap:anywhere] text-ink">{r.case_key}</span>
                       {r.must ? <span className="t-mono-micro shrink-0 text-ink-3">Required</span> : null}
                       <span className="ml-auto shrink-0">
                         <CaseResultWord result={r.result} />
                       </span>
                     </div>
-                    <p className="t-caption text-ink-2">{r.detail}</p>
+                    <p className="t-caption [overflow-wrap:anywhere] text-ink-2">{r.detail}</p>
                     {output ? (
                       <pre className="t-mono-micro max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-8 bg-inset px-3 py-2 text-ink-3">
                         {output.length > 1200 ? `${output.slice(0, 1200)}...` : output}

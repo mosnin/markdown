@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { OBJECT_URN_PATTERN } from "@/lib/admetos/objects";
+import { OBJECT_URN_PATTERN } from "@/lib/contracts/object_urn";
 import type { GraphAnswer, GraphRecord } from "@/lib/graph/graph_reader";
 
 /**

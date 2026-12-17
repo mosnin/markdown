@@ -1,3 +1,4 @@
+import { RelayEvidenceError } from "@/server/domain/errors/relay_evidence_error";
 import { NextRequest, NextResponse } from "next/server";
 import { looksLikeJwt } from "@/lib/admetos/agent_token";
 import { admetosScopeForTool } from "@/lib/admetos/person_token";
@@ -30,6 +31,7 @@ import { listSessionsForProject } from "@/server/repositories/agent_session_repo
 import { createBriefForProject } from "@/server/services/handoff_brief_service";
 import {
   ingestEvents,
+  validateRelayBatch,
   openOrResumeSession,
 } from "@/server/services/session_ingest_service";
 import {
@@ -441,10 +443,18 @@ const TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         project: { type: "string" },
+        account_label: {
+          type: "string",
+          description: "Original account label for a labelled session. This grants no access.",
+        },
         session_external_id: {
           type: "string",
           description:
             "Stable id for this agent run. Reuse the same value for every event in one session.",
+        },
+        client_event_id: {
+          type: "string",
+          description: "Reuse this stable event ID on an identical retry.",
         },
         event_type: {
           type: "string",
@@ -528,6 +538,10 @@ const TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         project: { type: "string" },
+        account_label: {
+          type: "string",
+          description: "Original account label for a labelled session. This grants no access.",
+        },
         session_external_id: {
           type: "string",
           description: "Stable id for this agent run. Reuse it across all calls in one session.",
@@ -586,6 +600,10 @@ const TOOLS: ToolDef[] = [
       type: "object",
       properties: {
         project: { type: "string" },
+        account_label: {
+          type: "string",
+          description: "Original account label for a labelled session. This grants no access.",
+        },
         session_external_id: { type: "string" },
         body: { type: "string" },
         kind: {
@@ -1719,23 +1737,24 @@ async function dispatchTool(
     }
 
     case "log_agent_event": {
+      const event = {
+        event_type: String(args.event_type ?? "note"),
+        summary: String(args.summary ?? ""),
+        files: Array.isArray(args.files) ? (args.files as string[]) : undefined,
+        client_event_id: args.client_event_id as string | undefined,
+      };
+      validateRelayBatch([event]);
       const { session } = await openOrResumeSession(admin, ctx.workspaceId, {
-        project: String(args.project ?? ""),
-        external_id: String(args.session_external_id ?? ""),
+        project: args.project as string,
+        external_id: args.session_external_id as string,
+        account_label: args.account_label as string | undefined,
         agent_tool: "custom",
       });
-
-      const result = await ingestEvents(admin, ctx.workspaceId, session.id, [
-        {
-          event_type: String(args.event_type ?? "note"),
-          summary: String(args.summary ?? ""),
-          files: Array.isArray(args.files) ? (args.files as string[]) : undefined,
-        },
-      ]);
-
+      const result = await ingestEvents(admin, ctx.workspaceId, session.id, [event]);
       return {
         session_id: session.id,
         logged: result.accepted,
+        duplicates: result.duplicates,
         sequence: result.last_sequence,
       };
     }
@@ -1776,8 +1795,9 @@ async function dispatchTool(
 
     case "check_in": {
       const { session } = await openOrResumeSession(admin, ctx.workspaceId, {
-        project: String(args.project ?? ""),
-        external_id: String(args.session_external_id ?? ""),
+        project: args.project as string,
+        external_id: args.session_external_id as string,
+        account_label: args.account_label as string | undefined,
         agent_tool: "custom",
       });
 
@@ -1831,10 +1851,11 @@ async function dispatchTool(
       // The notice is attributed to the caller's session when it names one, so
       // peers can see who said it rather than getting anonymous chatter.
       let sessionId: string | null = null;
-      if (args.session_external_id) {
+      if (args.session_external_id !== undefined || args.account_label !== undefined) {
         const { session } = await openOrResumeSession(admin, ctx.workspaceId, {
           project: String(args.project ?? ""),
-          external_id: String(args.session_external_id),
+          external_id: args.session_external_id as string,
+          account_label: args.account_label as string | undefined,
           agent_tool: "custom",
         });
         sessionId = session.id;
@@ -2080,6 +2101,12 @@ export async function POST(req: NextRequest) {
             : {}),
         });
       } catch (err) {
+        if (params.name === "log_agent_event" || params.name === "check_in" || params.name === "post_notice") {
+          if (err instanceof RelayEvidenceError) return rpcError(body.id, -32009, err.message, { code: err.code });
+          if (err instanceof ConflictError) return rpcError(body.id, -32009, "Session conflict. Check the original session.");
+          if (err instanceof ValidationError) return rpcError(body.id, -32602, "Invalid relay request.");
+          if (err instanceof AppError) return rpcError(body.id, -32603, "Relay request unconfirmed.");
+        }
         const e = err as Error & { rpcCode?: number };
         return rpcError(body.id, e.rpcCode ?? -32603, e.message ?? "Tool error");
       }

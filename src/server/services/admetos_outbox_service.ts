@@ -109,6 +109,7 @@ const KIND: Record<PoggleEvent, PoggleKind> = {
   "note.created": "note",
   "verification.passed": "verification",
   "verification.failed": "verification",
+  "revision.recorded": "revision",
   "drift.detected": "context_record",
 };
 
@@ -274,6 +275,8 @@ export async function deliverOutboxRow(
     const change = orgId ? await admetosSnapshot(admin, req) : null;
     if (!orgId) {
       outcome = { kind: "skipped", reason: "workspace has no Admetos org" };
+    } else if (req.event === "revision.recorded" && orgId !== row.org_id) {
+      outcome = { kind: "skipped", reason: "Workspace changed organization" };
     } else if (!change) {
       outcome = { kind: "skipped", reason: "record gone or not publishable" };
     } else {

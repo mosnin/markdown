@@ -1,3 +1,4 @@
+import { withRelayReceipt } from "@/server/services/relay_receipt";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { createServer, type Server } from "node:http";
 import { spawn } from "node:child_process";
@@ -51,8 +52,18 @@ beforeAll(async () => {
         res.end("# Handoff\nPrevious agent was mid-migration.");
         return;
       }
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ data: { session_id: "sess-test-1", accepted: 1 } }));
+      const events = Array.isArray(body.events) ? body.events : [];
+      res.writeHead(Array.isArray(body.events) ? 202 : 200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          data: withRelayReceipt({ ...body, events }, {
+            session_id: "sess-test-1",
+            accepted: events.length,
+            duplicates: 0,
+            last_sequence: events.length,
+          }),
+        })
+      );
     });
   });
 

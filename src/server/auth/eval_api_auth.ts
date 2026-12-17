@@ -9,11 +9,11 @@ import type { EvalActor } from "@/server/services/eval_service";
  */
 export async function evalApiActor(
   request: Request,
-  need: "evals:read" | "evals:write",
+  need: "records:read" | "records:write" | "assurance:write" | "evals:read" | "evals:write",
 ): Promise<{ ok: true; actor: EvalActor } | { ok: false; response: Response }> {
   const ctx = await resolveMcpRequestAuth(request);
   if (!ctx || ctx.source !== "oauth") return { ok: false, response: E_UNAUTHORIZED() };
   if (!requireScope(ctx, need)) return { ok: false, response: E_INSUFFICIENT_SCOPE(need) };
-  if (need === "evals:write" && !requireWrite(ctx)) return { ok: false, response: E_FORBIDDEN_ROLE() };
+  if (need.endsWith(":write") && !requireWrite(ctx)) return { ok: false, response: E_FORBIDDEN_ROLE() };
   return { ok: true, actor: { workspaceId: ctx.workspaceId, userId: ctx.userId, clientId: ctx.clientId } };
 }

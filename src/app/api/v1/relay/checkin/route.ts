@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveRelayAuth } from "@/server/auth/relay_auth";
-import { withApiHandler } from "@/server/api/with_api_handler";
+import { withRelayHandler, hasOneSession } from "@/server/api/with_relay_handler";
 import {
   apiOk,
   E_BAD_REQUEST,
@@ -15,6 +15,7 @@ import {
 } from "@/server/services/coordination_service";
 import {
   openOrResumeSession,
+  resolveRelayBinding,
   type OpenSessionRequest,
 } from "@/server/services/session_ingest_service";
 
@@ -44,7 +45,7 @@ export const dynamic = "force-dynamic";
  *
  * Auth: relay key, or OAuth token with `relay:write`.
  */
-export const POST = withApiHandler(async (request: NextRequest) => {
+export const POST = withRelayHandler(async (request: NextRequest) => {
   const ctx = await resolveRelayAuth(request);
   if (!ctx) return E_UNAUTHORIZED();
   // A check-in writes: it renews claims and moves the cursor.
@@ -53,6 +54,7 @@ export const POST = withApiHandler(async (request: NextRequest) => {
   let body: {
     session_id?: string;
     session?: OpenSessionRequest;
+    expected_session?: OpenSessionRequest;
     intent?: string;
     claim?: ClaimRequest[];
     release?: string[];
@@ -64,8 +66,13 @@ export const POST = withApiHandler(async (request: NextRequest) => {
     return E_BAD_REQUEST("Request body must be valid JSON");
   }
 
+  if (!hasOneSession(body)) return E_BAD_REQUEST("Specify exactly one session or session_id.");
+
   const admin = createAdminClient();
 
+  if (body.expected_session !== undefined && !body.session_id) {
+    return E_BAD_REQUEST("expected_session requires a cached session_id.");
+  }
   let sessionId = body.session_id;
   if (!sessionId) {
     if (!body.session) {
@@ -79,6 +86,8 @@ export const POST = withApiHandler(async (request: NextRequest) => {
       body.session
     );
     sessionId = session.id;
+  } else if (body.expected_session !== undefined) {
+    await resolveRelayBinding(admin, ctx.workspaceId, sessionId, body.expected_session);
   }
 
   const checkInRequest: CheckInRequest = {

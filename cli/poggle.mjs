@@ -11,7 +11,8 @@
  *      the person coding; the worst acceptable outcome is a missing log entry.
  *
  *   2. NEVER LOSE AN EVENT TO A CRASH. Events are appended to an on-disk spool
- *      before they are sent, and the spool is flushed on the next invocation.
+ *      before they are sent. An interrupted dispatch holds the spool until
+ *      deliberate reconciliation; ordinary transient failures still retry.
  *      This is not belt-and-braces: the single most important moment to
  *      capture — an agent being killed by a usage cap — is precisely the
  *      moment its in-flight HTTP request dies with it.
@@ -37,19 +38,23 @@
  *   ~/.poggle/config.json   (per machine, holds the token)
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const DEFAULT_API_URL = "https://poggle.xyz";
 /** Hard cap on any request made from a hook. Tuned to be invisible to a human. */
 const REQUEST_TIMEOUT_MS = 2500;
 /** The brief is worth waiting a little longer for — it runs once, at startup. */
 const BRIEF_TIMEOUT_MS = 8000;
-/** Stop the spool from growing without bound if the relay is down for days. */
-const MAX_SPOOL_EVENTS = 2000;
+// Limit work per invocation, never discard the oldest events to fit a batch.
+const AUTOMATIC_BATCHES = 2;
+const RETRY_BATCHES = 10;
+/** The relay accepts at most this many events in one append request. */
+const MAX_EVENT_BATCH = 200;
 
 /**
  * Transcript shipping.
@@ -152,71 +157,652 @@ function loadConfig(cwd) {
 
 // ─── Spool ──────────────────────────────────────────────────────────────────
 
-function spoolDir(cwd) {
-  return path.join(cwd, ".poggle");
-}
-
-function spoolPath(cwd) {
-  return path.join(spoolDir(cwd), "spool.jsonl");
-}
-
-function sessionStatePath(cwd) {
-  return path.join(spoolDir(cwd), "session.json");
-}
-
-function ensureSpoolDir(cwd) {
+// Capture the destination once per invocation. A late acknowledgement can
+// update only that session, even if another hook has since become active.
+function writeLocalJson(file, value, exclusive = false) {
+  const temp = file + "." + randomUUID() + ".tmp";
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   try {
-    fs.mkdirSync(spoolDir(cwd), { recursive: true });
+    fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600, flag: "wx" });
+    if (exclusive) fs.linkSync(temp, file);
+    else fs.renameSync(temp, file);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+function activeSession(pointer) {
+  const raw = readOptional(pointer);
+  if (raw === undefined) return undefined;
+  try {
+    const id = JSON.parse(raw)?.external_id;
+    if (typeof id === "string" && id.length <= 200 && id.trim() &&
+        id === id.trim() && !/[\u0000-\u001f\u007f]/.test(id)) return id;
+  } catch {
+    // A malformed pointer must never select a fresh session.
+  }
+  throw new DamagedQueue("Invalid active session. Preserve the queue and verify the original session.");
+}
+
+function bindRelay(config, explicit, create = false, activate = true) {
+  // The credential keys a local namespace. Never store it or send the key.
+  const scope = createHmac("sha256", config.token)
+    .update(JSON.stringify([config.apiUrl, config.project, config.accountLabel]))
+    .digest("hex");
+  const root = path.join(config.cwd, ".poggle", "relay", scope);
+  const pointer = path.join(root, "active.json");
+  let externalId = explicit ?? activeSession(pointer);
+  if (externalId === undefined && create) {
+    // Simultaneous first writers must agree on one id before enqueueing.
+    try {
+      writeLocalJson(pointer, { external_id: "cli-" + randomUUID() }, true);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    externalId = activeSession(pointer);
+  }
+  if ((create || externalId !== undefined) &&
+      (typeof externalId !== "string" || !externalId.trim() ||
+       externalId !== externalId.trim() || externalId.length > 200 || /[\u0000-\u001f\u007f]/.test(externalId))) {
+    throw Error("Invalid relay identity. Delivery held.");
+  }
+  if (activate && explicit !== undefined) writeLocalJson(pointer, { external_id: externalId });
+  const key = createHash("sha256").update(externalId || "").digest("hex");
+  return { ...config, externalId, pointer, stateDir: path.join(root, key) };
+}
+
+function hasUnboundQueue(cwd) {
+  const root = path.join(cwd, ".poggle");
+  if (fs.existsSync(path.join(root, "spool.jsonl"))) return true;
+  try {
+    return fs.readdirSync(path.join(root, "spool")).some((name) => name.endsWith(".json"));
+  } catch (error) {
+    return error.code !== "ENOENT";
+  }
+}
+
+function spoolPath(dir) {
+  return path.join(dir, "spool.jsonl");
+}
+
+function spoolQueueDir(dir) {
+  return path.join(dir, "spool");
+}
+
+function sessionStatePath(dir) {
+  return path.join(dir, "session.json");
+}
+
+function ensureSpoolDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   } catch {
     // Read-only checkout: we simply lose spooling, not the whole shim.
   }
 }
 
-/** Append events to the spool. Never throws. */
-function spoolEvents(cwd, events) {
+function queuedEventPath(dir, event) {
+  const identity = String(event?.client_event_id || JSON.stringify(event));
+  const digest = createHash("sha256").update(identity).digest("hex");
+  return path.join(spoolQueueDir(dir), `${digest}.json`);
+}
+
+/** Persist each event independently before delivery. Never throws. */
+function spoolEvents(dir, events) {
+  ensureSpoolDir(dir);
   try {
-    ensureSpoolDir(cwd);
-    const lines = events.map((e) => JSON.stringify(e)).join("\n") + "\n";
-    fs.appendFileSync(spoolPath(cwd), lines);
+    fs.mkdirSync(spoolQueueDir(dir), { recursive: true, mode: 0o700 });
   } catch {
-    // Nothing to do — an unspoolable event is simply dropped.
+    return false;
+  }
+
+  for (const event of events) {
+    const destination = queuedEventPath(dir, event);
+    if (fs.existsSync(destination)) continue;
+
+    const temporary = `${destination}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      fs.writeFileSync(temporary, `${JSON.stringify(event)}\n`, { mode: 0o600 });
+      fs.renameSync(temporary, destination);
+    } catch {
+      try {
+        fs.rmSync(temporary, { force: true });
+      } catch {
+        // Best effort removal of an incomplete file.
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
+class DamagedQueue extends Error {}
+
+function parseEventLines(raw) {
+  const result = [];
+  for (const line of raw.split("\n")) {
+    if (!line.trim()) continue;
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      throw new DamagedQueue();
+    }
+    const id = event?.client_event_id;
+    if (typeof id !== "string" || !id || id !== id.trim() || id.length > 200 ||
+        /[\u0000-\u001f\u007f]/.test(id) || typeof event.event_type !== "string" ||
+        typeof event.summary !== "string" || typeof event.occurred_at !== "string" ||
+        !Number.isFinite(Date.parse(event.occurred_at))) throw new DamagedQueue();
+    result.push(event);
+  }
+  if (!result.length) throw new DamagedQueue();
+  return result;
+}
+
+function readOptional(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
   }
 }
 
-/** Read and clear the spool. Returns the events it drained. */
-function drainSpool(cwd) {
-  const file = spoolPath(cwd);
-  try {
-    if (!fs.existsSync(file)) return [];
-    const raw = fs.readFileSync(file, "utf8");
-    fs.rmSync(file, { force: true });
-    const events = raw
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .map((line) => {
-        try {
-          return JSON.parse(line);
-        } catch {
-          return null;
-        }
-      })
-      .filter(Boolean);
-    // Under sustained outage, keep the newest: recent context is the useful kind.
-    return events.slice(-MAX_SPOOL_EVENTS);
-  } catch {
-    return [];
+const journalName = /^ack\.[a-f0-9-]{36}\.(spool\.jsonl|[a-f0-9]{64}\.json)$/;
+const conflictName = /^conflict\.[a-f0-9-]{36}$/;
+const dispatchName = /^dispatch\.([1-9][0-9]*)\.[a-f0-9-]{36}$/;
+
+function parseQueueSource(dir, name, raw) {
+  const rows = parseEventLines(raw);
+  if (name !== "spool.jsonl" &&
+      (rows.length !== 1 || name !== path.basename(queuedEventPath(dir, rows[0])))) {
+    throw new DamagedQueue();
   }
+  return rows;
+}
+
+// Do not present a partial scan as an empty queue or rewrite a damaged source.
+function readSpool(dir) {
+  const unique = new Map();
+  function add(event) {
+    const key = event.client_event_id;
+    if (unique.has(key) && !isDeepStrictEqual(unique.get(key), event)) throw new DamagedQueue();
+    unique.set(key, event);
+  }
+  const legacy = readOptional(spoolPath(dir));
+  if (legacy !== undefined) parseEventLines(legacy).forEach(add);
+  const queue = spoolQueueDir(dir);
+  let names;
+  try {
+    names = fs.readdirSync(queue);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    names = [];
+  }
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const file = path.join(queue, name);
+    const raw = readOptional(file);
+    if (raw === undefined) continue; // A concurrent acknowledgement removed this row.
+    parseQueueSource(dir, name, raw).forEach(add);
+  }
+  const journals = [];
+  const conflicts = [];
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    if (conflictName.test(name)) conflicts.push(file);
+    const match = journalName.exec(name);
+    if (!match) continue;
+    const raw = readOptional(file);
+    if (raw === undefined) continue;
+    parseQueueSource(dir, match[1], raw).forEach(add);
+    journals.push(file);
+  }
+  const events = [...unique.values()].sort((a, b) =>
+    Date.parse(a.occurred_at) - Date.parse(b.occurred_at) ||
+    a.client_event_id.localeCompare(b.client_event_id)
+  );
+  return { events, journals, conflicts };
+}
+
+const evidenceHolds = new Map([
+  ["evidence_conflict", "Different evidence uses this event ID. Preserve both versions for review. Compare the queued batch with the original session. A receipt for an earlier version does not confirm a correction."],
+  ["evidence_unknown", "Earlier evidence could not be verified. Keep the queue intact. Check access and receipt support on the original relay, then confirm which events were saved before running poggle retry."],
+]);
+const refusal = new Map([
+  [401, "access"], [403, "access"], [409, "conflict"], [400, "destination"], [404, "destination"],
+]);
+
+// Never reuse a refusal path. A delayed retry can retire only the markers
+// it observed before reading the queue, even when the reason is unchanged.
+const uniqueRefusalName = /^hold\.[a-f0-9-]{36}\.json$/;
+const MAX_PROVEN_REFUSALS = 64;
+const MAX_REPLAY_TARGETS = 64;
+
+function refusalFiles(dir) {
+  return fs.readdirSync(dir)
+    .filter(name => name === "hold.json" || uniqueRefusalName.test(name))
+    .sort()
+    .map(name => path.join(dir, name));
+}
+
+// Publish a scoped intent before any request. Even if the subsequent hold
+// cannot be written, or the process dies, its scope remains visibly uncertain.
+function dispatchFiles(dir) {
+  return fs.readdirSync(dir).filter(name => dispatchName.test(name))
+    .sort().map(name => path.join(dir, name));
+}
+
+function abandonedDispatch(file) {
+  const pid = Number(dispatchName.exec(path.basename(file))[1]);
+  if (!Number.isSafeInteger(pid) || pid > 2147483647) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    // Permission failures and PID reuse are conservative: keep the marker.
+    return error.code === "ESRCH";
+  }
+}
+
+// A matched 202 is delivery evidence, not completed work. Seal only digests
+// and the resolved session, tied to this checkout, destination and intent.
+// The local credential-derived seal is not a server signature or a grant.
+function acceptedDispatchSeal(config, file, proof) {
+  const fields = [
+    `poggle.relay.accepted-dispatch.v${proof.version}`, config.cwd, config.apiUrl, config.project,
+    config.accountLabel, config.externalId, path.basename(file),
+    proof.session_id, proof.receipt, proof.request_digest,
+  ];
+  if (proof.version >= 2) fields.push(proof.coverage);
+  if (proof.version === 3) fields.push(proof.replay);
+  return createHmac("sha256", config.token).update(JSON.stringify(fields)).digest("hex");
+}
+
+// Refusal paths are immutable under current cooperating writers. Bind both
+// the name and the observed file identity/content; do not mistake a replaced
+// marker for the one accepted by a retry. Legacy hold.json is never included
+// in a durable clearance proof (older writers could reuse that path).
+function readRefusal(config, file) {
+  const identity = stat => [stat.dev, stat.ino, stat.ctimeNs, stat.size].map(String).join(":");
+  const first = fs.lstatSync(file, { bigint: true });
+  if (!first.isFile() || first.size > 16384n) throw new DamagedQueue();
+  const raw = fs.readFileSync(file, "utf8");
+  const last = fs.lstatSync(file, { bigint: true });
+  if (identity(first) !== identity(last)) throw new DamagedQueue();
+  const name = path.basename(file);
+  const fingerprint = createHmac("sha256", config.token)
+    .update(JSON.stringify(["poggle.relay.refusal-identity.v1", name, identity(first), raw])).digest("hex");
+  let marker;
+  try { marker = JSON.parse(raw); } catch { throw new DamagedQueue(); }
+  const reason = marker?.reason;
+  if (!evidenceHolds.has(reason) && ![...refusal.values()].includes(reason)) throw new DamagedQueue();
+  // A legacy or unverifiable refusal can still stop delivery. Without
+  // event membership, a successful drain cannot establish its resolution.
+  let binding;
+  if (refusalKind(reason) || marker.kind !== undefined) {
+    binding = ["access.v1", "destination.v1", "conflict.v1", "close.v1", "receipt.v1", "transport.v1"].includes(marker.kind) &&
+      uniqueRefusalName.test(name) && validTags(marker.tags, MAX_EVENT_BATCH) &&
+      (marker.session_id === null || safeSessionId(marker.session_id)) &&
+      marker.seal === refusalSeal(config, name, marker) ? marker : null;
+  }
+  return { reason, binding, ref: { name, fingerprint } };
+}
+
+function refusalKind(reason) {
+  if (reason === "access") return "access.v1";
+  if (reason === "destination") return "destination.v1";
+  if (reason === "conflict") return "conflict.v1";
+  if (reason === "evidence_unknown") return "receipt.v1";
+}
+
+function refusalSeal(config, name, marker) {
+  return createHmac("sha256", config.token).update(JSON.stringify([
+    "poggle.relay." + marker.kind, config.cwd, config.apiUrl, expectedSession(config),
+    name, marker.reason, marker.session_id, marker.tags,
+  ])).digest("hex");
+}
+
+function appliesTo(binding, sessionId) {
+  return binding && (binding.session_id === null || binding.session_id === sessionId);
+}
+
+function coveredRefusals(refusals, sessionId, tags) {
+  return refusals.filter(({ binding }) => binding === undefined ||
+    (appliesTo(binding, sessionId) && binding.tags.every(tag => tags.has(tag))));
+}
+
+function clearMatchingRefusals(config, refs) {
+  for (const ref of refs) {
+    const file = path.join(config.stateDir, ref.name);
+    let current;
+    try { current = readRefusal(config, file); }
+    catch (error) { if (error.code === "ENOENT") continue; throw error; }
+    if (current.binding !== null && current.ref.fingerprint === ref.fingerprint) {
+      fs.rmSync(file, { force: true });
+    }
+  }
+}
+
+const digestPattern = /^[a-f0-9]{64}$/;
+function validCoverage(coverage) {
+  return coverage && Number.isSafeInteger(coverage.count) && coverage.count > 0 &&
+    coverage.count <= MAX_EVENT_BATCH * RETRY_BATCHES &&
+    coverage.batches === Math.ceil(coverage.count / MAX_EVENT_BATCH) &&
+    typeof coverage.snapshot_digest === "string" && digestPattern.test(coverage.snapshot_digest) &&
+    typeof coverage.receipts_digest === "string" && digestPattern.test(coverage.receipts_digest) &&
+    Array.isArray(coverage.refusals) && coverage.refusals.length > 0 &&
+    coverage.refusals.length <= MAX_PROVEN_REFUSALS &&
+    coverage.refusals.every(ref => ref && typeof ref.name === "string" && uniqueRefusalName.test(ref.name) &&
+      typeof ref.fingerprint === "string" && digestPattern.test(ref.fingerprint)) &&
+    new Set(coverage.refusals.map(ref => ref.name)).size === coverage.refusals.length;
+}
+
+// Commit to exact event content, including the client ID. Batch boundaries,
+// ordering and receipt challenges may differ on replay. No raw rows go on disk
+// in this marker. Only a matched receipt can supply acceptance evidence.
+function eventTags(config, events) {
+  return events.map(event => createHmac("sha256", config.token)
+    .update("poggle.relay.event.v1\n").update(JSON.stringify(event)).digest("hex"));
+}
+
+function pendingSeal(config, file, sessionId, tags) {
+  return createHmac("sha256", config.token).update(JSON.stringify([
+    "poggle.relay.pending.v1", config.cwd, config.apiUrl, expectedSession(config),
+    path.basename(file), sessionId, tags,
+  ])).digest("hex");
+}
+
+function validTags(tags, limit) {
+  return Array.isArray(tags) && tags.length > 0 && tags.length <= limit &&
+    tags.every(tag => typeof tag === "string" && digestPattern.test(tag)) &&
+    new Set(tags).size === tags.length;
+}
+
+function readPendingDispatch(config, file, sessionId) {
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 16384) return;
+    const marker = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (marker?.kind === "pending.v1" && validTags(marker.tags, MAX_EVENT_BATCH) &&
+        (marker.session_id === null || marker.session_id === sessionId) &&
+        marker.seal === pendingSeal(config, file, marker.session_id, marker.tags)) return marker;
+  } catch (error) {
+    // Do not prune on a transient read failure. An empty or malformed
+    // marker cannot prove membership and must remain independently held.
+    if (error.code && error.code !== "ENOENT") throw error;
+  }
+}
+
+// A second writer can observe the same events and then die after our prune.
+// Keep a receipt for its overlapping rows without touching that writer. Only
+// an explicit retry may reconcile an attempt already abandoned at its start.
+function overlappingReplay(config, file, sessionId, events, coverage) {
+  const others = dispatchFiles(config.stateDir).filter(other => other !== file);
+  const holds = refusalFiles(config.stateDir);
+  if (!others.length && !holds.length) return;
+  const tags = eventTags(config, events);
+  const batch = new Set(tags);
+  const targets = [];
+  for (const other of others) {
+    const pending = readPendingDispatch(config, other, sessionId);
+    if (pending?.tags.some(tag => batch.has(tag))) targets.push(pending.seal);
+    if (targets.length > MAX_REPLAY_TARGETS) throw new DamagedQueue();
+  }
+  // A newer refusal may cover this batch plus work we have never seen.
+  // Keep evidence for just the intersection. Reconciliation will require
+  // every original tag and the same file identity on a deliberate retry.
+  for (const hold of holds) {
+    let current;
+    try { current = readRefusal(config, hold); }
+    catch (error) { if (error.code === "ENOENT") continue; throw error; }
+    const { binding, ref } = current;
+    if (coverage?.refusals.some(item => item.fingerprint === ref.fingerprint)) continue;
+    if (appliesTo(binding, sessionId) && binding.tags.some(tag => batch.has(tag))) {
+      targets.push(ref.fingerprint);
+      if (targets.length > MAX_REPLAY_TARGETS) throw new DamagedQueue();
+    }
+  }
+  if (targets.length) return { targets, tags };
+}
+
+function recordAcceptedDispatch(config, file, payload, acknowledgement, coverage) {
+  const replay = overlappingReplay(config, file, acknowledgement.session_id, payload.events, coverage);
+  const proof = {
+    version: replay ? 3 : coverage ? 2 : 1,
+    session_id: acknowledgement.session_id,
+    receipt: acknowledgement.receipt,
+    request_digest: createHmac("sha256", config.token)
+      .update(JSON.stringify(payload)).digest("hex"),
+  };
+  if (coverage) proof.coverage = coverage;
+  if (replay) proof.replay = replay;
+  proof.seal = acceptedDispatchSeal(config, file, proof);
+  // Keep the original intent visible until the proof is fully published.
+  // This temporary name is not itself an intent.
+  const temp = path.join(config.stateDir, "receipt." + randomUUID() + ".tmp");
+  try {
+    fs.writeFileSync(temp, JSON.stringify(proof), { mode: 0o600, flag: "wx" });
+    fs.renameSync(temp, file);
+    return replay;
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+
+function readAcceptedDispatch(config, file, session) {
+  try {
+    const stat = fs.lstatSync(file);
+    const size = stat.size;
+    if (!stat.isFile() || size > 32768) return undefined;
+    const proof = JSON.parse(fs.readFileSync(file, "utf8"));
+    const validVersion = (proof?.version === 1 && size <= 1024 &&
+        proof.coverage === undefined && proof.replay === undefined) ||
+      (proof?.version === 2 && size <= 16384 && validCoverage(proof.coverage) && proof.replay === undefined) ||
+      (proof?.version === 3 && (proof.coverage === undefined || validCoverage(proof.coverage)) &&
+        validTags(proof.replay?.targets, MAX_REPLAY_TARGETS) && validTags(proof.replay?.tags, MAX_EVENT_BATCH));
+    if (validVersion && safeSessionId(proof.session_id) &&
+      session.session_id === proof.session_id &&
+      typeof proof.receipt === "string" && /^v1:[a-f0-9]{64}$/.test(proof.receipt) &&
+      typeof proof.request_digest === "string" && digestPattern.test(proof.request_digest) &&
+      proof.seal === acceptedDispatchSeal(config, file, proof)) return proof;
+  } catch {
+    // Empty, malformed, unreadable or copied intents are still unknown.
+  }
+  return undefined;
+}
+
+function reconcileDispatches(config, files, session, refusals) {
+  const proofs = new Map();
+  const covered = new Map();
+  for (const file of files) {
+    const proof = readAcceptedDispatch(config, file, session);
+    if (!proof) continue;
+    proofs.set(file, proof);
+    if (proof.coverage) clearMatchingRefusals(config, proof.coverage.refusals);
+    if (!proof.replay) continue;
+    for (const target of proof.replay.targets) {
+      if (!covered.has(target)) covered.set(target, new Set());
+      for (const tag of proof.replay.tags) covered.get(target).add(tag);
+    }
+  }
+  // Remove the original first. A failure here must leave the receipts intact.
+  for (const file of files) {
+    if (proofs.has(file)) continue;
+    const pending = readPendingDispatch(config, file, session.session_id);
+    const accepted = pending && covered.get(pending.seal);
+    if (accepted && pending.tags.every(tag => accepted.has(tag))) fs.rmSync(file, { force: true });
+  }
+  const outstanding = new Set();
+  if (covered.size) {
+    for (const { binding, ref } of refusals) {
+      const accepted = covered.get(ref.fingerprint);
+      if (accepted && appliesTo(binding, session.session_id) && binding.tags.every(tag => accepted.has(tag))) {
+        clearMatchingRefusals(config, [ref]);
+      }
+    }
+    for (const hold of refusalFiles(config.stateDir)) {
+      try { outstanding.add(readRefusal(config, hold).ref.fingerprint); }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
+    }
+    for (const file of dispatchFiles(config.stateDir)) {
+      const pending = readPendingDispatch(config, file, session.session_id);
+      if (pending) outstanding.add(pending.seal);
+    }
+  }
+  for (const [file, proof] of proofs) {
+    if (!proof.replay?.targets.some(target => outstanding.has(target))) fs.rmSync(file, { force: true });
+  }
+}
+
+function writeRefusal(config, reason, kind, sessionId, tags) {
+  const name = "hold." + randomUUID() + ".json";
+  const marker = { reason };
+  if (kind) {
+    Object.assign(marker, { kind, tags, session_id: sessionId });
+    marker.seal = refusalSeal(config, name, marker);
+  }
+  writeLocalJson(path.join(config.stateDir, name), marker, true);
+}
+
+function persistRefusal(config, reason, payload, previous = []) {
+  const tags = payload ? eventTags(config, payload.events) : [];
+  const sessionId = payload?.session_id ?? null;
+  const replaced = coveredRefusals(previous, sessionId, new Set(tags));
+  // Preserve the original obligation if a retry changes the reason.
+  const kind = replaced.find(item => item.binding && item.binding.kind !== "transport.v1")?.binding.kind ?? refusalKind(reason);
+  writeRefusal(config, reason, kind, sessionId, tags);
+  clearMatchingRefusals(config, replaced.map(item => item.ref));
+}
+
+// An absent or unclassified HTTP reply is not proof of non-commit. Retain
+// the exact work, but preserve ordinary bounded retry while every original
+// row is still present unchanged. Never replace a stricter observed hold.
+function persistTransportUncertainty(config, payload, previous) {
+  const tags = eventTags(config, payload.events);
+  const sessionId = payload.session_id ?? null;
+  const covered = coveredRefusals(previous.filter(item => item.binding?.kind === "transport.v1"),
+    sessionId, new Set(tags));
+  writeRefusal(config, "evidence_unknown", "transport.v1", sessionId, tags);
+  clearMatchingRefusals(config, covered.map(item => item.ref));
+}
+
+// A close response says nothing about work queued while it was in flight.
+// Bind that local snapshot in chunks without inventing a remote rejection.
+function persistCloseConflict(config, sessionId, events) {
+  for (let i = 0; i < events.length; i += MAX_EVENT_BATCH) {
+    const tags = eventTags(config, events.slice(i, i + MAX_EVENT_BATCH));
+    writeRefusal(config, "conflict", "close.v1", sessionId ?? null, tags);
+  }
+}
+
+function inspectQueue(config) {
+  try {
+    // Observe intents before refusals. Publishing a refusal and retiring its
+    // intent between the scans must not make both disappear from this view.
+    const dispatches = dispatchFiles(config.stateDir);
+    const remoteHolds = refusalFiles(config.stateDir);
+    // Capture dead owners before looking at the queue. Never retire a live
+    // attempt: it may still receive a refusal it cannot persist.
+    const abandonedDispatches = dispatches.filter(abandonedDispatch);
+    const refusals = remoteHolds.map(file => readRefusal(config, file));
+    // Multiple obligations can coexist. A random filename must never hide
+    // an evidence error behind a generic identity or destination conflict.
+    const queue = readSpool(config.stateDir);
+    const sessionRaw = readOptional(sessionStatePath(config.stateDir));
+    let session = {};
+    if (sessionRaw !== undefined) {
+      try { session = JSON.parse(sessionRaw); } catch { throw new DamagedQueue(); }
+      if (!session || typeof session !== "object" || Array.isArray(session) ||
+          (session.external_id !== undefined && session.external_id !== config.externalId) ||
+          (session.session_id !== undefined && (!session.external_id || !safeSessionId(session.session_id)))) {
+        throw new DamagedQueue();
+      }
+    }
+    const queueTags = refusals.some(item => item.binding?.kind === "transport.v1")
+      ? new Set(eventTags(config, queue.events)) : new Set();
+    const retryableTransport = refusals.filter(item => item.reason === "evidence_unknown" &&
+      item.binding?.kind === "transport.v1" && appliesTo(item.binding, session.session_id) &&
+      item.binding.tags.every(tag => queueTags.has(tag)));
+    // Incomplete coverage is an explicit hold, even at zero pending.
+    const reasons = new Set(refusals.filter(item => !retryableTransport.includes(item))
+      .map(item => item.reason));
+    const hold = ["access", ...evidenceHolds.keys(), "conflict", "destination"]
+      .find(reason => reasons.has(reason));
+    const local = queue.conflicts.length ? "evidence_conflict" : queue.journals.length ? "evidence_unknown" : undefined;
+    return { ...queue, hold: local ?? hold ?? (dispatches.length ? "evidence_unknown" : undefined),
+      remoteHolds, refusals, retryableTransport, dispatches, abandonedDispatches, session };
+  } catch (error) {
+    return { error: error instanceof DamagedQueue ? "damaged" : "unreadable" };
+  }
+}
+
+function safeSessionId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9._-]{1,200}$/.test(value) &&
+    value !== "." && value !== "..";
+}
+
+// A public queue path may already name a correction. Detach the current file
+// first, then compare that private snapshot. Never unlink or overwrite a live
+// queue path based on a prior read. A crash leaves a discoverable journal.
+function acknowledgeSpool(dir, events, journals) {
+  const sent = new Map(events.map(event => [event.client_event_id, event]));
+  let conflict = false;
+  function matches(row) {
+    const submitted = sent.get(row.client_event_id);
+    if (!submitted) return false;
+    if (isDeepStrictEqual(submitted, row)) return true;
+    if (!conflict) {
+      // Separate markers keep a concurrent retry from clearing a newer hold.
+      fs.writeFileSync(path.join(dir, "conflict." + randomUUID()), "", { flag: "wx", mode: 0o600 });
+      conflict = true;
+    }
+    return false;
+  }
+
+  const files = [spoolPath(dir), ...events.map(event => queuedEventPath(dir, event)), ...journals];
+  for (const file of files) {
+    const name = path.basename(file);
+    const original = journalName.exec(name)?.[1] ?? name;
+    const detached = path.join(dir, "ack." + randomUUID() + "." + original);
+    try {
+      fs.renameSync(file, detached);
+    } catch (error) {
+      if (error.code === "ENOENT") continue; // Absent or already acknowledged.
+      throw error;
+    }
+
+    const rows = parseQueueSource(dir, original, fs.readFileSync(detached, "utf8"));
+    const remaining = rows.filter(row => !matches(row));
+    if (remaining.length === rows.length) {
+      fs.linkSync(detached, file);
+    } else if (remaining.length) {
+      // Publish the scoped legacy remainder only if no other writer got there.
+      const temp = detached + ".tmp";
+      try {
+        fs.writeFileSync(temp, remaining.map(row => JSON.stringify(row) + "\n").join(""),
+          { flag: "wx", mode: 0o600 });
+        fs.linkSync(temp, file);
+      } finally {
+        fs.rmSync(temp, { force: true });
+      }
+    }
+    fs.rmSync(detached);
+  }
+  // A writer may have published another version while the journal was open.
+  for (const row of readSpool(dir).events) matches(row);
+  return conflict;
 }
 
 /** Remember the open session so later hook invocations can reuse it. */
-function readSessionState(cwd) {
-  return readJsonSafe(sessionStatePath(cwd));
+function readSessionState(dir) {
+  return readJsonSafe(sessionStatePath(dir));
 }
 
-function writeSessionState(cwd, state) {
+function writeSessionState(dir, state) {
   try {
-    ensureSpoolDir(cwd);
-    fs.writeFileSync(sessionStatePath(cwd), JSON.stringify(state, null, 2));
+    ensureSpoolDir(dir);
+    writeLocalJson(sessionStatePath(dir), state);
   } catch {
     // Falls back to re-opening the session by external_id, which is idempotent.
   }
@@ -270,6 +856,26 @@ async function apiRequest(config, method, pathname, body, timeoutMs) {
   }
 }
 
+function expectedSession(config) {
+  return {
+    project: config.project,
+    external_id: config.externalId,
+    account_label: config.accountLabel || null,
+  };
+}
+
+// Keep this tuple in sync with the HTTP receiver. The distributed CLI is standalone.
+function expectedReceipt(body, result) {
+  const scope = body.expected_session ?? body.session;
+  const tuple = [
+    "poggle.relay.receipt.v1", body.receipt_nonce, body.session_id ?? null,
+    scope?.project ?? null, scope?.external_id ?? null, scope?.account_label ?? null,
+    body.events.map(event => event.client_event_id),
+    result.session_id, result.accepted, result.duplicates, result.last_sequence,
+  ];
+  return "v1:" + createHash("sha256").update(JSON.stringify(tuple)).digest("hex");
+}
+
 /** The session descriptor sent with every batch, so ingest can open-or-resume. */
 function sessionDescriptor(config, externalId, extra = {}) {
   return {
@@ -291,38 +897,249 @@ function sessionDescriptor(config, externalId, extra = {}) {
 /**
  * Send events, spooling first so a crash mid-request loses nothing.
  *
- * On success the spool is already drained. On failure the events are written
- * back so the next invocation retries them.
+ * Remove only acknowledged events. Failed batches stay in the original scope.
  */
-async function sendEvents(config, externalId, events, sessionExtra = {}) {
-  const spooled = drainSpool(config.cwd);
-  const batch = [...spooled, ...events];
-  if (batch.length === 0) return { ok: true, sent: 0 };
-
-  const state = readSessionState(config.cwd);
-
-  const payload = state.session_id
-    ? { session_id: state.session_id, events: batch }
-    : { session: sessionDescriptor(config, externalId, sessionExtra), events: batch };
-
-  const result = await apiRequest(config, "POST", "/api/v1/relay/events", payload);
-
-  if (!result.ok) {
-    // A 404 means our remembered session id is stale (workspace reset, project
-    // deleted). Drop it so the next attempt re-opens by external_id.
-    if (result.status === 404 || result.status === 400) {
-      writeSessionState(config.cwd, { ...state, session_id: undefined });
+async function sendEvents(config, externalId, events, sessionExtra = {}, manual = false, automaticWaits = 8) {
+  if ((events.length || !manual) && !spoolEvents(config.stateDir, events)) {
+    return { ok: false, held: true, sent: 0, persisted: false, error: "could not persist relay events" };
+  }
+  let snapshot = inspectQueue(config);
+  if (snapshot.journals?.length) {
+    // Give a simultaneous sender one chance to finish normal cleanup.
+    await new Promise(resolve => setTimeout(resolve, 25));
+    snapshot = inspectQueue(config);
+  }
+  // An ordinary overlapping hook can briefly wait for a live writer to
+  // finish. Never wait out an abandoned intent or a specific refusal.
+  while (!manual && automaticWaits > 0 && snapshot.dispatches?.length &&
+      !snapshot.abandonedDispatches.length && !snapshot.remoteHolds.length &&
+      !snapshot.journals.length && !snapshot.conflicts.length) {
+    automaticWaits--;
+    await new Promise(resolve => setTimeout(resolve, 25));
+    snapshot = inspectQueue(config);
+  }
+  if (snapshot.error || (snapshot.hold && !manual)) {
+    return { ok: false, held: true, sent: 0, error: snapshot.error ?? snapshot.hold };
+  }
+  const queued = snapshot.events;
+  if (!queued.length) {
+    if (manual && snapshot.abandonedDispatches.length) {
+      try {
+        reconcileDispatches(config, snapshot.abandonedDispatches, snapshot.session, snapshot.refusals);
+      } catch {
+        return { ok: false, held: true, sent: 0, error: "could not clear dispatch intent" };
+      }
+      snapshot = inspectQueue(config);
     }
-    spoolEvents(config.cwd, batch);
-    return { ok: false, sent: 0, error: result.error || `HTTP ${result.status}` };
+    const outstanding = snapshot.error || snapshot.hold ||
+      (snapshot.events.length ? "queue still pending" : undefined);
+    return outstanding
+      ? { ok: false, held: true, sent: 0, error: outstanding }
+      : { ok: true, sent: 0 };
+  }
+  let state = snapshot.session;
+  if (state.external_id !== externalId) {
+    state = { external_id: externalId };
+    writeSessionState(config.stateDir, state);
   }
 
-  const sessionId = result.body?.data?.session_id;
-  if (sessionId && sessionId !== state.session_id) {
-    writeSessionState(config.cwd, { ...state, session_id: sessionId, external_id: externalId });
+  let sent = 0;
+  const stop = Math.min(queued.length, MAX_EVENT_BATCH * (manual ? RETRY_BATCHES : AUTOMATIC_BATCHES));
+  // Only a complete manual snapshot can carry clearance authority. The digest
+  // chain covers each validated response without retaining any event bodies.
+  let confirmedRefusals = [];
+  // Automatic retry is permitted only for transport uncertainty whose exact
+  // original rows are present, without any other local or remote obligation.
+  const autoTransport = !manual && snapshot.retryableTransport.length > 0 &&
+    snapshot.retryableTransport.length === snapshot.refusals.length && !snapshot.hold;
+  const canProveClearance = (manual || autoTransport) && stop === queued.length && snapshot.refusals.length > 0;
+  let snapshotDigest;
+  if (canProveClearance) {
+    const digest = createHmac("sha256", config.token).update("poggle.relay.retry-snapshot.v1\n");
+    for (const event of queued) digest.update(JSON.stringify(event)).update("\n");
+    snapshotDigest = digest.digest("hex");
+  }
+  let receiptsDigest = snapshotDigest;
+  const replayProofs = [];
+  let finalDispatch;
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS * (manual ? 3 : 1);
+  for (let offset = 0; offset < stop; offset += MAX_EVENT_BATCH) {
+    if (Date.now() >= deadline) return { ok: false, sent, error: "retry budget reached" };
+    // A concurrent refusal also stops the unsent suffix of a long retry.
+    try {
+      if (refusalFiles(config.stateDir).some(file => !snapshot.remoteHolds.includes(file))) {
+        return { ok: false, held: true, sent, error: "new relay hold" };
+      }
+    } catch {
+      return { ok: false, held: true, sent, error: "unreadable" };
+    }
+    const batch = queued.slice(offset, offset + MAX_EVENT_BATCH);
+    const payload = state.session_id
+      ? {
+          session_id: state.session_id,
+          expected_session: expectedSession(config),
+          events: batch,
+        }
+      : { session: sessionDescriptor(config, externalId, sessionExtra), events: batch };
+
+    // New challenge per dispatch, stable event IDs across all retries.
+    payload.receipt_nonce = randomUUID();
+    const timeout = Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now()));
+    const dispatch = path.join(config.stateDir, `dispatch.${process.pid}.${randomUUID()}`);
+    try {
+      const tags = eventTags(config, batch);
+      const sessionId = payload.session_id ?? null;
+      const marker = { kind: "pending.v1", session_id: sessionId, tags,
+        seal: pendingSeal(config, dispatch, sessionId, tags) };
+      fs.writeFileSync(dispatch, JSON.stringify(marker), { flag: "wx", mode: 0o600 });
+    } catch {
+      // No network effects are possible without a published intent.
+      return { ok: false, sent, held: true, error: "could not record dispatch intent" };
+    }
+    const retireDispatch = () => {
+      try { fs.rmSync(dispatch, { force: true }); return true; }
+      catch { return false; }
+    };
+    try {
+      const newerDispatch = !manual && dispatchFiles(config.stateDir)
+        .some(file => file !== dispatch && !snapshot.dispatches.includes(file));
+      if (refusalFiles(config.stateDir).some(file => !snapshot.remoteHolds.includes(file))) {
+        retireDispatch();
+        return { ok: false, sent, held: true, error: "new relay hold" };
+      }
+      if (newerDispatch) {
+        // This request has not started. Re-read after an ordinary contention
+        // window, with no re-enqueue and a shared bounded wait budget.
+        if (retireDispatch() && !sent && automaticWaits > 0) {
+          await new Promise(resolve => setTimeout(resolve, 25));
+          return sendEvents(config, externalId, [], sessionExtra, false, automaticWaits - 1);
+        }
+        return { ok: false, sent, held: true, error: "new relay dispatch" };
+      }
+    } catch {
+      retireDispatch(); // No request was started.
+      return { ok: false, sent, held: true, error: "unreadable" };
+    }
+    const result = await apiRequest(config, "POST", "/api/v1/relay/events", payload, timeout);
+    if (!result.ok) {
+      const code = result.body?.error_code;
+      const reason = result.status === 409 && evidenceHolds.has(code) ? code : refusal.get(result.status);
+      if (reason) {
+        // Never silently discard a cached destination or repeatedly dispatch rejected work.
+        try { persistRefusal(config, reason, payload, snapshot.refusals); }
+        catch { return { ok: false, held: true, sent, error: "could not persist refusal" }; }
+        retireDispatch(); // The refusal is already published.
+        return { ok: false, held: true, sent, error: reason };
+      }
+      try { persistTransportUncertainty(config, payload, snapshot.refusals); }
+      catch { return { ok: false, held: true, sent, error: "could not persist transport uncertainty" }; }
+      retireDispatch(); // The exact uncertainty is now independently visible.
+      return { ok: false, sent, error: result.error || `HTTP ${result.status}` };
+    }
+
+    const acknowledgement = result.body?.data;
+    const accepted = acknowledgement?.accepted;
+    const duplicates = acknowledgement?.duplicates;
+    const lastSequence = acknowledgement?.last_sequence;
+    const acknowledgedSessionId = acknowledgement?.session_id;
+    const acknowledgementIsComplete =
+      Number.isSafeInteger(accepted) &&
+      accepted >= 0 &&
+      Number.isSafeInteger(duplicates) &&
+      duplicates >= 0 &&
+      accepted + duplicates === batch.length &&
+      Number.isSafeInteger(lastSequence) &&
+      lastSequence >= batch.length &&
+      safeSessionId(acknowledgedSessionId) &&
+      (!state.session_id || acknowledgedSessionId === state.session_id);
+
+    // A 2xx is not proof of acceptance, even when its acknowledgement is
+    // structurally incomplete. Preserve the original event coverage before
+    // retiring the pending dispatch, then require a matched explicit replay.
+    // Do not inspect the receipt tuple until every acknowledgement field is valid.
+    if (!acknowledgementIsComplete || result.status !== 202 ||
+        acknowledgement.receipt !== expectedReceipt(payload, acknowledgement)) {
+      try { persistRefusal(config, "evidence_unknown", payload, snapshot.refusals); }
+      catch { return { ok: false, held: true, sent, error: "could not persist refusal" }; }
+      retireDispatch(); // The receipt hold is already published.
+      return { ok: false, held: true, sent, error: "evidence_unknown" };
+    }
+
+    // If the proof cannot be saved, do not detach any acknowledged rows.
+    // A deliberate retry can obtain a fresh receipt for the same event IDs.
+    try {
+      if (canProveClearance) receiptsDigest = createHmac("sha256", config.token)
+        .update(JSON.stringify(["poggle.relay.retry-receipts.v1", receiptsDigest, offset,
+          batch.length, acknowledgement.receipt])).digest("hex");
+      let coverage;
+      if (canProveClearance && sent === offset && offset + batch.length === stop) {
+        confirmedRefusals = coveredRefusals(snapshot.refusals, acknowledgedSessionId,
+          new Set(eventTags(config, queued))).map(item => item.ref);
+        const eligible = confirmedRefusals.filter(ref => uniqueRefusalName.test(ref.name));
+        if (eligible.length && eligible.length <= MAX_PROVEN_REFUSALS) {
+          coverage = { count: stop, batches: Math.ceil(stop / MAX_EVENT_BATCH), snapshot_digest: snapshotDigest,
+            receipts_digest: receiptsDigest, refusals: eligible };
+        }
+      }
+      if (recordAcceptedDispatch(config, dispatch, payload, acknowledgement, coverage)) {
+        replayProofs.push(dispatch);
+      }
+    } catch {
+      return { ok: false, held: true, sent, error: "could not persist acknowledgement proof" };
+    }
+
+    const sessionId = acknowledgedSessionId;
+    if (sessionId && sessionId !== state.session_id) {
+      state = { ...state, session_id: sessionId, external_id: externalId };
+      writeSessionState(config.stateDir, state);
+    }
+    try {
+      if (acknowledgeSpool(config.stateDir, batch, snapshot.journals)) {
+        return { ok: false, sent, held: true, error: "evidence_conflict" };
+      }
+    } catch {
+      // A move can fail before there is a journal. Preserve a prior refusal.
+      try { persistRefusal(config, "evidence_unknown", { ...payload, session_id: sessionId }); }
+      catch { /* A detached journal also blocks automatic sends. */ }
+      return { ok: false, sent, held: true, error: "evidence_unknown" };
+    }
+    sent += batch.length;
+    // Preserve the last proof until refusal cleanup has finished. Removing
+    // the intent first can strand a refusal with no remaining queue rows.
+    if (replayProofs.includes(dispatch)) continue;
+    if ((manual || autoTransport) && sent === queued.length && snapshot.remoteHolds.length) finalDispatch = dispatch;
+    else if (!retireDispatch()) return { ok: false, held: true, sent, error: "could not clear dispatch intent" };
   }
 
-  return { ok: true, sent: batch.length };
+  if (manual && stop === queued.length && snapshot.conflicts.length) {
+    try {
+      for (const file of snapshot.conflicts) fs.rmSync(file, { force: true });
+    } catch {
+      return { ok: false, sent, held: true, error: "could not clear local hold" };
+    }
+  }
+  if ((manual || autoTransport) && stop === queued.length && snapshot.remoteHolds.length) {
+    try { clearMatchingRefusals(config, confirmedRefusals); }
+    catch { return { ok: false, sent, held: true, error: "could not clear refusal" }; }
+  }
+  if (manual && stop === queued.length && (snapshot.abandonedDispatches.length || replayProofs.length)) {
+    try { reconcileDispatches(config, [...snapshot.abandonedDispatches, ...replayProofs], state, snapshot.refusals); }
+    catch { return { ok: false, sent, held: true, error: "could not clear dispatch intent" }; }
+  }
+  if (autoTransport && replayProofs.length) {
+    try { reconcileDispatches(config, replayProofs, state, snapshot.retryableTransport); }
+    catch { return { ok: false, sent, held: true, error: "could not clear transport proof" }; }
+  }
+  if (finalDispatch) {
+    try { fs.rmSync(finalDispatch, { force: true }); }
+    catch { return { ok: false, sent, held: true, error: "could not clear dispatch intent" }; }
+  }
+  if (stop < queued.length) return { ok: false, sent, error: "backlog remains" };
+  const remaining = inspectQueue(config);
+  if (remaining.error || remaining.hold || remaining.events.length) {
+    return { ok: false, sent, held: true, error: remaining.error || remaining.hold || "queue still pending" };
+  }
+  return { ok: true, sent };
 }
 
 // ─── Paths ──────────────────────────────────────────────────────────────────
@@ -416,12 +1233,12 @@ const NOTE_TOOLS = new Set(["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"
 const MAX_SURFACED_NOTES = 500;
 const NOTES_PER_FILE = 3;
 
-function fileNotesPath(cwd) {
-  return path.join(spoolDir(cwd), "file_notes.json");
+function fileNotesPath(dir) {
+  return path.join(dir, "file_notes.json");
 }
 
 async function refreshFileNotes(config) {
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   const query = new URLSearchParams({ project: config.project });
   if (state.session_id) query.set("session_id", state.session_id);
 
@@ -436,8 +1253,8 @@ async function refreshFileNotes(config) {
     paths: result.ok && Array.isArray(result.body?.data?.paths) ? result.body.data.paths : [],
   };
   try {
-    ensureSpoolDir(config.cwd);
-    fs.writeFileSync(fileNotesPath(config.cwd), JSON.stringify(index));
+    ensureSpoolDir(config.stateDir);
+    fs.writeFileSync(fileNotesPath(config.stateDir), JSON.stringify(index));
   } catch {
     // Unwritable checkout: notes simply do not surface.
   }
@@ -446,8 +1263,8 @@ async function refreshFileNotes(config) {
 
 /** This run's index, fetched now if there is none yet. */
 async function fileNotesIndex(config) {
-  const cached = readJsonSafe(fileNotesPath(config.cwd));
-  const state = readSessionState(config.cwd);
+  const cached = readJsonSafe(fileNotesPath(config.stateDir));
+  const state = readSessionState(config.stateDir);
   if (Array.isArray(cached.paths) && cached.external_id === state.external_id) return cached;
   return refreshFileNotes(config);
 }
@@ -499,14 +1316,14 @@ async function fileNotesContext(config, file) {
   const index = await fileNotesIndex(config);
   if (!index || index.paths.length === 0) return null;
 
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   const surfaced = new Set(Array.isArray(state.surfaced_notes) ? state.surfaced_notes : []);
   const fresh = notesForFile(index, file)
     .filter((n) => !surfaced.has(n.key))
     .slice(0, NOTES_PER_FILE);
   if (fresh.length === 0) return null;
 
-  writeSessionState(config.cwd, {
+  writeSessionState(config.stateDir, {
     ...state,
     surfaced_notes: [...surfaced, ...fresh.map((n) => n.key)].slice(-MAX_SURFACED_NOTES),
   });
@@ -587,7 +1404,7 @@ function looksLikeCap(text) {
  * forty minutes sooner.
  */
 async function reportCap(config) {
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   if (!state.session_id) return;
 
   await apiRequest(config, "PATCH", `/api/v1/relay/sessions/${state.session_id}`, {
@@ -642,14 +1459,14 @@ function detectTranscriptFormat(transcriptPath, text) {
 /**
  * Ship new transcript bytes to the relay.
  *
- * Offset tracking lives in .poggle/session.json, and the server is the
+ * Offset tracking lives in the scoped session.json, and the server is the
  * authority: we advance to whatever `next_offset` it reports, so a partial
  * line we sent is re-sent whole next time rather than being lost.
  */
 async function shipTranscript(config, transcriptPath, options = {}) {
   if (!transcriptPath || !config.token) return { shipped: 0 };
 
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   if (!state.session_id) return { shipped: 0 };
 
   let offset = Number(state.transcript_offset ?? 0);
@@ -671,6 +1488,7 @@ async function shipTranscript(config, transcriptPath, options = {}) {
     "/api/v1/relay/transcripts",
     {
       session_id: state.session_id,
+      expected_session: expectedSession(config),
       content: delta.text,
       format: detectTranscriptFormat(transcriptPath, delta.text),
       from_offset: delta.start,
@@ -685,7 +1503,7 @@ async function shipTranscript(config, transcriptPath, options = {}) {
 
   const nextOffset = result.body?.data?.next_offset;
   if (typeof nextOffset === "number" && nextOffset >= 0) {
-    writeSessionState(config.cwd, { ...state, transcript_offset: nextOffset });
+    writeSessionState(config.stateDir, { ...state, transcript_offset: nextOffset });
   }
 
   return { shipped: result.body?.data?.segments_added ?? 0 };
@@ -700,11 +1518,12 @@ async function shipTranscript(config, transcriptPath, options = {}) {
  * since last time. Returns the check-in payload, or null when it could not run.
  */
 async function performCheckIn(config, options = {}) {
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   if (!state.session_id || !config.token) return null;
 
   const result = await apiRequest(config, "POST", "/api/v1/relay/checkin", {
     session_id: state.session_id,
+    expected_session: expectedSession(config),
     intent: options.intent,
     claim: options.claim,
     release: options.release,
@@ -712,8 +1531,8 @@ async function performCheckIn(config, options = {}) {
 
   if (!result.ok) return null;
 
-  writeSessionState(config.cwd, {
-    ...readSessionState(config.cwd),
+  writeSessionState(config.stateDir, {
+    ...readSessionState(config.stateDir),
     last_checkin_ms: Date.now(),
   });
 
@@ -994,7 +1813,7 @@ async function cmdBrief(config, args) {
     budget: String(budget),
     format: "markdown",
   });
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   if (state.session_id) query.set("session_id", state.session_id);
 
   const result = await apiRequest(
@@ -1031,18 +1850,19 @@ async function cmdLog(config, args) {
   }
   const summary = redact(rest.join(" ")) || type;
   const files = pathList(config, filesFlag);
-  const externalId = readSessionState(config.cwd).external_id || `cli-${randomUUID()}`;
+  const externalId = config.externalId;
   const result = await sendEvents(config, externalId, [
     makeEvent(type, summary, files.length > 0 ? { files } : {}),
   ]);
   if (!result.ok) {
-    process.stderr.write(`poggle: spooled for retry (${result.error})\n`);
+    const status = result.persisted === false ? "not saved" : result.held ? "delivery held" : "spooled for retry";
+    process.stderr.write(`poggle: ${status} (${result.error})\n`);
   }
   return 0;
 }
 
 async function cmdCheckpoint(config, args) {
-  const state = readSessionState(config.cwd);
+  const state = readSessionState(config.stateDir);
   if (!state.session_id) {
     process.stderr.write("poggle: no active session to checkpoint\n");
     return 0;
@@ -1080,19 +1900,41 @@ async function cmdCheckpoint(config, args) {
 }
 
 async function cmdEnd(config, args) {
-  const state = readSessionState(config.cwd);
+  if (!config.externalId) return 0;
   const reason = getFlag(args, "--reason") || "completed";
 
   // Flush anything spooled before we close, so the final moments are not lost.
-  await sendEvents(config, state.external_id || `cli-${randomUUID()}`, []);
+  const result = await sendEvents(config, config.externalId, []);
+  if (!result.ok) {
+    process.stderr.write("poggle: delivery pending. Session kept open.\n");
+    return 0;
+  }
 
+  const state = readSessionState(config.stateDir);
   if (state.session_id) {
-    await apiRequest(config, "PATCH", `/api/v1/relay/sessions/${state.session_id}`, {
+    const ended = await apiRequest(config, "PATCH", `/api/v1/relay/sessions/${state.session_id}`, {
       action: "end",
       end_reason: reason,
     });
+    if (!ended.ok) {
+      process.stderr.write("poggle: session close unconfirmed. Retry end.\n");
+      return 0;
+    }
   }
-  writeSessionState(config.cwd, {});
+  // Another writer may have queued events while the close request was in flight.
+  // Keep both the local pointer and the original server binding for reconciliation.
+  const after = inspectQueue(config);
+  if (after.error || after.hold || after.events.length) {
+    if (!after.error && !after.hold) {
+      persistCloseConflict(config, state.session_id, after.events);
+    }
+    process.stderr.write("poggle: queue changed during close. Check the original session before retrying.\n");
+    return 0;
+  }
+  writeSessionState(config.stateDir, {});
+  if (activeSession(config.pointer) === config.externalId) {
+    fs.rmSync(config.pointer, { force: true });
+  }
   return 0;
 }
 
@@ -1147,29 +1989,28 @@ async function cmdHook(config, args) {
     payload = {};
   }
 
-  // The runtime's own session id is the stable external id we key on.
-  const externalId =
-    payload.session_id ||
-    payload.sessionId ||
-    readSessionState(config.cwd).external_id ||
-    `hook-${randomUUID()}`;
-
-  const existing = readSessionState(config.cwd);
-  if (existing.external_id !== externalId) {
-    // A new agent run in this working copy: forget the old session id so we
-    // open a fresh session rather than appending to the previous run's log.
-    writeSessionState(config.cwd, { external_id: externalId });
-  }
+  // A hook without its own identity cannot safely inherit another writer.
+  config = bindRelay(config, payload?.session_id ?? payload?.sessionId ?? "");
+  const externalId = config.externalId;
 
   const events = eventsFromClaudeCodeHook(config, hookName, payload);
 
   // Extra context to hand back to the runtime, if this hook supports it.
   const pendingContext = [];
 
-  await sendEvents(config, externalId, events, {
+  const delivery = await sendEvents(config, externalId, events, {
     agent_tool: process.env.POGGLE_AGENT_TOOL || "claude_code",
     agent_model: payload.model || process.env.POGGLE_AGENT_MODEL || undefined,
   });
+
+  if (delivery.persisted === false) {
+    process.stderr.write("poggle: relay events could not be saved.\n");
+    return 0;
+  }
+  if (delivery.held) {
+    process.stderr.write(`poggle: delivery held (${delivery.error}). Check poggle status.\n`);
+    return 0;
+  }
 
   // Ship the conversation itself. The runtime hands us the transcript path on
   // every hook invocation; without this the relay only ever learns what the
@@ -1184,7 +2025,7 @@ async function cmdHook(config, args) {
     if (transcriptPathOf(payload)) {
       await shipTranscript(config, transcriptPathOf(payload), { force: true });
     }
-    await reportCap(config);
+    if (delivery.ok) await reportCap(config);
     return 0;
   }
 
@@ -1202,7 +2043,7 @@ async function cmdHook(config, args) {
   // alive, and pulls back collisions. Surfaced to the agent only when there is
   // something collision-shaped to say — a running agent does not need a feed of
   // everything its peers are doing.
-  const checkinState = readSessionState(config.cwd);
+  const checkinState = readSessionState(config.stateDir);
   const sinceCheckIn = Date.now() - Number(checkinState.last_checkin_ms ?? 0);
   const forceCheckIn = hookName === "SessionStart" || hookName === "UserPromptSubmit";
 
@@ -1224,7 +2065,7 @@ async function cmdHook(config, args) {
       budget: process.env.POGGLE_BRIEF_BUDGET || "4000",
       format: "markdown",
     });
-    const state = readSessionState(config.cwd);
+    const state = readSessionState(config.stateDir);
     if (state.session_id) query.set("session_id", state.session_id);
 
     const brief = await apiRequest(
@@ -1267,8 +2108,8 @@ async function cmdHook(config, args) {
   }
 
   // Only a real session end ends the session. `Stop` is a turn boundary.
-  if (hookName === "SessionEnd") {
-    const state = readSessionState(config.cwd);
+  if (hookName === "SessionEnd" && delivery.ok) {
+    const state = readSessionState(config.stateDir);
     if (state.session_id) {
       await apiRequest(config, "PATCH", `/api/v1/relay/sessions/${state.session_id}`, {
         action: "end",
@@ -1350,25 +2191,109 @@ async function cmdCheckIn(config, args) {
   return 0;
 }
 
-function cmdStatus(config) {
-  const state = readSessionState(config.cwd);
-  const spool = fs.existsSync(spoolPath(config.cwd))
-    ? fs.readFileSync(spoolPath(config.cwd), "utf8").split("\n").filter(Boolean).length
-    : 0;
+// Reveal pending work only within this binding. Never read another session's event bodies.
+function otherQueueStatus(dir) {
+  const root = path.dirname(dir);
+  if (!fs.existsSync(root)) return [];
+  try {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === path.basename(dir)) continue;
+      const sibling = path.join(root, entry.name);
+      const queue = spoolQueueDir(sibling);
+      if (fs.existsSync(spoolPath(sibling)) || fs.readdirSync(sibling).some(name => journalName.test(name) || dispatchName.test(name)) ||
+          (fs.existsSync(queue) && fs.readdirSync(queue).some((file) => file.endsWith(".json")))) {
+        return ["other queues   held (resume the original session)"];
+      }
+    }
+    return [];
+  } catch {
+    return ["other queues   unknown"];
+  }
+}
 
+function cmdStatus(config, json, bindingError) {
+  if (!bindingError && config.externalId) {
+    try {
+      if (!fs.statSync(config.stateDir).isDirectory()) bindingError = "unreadable";
+    } catch (error) {
+      bindingError = error.code === "ENOENT" ? "no_session" : "unreadable";
+    }
+  }
+  const snapshot = bindingError || !config.externalId ? { error: bindingError } : inspectQueue(config);
+  const pending = snapshot.events?.length ?? null;
+  const state = snapshot.session ?? {};
+  const reason = snapshot.error || snapshot.hold ||
+    (!config.externalId ? "no_session" : pending > AUTOMATIC_BATCHES * MAX_EVENT_BATCH
+      ? "backlog" : pending ? "pending" : "empty");
+  const legacy = hasUnboundQueue(config.cwd);
+  if (json) {
+    // A local observation only. Omit credentials, endpoint, account, project, message bodies and paths.
+    process.stdout.write(JSON.stringify({
+      schema: "poggle.relay.status.v1", observed_at: new Date().toISOString(),
+      session_id: state.session_id ?? null, state: reason, pending, legacy_held: legacy,
+    }) + "\n");
+    return 0;
+  }
+  let origin = "(invalid)";
+  try { origin = new URL(config.apiUrl).origin; } catch { /* Preserve local diagnostics. */ }
   process.stdout.write(
     [
-      `api_url        ${config.apiUrl}`,
-      `token          ${config.token ? `set (…${config.token.slice(-6)})` : "MISSING"}`,
+      `api origin     ${origin}`,
+      `token          ${config.token ? "set" : "MISSING"}`,
       `project        ${config.project}`,
       `account_label  ${config.accountLabel || "(unset)"}`,
-      `session_id     ${state.session_id || "(none open)"}`,
-      `spooled events ${spool}`,
-      `transcript     ${state.transcript_offset ? `${state.transcript_offset} bytes shipped` : "(none shipped)"}`,
+      `session_id     ${state.session_id || "(unconfirmed)"}`,
+      `spooled events ${pending ?? "unknown"}`,
+      `local queue    ${reason}`,
+      ...(bindingError ? [] : otherQueueStatus(config.stateDir)),
+      ...(legacy ? ["legacy queue   held (original destination unknown)"] : []),
+      ...(reason === "no_session" ? ["Check the original checkout, account and session."]
+        : snapshot.error ? ["Preserve this queue. Restore its original files before retrying."] : []),
+      ...(reason === "access" && pending === 0
+        ? ["The access refusal is unresolved. Check the original session and recover any missing events before retrying."] : []),
+      ...(reason === "conflict" && pending === 0
+        ? ["The conflict is unresolved. Check the original account and session. Recover any missing events before retrying."] : []),
+      ...(reason === "destination" && pending === 0
+        ? ["The destination refusal is unresolved. Verify the original destination and recover any missing events before retrying."] : []),
+      ...(reason === "evidence_unknown" && pending === 0
+        ? ["An earlier delivery is still unresolved. An empty queue does not confirm it. Recover any missing original events before retrying."] : []),
+      ...(snapshot.dispatches?.length ? ["Dispatch outcome uncertain. Stop overlapping writers, preserve the original queue and reconcile saved events before an explicit retry."] : []),
+      ...(snapshot.hold && !(pending === 0 && (reason === "destination" || reason === "conflict")) ? [
+        snapshot.hold === "access"
+          ? "Delivery held. Earlier success does not clear a newer refusal. Restore authorized access to the original destination before running poggle retry. Check status again."
+          : evidenceHolds.get(snapshot.hold) ?? "Check access and the original destination before running poggle retry.",
+      ] : []),
+      `transcript     ${state.transcript_offset ? `${state.transcript_offset} bytes shipped` : "(unconfirmed)"}`,
       "",
     ].join("\n")
   );
   return 0;
+}
+
+async function cmdRecovery(loaded, command, args) {
+  const options = [...args];
+  const index = options.indexOf("--json");
+  if (index >= 0) options.splice(index, 1);
+  if (options.length && (options.length !== 2 || options[0] !== "--session" ||
+      !options[1] || options[1].startsWith("--"))) {
+    process.stderr.write("poggle: Invalid recovery options. Use [--session <external-id>] [--json].\n");
+    return 0;
+  }
+  let config;
+  try {
+    config = bindRelay(loaded, options[1], false, false);
+  } catch (error) {
+    if (options.length) {
+      process.stderr.write("poggle: Invalid recovery options. Check the original session ID.\n");
+      return 0;
+    }
+    return cmdStatus(loaded, index >= 0, error instanceof DamagedQueue ? "damaged" : "unreadable");
+  }
+  if (command === "retry" && config.externalId) {
+    const result = await sendEvents(config, config.externalId, [], {}, true);
+    if (!result.ok) process.stderr.write(`poggle: retry incomplete (${result.error}).\n`);
+  }
+  return cmdStatus(config, index >= 0);
 }
 
 /**
@@ -1508,13 +2433,18 @@ const USAGE = `poggle — agent context relay
   poggle end [--reason <reason>]     close the current session
   poggle checkin [--intent "..."]    check in; see peers, claims, conflicts
   poggle ship-transcript --path <f>  upload an agent transcript
-  poggle status                      show config and spool state
+  poggle status [--session <id>] [--json]  inspect a local queue
+  poggle retry [--session <id>] [--json]   retry without adding an event
   poggle hook <HookEventName>        internal: called by agent hooks
 `;
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
-  const config = loadConfig(process.cwd());
+  const loaded = loadConfig(process.cwd());
+  if (command === "status" || command === "retry") return cmdRecovery(loaded, command, args);
+  const config = command === "hook" || command === "init"
+    ? loaded
+    : bindRelay(loaded, undefined, command === "log");
 
   switch (command) {
     case "init":
@@ -1533,8 +2463,6 @@ async function main() {
       return cmdCheckIn(config, args);
     case "ship-transcript":
       return cmdShipTranscript(config, args);
-    case "status":
-      return cmdStatus(config);
     default:
       process.stdout.write(USAGE);
       return command ? 1 : 0;

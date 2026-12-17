@@ -181,10 +181,41 @@ and gitignores the spool.
 brief, and emits it as `hookSpecificOutput.additionalContext`, which the runtime
 injects into the model's context.
 
-**The spool is the second-most-important part.** Events are appended to
-`.poggle/spool.jsonl` before being sent and flushed on the next invocation. The
-single most important moment to capture — an agent killed by a usage cap — is
-exactly the moment its in-flight HTTP request dies with it.
+**Recovery after interruption.** The CLI writes each event under
+`.poggle/relay/<destination>/<session>/spool/` before sending. Each invocation
+retains its selected destination through acknowledgement. The destination
+depends on the API URL, project, account label and credential. The session
+depends on the external session ID. File notes and transcript cursors follow
+the same boundary. Hooks require a valid session ID. A missing or invalid ID
+is reported without dispatch or persistence. Ordinary CLI logs use the active
+session for this destination or create one.
+
+Resume the original session with the original configuration to retry. Run
+`poggle status` for its count and indications of other pending queues at
+this destination. A credential change selects a separate queue, including
+when a missing credential is first supplied. Legacy checkout wide files at
+`.poggle/spool.jsonl` and `.poggle/spool/` lack reliable ownership. The CLI
+reports them as held and leaves them untouched. Preserve these files for
+review. No automatic migration or reassignment is attempted. Never restore
+a revoked credential to retry delivery. A local event count or a successful
+process exit cannot establish remote delivery or completion.
+
+**An edit during delivery.** Run `poggle status --json` in the original
+checkout. Paste its output into Agents → Check a local queue. A conflict
+means the same event ID has different evidence. Preserve the correction
+and compare it with the original session before retrying. An unknown
+result requires checking access and which events reached the server.
+After reconciliation, run `poggle retry --json` and inspect a fresh snapshot.
+An empty queue alone cannot confirm completion.
+
+The CLI compares each submitted event with the queued JSON after moving
+the file into a private journal. It also checks scoped `spool.jsonl`
+rows. A late receipt cannot remove a newly published file at the original
+path. If cleanup stops, keep the entire session directory, including its
+`ack.*` journals and `conflict.*` markers. Restart with the same CLI
+version and inspect the queue before an explicit retry. Older versions
+cannot see these journals. Do not delete them or change event IDs to
+bypass a hold.
 
 Every command exits 0. A hook that fails must not break somebody's agent.
 
@@ -464,7 +495,7 @@ log is indexed by path (`file_notes_service.ts`) and handed over then.
   session's own notes are left out. Deterministic, no model.
 - `check_in` returns `file_notes` for the resources claimed in that call.
 - The hook fetches the index at session start and with each periodic check-in
-  into `.poggle/file_notes.json`. On `PostToolUse` for Read, Edit, Write,
+  into the active session’s `file_notes.json`. On `PostToolUse` for Read, Edit, Write,
   MultiEdit and NotebookEdit it looks the file up locally and, if a note has not
   been shown in this run, returns it as `additionalContext`. PostToolUse is
   used rather than PreToolUse because `poggle init` already installs it and
@@ -541,3 +572,135 @@ line costing only itself.
 
 Not covered: the RPC's concurrency behaviour (needs a live Postgres), the SSE
 route, and the CLI.
+
+### Correlating an HTTP delivery
+
+Upgrade the receiver before the CLI. Older clients can omit receipt_nonce and keep the original response. The CLI sends a fresh lowercase UUID v4 for every POST to the events endpoint, including retries. Event IDs remain stable. A receipt request requires a client_event_id on every event.
+
+After successful scoped ingest, HTTP 202 includes data.receipt. Its value is v1: followed by lowercase SHA256 hex over UTF8 JSON.stringify of this array in order.
+
+    ["poggle.relay.receipt.v1", receipt_nonce, session_id, project, external_id, account_label,
+     ordered_client_event_ids, result.session_id, result.accepted, result.duplicates, result.last_sequence]
+
+Use the request session_id and the fields of expected_session or session. Absent fields are null. Keep event bodies, credentials and discarded input out of the digest. This transient correlation check assumes authenticated transport and a trusted receiver. Ingest still checks persisted evidence on replay. Delivery alone establishes neither independent completion nor authority.
+
+A complete count response with missing or mismatched receipt or unexpected success status holds the batch. Keep the queue intact. Check access, receiver version and saved events in the original session. Run poggle retry only after reconciliation. Inspect poggle status again. Upgrading a receiver cannot reconstruct events already lost by an older client.
+
+### Overlapping retries
+
+Use the same upgraded CLI for every writer in a checkout. Stop older processes first.
+A refusal creates a unique hold marker inside the bound session. The CLI also reads
+the previous hold.json format. Older clients cannot see the new markers.
+
+A retry records which markers it saw before reading work. A complete retry can
+clear only those markers. A rejected retry publishes its replacement before
+retiring the observed markers. A new refusal blocks subsequent batches when
+observed, including during a long retry. A request already in flight may still
+finish. Success for that request cannot release a later hold.
+
+Check poggle status in the original checkout and inspect a fresh snapshot in
+Agents. Keep the queue intact. Restore authorized access before deliberately
+retrying and check status again. A hold with zero pending events still needs
+reconciliation. Preserve the binding and verify the original session.
+
+### An unresolved hold with no pending events
+
+A 401 or 403 saves a scoped access marker. A 400 or 404 saves a scoped
+destination marker. A plain 409 saves an identity conflict marker. Each
+keeps keyed fingerprints of the refused events. An unverified receipt or an
+explicit evidence_unknown error also preserves the exact submitted events.
+A local cleanup failure after a matched receipt binds the submitted events
+to the resolved session. An earlier reason-only evidence_unknown marker
+without verifiable coverage requires manual reconciliation. An explicit
+evidence_conflict error retains its separate correction path.
+A 400 can mean that a cached session was unavailable or that the request
+failed validation. Check the original receiver, session and event details.
+Never redirect a queued event to bypass a refusal.
+
+If work arrives while a session is closing, the client records a local
+close conflict for those events in groups of at most 200. The close response
+does not acknowledge those events. A missing or older conflict marker with
+no verifiable event list cannot establish coverage. Keep the original session
+and reconcile it with the receiver before retrying.
+
+A subsequent rejection can replace a scoped hold only if the new batch
+covers all those events in the same session. The new reason inherits that
+obligation. Accepted batches can contribute matching receipts across retries.
+Only a deliberate retry can retire the observed marker after every refused
+event matches. Sending a different event or changing its contents while keeping
+its ID leaves the refusal unresolved.
+
+If several remote refusals remain, status shows access first, then conflicting
+evidence, unknown evidence, an identity conflict or a destination problem.
+Other outstanding markers stay in place until reconciled.
+
+If Agents shows an unresolved hold, stop automatic writers and
+check the original session, destination and access. Preserve the entire queue
+and restore missing original events from a trusted copy before retrying.
+Run `poggle status` again. A legacy marker without event fingerprints,
+a moved marker, or a marker that no longer verifies with the credential needs
+manual reconciliation with the receiver. Preserve that evidence. Retrying an
+empty queue cannot reconstruct it. For unresolved receipt evidence restore
+missing original events before retrying. A later success for different work
+does not settle the earlier attempt. A delivery receipt never verifies the
+engineering outcome or authorizes a business action.
+
+### Interrupted dispatch and marker storage failure
+
+Every event request records a unique scoped `dispatch.<pid>.<uuid>` intent in the
+bound session before any network dispatch. A failure to create it blocks the
+request; a crash or failure to publish the refusal leaves the intent in place.
+An intent appears as evidence uncertainty (or the existing, more specific
+refusal or correction hold). Automatic hooks and automatic closure must not
+resume it. A hook may spend up to eight 25 ms waits contending with a live
+writer, then leaves the queue held or pending if it cannot safely proceed.
+Ordinary received transient errors and bounded network timeouts
+still leave events queued for automatic retry; this is not a change to server
+idempotency or a guarantee about the remote outcome.
+
+Each pending intent seals keyed fingerprints of the exact serialized events,
+including their client IDs, against the checkout, destination, project, account,
+external session, cached session if known and unique filename. The marker holds
+no raw events or credentials. An empty legacy marker has no provable coverage.
+
+When a matched receipt overlaps another pending attempt, a version 3 proof
+binds the accepted event fingerprints to the observed intent seals or overlapping refusal marker identities. This allows
+recovery across batch boundaries and interruptions without editing a live
+writer's marker. The proof covers up to 200 rows and 64 intersecting attempts
+within 32 KiB. Preserve all files for reconciliation if the bound is exceeded.
+Versions 1 and 2 remain readable and cannot resolve another dispatch.
+
+A deliberate retry can retire an abandoned intent observed at its start only
+when scoped receipts cover every original fingerprint. Clear the intent before
+discarding its supporting proofs. Unrelated success, partial matches and changed
+content under a reused ID leave the earlier delivery uncertain. The local status
+and queue inspector explain this even at zero pending events. A live
+owner's intent is never retired by another process; on the same host, a missing
+PID indicates abandonment. Permission errors and reused PIDs are conservative.
+An intent remaining with zero queued events is not an authorization to close or
+purge; verify the original receiver and reconcile the directory with all writers
+stopped. Stop older clients before upgrade or rollback. Preserve the entire
+session directory. This is process interruption protection on a local filesystem,
+not a distributed lock or a guarantee of survival across power loss, manual
+filesystem edits, shared PID namespaces, or storage corruption.
+
+An explicitly retried complete snapshot may now retain a version 2 accepted
+intent while clearing previously observed unique refusal markers. Before detaching
+the last batch, the CLI seals a credential keyed snapshot digest, a chain of
+matched receipt digests, the covered count, and the exact observed refusal file
+identities and contents (as fingerprints). It keeps the final intent until refusal
+cleanup completes. If cleanup is interrupted, a later explicit zero row retry
+can retire only existing unique markers whose names and fingerprints match the
+sealed coverage, then retire that abandoned intent. There is no network call on
+this recovery path. Newer, replaced, unknown, live, or independently held markers
+are not discharged. No raw event bodies, keys, or credentials enter the proof.
+The earlier version 1 proof remains valid for its own intent only. Mutable legacy
+hold.json and snapshots containing more than 64 unique refusals have no durable
+refusal clearance proof; preserve and reconcile them if cleanup is interrupted.
+Stop earlier CLI versions before upgrading or rolling back. This local proof is
+not a server signature, a completion verdict, physical power loss protection or
+permission to erase unrelated queue state.
+
+A successful HTTP status with missing, malformed, partial, impossible, or wrong-session acknowledgement fields is receipt uncertainty, just like a stale or unmatched receipt. Persist a scoped receipt refusal covering the original batch before retiring its dispatch intent. An unrelated receipt cannot discharge that refusal; only a complete matched explicit retry of the original evidence can. No automatic close or empty retry traffic is allowed while the uncertainty remains.
+
+An unclassified non-success response or transport failure may have occurred after the receiver committed. Record a scoped transport uncertainty before retiring the dispatch. Bounded automatic retry remains permitted only while every exact original event is present in its original intended session, with no other hold. If an original event disappears or changes, report evidence uncertainty even at zero pending; unrelated accepted work does not discharge it. A verified matching acceptance may clear covered transport markers; ordinary automatic retries never retire other holds or abandoned intents. Explicit access/identity/evidence failures retain the stricter manual recovery policy.

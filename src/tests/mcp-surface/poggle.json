@@ -261,6 +261,10 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "account_label": {
+            "description": "Original account label for a labelled session. This grants no access.",
+            "type": "string"
+          },
           "claim": {
             "description": "Files or directories you are about to change, relative to the repository root.",
             "items": {
@@ -733,6 +737,14 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "account_label": {
+            "description": "Original account label for a labelled session. This grants no access.",
+            "type": "string"
+          },
+          "client_event_id": {
+            "description": "Reuse this stable event ID on an identical retry.",
+            "type": "string"
+          },
           "event_type": {
             "description": "One of: decision, blocker, question, note, checkpoint, error, custom.",
             "type": "string"
@@ -771,6 +783,10 @@
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "account_label": {
+            "description": "Original account label for a labelled session. This grants no access.",
+            "type": "string"
+          },
           "answers_notice_id": {
             "description": "When answering a question, its notice id — this closes it.",
             "type": "string"

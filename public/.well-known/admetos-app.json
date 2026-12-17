@@ -39,6 +39,10 @@
   "events": {
     "publishes": [
       {
+        "type": "com.admetos.poggle.revision.recorded",
+        "description": "A workspace recorded a revision."
+      },
+      {
         "type": "com.admetos.poggle.session.started",
         "description": "An agent started a working session."
       },
@@ -347,6 +351,12 @@
     ]
   },
   "objects": [
+    {
+      "kind": "revision",
+      "is": "document",
+      "url": "https://poggle.xyz/app/o/revision/{id}",
+      "description": "A revision in a workspace journal."
+    },
     {
       "kind": "session",
       "is": "thread",

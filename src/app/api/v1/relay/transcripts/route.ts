@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveRelayAuth } from "@/server/auth/relay_auth";
-import { withApiHandler } from "@/server/api/with_api_handler";
+import { withRelayHandler, hasOneSession } from "@/server/api/with_relay_handler";
 import {
   apiOk,
   E_BAD_REQUEST,
@@ -12,7 +12,7 @@ import {
   ingestTranscriptChunk,
   MAX_TRANSCRIPT_CHUNK_BYTES,
 } from "@/server/services/transcript_service";
-import { openOrResumeSession } from "@/server/services/session_ingest_service";
+import { openOrResumeSession, resolveRelayBinding } from "@/server/services/session_ingest_service";
 import { type OpenSessionRequest } from "@/server/services/session_ingest_service";
 import { type TranscriptFormat } from "@/server/services/transcript_parser";
 
@@ -40,7 +40,7 @@ export const dynamic = "force-dynamic";
  *
  * Auth: relay key, or OAuth token with `relay:write`.
  */
-export const POST = withApiHandler(async (request: NextRequest) => {
+export const POST = withRelayHandler(async (request: NextRequest) => {
   const ctx = await resolveRelayAuth(request);
   if (!ctx) return E_UNAUTHORIZED();
   if (!ctx.canWrite) return E_INSUFFICIENT_SCOPE("relay:write");
@@ -48,6 +48,7 @@ export const POST = withApiHandler(async (request: NextRequest) => {
   let body: {
     session_id?: string;
     session?: OpenSessionRequest;
+    expected_session?: OpenSessionRequest;
     content?: string;
     format?: TranscriptFormat;
     from_offset?: number;
@@ -57,6 +58,8 @@ export const POST = withApiHandler(async (request: NextRequest) => {
   } catch {
     return E_BAD_REQUEST("Request body must be valid JSON");
   }
+
+  if (!hasOneSession(body)) return E_BAD_REQUEST("Specify exactly one session or session_id.");
 
   if (typeof body.content !== "string" || body.content.length === 0) {
     return E_BAD_REQUEST("content is required");
@@ -69,6 +72,9 @@ export const POST = withApiHandler(async (request: NextRequest) => {
 
   const admin = createAdminClient();
 
+  if (body.expected_session !== undefined && !body.session_id) {
+    return E_BAD_REQUEST("expected_session requires a cached session_id.");
+  }
   let sessionId = body.session_id;
   if (!sessionId) {
     if (!body.session) {
@@ -80,6 +86,8 @@ export const POST = withApiHandler(async (request: NextRequest) => {
       body.session
     );
     sessionId = session.id;
+  } else if (body.expected_session !== undefined) {
+    await resolveRelayBinding(admin, ctx.workspaceId, sessionId, body.expected_session);
   }
 
   const result = await ingestTranscriptChunk(admin, ctx.workspaceId, sessionId, {

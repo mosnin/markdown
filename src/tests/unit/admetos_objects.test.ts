@@ -87,6 +87,7 @@ describe("manifest", () => {
     expect(JSON.stringify(manifest)).not.toContain("example.com");
     expect(manifest.objects).toEqual(POGGLE_OBJECTS);
     expect(Object.fromEntries(POGGLE_OBJECTS.map((o) => [o.kind, o.is]))).toEqual({
+      revision: "document",
       session: "thread",
       log_entry: "message",
       note: "document",

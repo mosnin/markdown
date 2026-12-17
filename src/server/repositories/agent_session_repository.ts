@@ -8,7 +8,7 @@ import {
   type SessionEndReason,
   type SessionStatus,
 } from "@/server/domain/constants/agent_session_constants";
-import { RepositoryError } from "@/server/domain/errors";
+import { ConflictError, RepositoryError } from "@/server/domain/errors";
 
 /**
  * Agent session repository.
@@ -43,7 +43,6 @@ export interface UpdateSessionInput {
   git_branch?: string | null;
   git_commit?: string | null;
   agent_model?: string | null;
-  account_label?: string | null;
   status?: SessionStatus;
   end_reason?: SessionEndReason | null;
   ended_at?: string | null;
@@ -168,6 +167,20 @@ export async function updateSession(
   return data as AgentSession;
 }
 
+// The label is attribution only. Authorization belongs to the authenticated caller.
+// A retry must match the winning row even if another writer just created it.
+export function assertSessionBinding(
+  session: AgentSession,
+  input: Pick<OpenSessionInput, "workspace_id" | "project_id" | "external_id" | "account_label">,
+) {
+  if (session.workspace_id !== input.workspace_id ||
+      session.project_id !== input.project_id ||
+      session.external_id !== input.external_id ||
+      (session.account_label ?? null) !== (input.account_label ?? null)) {
+    throw new ConflictError("Session identity changed. Resume the original session or start a separate run.");
+  }
+}
+
 /**
  * Open a session, or return the existing one for this external id.
  *
@@ -188,6 +201,7 @@ export async function openSession(
   );
 
   if (existing) {
+    assertSessionBinding(existing, input);
     const refresh: UpdateSessionInput = {
       last_seen_at: new Date().toISOString(),
     };
@@ -196,7 +210,6 @@ export async function openSession(
     if (input.git_branch != null) refresh.git_branch = input.git_branch;
     if (input.git_commit != null) refresh.git_commit = input.git_commit;
     if (input.agent_model != null) refresh.agent_model = input.agent_model;
-    if (input.account_label != null) refresh.account_label = input.account_label;
     if (input.resumed_from_session_id != null) {
       refresh.resumed_from_session_id = input.resumed_from_session_id;
     }
@@ -224,7 +237,10 @@ export async function openSession(
         input.project_id,
         input.external_id
       );
-      if (raced) return { session: raced, created: false };
+      if (raced) {
+        assertSessionBinding(raced, input);
+        return { session: raced, created: false };
+      }
     }
     throw new RepositoryError(`Failed to open session: ${error.message}`);
   }

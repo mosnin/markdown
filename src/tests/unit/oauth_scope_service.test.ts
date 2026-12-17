@@ -177,6 +177,9 @@ describe("oauth_scope_service — registry invariants", () => {
         "relay:read",
         "relay:write",
         // Eval suites and the verification gate.
+        "records:read",
+        "records:write",
+        "assurance:write",
         "evals:read",
         "evals:write",
       ])

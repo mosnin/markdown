@@ -1,3 +1,4 @@
+import { QueueInspector } from "./queue-inspector";
 import Link from "next/link";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createClient } from "@/lib/supabase/server";
@@ -44,25 +45,26 @@ export default async function AgentsPage() {
   const supabase = await createClient();
   const admin = createAdminClient();
 
-  const projects = await listProjects(supabase, ctx.workspace.id).catch(() => []);
+  const projects = await listProjects(supabase, ctx.workspace.id).catch(() => null);
 
-  const rows = (
-    await Promise.all(
-      projects.map(async (project) => {
-        const sessions = await listSessionsForProject(admin, project.id, {
-          limit: 25,
-        }).catch(() => []);
-        return sessions.map((session) => ({ project, session }));
-      }),
-    )
-  )
-    .flat()
+  const results = await Promise.allSettled(
+    (projects ?? []).map(async (project) => {
+      const sessions = await listSessionsForProject(admin, project.id, { limit: 25 });
+      return sessions.map((session) => ({ project, session }));
+    }),
+  );
+  const incomplete = !projects || results.some((result) => result.status === "rejected");
+  const rows = results
+    .flatMap((result) => result.status === "fulfilled" ? result.value : [])
     .sort(
       (a, b) =>
         Date.parse(b.session.last_seen_at ?? b.session.started_at) -
         Date.parse(a.session.last_seen_at ?? a.session.started_at),
     );
 
+  const unknown = rows.filter(({ session }) =>
+    session.status === "ended" && (!session.end_reason || session.end_reason === "unknown"),
+  ).length;
   const working = rows.filter((r) => r.session.status === "active").length;
   // The number worth surfacing: work that stopped without being finished is
   // work someone has to pick up, and nothing else on this page says so.
@@ -83,13 +85,25 @@ export default async function AgentsPage() {
           size="display"
           title="Agents"
           description={
-            rows.length === 0
-              ? "No agent has logged anything yet."
-              : `${working} working now. ${unfinished} stopped without finishing.`
+            incomplete
+              ? rows.length ? "Session list incomplete" : "Session history unavailable"
+              : rows.length === 0
+                ? "No sessions found in the projects checked."
+                : `Sessions shown · ${working} marked active · ${unfinished} interrupted · ${unknown} ${unknown === 1 ? "outcome" : "outcomes"} unknown`
           }
         />
 
-        {rows.length === 0 ? (
+        <QueueInspector sessionIds={rows.map(({ session }) => session.id)} />
+
+        {incomplete && (
+          <p role="alert" className="mb-4 text-ink">
+            Some session data could not be loaded.{" "}
+            <a className="focus-ring-canvas underline" href="/app/agents">
+              Retry session lookup
+            </a>
+          </p>
+        )}
+        {!incomplete && rows.length === 0 && (
           <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">
             <p className="t-caption text-ink-3">
               Run{" "}
@@ -98,7 +112,8 @@ export default async function AgentsPage() {
               logged event.
             </p>
           </div>
-        ) : (
+        )}
+        {rows.length > 0 && (
           <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">
             {rows.map(({ project, session }) => {
               const isActive = session.status === "active";
@@ -149,7 +164,7 @@ export default async function AgentsPage() {
                         )}
                       >
                         {isActive
-                          ? "working"
+                          ? "marked active"
                           : session.status === "idle"
                             ? "idle"
                             : (END_REASON_LABEL[session.end_reason ?? "unknown"] ??

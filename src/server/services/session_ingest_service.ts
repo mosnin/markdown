@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from "node:util";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import {
   PUBLISHED_LOG_IMPORTANCE,
   scheduleAdmetosEvent,
 } from "@/server/services/admetos_bus_service";
-import { ValidationError } from "@/server/domain/errors";
+import { ConflictError, ValidationError } from "@/server/domain/errors";
 import {
   type AgentSession,
   type Project,
@@ -24,10 +25,12 @@ import {
 } from "@/server/domain/constants/agent_session_constants";
 import {
   ensureProject,
+  getProjectBySlug,
   toProjectSlug,
   incrementProjectSessionCount,
 } from "@/server/repositories/project_repository";
 import {
+  assertSessionBinding,
   closeSession,
   getSessionById,
   openSession,
@@ -43,6 +46,7 @@ import {
   redactString,
 } from "@/server/services/session_event_redaction";
 import { dispatchEvent } from "@/server/services/content_webhook_service";
+import { checkReplay } from "./relay_replay";
 import { releaseClaims } from "@/server/services/coordination_service";
 import { privateChannel, realtimeTopic } from "@/lib/realtime/topics";
 
@@ -213,10 +217,7 @@ function normaliseEvent(raw: IngestEventRequest): EventInput {
       raw.cost_usd !== undefined && !Number.isNaN(Number(raw.cost_usd))
         ? Math.max(0, Number(raw.cost_usd))
         : 0,
-    client_event_id:
-      typeof raw.client_event_id === "string" && raw.client_event_id.length > 0
-        ? raw.client_event_id.slice(0, 200)
-        : null,
+    client_event_id: raw.client_event_id ?? null,
     occurred_at:
       typeof raw.occurred_at === "string" && !Number.isNaN(Date.parse(raw.occurred_at))
         ? new Date(raw.occurred_at).toISOString()
@@ -225,6 +226,43 @@ function normaliseEvent(raw: IngestEventRequest): EventInput {
 }
 
 // ─── Session lifecycle ──────────────────────────────────────────────────────
+
+function validId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 200 &&
+    value.trim() === value && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function checkedProject(request: OpenSessionRequest) {
+  const slug = typeof request?.project === "string" && toProjectSlug(request.project);
+  if (!slug || !validId(request.external_id) ||
+      (request.account_label != null && !validId(request.account_label))) {
+    throw new ValidationError("Invalid project, external session ID or account label.");
+  }
+  return slug;
+}
+
+// Validate before opening or refreshing a session. Never truncate an idempotency key.
+export function validateRelayBatch(events: unknown): asserts events is IngestEventRequest[] {
+  if (!Array.isArray(events) || !events.length || events.length > MAX_EVENTS_PER_BATCH) {
+    throw new ValidationError(`Expected 1 to ${MAX_EVENTS_PER_BATCH} events.`);
+  }
+  const keys = new Set<string>();
+  for (const event of events) {
+    if (!event || typeof event !== "object" || Array.isArray(event) ||
+        (event.event_type != null && typeof event.event_type !== "string")) {
+      throw new ValidationError("Invalid relay event.");
+    }
+    if (event.client_event_id == null) continue;
+    if (event.occurred_at !== undefined &&
+        (typeof event.occurred_at !== "string" || !Number.isFinite(Date.parse(event.occurred_at)))) {
+      throw new ValidationError("Invalid relay occurrence time.");
+    }
+    if (!validId(event.client_event_id) || keys.has(event.client_event_id)) {
+      throw new ValidationError("Invalid or repeated client event ID.");
+    }
+    keys.add(event.client_event_id);
+  }
+}
 
 /**
  * Resolve the project and open (or re-open) the session.
@@ -238,15 +276,7 @@ export async function openOrResumeSession(
   workspaceId: string,
   request: OpenSessionRequest
 ): Promise<{ project: Project; session: AgentSession; created: boolean }> {
-  const slug = toProjectSlug(request.project ?? "");
-  if (!slug) {
-    throw new ValidationError(
-      "project must contain at least one alphanumeric character"
-    );
-  }
-  if (!request.external_id || request.external_id.trim().length === 0) {
-    throw new ValidationError("external_id is required");
-  }
+  const slug = checkedProject(request);
 
   const project = await ensureProject(client, {
     workspace_id: workspaceId,
@@ -259,7 +289,7 @@ export async function openOrResumeSession(
   const { session, created } = await openSession(client, {
     workspace_id: workspaceId,
     project_id: project.id,
-    external_id: request.external_id.trim().slice(0, 200),
+    external_id: request.external_id,
     agent_tool: normaliseAgentTool(request.agent_tool),
     agent_model: request.agent_model ?? null,
     account_label: request.account_label ?? null,
@@ -292,6 +322,32 @@ export async function openOrResumeSession(
   return { project, session, created };
 }
 
+/** Validate the original destination before an append, transcript write or check in. */
+export async function resolveRelayBinding(
+  client: SupabaseClient,
+  workspaceId: string,
+  sessionId: string,
+  expected?: OpenSessionRequest,
+): Promise<AgentSession> {
+  const session = await getSessionById(client, sessionId);
+  if (!session || session.workspace_id !== workspaceId) {
+    throw new ValidationError("Session not found.");
+  }
+
+  // A cached server ID is a locator. Reconcile the original binding when supplied.
+  if (expected !== undefined) {
+    const slug = checkedProject(expected);
+    const project = await getProjectBySlug(client, workspaceId, slug);
+    if (!project) throw new ConflictError("Session destination changed. Check the original project.");
+    assertSessionBinding(session, {
+      workspace_id: workspaceId, project_id: project.id,
+      external_id: expected.external_id, account_label: expected.account_label,
+    });
+  }
+
+  return session;
+}
+
 /**
  * Append a batch of events to a session.
  *
@@ -303,30 +359,32 @@ export async function ingestEvents(
   client: SupabaseClient,
   workspaceId: string,
   sessionId: string,
-  events: IngestEventRequest[]
+  events: IngestEventRequest[],
+  expected?: OpenSessionRequest,
 ): Promise<IngestResult> {
-  if (!Array.isArray(events) || events.length === 0) {
-    throw new ValidationError("events must be a non-empty array");
-  }
-  if (events.length > MAX_EVENTS_PER_BATCH) {
-    throw new ValidationError(
-      `Batch too large: ${events.length} events (max ${MAX_EVENTS_PER_BATCH})`
-    );
-  }
+  validateRelayBatch(events);
 
-  const session = await getSessionById(client, sessionId);
-  if (!session) {
-    throw new ValidationError(`Session ${sessionId} not found`);
-  }
-  // Cross-tenant guard: the token's workspace must own the session. Without
-  // this, a valid token from workspace A could append to workspace B's session
-  // by guessing a uuid.
-  if (session.workspace_id !== workspaceId) {
-    throw new ValidationError(`Session ${sessionId} not found`);
-  }
-
+  const session = await resolveRelayBinding(client, workspaceId, sessionId, expected);
   const normalised = events.map(normaliseEvent);
-  const inserted = await appendEvents(client, sessionId, normalised);
+  // Never persist, log or hash a discarded original. If normalization hid
+  // content, a matching stored projection alone cannot prove equivalence.
+  const evidence = normalised.map((event, index) => {
+    const raw = events[index];
+    const incomplete =
+      (typeof raw.summary === "string" && !!raw.summary.trim() && raw.summary.trim() !== event.summary) ||
+      (typeof raw.tool_name === "string" && raw.tool_name !== event.tool_name) ||
+      !isDeepStrictEqual(raw.payload ?? null, event.payload) ||
+      !isDeepStrictEqual(raw.files ?? [], event.files);
+    return {
+      ...event,
+      occurred_at: raw.occurred_at === undefined ? undefined : event.occurred_at,
+      incomplete,
+    };
+  });
+  if (events.length > 1) await checkReplay(client, workspaceId, sessionId, evidence);
+  // Preflight is advisory. The checked RPC compares again under the session
+  // lock before admitting any new rows. Omitted times default in PostgreSQL.
+  const inserted = await appendEvents(client, workspaceId, sessionId, evidence);
 
   const duplicates = normalised.length - inserted.length;
 
@@ -342,9 +400,10 @@ export async function ingestEvents(
     }
   }
 
-  const lastSequence = inserted.length
-    ? Math.max(...inserted.map((e) => e.sequence))
-    : session.event_count;
+  // Confirm skipped rows are still readable before acknowledging the queue.
+  // A read failure here cannot undo a committed insert or its notifications.
+  const replaySequence = await checkReplay(client, workspaceId, sessionId, evidence, inserted);
+  const lastSequence = Math.max(session.event_count, replaySequence, ...inserted.map((e) => e.sequence));
 
   return {
     session_id: sessionId,

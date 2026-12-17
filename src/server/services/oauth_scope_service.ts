@@ -48,6 +48,9 @@ export type OAuthCapabilityScope =
   | "context:branch"
   | "relay:read"
   | "relay:write"
+  | "records:read"
+  | "records:write"
+  | "assurance:write"
   | "evals:read"
   | "evals:write";
 
@@ -103,6 +106,21 @@ export const OAUTH_SCOPES: Record<OAuthCapabilityScope, { label: string; descrip
     label: "Log agent session context",
     description:
       "Open sessions and append events to the agent session log. Append-only: this scope cannot edit or delete anything already logged.",
+    minRole: "member",
+  },
+  "records:read": {
+    label: "Read workspace records",
+    description: "View workspace record history, including assurance evidence.",
+    minRole: "viewer",
+  },
+  "records:write": {
+    label: "Append workspace records",
+    description: "Create custom records and append revisions. Cannot change assurance gates.",
+    minRole: "member",
+  },
+  "assurance:write": {
+    label: "Record process evidence",
+    description: "Start reviews, report evidence or stop a process. Cannot approve or release.",
     minRole: "member",
   },
   "evals:read": {

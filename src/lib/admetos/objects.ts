@@ -1,3 +1,4 @@
+import { OBJECT_URN_PATTERN } from "@/lib/contracts/object_urn";
 import { z } from "zod";
 
 /**
@@ -52,8 +53,7 @@ export const LINK_RELATIONS = [
 ] as const;
 export type LinkRelation = (typeof LINK_RELATIONS)[number];
 
-export const OBJECT_URN_PATTERN =
-  /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([A-Za-z0-9._~-]{1,128})$/;
+export { OBJECT_URN_PATTERN };
 export const MAX_LINKS = 20;
 
 const isoTime = z.string().datetime({ offset: true });
@@ -116,7 +116,7 @@ export interface ObjectDeclaration {
   description?: string;
 }
 
-export type PoggleKind = "session" | "log_entry" | "note" | "verification" | "context_record" | "state_check";
+export type PoggleKind = "revision" | "session" | "log_entry" | "note" | "verification" | "context_record" | "state_check";
 
 /**
  * Poggle's nouns in the shared model. Must equal `objects` in the manifest (a
@@ -125,6 +125,12 @@ export type PoggleKind = "session" | "log_entry" | "note" | "verification" | "co
  * redirect at /app/o/<kind>/<id>.
  */
 export const POGGLE_OBJECTS: readonly ObjectDeclaration[] = [
+  {
+    kind: "revision",
+    is: "document",
+    url: `${POGGLE_ORIGIN}/app/o/revision/{id}`,
+    description: "A revision in a workspace journal.",
+  },
   {
     kind: "session",
     is: "thread",

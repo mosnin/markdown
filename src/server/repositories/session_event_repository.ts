@@ -1,3 +1,4 @@
+import { RelayEvidenceError } from "@/server/domain/errors/relay_evidence_error";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import {
   type HandoffBrief,
@@ -36,7 +37,7 @@ export interface EventInput {
 }
 
 /**
- * Append a batch atomically via the append_session_events() RPC.
+ * Append a batch atomically via the checked allocator.
  *
  * Returns only the rows actually inserted — a fully replayed batch returns an
  * empty array, which is how callers know not to re-fire webhooks for it.
@@ -47,18 +48,57 @@ export interface EventInput {
  */
 export async function appendEvents(
   client: SupabaseClient,
+  workspaceId: string,
   sessionId: string,
-  events: EventInput[]
+  events: (EventInput & { incomplete: boolean })[]
 ): Promise<SessionEvent[]> {
-  const { data, error } = await client.rpc("append_session_events", {
+  const { data, error } = await client.rpc("append_session_events_checked", {
+    p_workspace_id: workspaceId,
     p_session_id: sessionId,
     p_events: events,
   });
 
   if (error) {
-    throw new RepositoryError(`Failed to append events: ${error.message}`);
+    // A missing migration or stale schema cache cannot safely use the old RPC.
+    if (error.code === "P4001") throw new RelayEvidenceError("evidence_conflict");
+    if (["P4002", "PGRST202", "42883", "42501"].includes(error.code)) {
+      throw new RelayEvidenceError("evidence_unknown");
+    }
+    throw new RepositoryError("Failed to append events.");
   }
   return (data ?? []) as SessionEvent[];
+}
+
+const evidenceColumns =
+  "workspace_id,session_id,sequence,client_event_id,redacted_at,occurred_at,event_type,summary," +
+  "payload,actor,files,tool_name,importance,tokens_in,tokens_out,cost_usd";
+
+export type EventEvidence = Omit<SessionEvent, "id" | "project_id" | "created_at">;
+
+export async function readEventEvidence(
+  client: SupabaseClient,
+  workspace: string,
+  session: string,
+  keys: string[],
+): Promise<EventEvidence[]> {
+  const rows: EventEvidence[] = [];
+  // Keep filters bounded. Punctuation in a caller key must not become list syntax.
+  const simple = /^[A-Za-z0-9._:-]{1,80}$/;
+  for (let offset = 0; offset < keys.length;) {
+    const start = offset++;
+    const first = keys[start];
+    if (simple.test(first)) {
+      while (offset < keys.length && offset - start < 40 && simple.test(keys[offset])) offset++;
+    }
+    const query = client.from("session_events").select(evidenceColumns)
+      .eq("workspace_id", workspace).eq("session_id", session);
+    const { data, error } = offset === start + 1
+      ? await query.eq("client_event_id", first)
+      : await query.in("client_event_id", keys.slice(start, offset));
+    if (error || !Array.isArray(data)) throw new RelayEvidenceError("evidence_unknown");
+    rows.push(...(data as unknown as EventEvidence[]));
+  }
+  return rows;
 }
 
 export async function listEventsForSession(

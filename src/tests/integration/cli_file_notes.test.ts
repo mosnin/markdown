@@ -1,3 +1,4 @@
+import { withRelayReceipt } from "@/server/services/relay_receipt";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { execFileSync, spawn } from "node:child_process";
@@ -70,7 +71,7 @@ beforeAll(async () => {
       received.push({ path: url.pathname + url.search, method: req.method ?? "", body });
 
       const json = (data: unknown) => {
-        res.writeHead(200, { "content-type": "application/json" });
+        res.writeHead(Array.isArray(body.events) ? 202 : 200, { "content-type": "application/json" });
         res.end(JSON.stringify({ data }));
       };
 
@@ -88,7 +89,7 @@ beforeAll(async () => {
               occurred_at: String(event.occurred_at),
             });
           }
-          return json({ session_id: sessionId, accepted: 1 });
+          return json(withRelayReceipt(JSON.parse(raw), { session_id: sessionId, accepted: (body.events as unknown[]).length, duplicates: 0, last_sequence: logged.length }));
         }
         case "/api/v1/relay/file_notes":
           return json({
@@ -219,8 +220,7 @@ describe("paths leave the machine repo-relative", () => {
 
   it("claims and releases repo-relative paths from checkin", async () => {
     const repo = checkout("claim");
-    mkdirSync(join(repo, ".poggle"), { recursive: true });
-    writeFileSync(join(repo, ".poggle", "session.json"), JSON.stringify({ session_id: "sess-x" }));
+    await run(repo, ["log", "test_run", "Open a scoped session"]);
     checkinReply = {
       peers: [],
       conflicts: [],

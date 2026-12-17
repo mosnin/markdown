@@ -48,6 +48,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/app/evals", label: "Evals", icon: ShieldCheckmark, prefix: true },
       { href: "/app/drift", label: "Drift", icon: CircleDashes, prefix: true },
+      { href: "/app/records", label: "Records", icon: DocumentText, prefix: true },
       { href: "/app/checks", label: "Checks", icon: CheckmarkCircle, prefix: true },
     ],
   },

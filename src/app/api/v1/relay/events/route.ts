@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveRelayAuth } from "@/server/auth/relay_auth";
-import { withApiHandler } from "@/server/api/with_api_handler";
+import { withRelayHandler, hasOneSession } from "@/server/api/with_relay_handler";
 import {
   apiOk,
   E_BAD_REQUEST,
@@ -10,10 +10,13 @@ import {
 } from "@/lib/api/response";
 import {
   ingestEvents,
+  validateRelayBatch,
   openOrResumeSession,
   type IngestEventRequest,
   type OpenSessionRequest,
 } from "@/server/services/session_ingest_service";
+
+import { withRelayReceipt } from "@/server/services/relay_receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -39,14 +42,16 @@ export const dynamic = "force-dynamic";
  *
  * Auth: relay key, or OAuth token with `relay:write`.
  */
-export const POST = withApiHandler(async (request: NextRequest) => {
+export const POST = withRelayHandler(async (request: NextRequest) => {
   const ctx = await resolveRelayAuth(request);
   if (!ctx) return E_UNAUTHORIZED();
   if (!ctx.canWrite) return E_INSUFFICIENT_SCOPE("relay:write");
 
   let body: {
+    receipt_nonce?: string;
     session_id?: string;
     session?: OpenSessionRequest;
+    expected_session?: OpenSessionRequest;
     events?: IngestEventRequest[];
   };
   try {
@@ -55,8 +60,17 @@ export const POST = withApiHandler(async (request: NextRequest) => {
     return E_BAD_REQUEST("Request body must be valid JSON");
   }
 
-  if (!Array.isArray(body.events) || body.events.length === 0) {
-    return E_BAD_REQUEST("events must be a non-empty array");
+  if (!hasOneSession(body)) return E_BAD_REQUEST("Specify exactly one session or session_id.");
+
+  if (body.expected_session !== undefined && !body.session_id)
+    return E_BAD_REQUEST("expected_session requires a cached session_id.");
+  validateRelayBatch(body.events);
+  if (body.receipt_nonce !== undefined) {
+    if (typeof body.receipt_nonce !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.receipt_nonce) ||
+        body.events.some(event => !event.client_event_id)) {
+      return E_BAD_REQUEST("A receipt requires a UUID v4 nonce and keyed events.");
+    }
   }
 
   const admin = createAdminClient();
@@ -78,8 +92,9 @@ export const POST = withApiHandler(async (request: NextRequest) => {
     admin,
     ctx.workspaceId,
     sessionId,
-    body.events
+    body.events,
+    body.expected_session,
   );
 
-  return apiOk(result, 202);
+  return apiOk(withRelayReceipt({ ...body, events: body.events }, result), 202);
 });

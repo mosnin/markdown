@@ -21,6 +21,7 @@ export const EVENTS_AUDIENCE = "urn:admetos:events";
  * the deployment. Must equal `events.publishes` in the manifest (a test checks).
  */
 export const POGGLE_EVENTS = {
+  "revision.recorded": "A workspace recorded a revision.",
   "session.started": "An agent started a working session.",
   "session.ended": "An agent's working session ended.",
   "log_entry.created": "An agent logged a decision, blocker, checkpoint or limit.",

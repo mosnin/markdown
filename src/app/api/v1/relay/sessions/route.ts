@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveRelayAuth } from "@/server/auth/relay_auth";
-import { withApiHandler } from "@/server/api/with_api_handler";
+import { withRelayHandler } from "@/server/api/with_relay_handler";
 import {
   apiOk,
   E_BAD_REQUEST,
@@ -31,7 +31,7 @@ export const dynamic = "force-dynamic";
  *
  * Auth: relay key, or OAuth token with `relay:write`.
  */
-export const POST = withApiHandler(async (request: NextRequest) => {
+export const POST = withRelayHandler(async (request: NextRequest) => {
   const ctx = await resolveRelayAuth(request);
   if (!ctx) return E_UNAUTHORIZED();
   if (!ctx.canWrite) return E_INSUFFICIENT_SCOPE("relay:write");
@@ -81,7 +81,7 @@ export const POST = withApiHandler(async (request: NextRequest) => {
  *
  * Auth: relay key, or OAuth token with `relay:read`.
  */
-export const GET = withApiHandler(async (request: NextRequest) => {
+export const GET = withRelayHandler(async (request: NextRequest) => {
   const ctx = await resolveRelayAuth(request);
   if (!ctx) return E_UNAUTHORIZED();
   if (!ctx.canRead) return E_INSUFFICIENT_SCOPE("relay:read");
