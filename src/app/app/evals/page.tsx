@@ -1,8 +1,9 @@
+import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import Link from "next/link";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listEvalRuns, listEvalSuites } from "@/server/repositories/eval_repository";
-import type { EvalRun } from "@/server/domain/types/eval";
 import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { Verdict, percent, relative } from "@/components/evals/verdict";
@@ -16,12 +17,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function EvalsPage() {
   const ctx = await requireAuthenticatedUser();
-  const admin = createAdminClient();
-  const [suites, runs] = await Promise.all([
-    listEvalSuites(admin, ctx.workspace.id).catch(() => []),
-    listEvalRuns(admin, ctx.workspace.id, { limit: 200 }).catch(() => [] as EvalRun[]),
-  ]);
-  const latest = new Map<string, EvalRun>();
+  const native = usePrismaVerification();
+  const { suites, runs } = native
+    ? await new EvaluationReview(prismaDatabase(),ctx.workspace.id).overview()
+    : await legacyOverview(ctx.workspace.id);
+  const latest = new Map<string, (typeof runs)[number]>();
   for (const r of runs) if (!latest.has(r.suite_id)) latest.set(r.suite_id, r);
 
   return (
@@ -34,7 +34,7 @@ export default async function EvalsPage() {
           description={
             suites.length === 0
               ? "No suites yet."
-              : `${suites.length} suite${suites.length === 1 ? "" : "s"}. ${runs.length} recent verification${runs.length === 1 ? "" : "s"}.`
+              : `${suites.length} suite${suites.length === 1 ? "" : "s"}. ${runs.length} latest result${runs.length === 1 ? "" : "s"}.`
           }
         />
 
@@ -53,7 +53,7 @@ export default async function EvalsPage() {
               return (
                 <li key={suite.id}>
                   <Link
-                    href={`/app/evals/${encodeURIComponent(suite.slug)}`}
+                    href={`/app/evals/${encodeURIComponent(suite.slug)}${"revision" in suite ? "?revision="+suite.revision : ""}`}
                     className="focus-ring-canvas flex flex-col gap-2 px-6 py-4 outline-none transition-colors hover:bg-state-hover"
                   >
                     <div className="flex items-center gap-3">
@@ -83,4 +83,13 @@ export default async function EvalsPage() {
       </div>
     </>
   );
+}
+
+async function legacyOverview(workspace:string) {
+  const admin = createAdminClient();
+  const [suites,runs]=await Promise.all([
+    listEvalSuites(admin,workspace),
+    listEvalRuns(admin,workspace,{limit:200}),
+  ]);
+  return {suites,runs};
 }

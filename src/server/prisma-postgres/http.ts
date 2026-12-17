@@ -1,3 +1,4 @@
+import { evaluationMcp } from "./evaluation-mcp";
 import { Readable } from "node:stream";
 import { evaluationApi } from "./evaluation-api";
 import { createServer,type IncomingMessage,type ServerResponse } from "node:http";
@@ -23,8 +24,11 @@ export function verificationServer(db:Database){
   try{url=new URL(req.url??"/","http://poggle.invalid")}catch{return response(res,400,{error_code:"invalid_url"})}
   const method=req.method;
   const records=url.pathname==="/api/v1/records",assurance=url.pathname==="/api/v1/assurance";
-  if(url.pathname==="/api/v1/verify" || url.pathname==="/api/v1/eval_suites"){
-   if(method!=="POST" && method!=="GET")
+  const mcp=url.pathname==="/api/mcp";
+  const runId=/^\/api\/v1\/verifications\/([^/]+)$/.exec(url.pathname)?.[1];
+  if(runId && method!=="GET")return response(res,405,{error_code:"method_not_allowed"});
+  if(runId || mcp || url.pathname==="/api/v1/verify" || url.pathname==="/api/v1/eval_suites"){
+   if(method!=="POST" && (mcp || method!=="GET"))
      return response(res,405,{error_code:"method_not_allowed"});
    try {
      const init:RequestInit & {duplex?:"half"} = {method,headers:{
@@ -32,7 +36,9 @@ export function verificationServer(db:Database){
        "x-poggle-workspace":String(req.headers["x-poggle-workspace"]??""),
      }};
      if(method==="POST"){init.body=Readable.toWeb(req) as ReadableStream<Uint8Array>;init.duplex="half"}
-     const result=await evaluationApi(db,new Request(url,init),url.pathname==="/api/v1/eval_suites");
+     const request=new Request(url,init);
+     const result=mcp ? await evaluationMcp(db,request) : await evaluationApi(db,request,url.pathname==="/api/v1/eval_suites",runId);
+     if(result.status===202){res.writeHead(202);res.end();return}
      return response(res,result.status,await result.json());
    } catch {return response(res,400,{error_code:"invalid_request"})}
   }

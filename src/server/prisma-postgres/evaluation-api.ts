@@ -8,7 +8,7 @@ const reply = (status:number, body:unknown) => Response.json(body, {
   status, headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"},
 });
 
-async function json(req: Request) {
+export async function readEvaluationJson(req: Request) {
   const reader = req.body?.getReader();
   if (!reader) throw new InvalidEvaluation();
   const parts: Uint8Array[] = [];
@@ -23,7 +23,7 @@ async function json(req: Request) {
   return JSON.parse(Buffer.concat(parts).toString("utf8"));
 }
 
-export async function evaluationApi(db:Database, req:Request, publish:boolean) {
+export async function evaluationApi(db:Database, req:Request, publish:boolean, runId?:string) {
   try {
     const actor = await authenticate(db, req.headers.get("authorization"), publish && req.method === "POST" ? "evals:publish" : "evals:verify");
     if (!actor) return reply(401,{error_code:"unauthorized"});
@@ -31,12 +31,14 @@ export async function evaluationApi(db:Database, req:Request, publish:boolean) {
       return reply(400,{error_code:"workspace_mismatch"});
     const service = new Evaluations(db);
     const query = new URL(req.url).searchParams;
+    if (runId !== undefined && !publish && req.method === "GET" && !query.size)
+      return reply(200,{data:await service.byRun(actor,runId)});
     if (publish && req.method === "GET" && !query.size)
       return reply(200,{data:{suites:await service.list(actor)}});
     if (!publish && req.method === "GET" && query.size === 1 && query.has("operation"))
       return reply(200,{data:await service.lookup(actor,query.get("operation")!)});
     if (req.method !== "POST" || query.size) return reply(400,{error_code:"invalid_request"});
-    const input = await json(req);
+    const input = await readEvaluationJson(req);
     return publish ? reply(201,{data:await service.publish(actor,input)})
       : reply(200,{data:await service.verify(actor,input)});
   } catch (error) {

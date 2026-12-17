@@ -19,8 +19,8 @@ const definition = z.strictObject({
     grader: z.unknown().optional(), must: z.boolean().default(false),
   })).min(1).max(500),
 });
-const publication = definition.extend({ expected_revision: z.number().int().min(0).max(2147483646) });
-const submission = z.strictObject({
+export const publication = definition.extend({ expected_revision: z.number().int().min(0).max(2147483646) });
+export const submission = z.strictObject({
   operation: z.uuid(), suite: slug, suite_digest: digest, subject_revision: digest,
   urn: z.string().max(256).regex(OBJECT_URN_PATTERN),
   output: z.unknown().optional(), outputs: z.record(z.string(), z.unknown()).optional(),
@@ -96,6 +96,17 @@ export class Evaluations {
     z.uuid().parse(operation);
     return scoped(this.db,actor.workspaceId,async sql => {
       const row = await prior(sql,actor,operation);
+      if (!row) throw new EvaluationMissing();
+      return row.result;
+    });
+  }
+
+  async byRun(actor:Actor, runId:string) {
+    z.uuid().parse(runId);
+    return scoped(this.db,actor.workspaceId,async sql => {
+      const row = (await sql.query<{result:unknown}>(
+        "SELECT result FROM poggle.eval_decisions WHERE workspace_id=$1 AND run_id=$2 AND actor=$3 AND client_id=$4",
+        [actor.workspaceId,runId,actor.userId,actor.clientId])).rows[0];
       if (!row) throw new EvaluationMissing();
       return row.result;
     });

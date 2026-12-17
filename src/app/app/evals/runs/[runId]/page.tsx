@@ -1,3 +1,6 @@
+import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
+import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
@@ -15,15 +18,18 @@ export const dynamic = "force-dynamic";
 export default async function RunPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
   const ctx = await requireAuthenticatedUser();
-  const { run, suite, results } = await getRunDetail(
+  const { run, suite, results } = await (usePrismaVerification()
+    ? new EvaluationReview(prismaDatabase(),ctx.workspace.id).run(runId)
+    : getRunDetail(
     createAdminClient(),
     { workspaceId: ctx.workspace.id, userId: ctx.user.id, clientId: null },
     runId,
-  ).catch((err) => {
-    if (err instanceof NotFoundError) notFound();
+  )).catch((err) => {
+    if (err instanceof NotFoundError || err instanceof EvaluationMissing) notFound();
     throw err;
   });
 
+  const suiteHref = `/app/evals/${encodeURIComponent(suite.slug)}${"revision" in suite ? "?revision="+suite.revision : ""}`;
   const firstFailed = results.find((r) => r.result === "fail");
   const firstUnchecked = results.find((r) => r.result === "neutral");
 
@@ -34,7 +40,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           <Breadcrumb
             segments={[
               { label: "Evals", href: "/app/evals" },
-              { label: suite.name, href: `/app/evals/${encodeURIComponent(suite.slug)}` },
+              { label: suite.name, href: suiteHref },
               { label: "Verification" },
             ]}
           />
@@ -60,6 +66,19 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           }
         />
 
+        {"subject_revision" in run && (
+          <section aria-label="Verification identity" className="flex flex-col gap-2">
+            <h2 className="t-group-label text-ink-3">Historical decision</h2>
+            <p className="t-caption text-ink-2">This result applies to the revisions below. Check current authority before acting.</p>
+            <dl className="grid gap-3 rounded-12 border border-hairline bg-raised p-4">
+              {Object.entries({"Subject revision":run.subject_revision,"Suite digest":run.suite_digest,"Operation":run.operation}).map(([label,value])=>(
+                <div key={label}><dt className="t-caption text-ink-3">{label}</dt>
+                  <dd className="t-mono-micro break-all text-ink">{value}</dd></div>
+              ))}
+            </dl>
+          </section>
+        )}
+
         <section className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="t-group-label text-ink-3">Evidence</h2>
@@ -80,7 +99,7 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           </div>
           {results.length === 0 ? (
             <p className="t-caption text-ink-3">
-              The suite had no cases. <Link href={`/app/evals/${encodeURIComponent(suite.slug)}`} className="underline">Open the suite</Link>
+              The suite had no cases. <Link href={suiteHref} className="underline">Open the suite</Link>
             </p>
           ) : (
             <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">

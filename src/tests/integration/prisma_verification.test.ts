@@ -1,3 +1,5 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {randomBytes,randomUUID} from "node:crypto";
@@ -16,6 +18,10 @@ vi.mock("@/server/prisma-postgres/db",async importOriginal=>{
  return {...real,prismaDatabase:()=>{if(!injected.db)throw Error("native test database missing");return injected.db}};
 });
 vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>{throw Error("legacy database must not be accessed")}}));
+vi.mock("@/server/auth/require_authenticated_user",()=>({
+ requireAuthenticatedUser:async()=>({workspace:{id:w},user:{id:"reviewer"}}),
+}));
+vi.mock("@/components/relay/topbar",()=>({Topbar:()=>null,Breadcrumb:()=>null}));
 const modulePath=process.env.POGGLE_PGLITE_MODULE;
 const w=randomUUID(),foreign=randomUUID(), actor={workspaceId:w,userId:"writer",clientId:"fixture"};
 const specimen={id:randomUUID(),request:randomUUID(),expected:0,kind:"test.record.v1",subject:"fixture",title:"Original",payload:{note:"private content"}};
@@ -182,11 +188,90 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    expect(pass.data).toMatchObject({verdict:"pass",gate_verdict:"go"});
    expect((await call("eval_suites",publisher,{...suite,expected_revision:1})).status).toBe(201);
    expect((await call("verify",verifier,{...request,operation:randomUUID()})).status).toBe(409);
+   const review=new EvaluationReview(db,w);
+   expect(await review.overview()).toMatchObject({suites:[{revision:2}],runs:[]});
+   expect(await review.suite("release")).toMatchObject({suite:{revision:2},runs:[]});
+   const pinned=await review.suite("release","1");
+   expect(pinned.runs).toHaveLength(3);
+   expect(pinned.cases).toHaveLength(2);
+   expect(await review.run(a.data.run_id)).toMatchObject({
+     suite:{revision:1,digest:request.suite_digest},
+     run:{subject_revision:request.subject_revision,operation:request.operation,verdict:"fail"},
+     results:[{case_key:"smoke",result:"pass"},{case_key:"required",result:"fail",must:true}]
+   });
+   vi.stubEnv("POGGLE_VERIFICATION_STORE","prisma");
+   try {
+    const {default:Overview}=await import("@/app/app/evals/page");
+    const {default:Suite}=await import("@/app/app/evals/[slug]/page");
+    const {default:Run}=await import("@/app/app/evals/runs/[runId]/page");
+    const overview=renderToStaticMarkup(await Overview());
+    expect(overview).toContain("/app/evals/release?revision=2");
+    expect(overview).toContain("Not run");
+    const html=renderToStaticMarkup(await Suite({params:Promise.resolve({slug:"release"}),searchParams:Promise.resolve({revision:"1"})}));
+    expect(html).toContain(request.suite_digest);
+    expect(html).toContain(a.data.run_id);
+    const run=renderToStaticMarkup(await Run({params:Promise.resolve({runId:a.data.run_id})}));
+    expect(run).toContain("Historical decision");
+    expect(run).toContain(request.operation);
+    expect(run).toContain("First failed case");
+    expect(run).toContain(request.subject_revision);
+   } finally {vi.unstubAllEnvs()}
+   await expect(review.suite("release","-1")).rejects.toThrow();
+   await expect(new EvaluationReview(db,foreign).run(a.data.run_id)).rejects.toThrow();
+   expect(await new EvaluationReview(db,foreign).overview()).toEqual({suites:[],runs:[]});
    expect(await call("verify",verifier,request)).toEqual(a);
    await scoped(db,foreign,async sql=>{
     expect((await sql.query("select * from poggle.eval_decisions")).rows).toHaveLength(0);
     expect((await sql.query("select * from poggle.eval_revisions")).rows).toHaveLength(0);
    });
+  } finally {server.closeAllConnections();server.close()}
+ },20000);
+ it("uses the same decision through scoped native MCP and HTTP",async()=>{
+  const key = async (scope:string,client:string) => {
+   const secret=randomBytes(32).toString("base64url");
+   await engine.query("insert into poggle.api_tokens(workspace_id,digest,actor,client_id,scopes,expires_at) values($1,$2,'writer',$3,array[$4::text],now()+interval '1 hour')",[w,tokenDigest(secret),client,scope]);
+   return "Bearer pgl_"+w+"."+secret;
+  };
+  const publish=await key("evals:publish","publisher"), verify=await key("evals:verify","runner");
+  const other=await key("evals:verify","other");
+  const server=verificationServer(db);
+  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  try {
+   const addr=server.address();if(!addr||typeof addr==="string")throw Error("listen");
+   const base="http://127.0.0.1:"+addr.port+"/api/";
+   const rpc=async(authorization:string,method:string,params:unknown={},workspace=w)=>{
+    const res=await fetch(base+"mcp",{method:"POST",headers:{authorization,"x-poggle-workspace":workspace},
+      body:JSON.stringify({id:1,jsonrpc:"2.0",method,params})});
+    return {status:res.status,...await res.json()};
+   };
+   const call=(auth:string,name:string,args:unknown)=>rpc(auth,"tools/call",{name,arguments:args});
+   expect(await rpc(token,"tools/list")).toMatchObject({status:401});
+   expect(await rpc(verify,"initialize",{},foreign)).toMatchObject({status:403});
+   expect((await rpc(verify,"initialize")).result.capabilities).toEqual({tools:{}});
+   expect((await rpc(publish,"tools/list")).result.tools.map((t:{name:string})=>t.name)).toEqual(["create_eval_suite"]);
+   const tools=(await rpc(verify,"tools/list")).result.tools;
+   expect(tools.map((t:{name:string})=>t.name)).toEqual(["list_eval_suites","verify","get_verification"]);
+   expect(tools[1].inputSchema.required).toContain("suite_digest");
+   const suite={slug:"mcp",name:"MCP",cases:[{key:"build",must:true,expected:"ok"}],expected_revision:0};
+   expect((await call(verify,"create_eval_suite",suite)).error.code).toBe(-32601);
+   const pub=(await call(publish,"create_eval_suite",suite)).result.structuredContent;
+   const args={operation:randomUUID(),suite:suite.slug,suite_digest:pub.suite_digest,subject_revision:contract.revision,urn:contract.task,output:"ok"};
+   expect((await call(publish,"verify",args)).error.code).toBe(-32601);
+   const first=(await call(verify,"verify",args)).result.structuredContent;
+   expect(first).toMatchObject({verdict:"pass",gate_verdict:"go",operation:args.operation});
+   const replay=await fetch(base+"v1/verify",{method:"POST",headers:{authorization:verify,"x-poggle-workspace":w},body:JSON.stringify(args)});
+   expect((await replay.json()).data).toEqual(first);
+   const byRun=await fetch(base+"v1/verifications/"+first.run_id,{headers:{authorization:verify,"x-poggle-workspace":w}});
+   expect((await byRun.json()).data).toEqual(first);
+   const review=new EvaluationReview(db,w);
+   const current=await review.overview();
+   expect(current.runs.find(run=>run.suite_id===pub.id)).toMatchObject({id:first.run_id,verdict:"pass"});
+   expect((await call(verify,"get_verification",{operation:args.operation})).result.structuredContent).toEqual(first);
+   expect((await call(verify,"get_verification",{run_id:first.run_id})).result.structuredContent).toEqual(first);
+   expect((await call(other,"get_verification",{run_id:first.run_id})).error.code).toBe(-32004);
+   expect((await call(verify,"verify",{...args,output:"different"})).error.code).toBe(-32009);
+   await engine.query("update poggle.api_tokens set revoked_at=now() where client_id='runner'");
+   expect((await rpc(verify,"tools/list")).status).toBe(401);
   } finally {server.closeAllConnections();server.close()}
  },20000);
  it("native API authenticates only scoped unexpired credentials and rejects wrong destination",async()=>{

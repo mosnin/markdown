@@ -1,3 +1,6 @@
+import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
+import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
@@ -19,15 +22,19 @@ const GRADER_LABEL: Record<string, string> = {
   model: "Model",
 };
 
-export default async function SuitePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function SuitePage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{revision?:string|string[]}> }) {
   const { slug } = await params;
   const ctx = await requireAuthenticatedUser();
-  const detail = await getSuiteDetail(
+  const {revision} = await searchParams;
+  if (Array.isArray(revision) || (revision !== undefined && !usePrismaVerification())) notFound();
+  const detail = await (usePrismaVerification()
+    ? new EvaluationReview(prismaDatabase(),ctx.workspace.id).suite(slug,revision)
+    : getSuiteDetail(
     createAdminClient(),
     { workspaceId: ctx.workspace.id, userId: ctx.user.id, clientId: null },
     decodeURIComponent(slug),
-  ).catch((err) => {
-    if (err instanceof NotFoundError) notFound();
+  )).catch((err) => {
+    if (err instanceof NotFoundError || err instanceof EvaluationMissing) notFound();
     throw err;
   });
   const { suite, cases, runs, baseline } = detail;
@@ -54,6 +61,7 @@ export default async function SuitePage({ params }: { params: Promise<{ slug: st
           }
         />
 
+        {"digest" in suite && <p className="t-mono-micro break-all text-ink-3">Suite digest {suite.digest}</p>}
         <section className="flex flex-col gap-3">
           <h2 className="t-group-label text-ink-3">Verifications</h2>
           {runs.length === 0 ? (

@@ -1,3 +1,5 @@
+import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { evaluationMcp, legacyEvaluationTool } from "@/server/prisma-postgres/evaluation-mcp";
 import { RelayEvidenceError } from "@/server/domain/errors/relay_evidence_error";
 import { NextRequest, NextResponse } from "next/server";
 import { looksLikeJwt } from "@/lib/admetos/agent_token";
@@ -895,7 +897,7 @@ async function dispatchTool(
   ctx: McpCallContext
 ): Promise<unknown> {
   const tool = TOOLS.find((t) => t.name === name);
-  if (!tool) throw toolError(-32601, `Unknown tool: ${name}`);
+  if (!tool || (legacyEvaluationTool(name) && usePrismaVerification())) throw toolError(-32601, `Unknown tool: ${name}`);
 
   // Scope gate first.
   if (!hasScope(ctx.scope, tool.scope)) {
@@ -2005,6 +2007,8 @@ function toolError(code: number, message: string): Error {
 // ─── Entry points ────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
+  if (req.headers.get("authorization")?.startsWith("Bearer pgl_") && usePrismaVerification())
+    return evaluationMcp(prismaDatabase(), req);
   let body: JsonRpcRequest;
   try {
     body = (await req.json()) as JsonRpcRequest;
@@ -2049,7 +2053,7 @@ export async function POST(req: NextRequest) {
       // see a minimal menu that reflects what they actually can do.
       return rpcResult(body.id, {
         tools: TOOLS
-          .filter((t) => hasScope(ctx.scope, t.scope))
+          .filter((t) => hasScope(ctx.scope, t.scope) && !(legacyEvaluationTool(t.name) && usePrismaVerification()))
           .map((t) => ({
             name: t.name,
             description: t.description,
