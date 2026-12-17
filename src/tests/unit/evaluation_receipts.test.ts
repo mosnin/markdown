@@ -1,3 +1,4 @@
+import { reviewEligibility, type ReviewState } from "@/lib/evals/review-eligibility";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { SignJWT } from "jose";
 import { expect, it } from "vitest";
@@ -74,4 +75,30 @@ it("checks signed evidence for completeness and consistency",async()=>{
   for(const patch of [{run_id:" "},{total:2},{evidence:[]},{evidence:[...body.evidence,...body.evidence]},
     {evidence:[{...body.evidence[0],result:"fail"}]},{extra:"unknown"}])
     await expect(verifyReceipt(await issue({...body,...patch}),pins)).rejects.toThrow();
+});
+
+it("binds review to a signed decision, current run and authenticated human",async()=>{
+  const decisionBody = decision();
+  const signed = await issue(decisionBody);
+  const scope = {organization:context.organization,workspace:target.workspace,installation:"one"};
+  const binding = {pins,installation:scope.installation,reviewerId:"human"};
+  const now = Math.floor(Date.now()/1000);
+  const author = {...scope,principal:context.actor,ancestors:["root"],lineageComplete:true};
+  const submitter = {...author,active:true,clientId:context.client_id,scopes:["evals:verify"],
+    notBefore:now-30,expiresAt:now+60};
+  const state:ReviewState = {
+    ...scope,now,validUntil:now+30,emergencyStop:false,stage:"pending",superseded:false,
+    runId:decisionBody.run_id,operation:target.operation,subject:target.subject,
+    subjectRevision:target.subject_revision,suiteDigest:target.suite_digest,
+    submittedBy:author,contributors:[],contributorsComplete:true,submitter,
+    reviewer:{...submitter,human:true,principal:binding.reviewerId,clientId:"web",
+      ancestors:[],scopes:["evals:review"]},
+  };
+  const read = async()=>state;
+  expect(await reviewEligibility(signed,binding,"approve",read)).toBe("eligible");
+  expect(await reviewEligibility({...signed,run_id:randomUUID()},binding,"reject",read)).toBe("invalid_receipt");
+  expect(await reviewEligibility(signed,{...binding,reviewerId:"other"},"reject",read)).toBe("ineligible");
+  expect(await reviewEligibility(signed,binding,"approve",async()=>({...state,runId:randomUUID()}))).toBe("stale");
+  expect(await reviewEligibility(signed,binding,"reject",async()=>({...state,
+    reviewer:{...state.reviewer,ancestors:["root"]}}))).toBe("conflict");
 });
