@@ -71,7 +71,7 @@ function validGrant(grant:Grant, permission:string, now:number) {
  * A writer must repeat the checks under lock before saving a review.
  */
 export async function reviewEligibility(
-  raw:unknown, binding:ReviewBinding, action:Action, readCurrent:()=>Promise<ReviewState>,
+  raw:unknown, binding:ReviewBinding, action:Action, readCurrent:(window:{issuedAt:number;expiresAt:number})=>Promise<ReviewState>,
 ):Promise<Outcome> {
   if (action !== "approve" && action !== "reject") return "ineligible";
   const { pins, installation, reviewerId } = binding;
@@ -81,7 +81,7 @@ export async function reviewEligibility(
   if (!receipt) return "invalid_receipt";
   const { decision, issuedAt, expiresAt } = receipt;
   try {
-    const state = await readCurrent();
+    const state = await readCurrent({issuedAt,expiresAt});
     if (state.emergencyStop === true) return "emergency_stop";
     if (state.emergencyStop !== false || state.installation !== installation ||
         !Number.isSafeInteger(state.now) || !Number.isSafeInteger(state.validUntil) ||

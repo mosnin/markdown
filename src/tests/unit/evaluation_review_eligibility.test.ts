@@ -1,3 +1,4 @@
+import {generateKeyPairSync} from "node:crypto";
 import { captureOrigin, confirmOrigin } from "@/server/prisma-postgres/submission-origin";
 import { inspectReview, recordReview, type ReviewSource } from "@/server/prisma-postgres/review-authority";
 import type { Database } from "@/server/prisma-postgres/db";
@@ -26,7 +27,7 @@ function fixture() {
   const pins = { organization:scope.organization,workspace:scope.workspace,operation:decision.operation, subject:decision.subject,
     subject_revision:decision.subject_revision, suite_digest:decision.suite_digest,
     iss:"issuer",aud:"consumer",environment:"test",actor:identity.principal,
-    client_id:submitter.clientId, kid:"test", publicKey:"mock" };
+    client_id:submitter.clientId, kid:"test", publicKey:generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString() };
   const binding = {pins, installation:scope.installation, reviewerId:reviewer.principal};
   const receipt = {decision, issuedAt:100, expiresAt:400};
   const state = { ...scope, now:120,validUntil:250,emergencyStop:false,stage:"pending" as const,
@@ -99,7 +100,7 @@ it("rejects unverified receipts before loading membership",async()=>{
 // the real SQL against a signed decision and an actual revoked bearer.
 function authorityFixture() {
   const {binding,receipt,state} = fixture();
-  const session = {...binding,grantId:"webGrant",clientId:"web"};
+  const session = {...binding,secret:"A".repeat(43),grantId:"webGrant",clientId:"web"};
   const scope = {organization:state.organization,workspace:state.workspace,installation:state.installation};
   const person = {...scope,kind:"human" as const,status:"active" as const};
   const principals = [
@@ -127,24 +128,30 @@ function authorityFixture() {
     },history:{installation:scope.installation,submitterGrant:"workerGrant",
       submittedBy:["author","owner"],contributors:[["helper","team"]]},
   };
-  const ledger = { row:"", allowed:true, failCommit:false, checks:0 };
+  const ledger = { row:"", operator:true, trusted:true, allowed:true, failCommit:false, checks:0 };
   const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>{
     let staged = ledger.row;
     const result = await work({
       query:async (sql:string,args:unknown[]=[])=>{
+        if (sql.includes("poggle.pin_operator")) return {rows:[{ok:ledger.operator}]};
+        if (sql.includes("poggle.review_key_current")) return {rows:[{ok:ledger.trusted}]};
         if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
         if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
+        if (sql.includes("poggle.review_session")) return {rows:[{value:{
+          sessionId:"8a671c02-6239-489d-bc46-d713183ab471",organization:scope.organization,
+          installation:scope.installation,reviewerId:"reviewer",clientId:"web",grantId:"webGrant",expiresAt:350,
+        }}]};
         if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{
-          submission_origin,result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
+          submission_origin,result:{...receipt,receipt:"signed.fixture"},run_id:state.runId,suite_id:"suite",reviewed:!!staged,
         }]};
         if (sql.includes("JOIN poggle.api_tokens")) return {rows:[head]};
         if (sql.includes("evaluation_granted")) {
           ledger.checks++;
           return {rows:[{allowed:ledger.allowed}]};
         }
-        if (sql.includes("INSERT INTO poggle.eval_reviews")) {
+        if (sql.includes("SELECT poggle.stage_review")) {
           if (staged) return {rows:[]};
-          staged=JSON.stringify(args);
+          staged=JSON.stringify(args.slice(0,-1));
           return {rows:[{}]};
         }
         if (sql.includes("SELECT request_id FROM poggle.eval_reviews"))
@@ -210,13 +217,18 @@ for (const action of ["approve","reject"] as const) {
     const input={request_id:"8a671c02-6239-489d-bc46-d713183ab471",action,reason:"Examined evidence"};
     const source:ReviewSource={read:async()=>({revision:"r1",facts})};
     const save=(patch:object={})=>recordReview(db,session,{...input,...patch},source);
+    expect(await recordReview(db,{...session,secret:"invalid"},input,source)).toBe("unconfirmed");
     expect(await save({reason:" "})).toBe("invalid_request");
     expect(await save({reviewer:"forged"})).toBe("invalid_request");
     expect(await save()).toBe("recorded");
     const original=ledger.row;
+    expect(original).not.toContain(session.secret);
     expect(!!original).toBe(true);
     expect(await save()).toBe("replayed");
     expect(ledger.checks).toBe(2);
+    ledger.operator=false;
+    expect(await save()).toBe("unconfirmed");
+    ledger.operator=true;
     expect(await save({reason:"replaced"})).toBe("conflict");
     expect(await save({action:action==="approve"?"reject":"approve"})).toBe("conflict");
     expect(await save({request_id:"7881f3ac-ef4e-4438-a120-c87acaf090e0"})).toBe("conflict");
@@ -226,7 +238,7 @@ for (const action of ["approve","reject"] as const) {
   });
 
   it("rolls back " + action + " on late changes or commit failure",async()=>{
-    for (const failure of ["revision","stop","authority","expiry","suite","token","provider","commit"]) {
+    for (const failure of ["revision","stop","authority","expiry","suite","token","key","provider","commit"]) {
       const {db,session,facts,ledger,head}=authorityFixture();
       let finalized=false;
       const source:ReviewSource={read:async(_sql,_workspace,_run,phase)=>{
@@ -238,6 +250,7 @@ for (const action of ["approve","reject"] as const) {
           if (failure==="expiry") head.observed_at=250;
           if (failure==="suite") head.digest="changed";
           if (failure==="token") ledger.allowed=false;
+          if (failure==="key") ledger.trusted=false;
           if (failure==="commit") ledger.failCommit=true;
           if (failure==="provider") throw Error("Source unavailable");
         }

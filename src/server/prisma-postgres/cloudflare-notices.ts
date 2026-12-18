@@ -18,8 +18,25 @@ export function dispatcherDatabase(db:Database):Database {
     await sql.query("SET LOCAL ROLE poggle_dispatcher");
     const result=await sql.query<{safe:boolean}>(`
       SELECT NOT has_any_column_privilege(current_user,'poggle.api_tokens','SELECT')
-        AND NOT has_any_column_privilege(current_user,'poggle.eval_decisions','SELECT')
+        AND NOT has_any_column_privilege(current_user,'poggle.eval_decisions','SELECT,INSERT')
+        AND NOT has_any_column_privilege(current_user,'poggle.eval_revisions','INSERT')
         AND NOT has_any_column_privilege(current_user,'poggle.eval_reviews','SELECT')
+        AND NOT has_function_privilege(current_user,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(current_user,issuer.oid,'MEMBER'))
+        AND NOT has_any_column_privilege(current_user,'poggle.session_issuers','SELECT,INSERT,UPDATE')
+        AND NOT has_any_column_privilege(current_user,'poggle.session_observations','SELECT,INSERT,UPDATE')
+        AND NOT has_any_column_privilege(current_user,'poggle.review_logins','SELECT,INSERT,UPDATE')
+        AND NOT has_function_privilege(current_user,'poggle.review_session(uuid,text,boolean)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.stage_revision(uuid,text,text,text,text,integer,text,jsonb)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.stage_decision(uuid,text,text,text,text,uuid,uuid,uuid,text,jsonb,jsonb)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
+        AND NOT has_any_column_privilege(current_user,'poggle.review_sessions','SELECT,INSERT,UPDATE')
+        AND NOT has_function_privilege(current_user,'poggle.local_authority(uuid,boolean)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.publish_authority(uuid,bigint,bigint,jsonb)','EXECUTE')
+        AND NOT has_any_column_privilege(current_user,'poggle.authority_versions','SELECT')
+        AND NOT has_any_column_privilege(current_user,'poggle.authority_heads','SELECT')
+        AND NOT has_any_column_privilege(current_user,'poggle.authority_stops','SELECT')
+        AND NOT has_any_column_privilege(current_user,'poggle.authority_stop_history','SELECT')
         AND NOT has_any_column_privilege(current_user,'poggle.workspaces','UPDATE')
         AND NOT has_any_column_privilege(current_user,'poggle.outbox','INSERT') AS safe`);
     if (result.rows[0]?.safe!==true) throw Error("Unsafe queue role");
