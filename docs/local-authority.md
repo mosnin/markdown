@@ -8,7 +8,9 @@ separate trust boundaries. Do not enable this with customer data.
 
 ## Data and roles
 
-Migrations through 0011 are required before this runtime or dispatcher starts. Leave
+Follow the [evaluation writer procedure](prisma-postgres.md#evaluation-writer) before accepting submissions. Review access alone cannot publish suites or submit decisions.
+
+Migrations through 0012 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -95,7 +97,7 @@ alerts before enabling a real upstream source.
 
 ## Reviewer sessions
 
-Migration 0011 precedes publisher, dispatcher, runtime and issuer startup.
+Migration 0012 precedes publisher, dispatcher, runtime and issuer startup.
 Stop older writers first. Refresh prisma/grant_review.sql for the isolated
 review server. Existing audit rows keep their original session references,
 including null for historical rows. Existing 0008 and 0009 sessions have
@@ -130,7 +132,7 @@ audit row. A session alone cannot authorize review. The service and database bot
 
 ### Restricted writer upgrade
 
-Hold reviews, drain old transactions and apply 0011 with the migration
+Hold reviews, drain old transactions and migrate through 0012 with the migration
 owner. It removes the old table insert grant. Apply prisma/grant_review.sql
 before starting the new writer. Check effective rights on the login, including
 column privileges and inherited roles. The login must have no INSERT on

@@ -93,11 +93,10 @@ export class Evaluations {
       const revision = expected_revision + 1;
       // Include revision so reverting to identical content cannot revive an old pin.
       const suiteDigest = hash({revision,suite});
-      const row = (await sql.query<{id:string}>(
-        `INSERT INTO poggle.eval_revisions
-         (workspace_id,slug,revision,digest,definition,case_count,actor,client_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [w,suite.slug,revision,suiteDigest,JSON.stringify(suite),suite.cases.length,actor.userId,actor.clientId])).rows[0];
+      const row = (await sql.query<{id:string|null}>(
+        "SELECT poggle.stage_revision($1,$2,$3,$4,$5,$6,$7,$8) AS id",
+        [w,this.organization,this.tokenHash,actor.userId,actor.clientId,revision,suiteDigest,JSON.stringify(suite)])).rows[0];
+      if (!row?.id) throw new AuthorizationExpired();
       return { id:row.id, slug:suite.slug, revision, suite_digest:suiteDigest, case_count:suite.cases.length };
     },true);
   }
@@ -174,11 +173,11 @@ export class Evaluations {
         operation:input.operation, runId:result.run_id, subject:input.urn,
         subjectRevision:input.subject_revision, suiteDigest:row.digest, submitterTokenDigest:this.tokenHash,
       },this.source);
-      await sql.query(
-        `INSERT INTO poggle.eval_decisions
-         (workspace_id,operation,run_id,suite_id,actor,client_id,fingerprint,result,submission_origin)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [w,input.operation,result.run_id,row.id,actor.userId,actor.clientId,fingerprint,JSON.stringify(result),JSON.stringify(origin)]);
+      const staged = await sql.query<{accepted:boolean}>(
+        "SELECT poggle.stage_decision($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS accepted",
+        [w,this.organization,this.tokenHash,actor.userId,actor.clientId,input.operation,result.run_id,row.id,
+          fingerprint,JSON.stringify(result),JSON.stringify(origin)]);
+      if (staged.rows[0]?.accepted !== true) throw new AuthorizationExpired();
       if (summary.verdict !== "hold") await notice(sql,w,"verification",result.run_id,1);
       return result;
     },true);

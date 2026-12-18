@@ -67,7 +67,10 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0009_session_issuer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0011_review_writer/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0012_evaluation_writer/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
+  await engine.exec("create role poggle_evaluation_writer; create role evaluator_login in role poggle_runtime,poggle_evaluation_writer");
+  await engine.exec(readFileSync("prisma/grant_evaluation.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values ($1,'org',true),($2,'other',false)",[w,foreign]);
@@ -75,7 +78,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   token="Bearer pgl_"+w+"."+secret;
   await engine.query("insert into poggle.api_tokens(workspace_id,digest,actor,client_id,scopes,expires_at) values($1,$2,'writer','fixture',array['records:read','records:write','assurance:write'],now()+interval '1 hour')",[w,tokenDigest(secret)]);
   db={transaction:async <T>(run:(sql:SqlSession)=>Promise<T>)=>engine.transaction(async(tx:any)=>{
-   await tx.exec("set local role poggle_runtime");
+   await tx.exec("set local role evaluator_login");
    return run({query:async <R>(sql:string,params?:unknown[])=>tx.query(sql,params) as Promise<{rows:R[]}>});
   })};
   store=new VerificationStore(db);injected.db=db;
@@ -531,6 +534,12 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values($1,'pilot',true)",[id]);
   await engine.query(`insert into poggle.outbox(workspace_id,organization,origin,stream,seq,created_at)
     values($1,'previous','custom',$2,1,now()-interval '1 hour'),($1,'pilot','verification',$3,1,now())`,[id,randomUUID(),randomUUID()]);
+  for(const entry of ["poggle.stage_revision(uuid,text,text,text,text,integer,text,jsonb)",
+    "poggle.stage_decision(uuid,text,text,text,text,uuid,uuid,uuid,text,jsonb,jsonb)"]) {
+    await engine.exec("grant execute on function "+entry+" to poggle_dispatcher");
+    await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
+    await engine.exec("revoke execute on function "+entry+" from poggle_dispatcher");
+  }
   const stage="execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)";
   await engine.exec("grant "+stage+" to poggle_dispatcher");
   await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");

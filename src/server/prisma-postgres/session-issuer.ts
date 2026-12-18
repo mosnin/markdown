@@ -33,7 +33,7 @@ export async function syncReviewLogin(db:Database,pins:z.infer<typeof pinsSchema
         SELECT to_regclass('poggle.session_observations') IS NOT NULL
           AND bool_and(NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
           AND NOT EXISTS (SELECT 1 FROM pg_roles other_role
-            WHERE other_role.rolname IN ('poggle_runtime','poggle_review_writer','poggle_authority_reader',
+            WHERE other_role.rolname IN ('poggle_runtime','poggle_evaluation_writer','poggle_review_writer','poggle_authority_reader',
               'poggle_authority_publisher','poggle_dispatcher') AND pg_has_role(r.oid,other_role.oid,'MEMBER'))
           AND NOT has_schema_privilege(r.oid,'poggle','CREATE')
           AND NOT EXISTS (

@@ -33,6 +33,17 @@ const runtimeCheck = `
   )
   SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
     AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
+    AND NOT EXISTS (
+      SELECT 1 FROM (VALUES
+        ('poggle.stage_revision(uuid,text,text,text,text,integer,text,jsonb)'),
+        ('poggle.stage_decision(uuid,text,text,text,text,uuid,uuid,uuid,text,jsonb,jsonb)')
+      ) AS entry(signature)
+      WHERE has_function_privilege('poggle_runtime',signature,'EXECUTE')
+        OR (has_function_privilege(current_user,signature,'EXECUTE') AND NOT EXISTS (
+          SELECT 1 FROM pg_roles writer WHERE writer.rolname='poggle_evaluation_writer'
+            AND pg_has_role(current_user,writer.oid,'USAGE')
+            AND has_function_privilege(writer.oid,signature,'EXECUTE')))
+    )
     AND NOT has_function_privilege(current_user,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
     AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(current_user,issuer.oid,'MEMBER'))
     AND NOT has_function_privilege('poggle_runtime','poggle.review_session(uuid,text,boolean)','EXECUTE')
@@ -53,6 +64,9 @@ const runtimeCheck = `
           NOT c.relrowsecurity OR NOT c.relforcerowsecurity
           OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
           OR has_any_column_privilege(current_user,c.oid,'UPDATE')
+          OR (c.relname IN ('eval_revisions','eval_decisions') AND
+              (has_any_column_privilege(current_user,c.oid,'INSERT')
+                OR has_any_column_privilege('poggle_runtime',c.oid,'INSERT')))
           OR (c.relname='eval_reviews' AND (
             has_any_column_privilege(current_user,c.oid,'INSERT')
             OR has_any_column_privilege('poggle_runtime',c.oid,'INSERT')
