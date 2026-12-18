@@ -67,6 +67,13 @@ const DiscoverySchema = z.object({
 const discoveryCache = new Map<string, { value: Discovery; at: number }>();
 const jwksCache = new Map<string, JWTVerifyGetKey>();
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
+/**
+ * ADR 0028: a fetched key set is trusted for two minutes, so a key the issuer
+ * stops publishing stops verifying here soon after; a token whose kid is not
+ * in the set refetches at once, at most every 30 seconds.
+ */
+export const JWKS_CACHE_MAX_AGE_MS = 120_000;
+export const JWKS_COOLDOWN_MS = 30_000;
 
 /**
  * The issuer's discovery document. It must name the configured issuer (OIDC
@@ -91,10 +98,14 @@ export async function discover(
   return parsed.data;
 }
 
-export function remoteJwks(jwksUri: string): JWTVerifyGetKey {
+export function remoteJwks(jwksUri: string, fetchImpl: typeof fetch = admetosFetch): JWTVerifyGetKey {
   let jwks = jwksCache.get(jwksUri);
   if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(jwksUri), { [customFetch]: admetosFetch });
+    jwks = createRemoteJWKSet(new URL(jwksUri), {
+      cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
+      cooldownDuration: JWKS_COOLDOWN_MS,
+      [customFetch]: fetchImpl,
+    });
     jwksCache.set(jwksUri, jwks);
   }
   return jwks;

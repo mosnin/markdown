@@ -55,7 +55,7 @@ async function buildPathCache(
 ): Promise<string> {
   if (!folderId) return slug;
   const folder = await getFolderById(supabase, folderId);
-  if (!folder) throw new Error("Folder not found");
+  if (!folder || folder.box_id !== boxId) throw new Error("Folder not found");
   return `${folder.path_cache}/${slug}`;
 }
 
@@ -177,6 +177,11 @@ export async function createNote(
     kind?: "note" | "guide" | "bundle";
   }
 ): Promise<Note> {
+  // Callers may hold the service-role client, which bypasses RLS, and the box
+  // id can come from a request, so the box must be shown to be this
+  // workspace's before anything is written into it.
+  const { data: box } = await supabase.from("boxes").select("workspace_id").eq("id", boxId).maybeSingle();
+  if (!box || box.workspace_id !== workspaceId) throw new Error("Box not found");
   const { slug, pathCache } = await uniqueSlug(supabase, boxId, folderId, title);
 
   const { data, error } = await supabase.rpc("create_note_with_initial_version", {

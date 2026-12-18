@@ -1,3 +1,4 @@
+import { compileJsRegex } from "./js_regex";
 import { z } from "zod";
 
 /**
@@ -80,12 +81,8 @@ export function parseGrader(
     if (expected === undefined) return { ok: false, error: "equals needs expected" };
     return { ok: true, grader: { ...g, expected } };
   }
-  if (g.kind === "regex") {
-    try {
-      new RegExp(g.pattern, g.flags);
-    } catch {
-      return { ok: false, error: "invalid grader: the pattern does not compile" };
-    }
+  if (g.kind === "regex" && !compileJsRegex(g.pattern, g.flags)) {
+    return { ok: false, error: "invalid grader: the pattern does not compile" };
   }
   if (g.kind === "json_schema") {
     try {
@@ -180,13 +177,12 @@ export function gradeDeterministic(grader: Grader, output: unknown): Grading {
         : { result: "fail", detail: `does not contain "${short(grader.expected)}"` };
     }
     case "regex": {
-      let re: RegExp;
-      try {
-        re = new RegExp(grader.pattern, grader.flags);
-      } catch {
-        return { result: "neutral", detail: "the pattern does not compile" };
-      }
-      return re.test(outputText(output).slice(0, MAX_GRADED_TEXT))
+      // Linear time, with RegExp's meaning (lib/evals/js_regex.ts): one pattern cannot stall a run.
+      const matcher = compileJsRegex(grader.pattern, grader.flags);
+      if (!matcher) return { result: "neutral", detail: "the pattern does not compile" };
+      const matched = matcher(outputText(output).slice(0, MAX_GRADED_TEXT));
+      if (matched === null) return { result: "neutral", detail: "the pattern tells line ends apart, which this output mixes" };
+      return matched
         ? { result: "pass", detail: `matches /${short(grader.pattern)}/` }
         : { result: "fail", detail: `does not match /${short(grader.pattern)}/` };
     }
