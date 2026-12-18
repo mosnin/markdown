@@ -1,3 +1,4 @@
+import { RE2JS } from "re2js";
 import { z } from "zod";
 
 /**
@@ -80,12 +81,8 @@ export function parseGrader(
     if (expected === undefined) return { ok: false, error: "equals needs expected" };
     return { ok: true, grader: { ...g, expected } };
   }
-  if (g.kind === "regex") {
-    try {
-      new RegExp(g.pattern, g.flags);
-    } catch {
-      return { ok: false, error: "invalid grader: the pattern does not compile" };
-    }
+  if (g.kind === "regex" && !compilePattern(g.pattern, g.flags)) {
+    return { ok: false, error: "invalid grader: the pattern does not compile" };
   }
   if (g.kind === "json_schema") {
     try {
@@ -95,6 +92,25 @@ export function parseGrader(
     }
   }
   return { ok: true, grader: g };
+}
+
+/**
+ * A grader's pattern, compiled by RE2, which matches in time linear in the
+ * text. Patterns are written by whoever authors a suite, so the backtracking
+ * engine behind RegExp would let one pattern stall a run for as long as it
+ * likes. RE2 has no backreferences or lookaround; a pattern that needs them
+ * does not compile. `u` needs no flag: RE2 always matches code points.
+ */
+function compilePattern(pattern: string, flags = ""): RE2JS | null {
+  let f = 0;
+  if (flags.includes("i")) f |= RE2JS.CASE_INSENSITIVE;
+  if (flags.includes("m")) f |= RE2JS.MULTILINE;
+  if (flags.includes("s")) f |= RE2JS.DOTALL;
+  try {
+    return RE2JS.compile(pattern, f);
+  } catch {
+    return null;
+  }
 }
 
 /** The output as text: a string as is, anything else as JSON. */
@@ -180,12 +196,8 @@ export function gradeDeterministic(grader: Grader, output: unknown): Grading {
         : { result: "fail", detail: `does not contain "${short(grader.expected)}"` };
     }
     case "regex": {
-      let re: RegExp;
-      try {
-        re = new RegExp(grader.pattern, grader.flags);
-      } catch {
-        return { result: "neutral", detail: "the pattern does not compile" };
-      }
+      const re = compilePattern(grader.pattern, grader.flags);
+      if (!re) return { result: "neutral", detail: "the pattern does not compile" };
       return re.test(outputText(output).slice(0, MAX_GRADED_TEXT))
         ? { result: "pass", detail: `matches /${short(grader.pattern)}/` }
         : { result: "fail", detail: `does not match /${short(grader.pattern)}/` };

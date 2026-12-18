@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradeDeterministic, parseGrader, type Grader } from "@/lib/evals/graders";
+import { gradeDeterministic, MAX_GRADED_TEXT, parseGrader, type Grader } from "@/lib/evals/graders";
 import { fakeModelGrader, guardedModelGrader, unconfiguredModelGrader } from "@/lib/evals/model_grader";
 
 function grade(grader: unknown, output: unknown, expected?: unknown) {
@@ -49,6 +49,22 @@ describe("deterministic graders", () => {
     expect(grade({ kind: "regex", pattern: "^INV-\\d{4}$" }, "INV-2041")).toBe("pass");
     expect(grade({ kind: "regex", pattern: "^INV-\\d{4}$" }, "INV-20")).toBe("fail");
     expect(grade({ kind: "regex", pattern: "^inv", flags: "i" }, "INV-1")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^a.b$", flags: "s" }, "a\nb")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^b$", flags: "m" }, "a\nb")).toBe("pass");
+  });
+
+  it("regex runs in linear time, so a catastrophic pattern cannot stall a run", () => {
+    // A backtracking engine takes about eight seconds on 28 characters here,
+    // and doubles with each one more; the graded text may hold 20,000.
+    const started = performance.now();
+    expect(grade({ kind: "regex", pattern: "^(a+)+$" }, `${"a".repeat(28)}!`)).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "^(a+)+$" }, `${"a".repeat(MAX_GRADED_TEXT - 1)}!`)).toBe("fail");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("refuses a pattern that needs backtracking to run", () => {
+    expect(parseGrader({ kind: "regex", pattern: "(a)\\1" })).toMatchObject({ ok: false });
+    expect(parseGrader({ kind: "regex", pattern: "a(?=b)" })).toMatchObject({ ok: false });
   });
 
   it("json_schema checks objects and JSON text", () => {
