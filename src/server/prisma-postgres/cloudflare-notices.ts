@@ -23,6 +23,7 @@ export function dispatcherDatabase(db:Database):Database {
         AND NOT has_function_privilege(current_user,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
         AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(current_user,issuer.oid,'MEMBER'))
         AND NOT has_any_column_privilege(current_user,'poggle.session_issuers','SELECT,INSERT,UPDATE')
+        AND NOT has_any_column_privilege(current_user,'poggle.session_observations','SELECT,INSERT,UPDATE')
         AND NOT has_any_column_privilege(current_user,'poggle.review_logins','SELECT,INSERT,UPDATE')
         AND NOT has_function_privilege(current_user,'poggle.review_session(uuid,text,boolean)','EXECUTE')
         AND NOT has_any_column_privilege(current_user,'poggle.review_sessions','SELECT,INSERT,UPDATE')

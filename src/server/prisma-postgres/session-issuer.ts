@@ -5,12 +5,14 @@ import { reviewSessionDigest } from "./review-session";
 
 const id = z.string().min(1).max(256);
 const pinsSchema = z.strictObject({workspace:z.uuid(),organization:id,installation:id});
+const observation=z.strictObject({loginId:z.uuid(),reviewerId:id,clientId:id,grantId:id,
+  observedAt:z.int().positive(),expiresAt:z.int().positive()});
 const eventSchema = z.discriminatedUnion("action",[
   z.strictObject({action:z.literal("logout"),loginId:z.uuid()}),
-  z.strictObject({action:z.literal("issue"),loginId:z.uuid(),reviewerId:id,clientId:id,grantId:id,
-    observedAt:z.int().positive(),expiresAt:z.int().positive()}),
+  observation.extend({action:z.literal("issue")}),
+  observation.extend({action:z.literal("confirm")}),
 ]);
-const issued = z.strictObject({status:z.literal("issued"),sessionId:z.uuid(),expiresAt:z.int().positive()});
+const issued = z.strictObject({status:z.literal("issued"),sessionId:z.uuid(),freshUntil:z.int().positive(),expiresAt:z.int().positive()});
 const refused = z.strictObject({status:z.enum(["consumed","denied"])});
 
 // Only authenticated upstream callbacks may supply events. The credential
@@ -27,7 +29,8 @@ export async function syncReviewLogin(db:Database,pins:z.infer<typeof pinsSchema
     return await db.transaction(async sql=>{
       await sql.query("SET LOCAL ROLE poggle_session_issuer");
       const check=await sql.query<{safe:boolean}>(`
-        SELECT bool_and(NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
+        SELECT to_regclass('poggle.session_observations') IS NOT NULL
+          AND bool_and(NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
           AND NOT EXISTS (SELECT 1 FROM pg_roles other_role
             WHERE other_role.rolname IN ('poggle_runtime','poggle_review_writer','poggle_authority_reader',
               'poggle_authority_publisher','poggle_dispatcher') AND pg_has_role(r.oid,other_role.oid,'MEMBER'))
@@ -52,6 +55,8 @@ export async function syncReviewLogin(db:Database,pins:z.infer<typeof pinsSchema
       const value=result.rows[0]?.value;
       const refusal=refused.safeParse(value);
       if (refusal.success) return refusal.data;
+      if (event.action==="confirm")
+        return z.strictObject({status:z.literal("confirmed"),freshUntil:z.int().positive()}).parse(value);
       if (!secret) return z.strictObject({status:z.literal("closed")}).parse(value);
       return {...issued.parse(value),secret};
     });

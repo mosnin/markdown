@@ -37,6 +37,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
   let issuer: PgDatabase, db: PgDatabase, writer: PgDatabase, syncer: Client, owner: Client, observer: Client;
   let started = false, root = "";
   const workspace = randomUUID();
+  const legacySecret=randomBytes(32).toString("base64url");
   const legacy=randomUUID(), historical=randomUUID(), fresh=randomUUID();
   const control = (...args: string[]) => execFileSync(join(bin!, "pg_ctl"),
     ["-D", join(root, "data"), "-w", ...args], { timeout: 15000 });
@@ -86,6 +87,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       [legacy,historical,randomUUID()]);
     await owner.query(readFileSync("prisma/migrations/0008_review_sessions/migration.sql","utf8"));
     await owner.query(readFileSync("prisma/migrations/0009_session_issuer/migration.sql","utf8"));
+    await owner.query(`insert into poggle.review_sessions
+      (workspace_id,digest,organization,installation,principal,client_id,grant_id,expires_at)
+      values($1,$2,'legacy','pilot','human','web','review',now()+interval '2 minutes')`,
+      [legacy,reviewSessionDigest(legacySecret)]);
+    await owner.query(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_session_issuer.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
@@ -118,6 +124,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
   });
 
   it.each([
+    ["insert","session_observations"], ["select(observed_at)","session_observations"],
     ["select(login_oid)","session_issuers"], ["insert","session_issuers"],
     ["update(closed_at)","review_logins"], ["select","review_logins"],
     ["select(digest)", "review_sessions"], ["insert", "review_sessions"],
@@ -407,6 +414,148 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     return {pins,sessions,input};
   }
 
+  it("refuses issue at the upstream freshness boundary",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent();
+    expect(await syncReviewLogin(issuer,pins,{...login,observedAt:login.observedAt-15})).toEqual({status:"denied"});
+    expect(await sessions()).toEqual([]);
+  });
+
+  async function lookupLogin(w:string,secret:string,lock=false) {
+    await observer.query("select set_config('poggle.workspace_id',$1,false)",[w]);
+    const r=await observer.query("select poggle.review_session($1,$2,$3) as value",
+      [w,reviewSessionDigest(secret),lock]);
+    return r.rows[0].value;
+  }
+
+  it("renews only one exact login without extending its hard deadline or issuing another secret",async()=>{
+    const {pins}=await identityFixture();
+    const login=loginEvent();
+    login.observedAt-=8;
+    login.expiresAt=login.observedAt+20;
+    const issued=await syncReviewLogin(issuer,pins,login);
+    if (issued.status!=="issued") throw Error("Issue failed");
+    expect(issued.freshUntil).toBe(login.observedAt+15);
+    const lookup=()=>lookupLogin(pins.workspace,issued.secret);
+    expect(await lookup()).toMatchObject({expiresAt:issued.freshUntil});
+    const confirm={...login,action:"confirm",observedAt:Math.floor(Date.now()/1000)};
+    for (const mismatch of [{loginId:randomUUID()},{clientId:"other"},{reviewerId:"alias"},
+      {grantId:"other"},{observedAt:login.observedAt-1},{observedAt:confirm.observedAt+60},
+      {expiresAt:login.expiresAt-1}])
+      expect(await syncReviewLogin(issuer,pins,{...confirm,...mismatch})).toEqual({status:"denied"});
+    expect(await syncReviewLogin(issuer,{...pins,installation:"other"},confirm)).toEqual({status:"denied"});
+    expect(await syncReviewLogin(issuer,pins,{...confirm,extra:true})).toEqual({status:"invalid"});
+    expect(await lookup()).toMatchObject({expiresAt:issued.freshUntil});
+    for (let i=0;i<2;i++)
+      expect(await syncReviewLogin(issuer,pins,confirm)).toEqual({status:"confirmed",freshUntil:login.expiresAt});
+    expect(await lookup()).toMatchObject({expiresAt:login.expiresAt});
+    expect(await syncReviewLogin(issuer,pins,{...login,action:"confirm"})).toEqual({status:"denied"});
+    const history=await observer.query(`select observed_at::text from poggle.session_observations
+      where session_id=$1 order by observed_at`,[issued.sessionId]);
+    expect(history.rows.map(r=>r.observed_at)).toEqual([String(login.observedAt),String(confirm.observedAt)]);
+    expect(await syncReviewLogin(issuer,pins,{action:"logout",loginId:login.loginId})).toEqual({status:"closed"});
+    expect(await syncReviewLogin(issuer,pins,confirm)).toEqual({status:"denied"});
+    expect(await lookup()).toBeNull();
+  });
+
+  it("holds a missing callback across lock waits even as a second login remains fresh",async()=>{
+    const {pins}=await identityFixture();
+    const login=loginEvent();
+    login.observedAt-=12;
+    const issued=await syncReviewLogin(issuer,pins,login);
+    const second=await syncReviewLogin(issuer,pins,loginEvent());
+    if (issued.status!=="issued" || second.status!=="issued") throw Error("Issue failed");
+    expect(await lookupLogin(pins.workspace,issued.secret)).toMatchObject({expiresAt:issued.freshUntil});
+    await owner.query("begin");
+    const confirm={...login,action:"confirm",observedAt:Math.floor(Date.now()/1000)};
+    const pid=(await owner.query("select pg_backend_pid() pid")).rows[0].pid;
+    await owner.query("select 1 from poggle.review_sessions where session_id=$1 for update",[issued.sessionId]);
+    const pending=syncReviewLogin(issuer,pins,confirm);
+    try {
+      await vi.waitFor(async()=>{
+        const waiting=await observer.query(`select 1 from pg_stat_activity where usename='authn'
+          and $1=any(pg_blocking_pids(pid))`,[pid]);
+        expect(waiting.rowCount).toBe(1);
+      },{interval:10,timeout:1500});
+      await observer.query("select pg_sleep(greatest(0,$1-extract(epoch from clock_timestamp())+0.02))",[issued.freshUntil]);
+    } finally {
+      await owner.query("commit");
+    }
+    expect(await pending).toEqual({status:"denied"});
+    expect(await lookupLogin(pins.workspace,issued.secret,true)).toBeNull();
+    expect(await lookupLogin(pins.workspace,second.secret,true)).toMatchObject({sessionId:second.sessionId});
+    expect(await syncReviewLogin(issuer,pins,{...confirm,observedAt:Math.floor(Date.now()/1000)}))
+      .toEqual({status:"denied"});
+    expect(await syncReviewLogin(issuer,pins,{...login,observedAt:Math.floor(Date.now()/1000)}))
+      .toEqual({status:"consumed"});
+    expect(await syncReviewLogin(issuer,pins,{action:"logout",loginId:login.loginId})).toEqual({status:"closed"});
+    expect(await syncReviewLogin(issuer,pins,loginEvent())).toMatchObject({status:"issued"});
+  },10000);
+
+  it("rejects an unobserved session on upgrade and rolls back a stale direct writer at commit",async()=>{
+    expect(await lookupLogin(legacy,legacySecret)).toBeNull();
+    const session=await issue(randomBytes(32).toString("base64url"),"legacy",legacy,120,13);
+    await owner.query("begin");
+    try {
+      await owner.query(`insert into poggle.eval_reviews
+        (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,
+         authority_revision,authority_digest,session_id)
+        values($1,$2,$3,'approve','Examined','human','web','review','pilot','1/1',repeat('d',64),$4)`,
+        [legacy,fresh,randomUUID(),session]);
+      await owner.query(`select pg_sleep(greatest(0,observed_at+15-extract(epoch from clock_timestamp())+0.02))
+        from poggle.session_observations where session_id=$1`,[session]);
+      await expect(owner.query("commit")).rejects.toThrow(/Unconfirmed review session/);
+    } finally {
+      await owner.query("rollback");
+    }
+    expect((await owner.query("select 1 from poggle.eval_reviews where run_id=$1",[fresh])).rowCount).toBe(0);
+  });
+
+  it("refuses a renewal whose transaction outlives the earlier observation",async()=>{
+    const {pins}=await identityFixture();
+    const login=loginEvent();
+    login.observedAt-=12;
+    const issued=await syncReviewLogin(issuer,pins,login);
+    if (issued.status!=="issued") throw Error("Issue failed");
+    let staged=false;
+    const delayed:Database={transaction:run=>issuer.transaction(async sql=>{
+      const result=await run(sql);
+      staged=true;
+      await sql.query("select pg_sleep(greatest(0,$1-extract(epoch from clock_timestamp())+0.02))",
+        [issued.freshUntil]);
+      return result;
+    })};
+    const outcome=await syncReviewLogin(delayed,pins,{...login,action:"confirm",observedAt:Math.floor(Date.now()/1000)});
+    expect(staged).toBe(true);
+    expect(outcome).toEqual({status:"unconfirmed"});
+    expect(await lookupLogin(pins.workspace,issued.secret)).toBeNull();
+    expect((await observer.query("select 1 from poggle.session_observations where session_id=$1",
+      [issued.sessionId])).rowCount).toBe(1);
+  },10000);
+
+  it("measures the full unattended hold window against the database clock",async()=>{
+    const {pins}=await identityFixture();
+    const login=loginEvent();
+    const issued=await syncReviewLogin(issuer,pins,login);
+    if (issued.status!=="issued") throw Error("Issue failed");
+    expect(issued.freshUntil-login.observedAt).toBe(15);
+    await observer.query("select set_config('poggle.workspace_id',$1,false)",[pins.workspace]);
+    const sample=async()=> (await observer.query(`select
+      extract(epoch from clock_timestamp())::double precision-$3::double precision as age,
+      poggle.review_session($1,$2,true) is not null as active`,
+      [pins.workspace,reviewSessionDigest(issued.secret),login.observedAt])).rows[0];
+    expect((await sample()).active).toBe(true);
+    await observer.query("select pg_sleep(greatest(0,$1-extract(epoch from clock_timestamp())-1))",[issued.freshUntil]);
+    const before=await sample();
+    await observer.query("select pg_sleep(greatest(0,$1-extract(epoch from clock_timestamp())+0.01))",[issued.freshUntil]);
+    const after=await sample();
+    console.info("Review freshness samples (seconds)",{before,after});
+    expect(before.age).toBeGreaterThanOrEqual(14);
+    expect(before.active).toBe(true);
+    expect(after.age).toBeGreaterThanOrEqual(15);
+    expect(after.active).toBe(false);
+  },25000);
+
   it("issues one bounded credential and closes it even during a stop",async()=>{
     const {pins,sessions}=await identityFixture();
     const login=loginEvent();
@@ -533,12 +682,15 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     expect(await sessions()).toEqual([expect.objectContaining({revoked_at:expect.any(Date)})]);
   });
 
-  async function issue(secret:string, org:string, tenant=workspace, lifetime=300) {
+  async function issue(secret:string, org:string, tenant=workspace, lifetime=300, age=0) {
+    await owner.query("select set_config('poggle.workspace_id',$1,false)",[tenant]);
     const r=await owner.query(`insert into poggle.review_sessions
       (workspace_id,digest,organization,installation,principal,client_id,grant_id,issued_at,expires_at)
       values($1,$2,$3,'pilot','human','web','review',now()-interval '10 seconds',
         now()+$4::int*interval '1 second') returning session_id`,
       [tenant,reviewSessionDigest(secret),org,lifetime]);
+    if (lifetime>0) await owner.query(`insert into poggle.session_observations(workspace_id,session_id,observed_at)
+      values($1,$2,floor(extract(epoch from clock_timestamp()))-$3::int)`,[tenant,r.rows[0].session_id,age]);
     return r.rows[0].session_id as string;
   }
 
@@ -608,7 +760,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     }
   });
 
-  it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry"] as const)(
+  it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry","freshness"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -695,9 +847,9 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         expect(view.runs.some(r=>r.id===first.run_id)).toBe(true);
         expect(JSON.stringify([view,first])).not.toContain(verifier.digest);
         const sessionRace=change==="logout" || change==="logout rollback";
-        const expiring=change==="expiry";
+        const expiring=change==="expiry" || change==="freshness";
         let activeLogin:string|undefined;
-        let sessionId=await issue(session.secret,pins.organization,workspace,expiring?2:300);
+        let sessionId=await issue(session.secret,pins.organization,workspace,change==="expiry"?2:300,change==="freshness"?12:0);
         const review = ()=>recordReview(db,session,input,localReview);
         if (change==="logout") {
           const expired=randomBytes(32).toString("base64url");
@@ -744,7 +896,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             expect(blocked.rowCount).toBe(1);
           },{interval:10,timeout:2500});
           if (expiring) await observer.query(`select pg_sleep(greatest(0,
-            extract(epoch from expires_at-clock_timestamp())+0.05)) from poggle.review_sessions where session_id=$1`,[sessionId]);
+            extract(epoch from least(expires_at,poggle.fresh_until(workspace_id,session_id))-clock_timestamp())+0.05)) from poggle.review_sessions where session_id=$1`,[sessionId]);
         } finally {
           await blocker.query(change.endsWith("rollback")?"rollback":"commit");
         }
@@ -761,6 +913,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             const scope={workspace,organization:"org",installation:"pilot"};
             await bindIssuer(scope);
             const login=loginEvent();
+            if (change==="logout") login.observedAt-=11;
             const issued=await syncReviewLogin(issuer,scope,login);
             if (issued.status!=="issued") throw Error("Login recovery failed: "+issued.status);
             session.secret=issued.secret;
@@ -802,19 +955,25 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           if (activeLogin) {
             const scope={workspace,organization:"org",installation:"pilot"};
             const logout={action:"logout",loginId:activeLogin};
-            // A failed sync is not a revocation. The independent operator
-            // stop must hold review while logout is retried and confirmed.
+            // Simulate an unattended outage. The independent stop remains
+            // available and must survive recovery of the callback service.
             await owner.query("revoke poggle_session_issuer from authn");
             try {
               expect(await syncReviewLogin(issuer,scope,logout)).toEqual({status:"unconfirmed"});
+              await observer.query(`select pg_sleep(greatest(0,observed_at+15-extract(epoch from clock_timestamp())+0.02))
+                from poggle.session_observations where session_id=$1`,[sessionId]);
+              expect(await review()).toBe("unconfirmed");
+              expect((await observer.query("select stopped from poggle.authority_stops where workspace_id=$1",[workspace]))
+                .rows[0].stopped).toBe(false);
               await stop(true);
-              expect(await review()).toBe("emergency_stop");
               const active=await observer.query("select revoked_at from poggle.review_sessions where session_id=$1",[sessionId]);
               expect(active.rows).toEqual([{revoked_at:null}]);
             } finally {
               await owner.query("grant poggle_session_issuer to authn");
             }
             expect(await syncReviewLogin(issuer,scope,logout)).toEqual({status:"closed"});
+            const retry=await syncReviewLogin(issuer,scope,loginEvent());
+            expect(retry.status).toBe("denied");
             await stop(false);
           } else {
             await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);

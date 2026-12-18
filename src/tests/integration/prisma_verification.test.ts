@@ -65,6 +65,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0007_authority_publisher/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0008_review_sessions/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0009_session_issuer/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
@@ -346,6 +347,9 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
      (workspace_id,digest,organization,installation,principal,client_id,grant_id,expires_at)
      values($1,$2,$3,'pilot','reviewer','web','human',now()+interval '5 minutes')`,
      [w,reviewSessionDigest(reviewer.secret),pins.organization]);
+   await engine.query(`insert into poggle.session_observations(workspace_id,session_id,observed_at)
+     select workspace_id,session_id,floor(extract(epoch from clock_timestamp()))
+     from poggle.review_sessions where workspace_id=$1`,[w]);
    expect(await inspectReview(db,reviewer,"approve",async()=>facts)).toBe("unconfirmed");
    const inspect=()=>inspectReview(writer,reviewer,"approve",async()=>facts);
    const original=(await engine.query(
@@ -503,11 +507,14 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    return run({query:async <R>(sql:string,params?:unknown[])=>tx.query(sql,params) as Promise<{rows:R[]}>});
   })});
   const queueStore=new VerificationStore(dispatcher);
+  await engine.exec("grant select(observed_at) on poggle.session_observations to poggle_dispatcher");
+  await expect(queueStore.claimNotices(w)).rejects.toThrow("Unsafe queue role");
+  await engine.exec("revoke select(observed_at) on poggle.session_observations from poggle_dispatcher");
   await engine.exec("grant execute on function poggle.sync_review_login(uuid,text,text,uuid,jsonb) to poggle_dispatcher");
   await expect(queueStore.claimNotices(w)).rejects.toThrow("Unsafe queue role");
   await engine.exec("revoke execute on function poggle.sync_review_login(uuid,text,text,uuid,jsonb) from poggle_dispatcher");
   for(const sql of ["select digest from poggle.api_tokens","select * from poggle.eval_decisions",
-    "select * from poggle.review_logins","select * from poggle.session_issuers",
+    "select * from poggle.session_observations","select * from poggle.review_logins","select * from poggle.session_issuers",
     "select poggle.sync_review_login(null,null,null,null,null)",
     "select * from poggle.review_sessions","select poggle.review_session(null,null,false)",
     "select * from poggle.eval_reviews","update poggle.outbox set organization='other' where false",

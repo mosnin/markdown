@@ -8,7 +8,7 @@ separate trust boundaries. Do not enable this with customer data.
 
 ## Data and roles
 
-Migrations through 0009 are required before this runtime or dispatcher starts. Leave
+Migrations through 0010 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -95,11 +95,12 @@ alerts before enabling a real upstream source.
 
 ## Reviewer sessions
 
-Migration 0009 precedes publisher, dispatcher, runtime and issuer startup.
+Migration 0010 precedes publisher, dispatcher, runtime and issuer startup.
 Stop older writers first. Refresh prisma/grant_review.sql for the isolated
 review server. Existing audit rows keep their original session references,
-including null for historical rows. Revoke any remaining 0008 sessions
-before switching. They have no upstream login IDs.
+including null for historical rows. Existing 0008 and 0009 sessions have
+no observation history and cannot authorize a review after upgrade. Close
+old logins and authenticate again. Never backfill observations.
 
 In the disposable pilot create a dedicated NOLOGIN poggle_session_issuer
 group and a direct database login for each installation with only that
@@ -117,7 +118,7 @@ installation from service configuration. After authenticating an active
 human, supply action "issue", a stable upstream loginId UUID unique per
 installation, reviewerId, clientId, grantId, observedAt and expiresAt.
 Use Unix seconds. Only direct review grants qualify in this pilot. The
-database accepts observations up to 30 seconds old and caps lifetime at
+database accepts observations strictly younger than 15 seconds and caps lifetime at
 120 seconds from observation, the upstream deadline, grant expiry or
 directory expiry, whichever comes first. These bounds require measurement.
 
@@ -128,18 +129,53 @@ Only the domain separated digest is stored. The session UUID links the
 audit row. A session alone cannot authorize review. The trusted review
 writer still has direct insert rights and must enforce independence.
 
+### Keeping a reviewer current
+
+The pilot uses two exclusive deadlines. An issued reply contains expiresAt
+for the original hard limit and freshUntil for the current permission to
+present that session. The latter is the earlier of expiresAt and observedAt
+plus 15 seconds. All times are whole Unix seconds. The database clock is
+authoritative. Neither response is a review decision.
+
+While a reviewer is active, obtain a new affirmative observation of that
+specific upstream login every five seconds in the synthetic pilot. Send
+action "confirm" with the same scope, loginId, reviewerId, clientId and
+grantId, the source observation time and upstream expiry. A confirmed reply
+returns freshUntil only alongside its status. Duplicate observations cannot
+extend the window. A later upstream deadline cannot extend the original
+hard limit. If the provider shortens the deadline below that limit, closes
+the session or cannot prove the binding, stop confirmations and log out.
+Never use a service heartbeat, cached assertion with a new timestamp or
+browser activity as an observation. No network calls inside transactions.
+
+If confirmation stops, inspection and final review refuse that session at
+freshUntil, even if logout was lost. A late confirmation cannot reopen it.
+The database checks after lock waits and again at deferred constraint time.
+A concurrent change in the effective deadline can return unconfirmed.
+Reconcile the original request before retrying. Preserve the observation
+history by session UUID for audit. Only the migration owner may inspect it
+using the workspace setting. Compare observed_at with recorded_at for
+delivery lag. Neither value proves the upstream service was truthful.
+
+### Closing and recovering
+
 Send action "logout" with the same loginId, including after a lost issue
 reply. A closed reply confirms a durable logout even if it arrived first.
 Keep closed IDs to prevent delayed issuance. A consumed reply cannot
 recover a secret. Confirm logout and authenticate afresh with a new ID.
 On invalid or denied input check the upstream event and service binding.
-On unconfirmed issue, hold and reconcile through logout. Any logout result
-other than closed requires the independent emergency stop immediately.
-Retry the same logout, confirm closure and reconcile affected decisions
-before separately clearing the stop. A failed callback does not itself
-stop review. Prior credentials can remain usable until revocation, stop
-or expiry. This pilot has no live provider, automatic outage detection,
-public login or public review. Measure propagation and qualify retention,
+On unconfirmed issue or confirmation, hold and reconcile through logout.
+Any logout result other than closed requires the independent emergency
+stop immediately. Retry the same logout, confirm closure and reconcile
+affected decisions before separately clearing the stop. A confirmation
+never clears the operator stop. Preserve prior decisions and signed receipts.
+
+The 15 second limit is measured from the last trusted observation. A lost
+logout can leave a window of exposure until that cutoff. A source that
+continues to report a closed login as active defeats this safeguard until
+hard expiry. Clock skew, source lag and transaction commit latency require
+measurement. This pilot has no live provider, automatic polling service,
+public login or public review. Qualify retention,
 erasure, role separation and restore before connecting a real provider.
 
 If review is unconfirmed, hold the action. Check the audit record under the
@@ -170,9 +206,10 @@ workspace. No review changes a signed verdict or triggers execution.
 Run the prisma_contention suite with POGGLE_PG_BIN pointing to disposable
 PostgreSQL binaries. Also run prisma_verification with POGGLE_PGLITE_MODULE.
 The race test requires a blocked final lock within 2.5 seconds and completes
-each scenario within 15 seconds. Any review after a winning revocation,
+each lock scenario within 15 seconds. Allow 25 seconds for the full
+observation window test. Any review after a winning revocation,
 missing audit link, or authority data exposed to a queue blocks rollout.
 For rollback stop writers, remove issuer, publisher, reader and writer memberships
 and restore the compatible application. Older readers can reject observedAt.
-Reconcile before resuming writes. Never drop the ledger to force a downgrade. Keep the migration ledger, versions, stops, login history, issuer bindings, sessions, reviews,
+Reconcile before resuming writes. Never drop the ledger to force a downgrade. Keep the migration ledger, versions, stops, login history, observations, issuer bindings, sessions, reviews,
 submission origins and queues intact. Use a forward migration for repair.
