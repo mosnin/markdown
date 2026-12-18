@@ -385,3 +385,46 @@ export async function recordReview(
     return "unconfirmed";
   }
 }
+
+type ApprovalImpact = "current" | "reopen" | "hold";
+
+// Internal diagnostic only. Reuse finalization locks and clock checks without
+// staging a review. A historical pass or even "current" cannot authorize work.
+export async function inspectApprovalImpact(
+  db:Database, session:ReviewerSession, source:ReviewSource,
+):Promise<ApprovalImpact> {
+  const { secret, ...identity } = session;
+  const binding = {...identity,pins:{...identity.pins}};
+  const { workspace } = binding.pins;
+  try {
+    return await scoped(db,workspace,async (sql):Promise<ApprovalImpact>=>{
+      const live = await confirmSession(sql,binding,secret,false);
+      const continuity:{value:ApprovalImpact} = {value:"hold"};
+      const status = await assessReview(sql,binding,live.expiresAt,"approve",async (tx,w,run,proof)=>{
+        const review = await tx.query<{authority_digest:string}>(
+          `SELECT authority_digest FROM poggle.eval_reviews
+           WHERE workspace_id=$1 AND run_id=$2 AND action='approve' AND session_id=$3
+             AND reviewer=$4 AND client_id=$5 AND grant_id=$6 AND installation=$7`,
+          [w,run,live.sessionId,binding.reviewerId,binding.clientId,binding.grantId,binding.installation]);
+        if (review.rows.length!==1) throw Error("No bound approval");
+        await pinOperator(tx,w,run,review.rows[0].authority_digest,null);
+        const {revision,facts} = await source.read(tx,w,run,"final");
+        const result = await tx.query<{state:string}>(
+          "SELECT poggle.approval_continuity($1,$2,$3,$4,$5) AS state",
+          [w,run,revision,proof.fingerprint,JSON.stringify(proof.context)]);
+        const state = result.rows[0]?.state;
+        if (state!=="current" && state!=="reopen") throw Error("Incomplete history");
+        const current = await confirmSession(tx,binding,secret,true);
+        if (current.sessionId!==live.sessionId || current.expiresAt!==live.expiresAt)
+          throw Error("Session changed");
+        continuity.value=state;
+        return facts;
+      },"final");
+      if (status==="eligible") return continuity.value;
+      if (status==="stale" || status==="ineligible" || status==="conflict") return "reopen";
+      return "hold";
+    },true);
+  } catch {
+    return "hold";
+  }
+}

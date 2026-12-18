@@ -6,7 +6,7 @@ import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
 import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
 import {Evaluations} from "@/server/prisma-postgres/evaluations";
 import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
-import {prepareReviewIntent,attestReview,recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
+import {inspectApprovalImpact,prepareReviewIntent,attestReview,recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -110,6 +110,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         sha256('note'),sha256('decision'),1,301)`,[legacy,fresh,randomUUID(),randomUUID()]);
     await owner.query(readFileSync("prisma/migrations/0014_review_keys/migration.sql","utf8"));
     await owner.query(readFileSync("prisma/migrations/0015_review_intent/migration.sql","utf8"));
+    await owner.query(readFileSync("prisma/migrations/0016_review_impact/migration.sql","utf8"));
     expect((await owner.query("select key_fingerprint,key_context from poggle.review_proofs where run_id=$1",[fresh])).rows)
       .toEqual([{key_fingerprint:null,key_context:null}]);
     expect((await owner.query("select poggle.pin_operator($1,$2,repeat('a',64),null) as ok",[legacy,fresh])).rows)
@@ -151,6 +152,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     "select(authority_digest) on poggle.review_proofs to poggle_runtime",
     "insert(fingerprint) on poggle.eval_decisions to runner",
     "insert(reason) on poggle.eval_reviews to runner",
+    "execute on function poggle.approval_continuity(uuid,uuid,text,text,jsonb) to runner",
+    "execute on function poggle.approval_continuity(uuid,uuid,text,text,jsonb) to poggle_runtime",
     "execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text) to runner",
     "execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text) to poggle_runtime"
   ])("refuses writer privilege drift and recovers on the same pool: %s",async access=>{
@@ -1015,7 +1018,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     "key withdrawal","key rollback","key replay","key wait expiry",
     "intent missing","intent command","intent session","intent receipt","intent revision","intent key",
     "intent reviewer","intent installation","intent organization","intent workspace","intent isolation",
-    "intent withdrawn","intent rollback","intent replay","intent audit","late delegation","late document","late credential"] as const)(
+    "intent withdrawn","intent rollback","intent replay","intent audit","impact revoked","impact unrelated","impact operator","impact stop",
+    "impact subject","impact missing","impact gap","impact login","impact reject","impact suite",
+    "impact author","impact lineage","impact isolation","impact pending","impact interrupted",
+    "impact concurrent commit","impact concurrent rollback","impact limit","impact observation",
+    "impact signer","impact token","impact credential","late delegation","late document","late credential"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -1062,7 +1069,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       const stop = (on:boolean)=>owner.query(`INSERT INTO poggle.authority_stops(workspace_id,stopped)
         VALUES ($1,$2) ON CONFLICT(workspace_id) DO UPDATE SET stopped=excluded.stopped`,[workspace,on]);
       const session = {pins,secret:randomBytes(32).toString("base64url"),installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
-      const input = {request_id:randomUUID(),action:change==="stop" || change==="logout"?"reject":"approve",reason:"Checked"};
+      const input = {request_id:randomUUID(),action:change==="impact reject" || change==="stop" || change==="logout"?"reject":"approve",reason:"Checked"};
       const server = verificationServer(db,localSubmission);
       await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
       try {
@@ -1138,6 +1145,137 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           return;
         }
         const fp=await enrollKey(keys,change==="key installation"?"other":"pilot",change==="key context"?"other":"local");
+        if (change.startsWith("impact ")) {
+          const impact=()=>inspectApprovalImpact(db,session,localReview);
+          const history=async()=>{
+            expect((await (await verify()).json()).data).toEqual(first);
+            expect((await (await verify(true)).json()).result.structuredContent).toEqual(first);
+            const detail=await new EvaluationReview(db,workspace).run(first.run_id);
+            expect(detail.run.verdict).toBe("pass");
+            expect((await observer.query("select action from poggle.eval_reviews where run_id=$1",[first.run_id])).rows)
+              .toEqual([{action:input.action}]);
+          };
+          expect(await attest()).toBe("attested");
+          if (change==="impact pending") {
+            expect(await impact()).toBe("hold");
+            return;
+          }
+          expect(await review()).toBe("recorded");
+          if (change==="impact reject") {
+            expect(await impact()).toBe("hold");
+            await history();
+            return;
+          }
+          if (change==="impact revoked") {
+            const next=structuredClone(document);
+            next.grants[2].revoked=true;
+            await publish(next);
+            await history();
+            expect(await impact()).toBe("reopen");
+            await publish(document);
+            expect(await impact()).toBe("reopen");
+            return;
+          }
+          expect(await impact()).toBe("current");
+          const next=structuredClone(document);
+          let expected="reopen";
+          switch(change) {
+            case "impact concurrent commit":
+            case "impact concurrent rollback": {
+              await owner.query("begin");
+              const pid=(await owner.query("select pg_backend_pid() pid")).rows[0].pid;
+              next.grants[1].revoked=true;
+              await publish(next);
+              const waiting=impact();
+              try {
+                await vi.waitFor(async()=>{
+                  const blocked=await observer.query(`select 1 from pg_stat_activity where usename='runner'
+                    and query like 'SELECT poggle.local_authority%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+                  expect(blocked.rowCount).toBe(1);
+                });
+              } finally {
+                await owner.query(change==="impact concurrent commit"?"commit":"rollback");
+              }
+              if (change==="impact concurrent rollback") expected="current";
+              expect(await waiting).toBe(expected);
+              break;
+            }
+            case "impact limit":
+              for (let n=0;n<31;n++) await publish(document);
+              expect(await impact()).toBe("current");
+              await publish(document);
+              expected="hold"; break;
+            case "impact observation":
+              next.observedAt-=1;
+              await publish(next);
+              await publish(document);
+              expected="hold"; break;
+            case "impact signer":
+              await owner.query("update poggle.review_keys set withdrawn_at=now() where fingerprint=$1",[fp]);
+              expected="hold"; break;
+            case "impact token":
+              await owner.query("update poggle.api_tokens set revoked_at=now() where digest=$1",[verifier.digest]);
+              expect(await impact()).toBe("hold");
+              expect((await verify()).ok).toBe(false);
+              expect((await new EvaluationReview(db,workspace).run(first.run_id)).run.verdict).toBe("pass");
+              return;
+            case "impact credential":
+              session.secret=randomBytes(32).toString("base64url");
+              await issue(session.secret,pins.organization);
+              expected="hold"; break;
+            case "impact unrelated":
+              next.principals.push({...next.principals[0],id:"elsewhere",status:"suspended"});
+              next.operations.push({...next.operations[0],operation:randomUUID(),superseded:true});
+              next.grants.reverse();
+              await publish(next);
+              expected="current";
+              break;
+            case "impact operator": await withdrawOperator(); expected="hold"; break;
+            case "impact stop":
+              await stop(true);
+              expect(await impact()).toBe("hold");
+              await stop(false);
+              break;
+            case "impact subject": next.operations[0].subjectRevision="f".repeat(64); await publish(next); break;
+            case "impact missing": next.operations=[]; await publish(next); expected="hold"; break;
+            case "impact gap":
+              await owner.query("insert into poggle.authority_versions values ($1,$2,$3)",[workspace,Number(current)+3,document]);
+              await owner.query("update poggle.authority_heads set revision=$2 where workspace_id=$1",[workspace,Number(current)+3]);
+              expected="hold"; break;
+            case "impact login":
+              await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+              expected="hold"; break;
+            case "impact suite":
+              await new Evaluations(db,publisher.digest,"org").publish(actor,{
+                slug:suite.slug,name:"Changed",expected_revision:1,cases:[{key:"build",expected:"ok"}],
+              });
+              break;
+            case "impact author":
+              next.principals[3].status="erased";
+              await publish(next);
+              await publish(document);
+              break;
+            case "impact lineage":
+              next.principals.push({...next.principals[2],id:"manager"});
+              next.grants.push({...next.grants[2],id:"proxy",holder:"manager"});
+              Object.assign(next.grants[2],{parent:"proxy"});
+              await publish(next);
+              break;
+            case "impact isolation":
+              for (const pins of [{workspace:legacy},{operation:randomUUID()},{organization:"other"}])
+                expect(await inspectApprovalImpact(db,{...session,pins:{...session.pins,...pins}},localReview)).toBe("hold");
+              expected="current"; break;
+            case "impact interrupted":
+              await owner.query("revoke poggle_review_writer from runner");
+              try { expect(await impact()).toBe("hold"); }
+              finally { await owner.query("grant poggle_review_writer to runner"); }
+              expected="current"; break;
+            default: throw Error("Missing impact case");
+          }
+          expect(await impact()).toBe(expected);
+          await history();
+          return;
+        }
         if (change==="key context" || change==="key installation") {
           expect(await attest()).toBe("unconfirmed");
           expect(await review()).toBe("unconfirmed");
@@ -1721,11 +1859,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       expect(apply()).toMatchObject({status:0,stderr:""});
       const ledger=async()=>(await check.query("select * from poggle.schema_migrations order by version")).rows;
       const rows=await ledger();
-      expect(rows).toHaveLength(15);
-      expect(rows.at(-1).version).toBe("0015_review_intent");
+      expect(rows).toHaveLength(16);
+      expect(rows.at(-1).version).toBe("0016_review_impact");
       expect(apply()).toMatchObject({status:0,stderr:""});
       expect(await ledger()).toEqual(rows);
-      await check.query("update poggle.schema_migrations set sha256=repeat('0',64) where version='0015_review_intent'");
+      await check.query("update poggle.schema_migrations set sha256=repeat('0',64) where version='0016_review_impact'");
       const changed=await ledger();
       expect(apply()).toMatchObject({status:1,stderr:"Prisma migration refused or unconfirmed\n"});
       expect(await ledger()).toEqual(changed);

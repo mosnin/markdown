@@ -12,7 +12,7 @@ An explicit legacy selection remains solely for old-schema compatibility and mig
 
 ## Native verification API
 
-Apply all numbered migrations through 0015 in order with the migration runner. The runner verifies all previously recorded hashes. Refresh the grants below before starting the service.
+Apply all numbered migrations through 0016 in order with the migration runner. The runner verifies all previously recorded hashes. Refresh the grants below before starting the service.
 
 ### Evaluation writer
 
@@ -68,7 +68,7 @@ No actual managed database is provisioned by this commit. Production is not prom
 
 ## Evaluation authority and receipts
 
-Apply migrations through `0015_review_intent` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
+Apply migrations through `0016_review_impact` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
 
 On publication, verification, replay and lookup, the last database statement checks the credential digest, actor, client, workspace, organization, scope, revocation and expiry. It takes a shared row lock on the matching token and workspace until commit. A change committed before this check can cancel the transaction, including its outbox entry. A later revocation leaves the committed history intact. Browser reviews independently recheck workspace membership through the existing identity service after reading the data. The browser check is separate from the database transaction.
 
@@ -100,7 +100,7 @@ A verified pass authenticates a historical result. Before acting, separately con
 
 ### Runtime permission checks and recovery
 
-Before serving traffic, apply migrations 0001 through 0015 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. Protected tables include workspaces, api_tokens, record_entries, assurance_events, eval_revisions, eval_decisions, eval_reviews, review_proofs and review_keys. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens, workspaces, revisions, decisions or reviews, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
+Before serving traffic, apply migrations 0001 through 0016 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. Protected tables include workspaces, api_tokens, record_entries, assurance_events, eval_revisions, eval_decisions, eval_reviews, review_proofs and review_keys. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens, workspaces, revisions, decisions or reviews, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
 
 If verification is unconfirmed (HTTP 503 or MCP error code -32603), hold the protected operation. Inspect service logs for the unsafe privileges error. Check the runtime login and inherited memberships against prisma/grant_runtime.sql as the operator. Reapplying GRANT does not remove excess permissions. Restore the restricted role and forced policies before retrying. Use Retry view to read the existing decision. For an uncertain submission, look up its operation UUID first and reuse that UUID and identical inputs for a retry. A historical receipt cannot establish current release eligibility.
 
@@ -140,7 +140,7 @@ Migration `0004_evaluation_reviews` adds one terminal review per workspace and r
 
 The optional writer requires a separate NOLOGIN group named `poggle_review_writer`. Apply `prisma/grant_review.sql` as migration owner. Only the dedicated review server login should inherit both the runtime and writer groups. Keep this access disabled during qualification. No HTTP or MCP review endpoint is enabled.
 
-Apply migrations 0014 and 0015 with both review services stopped. Refresh the optional writer and attester grants. Enrollment starts empty. The runtime, writer and attester must have no direct access to review_keys or review_operators. Keep the enrollment authority separate from all three. Follow the key procedure below before starting review services.
+Apply migrations 0014 through 0016 with both review services stopped. Refresh the optional writer and attester grants. Enrollment starts empty. The runtime, writer and attester must have no direct access to review_keys or review_operators. Keep the enrollment authority separate from all three. Follow the key procedure below before starting review services.
 
 Migration 0013 adds a separate proof for every new review. Preserve the old review rows without backfilling proofs. A previous audit digest cannot replay under version 5. Reconcile historical requests by their existing review rows.
 
@@ -156,7 +156,7 @@ The server supplies a trusted `ReviewSource`. Both reads must use stable orderin
 
 A workspace advisory lock serializes Poggle writers. The server checks eligibility, stages the review, reads authority again, locks the original native credential and workspace, and checks the signed decision and current suite against database time. A changed snapshot or final denial rolls back the transaction. A confirmed new row returns `recorded`. A matching retry with current eligibility returns `replayed`. A conflicting request or decision returns `conflict`. On `unconfirmed`, keep the operation held and reconcile using the original request. An ambiguous commit may already have succeeded. Review history is independent of release and never executes an effect.
 
-For rollback stop attesters and review writers, drain transactions, remove both dedicated memberships, retain migrations through 0015, preserve all proof and audit rows and reconcile in flight requests before restoring a compatible service. Do not drop review history.
+For rollback stop attesters and review writers, drain transactions, remove both dedicated memberships, retain migrations through 0016, preserve all proof and audit rows and reconcile in flight requests before restoring a compatible service. Do not drop review history.
 
 ### Review signing key enrollment and withdrawal
 

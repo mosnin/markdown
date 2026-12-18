@@ -72,6 +72,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0013_review_proof/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0014_review_keys/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0015_review_intent/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0016_review_impact/migration.sql","utf8"));
   await engine.exec("create role poggle_review_attester; create role witness in role poggle_review_attester");
   await engine.exec(readFileSync("prisma/grant_attester.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");

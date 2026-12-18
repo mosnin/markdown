@@ -10,7 +10,7 @@ separate trust boundaries. Do not enable this with customer data.
 
 Follow the [evaluation writer procedure](prisma-postgres.md#evaluation-writer) before accepting submissions. Review access alone cannot publish suites or submit decisions.
 
-Migrations through 0015 are required before this runtime or dispatcher starts. Leave
+Migrations through 0016 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -97,7 +97,7 @@ alerts before enabling a real upstream source.
 
 ## Reviewer sessions
 
-Migration 0015 precedes publisher, dispatcher, runtime and issuer startup.
+Migration 0016 precedes publisher, dispatcher, runtime and issuer startup.
 Stop older writers first. Refresh prisma/grant_review.sql for the isolated
 review server. Existing audit rows keep their original session references,
 including null for historical rows. Existing 0008 and 0009 sessions have
@@ -132,7 +132,7 @@ audit row. A session alone cannot authorize review. The service and database bot
 
 ### Restricted writer upgrade
 
-Hold reviews, drain old transactions and migrate through 0015 with the migration
+Hold reviews, drain old transactions and migrate through 0016 with the migration
 owner. Migration 0011 removes the old table insert grant. Apply prisma/grant_review.sql
 before starting the new writer. Check effective rights on the login, including
 column privileges and inherited roles. The login must have no INSERT on
@@ -169,7 +169,7 @@ Retrieve the existing audit first. A proof by itself is never a review.
 On unconfirmed, hold the action and inspect the session, stop generation,
 authority revision and existing audit record. Recover with fresh proof and
 the original request only after reconciliation. For rollback hold the writer,
-remove both memberships and retain migrations through 0015. Do not restore direct inserts.
+remove both memberships and retain migrations through 0016. Do not restore direct inserts.
 Use a forward repair before resuming reviews.
 
 ### Keeping a reviewer current
@@ -319,3 +319,39 @@ For rollback stop writers, remove issuer, publisher, reader and writer membershi
 and restore the compatible application. Older readers can reject observedAt.
 Reconcile before resuming writes. Never drop the ledger to force a downgrade. Keep the migration ledger, versions, stops, login history, observations, issuer bindings, sessions, reviews,
 submission origins and queues intact. Use a forward migration for repair.
+
+## Does a recorded approval still apply?
+
+The run page, HTTP replay and MCP replay show the original evaluation.
+A passing test can outlive its reviewer’s authority. Keep the original
+receipt and review together, even when the approval needs another look.
+
+After migration 0016 refresh prisma/grant_review.sql only for the isolated
+review service. With server pinned receipt expectations and the original
+reviewer session, call inspectApprovalImpact(db, session, localReview).
+Use the same restricted connection as recordReview. This diagnostic takes
+transaction locks but writes no records. Keep it internal. Never route client
+supplied pins, grants, source callbacks or reviewer assertions into the check.
+
+| Result | Operator and agent response |
+| --- | --- |
+| current | The recorded approval still matches the observed dependencies. Recheck at the protected boundary. This result grants no permission and must never be cached as a capability. |
+| reopen | Preserve the old run. Inspect the changed artifact, suite, delegation or stop history. Submit a new operation and obtain independent review before relying on corrected evidence. |
+| hold | Stop. Confirm the original session, enrollments, credential, proof and authority history. Retry after a transient outage. If coverage cannot be recovered, start a fresh review on a new run. Never replay a protected effect to diagnose a missing reply. |
+
+The local check compares the operation, both grant paths, holders and
+contributors across at most 32 consecutive authority snapshots including
+the original. A gap, missing observation, backwards clock, unresolved
+identity or larger range prevents a current result. The bound limits work
+under the head lock. Adding an unrelated operation or changing directory
+order preserves the approval. A relevant change followed by restoration
+still requires review. Even a cleared stop changes its generation.
+
+This covers recorded snapshots only. The trusted publisher must supply
+complete observations and canonical holder IDs. Changes between observations
+remain unknown. Array edits inside a linked record can conservatively reopen
+it. The diagnostic does not traverse external artifacts or update consumers.
+SQL continuity alone omits live eligibility checks. Only the server combines
+both checks. For rollback disable this diagnostic, drain its transactions,
+revoke execution of poggle.approval_continuity from poggle_review_writer
+and keep migration 0016 and the audit history intact.

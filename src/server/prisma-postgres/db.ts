@@ -47,6 +47,10 @@ const runtimeCheck = `
     AND NOT has_function_privilege(current_user,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
     AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(current_user,issuer.oid,'MEMBER'))
     AND NOT has_function_privilege('poggle_runtime','poggle.review_session(uuid,text,boolean)','EXECUTE')
+    AND NOT has_function_privilege('poggle_runtime','poggle.approval_continuity(uuid,uuid,text,text,jsonb)','EXECUTE')
+    AND (NOT has_function_privilege(current_user,'poggle.approval_continuity(uuid,uuid,text,text,jsonb)','EXECUTE')
+      OR EXISTS (SELECT 1 FROM pg_roles writer WHERE writer.rolname='poggle_review_writer'
+        AND pg_has_role(current_user,writer.oid,'USAGE')))
     AND NOT has_function_privilege('poggle_runtime','poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
     AND (NOT has_function_privilege(current_user,'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
       OR EXISTS (SELECT 1 FROM pg_roles writer WHERE writer.rolname='poggle_review_writer'
