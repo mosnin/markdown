@@ -99,7 +99,9 @@ export function parseGrader(
  * text. Patterns are written by whoever authors a suite, so the backtracking
  * engine behind RegExp would let one pattern stall a run for as long as it
  * likes. RE2 has no backreferences or lookaround; a pattern that needs them
- * does not compile. `u` needs no flag: RE2 always matches code points.
+ * does not compile. `u` needs no flag: RE2 always matches code points. The
+ * pattern is JavaScript syntax, so its escapes RE2 spells differently (`\u0041`,
+ * `\u{1F600}`, `\cJ`) are translated first; the translation adds no backtracking.
  */
 function compilePattern(pattern: string, flags = ""): RE2JS | null {
   let f = 0;
@@ -107,7 +109,7 @@ function compilePattern(pattern: string, flags = ""): RE2JS | null {
   if (flags.includes("m")) f |= RE2JS.MULTILINE;
   if (flags.includes("s")) f |= RE2JS.DOTALL;
   try {
-    return RE2JS.compile(pattern, f);
+    return RE2JS.compile(RE2JS.translateRegExp(pattern), f);
   } catch {
     return null;
   }

@@ -53,6 +53,14 @@ describe("deterministic graders", () => {
     expect(grade({ kind: "regex", pattern: "^b$", flags: "m" }, "a\nb")).toBe("pass");
   });
 
+  it("regex reads JavaScript escapes RE2 spells differently", () => {
+    expect(parseGrader({ kind: "regex", pattern: "^\\u0041$" })).toMatchObject({ ok: true });
+    expect(grade({ kind: "regex", pattern: "^\\u0041$" }, "A")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^\\u{1F600}$", flags: "u" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[\\u0041-\\u0043]+$" }, "ABC")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^a\\cJb$" }, "a\nb")).toBe("pass");
+  });
+
   it("regex runs in linear time, so a catastrophic pattern cannot stall a run", () => {
     // A backtracking engine takes about eight seconds on 28 characters here,
     // and doubles with each one more; the graded text may hold 20,000.
