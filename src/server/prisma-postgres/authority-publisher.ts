@@ -67,6 +67,7 @@ export async function publishAuthority(db:Database,pins:Pins,input:unknown) {
           AND NOT has_function_privilege(r.oid,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
           AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(r.oid,issuer.oid,'MEMBER'))
           AND NOT has_function_privilege(r.oid,'poggle.review_session(uuid,text,boolean)','EXECUTE')
+          AND NOT has_function_privilege(r.oid,'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
           AND NOT has_function_privilege(r.oid,'poggle.local_authority(uuid,boolean)','EXECUTE')
           AND NOT EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace

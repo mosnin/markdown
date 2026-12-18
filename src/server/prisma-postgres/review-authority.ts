@@ -1,4 +1,4 @@
-import { confirmSession, type ReviewerIdentity, type ReviewerSession } from "./review-session";
+import { confirmSession, reviewSessionDigest, type ReviewerIdentity, type ReviewerSession } from "./review-session";
 export type { ReviewerSession } from "./review-session";
 import { confirmOrigin } from "./submission-origin";
 import { z } from "zod";
@@ -228,11 +228,8 @@ export async function recordReview(
       const args = [workspace,audit.runId,request_id,action,reason,binding.reviewerId,
         binding.clientId,binding.grantId,binding.installation,audit.revision,audit.digest,live.sessionId];
       const inserted = await sql.query(
-        `INSERT INTO poggle.eval_reviews
-         (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,
-          authority_revision,authority_digest,session_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-         ON CONFLICT DO NOTHING RETURNING request_id`,args);
+        "SELECT poggle.stage_review($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+        [...args,reviewSessionDigest(secret)]);
       if (!inserted.rows.length) {
         const same = await sql.query(
           `SELECT request_id FROM poggle.eval_reviews

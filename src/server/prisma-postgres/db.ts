@@ -36,6 +36,10 @@ const runtimeCheck = `
     AND NOT has_function_privilege(current_user,'poggle.sync_review_login(uuid,text,text,uuid,jsonb)','EXECUTE')
     AND NOT EXISTS (SELECT 1 FROM pg_roles issuer WHERE issuer.rolname='poggle_session_issuer' AND pg_has_role(current_user,issuer.oid,'MEMBER'))
     AND NOT has_function_privilege('poggle_runtime','poggle.review_session(uuid,text,boolean)','EXECUTE')
+    AND NOT has_function_privilege('poggle_runtime','poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
+    AND (NOT has_function_privilege(current_user,'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
+      OR EXISTS (SELECT 1 FROM pg_roles writer WHERE writer.rolname='poggle_review_writer'
+        AND pg_has_role(current_user,writer.oid,'USAGE')))
     AND NOT has_function_privilege('poggle_runtime','poggle.local_authority(uuid,boolean)','EXECUTE')
     AND NOT has_function_privilege(current_user,'poggle.publish_authority(uuid,bigint,bigint,jsonb)','EXECUTE')
     AND (SELECT count(*)=(SELECT count(*) FROM protected_tables) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -50,7 +54,8 @@ const runtimeCheck = `
           OR has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
           OR has_any_column_privilege(current_user,c.oid,'UPDATE')
           OR (c.relname='eval_reviews' AND (
-            has_any_column_privilege('poggle_runtime',c.oid,'INSERT')
+            has_any_column_privilege(current_user,c.oid,'INSERT')
+            OR has_any_column_privilege('poggle_runtime',c.oid,'INSERT')
             OR has_column_privilege('poggle_runtime',c.oid,'reason','SELECT')))
           OR (c.relname IN ('authority_versions','authority_heads','authority_stops','authority_stop_history','review_sessions','session_issuers','review_logins','session_observations')
               AND has_any_column_privilege(current_user,c.oid,'INSERT,SELECT'))

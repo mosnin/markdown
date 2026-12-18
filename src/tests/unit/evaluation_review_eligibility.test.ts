@@ -146,9 +146,9 @@ function authorityFixture() {
           ledger.checks++;
           return {rows:[{allowed:ledger.allowed}]};
         }
-        if (sql.includes("INSERT INTO poggle.eval_reviews")) {
+        if (sql.includes("SELECT poggle.stage_review")) {
           if (staged) return {rows:[]};
-          staged=JSON.stringify(args);
+          staged=JSON.stringify(args.slice(0,-1));
           return {rows:[{}]};
         }
         if (sql.includes("SELECT request_id FROM poggle.eval_reviews"))

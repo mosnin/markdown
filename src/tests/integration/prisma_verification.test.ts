@@ -66,6 +66,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0008_review_sessions/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0009_session_issuer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0011_review_writer/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
@@ -378,10 +379,16 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
     ...facts,grants:facts.grants.map(g=>g.id==="human"?{...g,revoked:true}:g),
    }))).toBe("ineligible");
    const input={request_id:randomUUID(),action:"approve",reason:"Verified the supplied evidence"};
-   const source:ReviewSource={read:async()=>({revision:"policy1",facts})};
+   await engine.query("insert into poggle.authority_versions values($1,1,$2)",[w,JSON.stringify({
+     ...scope,version:1,validUntil:expiresAt,principals:facts.principals,grants:facts.grants,
+     operations:[{...facts,suiteDigest:args.suite_digest}],
+   })]);
+   await engine.query("insert into poggle.authority_heads values($1,1)",[w]);
+   await engine.query("insert into poggle.authority_stops(workspace_id,stopped) values($1,false)",[w]);
+   const source:ReviewSource={read:async()=>({revision:"1/1",facts})};
    const countReviews=async()=>Number((await engine.query(
      "select count(*) n from poggle.eval_reviews where run_id=$1",[first.run_id])).rows[0].n);
-   const substituted:ReviewSource={read:async()=>({revision:"policy1",facts:{
+   const substituted:ReviewSource={read:async()=>({revision:"1/1",facts:{
      ...facts,submitterTokenDigest:tokenDigest(replacement.split(".")[1]),
    }})};
    expect(await recordReview(writer,reviewer,input,substituted)).toBe("unconfirmed");
@@ -394,7 +401,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
          [workspace,runId])).rows.length===1;
        return {revision:"policy2",facts:{...facts,emergencyStop:true}};
      }
-     return {revision:"policy1",facts};
+     return {revision:"1/1",facts};
    }};
    expect(await recordReview(writer,reviewer,input,revoked)).toBe("unconfirmed");
    expect(staged).toBe(true);
@@ -524,6 +531,10 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.query("insert into poggle.workspaces(workspace_id,organization,publish_events) values($1,'pilot',true)",[id]);
   await engine.query(`insert into poggle.outbox(workspace_id,organization,origin,stream,seq,created_at)
     values($1,'previous','custom',$2,1,now()-interval '1 hour'),($1,'pilot','verification',$3,1,now())`,[id,randomUUID(),randomUUID()]);
+  const stage="execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)";
+  await engine.exec("grant "+stage+" to poggle_dispatcher");
+  await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
+  await engine.exec("revoke "+stage+" from poggle_dispatcher");
   await engine.exec("grant execute on function poggle.review_session(uuid,text,boolean) to poggle_dispatcher");
   await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
   await engine.exec("revoke execute on function poggle.review_session(uuid,text,boolean) from poggle_dispatcher");

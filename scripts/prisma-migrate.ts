@@ -6,7 +6,7 @@ async function run(){
  if(process.argv.slice(2).join(" ")!=="--apply")throw Error("Explicit --apply required on the authorized Prisma database");
  const db=new PgDatabase(process.env.POGGLE_PRISMA_DIRECT_URL,true);
  try{
-  const versions = ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority", "0007_authority_publisher", "0008_review_sessions", "0009_session_issuer", "0010_session_freshness"];
+  const versions = ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority", "0007_authority_publisher", "0008_review_sessions", "0009_session_issuer", "0010_session_freshness", "0011_review_writer"];
   const scripts = versions.map(version => {
     const sql = readFileSync(`prisma/migrations/${version}/migration.sql`, "utf8");
     return {version, sql, digest:createHash("sha256").update(sql).digest("hex")};

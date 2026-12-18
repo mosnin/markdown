@@ -26,6 +26,7 @@ export function dispatcherDatabase(db:Database):Database {
         AND NOT has_any_column_privilege(current_user,'poggle.session_observations','SELECT,INSERT,UPDATE')
         AND NOT has_any_column_privilege(current_user,'poggle.review_logins','SELECT,INSERT,UPDATE')
         AND NOT has_function_privilege(current_user,'poggle.review_session(uuid,text,boolean)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
         AND NOT has_any_column_privilege(current_user,'poggle.review_sessions','SELECT,INSERT,UPDATE')
         AND NOT has_function_privilege(current_user,'poggle.local_authority(uuid,boolean)','EXECUTE')
         AND NOT has_function_privilege(current_user,'poggle.publish_authority(uuid,bigint,bigint,jsonb)','EXECUTE')

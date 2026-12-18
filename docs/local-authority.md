@@ -8,7 +8,7 @@ separate trust boundaries. Do not enable this with customer data.
 
 ## Data and roles
 
-Migrations through 0010 are required before this runtime or dispatcher starts. Leave
+Migrations through 0011 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -95,7 +95,7 @@ alerts before enabling a real upstream source.
 
 ## Reviewer sessions
 
-Migration 0010 precedes publisher, dispatcher, runtime and issuer startup.
+Migration 0011 precedes publisher, dispatcher, runtime and issuer startup.
 Stop older writers first. Refresh prisma/grant_review.sql for the isolated
 review server. Existing audit rows keep their original session references,
 including null for historical rows. Existing 0008 and 0009 sessions have
@@ -126,8 +126,34 @@ An issued reply contains a one time secret. Deliver it privately to the
 review server and use it with the expected identity for inspectReview and
 recordReview. Never put it in a command, receipt, reason, trace or queue.
 Only the domain separated digest is stored. The session UUID links the
-audit row. A session alone cannot authorize review. The trusted review
-writer still has direct insert rights and must enforce independence.
+audit row. A session alone cannot authorize review. The service and database both check independence.
+
+### Restricted writer upgrade
+
+Hold reviews, drain old transactions and apply 0011 with the migration
+owner. It removes the old table insert grant. Apply prisma/grant_review.sql
+before starting the new writer. Check effective rights on the login, including
+column privileges and inherited roles. The login must have no INSERT on
+eval_reviews. Only the dedicated writer group gets stage_review execution.
+A direct SQL insert must fail with permission denied. Run the independence
+fixture before releasing the hold. Keep SQL bind values out of telemetry.
+The session digest is sensitive proof even though the session ID is public
+within the audit.
+
+The function locks the current local authority and checks the session,
+original token, suite, operation, submission history and both grant paths.
+The pilot caps each path at 65 identities. Other providers must populate
+compatible local authority before writing. The function expects a trusted
+publisher, immutable decisions and a trusted service to verify signatures,
+expiry and audit hashes. It cannot independently validate the JWT or prove
+human intent. The service still checks eligibility again before commit.
+A compromised runtime can also insert decision rows. Keep public access off.
+
+On unconfirmed, hold the action and inspect the session, stop generation,
+authority revision and existing audit record. Recover with fresh proof and
+the original request only after reconciliation. For rollback hold the writer,
+remove its membership and keep 0011 in place. Do not restore direct inserts.
+Use a forward repair before resuming reviews.
 
 ### Keeping a reviewer current
 

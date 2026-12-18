@@ -93,6 +93,9 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       values($1,$2,'legacy','pilot','human','web','review',now()+interval '2 minutes')`,
       [legacy,reviewSessionDigest(legacySecret)]);
     await owner.query(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
+    await owner.query("grant insert on poggle.eval_reviews to poggle_review_writer");
+    await owner.query(readFileSync("prisma/migrations/0011_review_writer/migration.sql","utf8"));
+    expect((await owner.query("select has_any_column_privilege('poggle_review_writer','poggle.eval_reviews','INSERT') as allowed")).rows[0].allowed).toBe(false);
     await owner.query(readFileSync("prisma/grant_session_issuer.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
@@ -114,6 +117,29 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       if (root) rmSync(root, { recursive: true, force: true });
     }
   }, 20000);
+
+  it.each(["insert(reason) on poggle.eval_reviews to runner",
+    "execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text) to runner",
+    "execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text) to poggle_runtime"
+  ])("refuses writer privilege drift and recovers on the same pool: %s",async access=>{
+    await owner.query("grant "+access);
+    try {
+      await expect(db.transaction(async()=>true)).rejects.toThrow("unsafe privileges");
+    } finally {
+      await owner.query("revoke "+access.replace(" to "," from "));
+    }
+    expect(await db.transaction(async()=>true)).toBe(true);
+  });
+
+  it("prevents direct review inserts even for the dedicated writer",async()=>{
+    await owner.query("grant poggle_review_writer to runner");
+    try {
+      await expect(db.transaction(tx=>tx.query("insert into poggle.eval_reviews select * from poggle.eval_reviews where false")))
+        .rejects.toThrow(/permission denied/);
+    } finally {
+      await owner.query("revoke poggle_review_writer from runner");
+    }
+  });
 
   it("refuses a runtime login sharing the issuer group",async()=>{
     await owner.query("grant poggle_session_issuer to runner");
@@ -263,6 +289,13 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       "update poggle.authority_heads set revision=2","select * from poggle.api_tokens",
       "select poggle.local_authority(null,true)","select poggle.review_session(null,null,true)"])
       await expect(writer.transaction(tx=>tx.query(sql))).rejects.toThrow(/permission denied/);
+    const access="execute on function poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)";
+    await owner.query("grant "+access+" to syncer");
+    try {
+      expect(await publishAuthority(writer,pins,input)).toBe("unconfirmed");
+    } finally {
+      await owner.query("revoke "+access+" from syncer");
+    }
     await owner.query("grant poggle_authority_publisher to runner");
     try {
       await expect(db.transaction(async()=>true)).rejects.toThrow("unsafe privileges");
@@ -928,7 +961,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     }
   });
 
-  it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry","freshness"] as const)(
+  it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry","freshness","independence"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -1019,6 +1052,51 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         let activeLogin:string|undefined;
         let sessionId=await issue(session.secret,pins.organization,workspace,change==="expiry"?2:300,change==="freshness"?12:0);
         const review = ()=>recordReview(db,session,input,localReview);
+        if (change==="independence") {
+          // Exercise the definer directly, without the service eligibility check.
+          const direct=async (credential=reviewSessionDigest(session.secret),scope=workspace)=>{
+            const rev=(await owner.query("select poggle.local_authority($1,false)->>'revision' as rev",
+              [workspace])).rows[0].rev;
+            return db.transaction(async tx=>{
+              await tx.query("select set_config('poggle.workspace_id',$1,true)",[scope]);
+              return tx.query("SELECT poggle.stage_review($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+                [workspace,first.run_id,input.request_id,"reject","Checked","human","web","review",
+                  "pilot",rev,"c".repeat(64),sessionId,credential]);
+            });
+          };
+          await expect(direct("0".repeat(64))).rejects.toThrow(/Unconfirmed review authority/);
+          await expect(direct(undefined,randomUUID())).rejects.toThrow(/Unconfirmed workspace/);
+          await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+          await expect(direct()).rejects.toThrow(/Unconfirmed review authority/);
+          session.secret=randomBytes(32).toString("base64url");
+          sessionId=await issue(session.secret,pins.organization);
+          for (const holder of ["author","parent","writer"]) {
+            const linked=structuredClone(document);
+            const reviewGrant={...linked.grants[2],parent:"upstream"};
+            await publish({...linked,grants:[...linked.grants.slice(0,2),reviewGrant,
+              {...linked.grants[2],id:"upstream",holder}]});
+            expect(await review()).toBe("conflict");
+            await expect(direct()).rejects.toThrow(/Independent review required/);
+          }
+          const revoked=structuredClone(document);
+          revoked.grants[2].revoked=true;
+          await publish(revoked);
+          await expect(direct()).rejects.toThrow(/Unconfirmed delegation/);
+          await publish(document);
+          await stop(true);
+          await expect(direct()).rejects.toThrow(/Unconfirmed review authority/);
+          await stop(false);
+          const rows=()=>observer.query("select action from poggle.eval_reviews where run_id=$1",[first.run_id]);
+          expect((await rows()).rowCount).toBe(0);
+          const competing=()=>recordReview(db,session,{...input,action:"reject"},localReview);
+          const outcomes=await Promise.all([review(),competing()]);
+          expect(outcomes.sort()).toEqual(["conflict","recorded"]);
+          const winner=(await rows()).rows;
+          expect(winner).toHaveLength(1);
+          expect(await (winner[0].action==="approve"?review():competing())).toBe("replayed");
+          expect((await rows()).rows).toEqual(winner);
+          return;
+        }
         if (change==="logout") {
           const expired=randomBytes(32).toString("base64url");
           await issue(expired,pins.organization,workspace,-1);
@@ -1060,7 +1138,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           await vi.waitFor(async()=>{
             const blocked=await observer.query(`select 1 from pg_stat_activity where usename='runner'
               and query like $2 and $1=any(pg_blocking_pids(pid))`,[pid,
-                "SELECT poggle."+(sessionRace?"review_session":expiring?"evaluation_granted":"local_authority")+"%"]);
+                "SELECT poggle.stage_review%"]);
             expect(blocked.rowCount).toBe(1);
           },{interval:10,timeout:2500});
           if (expiring) await observer.query(`select pg_sleep(greatest(0,
@@ -1303,6 +1381,17 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           {...grant,id:"review",holder:"human",clientId:"web",scopes:["evals:review"]},
         ],
       };
+      const version = await owner.query(`insert into poggle.authority_versions
+        select $1,coalesce(max(revision),0)+1,$2 from poggle.authority_versions
+        where workspace_id=$1 returning revision`,[workspace,JSON.stringify({
+          ...scope,version:1,validUntil:expiresAt,principals:facts.principals,grants:facts.grants,
+          operations:[{...facts,suiteDigest:args.suite_digest}],
+        })]);
+      await owner.query(`insert into poggle.authority_heads values($1,$2)
+        on conflict(workspace_id) do update set revision=excluded.revision`,[workspace,version.rows[0].revision]);
+      const stop=await owner.query(`insert into poggle.authority_stops(workspace_id,stopped) values($1,false)
+        on conflict(workspace_id) do update set stopped=false returning generation`,[workspace]);
+      const revision=version.rows[0].revision+"/"+stop.rows[0].generation;
       await issue(session.secret,pins.organization);
       await owner.query("grant poggle_review_writer to runner");
       try {
@@ -1311,10 +1400,10 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         await owner.query("update poggle.api_tokens set revoked_at=clock_timestamp() where digest=$1",[verifier.digest]);
         const review = recordReview(db,session,{
           request_id:randomUUID(),action:"approve",reason:"Review in flight",
-        },{read:async()=>({revision:"r1",facts})});
+        },{read:async()=>({revision,facts})});
         await vi.waitFor(async()=>{
           const blocked = await observer.query(`select 1 from pg_stat_activity where usename='runner'
-            and query like 'SELECT poggle.evaluation_granted%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+            and query like 'SELECT poggle.stage_review%' and $1=any(pg_blocking_pids(pid))`,[pid]);
           expect(blocked.rowCount).toBe(1);
         },{interval:10,timeout:2500});
         await owner.query("commit");
