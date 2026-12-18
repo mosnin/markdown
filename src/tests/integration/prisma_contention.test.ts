@@ -1,3 +1,4 @@
+import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
 import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
 import {Evaluations} from "@/server/prisma-postgres/evaluations";
@@ -35,6 +36,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
   let db: PgDatabase, writer: PgDatabase, syncer: Client, owner: Client, observer: Client;
   let started = false, root = "";
   const workspace = randomUUID();
+  const legacy=randomUUID(), historical=randomUUID(), fresh=randomUUID();
   const control = (...args: string[]) => execFileSync(join(bin!, "pg_ctl"),
     ["-D", join(root, "data"), "-w", ...args], { timeout: 15000 });
   beforeAll(async () => {
@@ -64,6 +66,22 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     await owner.query("grant create on database postgres to migrator; set role migrator");
     for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority", "0007_authority_publisher"])
       await owner.query(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
+    // Upgrade a populated 0007 workspace. No synthetic backfill of identity.
+    await owner.query("select set_config('poggle.workspace_id',$1,false)",[legacy]);
+    await owner.query("insert into poggle.workspaces values ($1,'legacy',false)",[legacy]);
+    const suite=randomUUID();
+    await owner.query(`insert into poggle.eval_revisions
+      (workspace_id,slug,revision,id,digest,definition,case_count,actor,client_id)
+      values ($1,'old',1,$2,repeat('a',64),'{"cases":[{}]}',1,'writer','app')`,[legacy,suite]);
+    for (const run of [historical,fresh])
+      await owner.query(`insert into poggle.eval_decisions
+        (workspace_id,operation,run_id,suite_id,actor,client_id,fingerprint,result)
+        values($1,$2,$3,$4,'writer','app',repeat('b',64),'{}')`,[legacy,randomUUID(),run,suite]);
+    await owner.query(`insert into poggle.eval_reviews
+      (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,authority_revision,authority_digest)
+      values($1,$2,$3,'reject','Legacy','human','web','review','pilot','1/1',repeat('c',64))`,
+      [legacy,historical,randomUUID()]);
+    await owner.query(readFileSync("prisma/migrations/0008_review_sessions/migration.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_authority.sql","utf8"));
@@ -85,6 +103,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
   }, 20000);
 
   it.each([
+    ["select(digest)", "review_sessions"], ["insert", "review_sessions"],
+    ["update(revoked_at)", "review_sessions"], ["delete", "review_sessions"],
     ["update(revoked_at)", "api_tokens"], ["insert", "api_tokens"],
     ["update(organization)", "workspaces"], ["delete", "eval_decisions"],
     ["insert(actor)", "api_tokens"], ["trigger", "workspaces"],
@@ -216,7 +236,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     expect(await publishAuthority(db,pins,input)).toBe("unconfirmed");
     for (const sql of ["select * from poggle.authority_versions","update poggle.authority_stops set stopped=false",
       "update poggle.authority_heads set revision=2","select * from poggle.api_tokens",
-      "select poggle.local_authority(null,true)"])
+      "select poggle.local_authority(null,true)","select poggle.review_session(null,null,true)"])
       await expect(writer.transaction(tx=>tx.query(sql))).rejects.toThrow(/permission denied/);
     await owner.query("grant poggle_authority_publisher to runner");
     try {
@@ -330,7 +350,82 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it.each(["revocation","removal","stop","stop cycle","rollback"] as const)(
+  async function issue(secret:string, org:string, tenant=workspace, lifetime=300) {
+    const r=await owner.query(`insert into poggle.review_sessions
+      (workspace_id,digest,organization,installation,principal,client_id,grant_id,issued_at,expires_at)
+      values($1,$2,$3,'pilot','human','web','review',now()-interval '10 seconds',
+        now()+$4::int*interval '1 second') returning session_id`,
+      [tenant,reviewSessionDigest(secret),org,lifetime]);
+    return r.rows[0].session_id as string;
+  }
+
+  it("preserves legacy history but rejects missing, mismatched and revoked sessions at commit",async()=>{
+    const past=await owner.query("select session_id,action from poggle.eval_reviews where run_id=$1",[historical]);
+    expect(past.rows).toEqual([{session_id:null,action:"reject"}]);
+    const session=await issue(randomBytes(32).toString("base64url"),"legacy",legacy);
+    const insert=(id:string|null,human:string)=>owner.query(`insert into poggle.eval_reviews
+      (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,
+       authority_revision,authority_digest,session_id)
+      values($1,$2,$3,'approve','Examined',$4,'web','review','pilot','1/1',repeat('d',64),$5)`,
+      [legacy,fresh,randomUUID(),human,id]);
+    await expect(insert(null,"human")).rejects.toThrow(/session_required/);
+    await expect(insert(session,"impostor")).rejects.toThrow(/Unconfirmed review session/);
+    await owner.query("begin");
+    try {
+      await insert(session,"human");
+      await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[session]);
+      await expect(owner.query("commit")).rejects.toThrow(/Unconfirmed review session/);
+    } finally {
+      await owner.query("rollback");
+    }
+    expect((await owner.query("select 1 from poggle.eval_reviews where run_id=$1",[fresh])).rowCount).toBe(0);
+  });
+
+  it("rejects a shared runtime session lookup grant before application work",async()=>{
+    const access="execute on function poggle.review_session(uuid,text,boolean)";
+    await owner.query("grant "+access+" to poggle_runtime");
+    const run=vi.fn(async()=>true);
+    try {
+      await expect(db.transaction(run)).rejects.toThrow("unsafe privileges");
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      await owner.query("revoke "+access+" from poggle_runtime");
+    }
+  });
+
+  it("isolates session lookup and accepts only an irreversible revocation",async()=>{
+    const other=randomUUID(), secret=randomBytes(32).toString("base64url");
+    await owner.query("insert into poggle.workspaces values ($1,'second',false)",[other]);
+    const id=await issue(secret,"second",other);
+    const lookup=async (scope:string,target:string)=>db.transaction(async sql=>{
+      await sql.query("select set_config('poggle.workspace_id',$1,true)",[scope]);
+      return (await sql.query<{value:unknown}>("select poggle.review_session($1,$2,false) as value",
+        [target,reviewSessionDigest(secret)])).rows[0].value;
+    });
+    await expect(lookup(other,other)).rejects.toThrow(/permission denied/);
+    await owner.query("grant poggle_review_writer to runner");
+    try {
+      expect(await lookup(workspace,other)).toBeNull();
+      expect(await lookup(workspace,workspace)).toBeNull();
+      const found=await lookup(other,other);
+      expect(found).toMatchObject({sessionId:id,organization:"second"});
+      expect(JSON.stringify(found)).not.toContain(reviewSessionDigest(secret));
+      for (const change of ["principal='new'", "expires_at=expires_at+interval '1 day'",
+        "grant_id='other',revoked_at=now()"])
+        await expect(owner.query("update poggle.review_sessions set "+change+" where session_id=$1",[id]))
+          .rejects.toThrow(/only be revoked once/);
+      await expect(owner.query("delete from poggle.review_sessions where session_id=$1",[id]))
+        .rejects.toThrow(/only be revoked once/);
+      await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[id]);
+      expect(await lookup(other,other)).toBeNull();
+      await expect(owner.query("update poggle.review_sessions set revoked_at=null where session_id=$1",[id]))
+        .rejects.toThrow(/only be revoked once/);
+    } finally {
+      await owner.query("revoke poggle_review_writer from runner");
+    }
+  });
+
+  it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -371,8 +466,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       };
       const stop = (on:boolean)=>owner.query(`INSERT INTO poggle.authority_stops(workspace_id,stopped)
         VALUES ($1,$2) ON CONFLICT(workspace_id) DO UPDATE SET stopped=excluded.stopped`,[workspace,on]);
-      const session = {pins,installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
-      const input = {request_id:randomUUID(),action:change==="stop"?"reject":"approve",reason:"Checked"};
+      const session = {pins,secret:randomBytes(32).toString("base64url"),installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
+      const input = {request_id:randomUUID(),action:change==="stop" || change==="logout"?"reject":"approve",reason:"Checked"};
       const server = verificationServer(db,localSubmission);
       await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
       try {
@@ -398,6 +493,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           case "stop": invalid.operations[0].contributorsComplete=false;break;
           case "stop cycle": invalid.operations.push(invalid.operations[0]);break;
           case "rollback": invalid.principals[3].status="erased";break;
+          default: invalid.operations[0].superseded=true;break;
         }
         await publish(invalid);
         expect((await verify()).status).toBe(503);
@@ -415,11 +511,28 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         const view = await new EvaluationReview(db,workspace).overview();
         expect(view.runs.some(r=>r.id===first.run_id)).toBe(true);
         expect(JSON.stringify([view,first])).not.toContain(verifier.digest);
+        const sessionRace=change==="logout" || change==="logout rollback";
+        const expiring=change==="expiry";
+        let sessionId=await issue(session.secret,pins.organization,workspace,expiring?2:300);
         const review = ()=>recordReview(db,session,input,localReview);
-        const blocker=change==="stop" || change==="stop cycle"?owner:syncer;
+        if (change==="logout") {
+          const expired=randomBytes(32).toString("base64url");
+          await issue(expired,pins.organization,workspace,-1);
+          const wrongOrg=randomBytes(32).toString("base64url");
+          await issue(wrongOrg,"another");
+          for (const replacement of [{secret:expired},{secret:wrongOrg},{secret:randomBytes(32).toString("base64url")},
+            {reviewerId:"author"},{grantId:"submit"},{clientId:"app"},{installation:"elsewhere"}])
+            expect(await recordReview(db,{...session,...replacement},input,localReview)).toBe("unconfirmed");
+          expect(await recordReview(db,session,{...input,secret:session.secret},localReview)).toBe("invalid_request");
+        }
+        const blocker=sessionRace || expiring || change==="stop" || change==="stop cycle"?owner:syncer;
         await blocker.query("begin");
         const pid = (await blocker.query("select pg_backend_pid() pid")).rows[0].pid;
-        if (change==="revocation" || change==="removal" || change==="rollback") {
+        if (sessionRace) {
+          await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+        } else if (expiring) {
+          await owner.query("select 1 from poggle.api_tokens where digest=$1 for update",[verifier.digest]);
+        } else if (change==="revocation" || change==="removal" || change==="rollback") {
           const revoked = structuredClone(document);
           if (change==="removal") {
             revoked.principals=[];
@@ -442,18 +555,28 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         try {
           await vi.waitFor(async()=>{
             const blocked=await observer.query(`select 1 from pg_stat_activity where usename='runner'
-              and query like 'SELECT poggle.local_authority%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+              and query like $2 and $1=any(pg_blocking_pids(pid))`,[pid,
+                "SELECT poggle."+(sessionRace?"review_session":expiring?"evaluation_granted":"local_authority")+"%"]);
             expect(blocked.rowCount).toBe(1);
           },{interval:10,timeout:2500});
+          if (expiring) await observer.query(`select pg_sleep(greatest(0,
+            extract(epoch from expires_at-clock_timestamp())+0.05)) from poggle.review_sessions where session_id=$1`,[sessionId]);
         } finally {
-          await blocker.query(change==="rollback"?"rollback":"commit");
+          await blocker.query(change.endsWith("rollback")?"rollback":"commit");
         }
         const count = async()=> (await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount;
-        if (change==="rollback") {
+        if (change.endsWith("rollback")) {
           expect(await pending).toBe("recorded");
         } else {
           expect(await pending).toBe("unconfirmed");
           expect(await count()).toBe(0);
+          if (sessionRace || expiring) {
+            expect(await review()).toBe("unconfirmed");
+            expect((await (await verify()).json()).data).toEqual(first);
+            expect((await (await verify(true)).json()).result.structuredContent).toEqual(first);
+            session.secret=randomBytes(32).toString("base64url");
+            sessionId=await issue(session.secret,pins.organization);
+          }
           if (change==="removal") {
             expect(await review()).toBe("unconfirmed");
             expect((await (await verify()).json()).data).toEqual(first);
@@ -475,13 +598,21 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         }
         expect(await review()).toBe("replayed");
         expect(await count()).toBe(1);
-        const audit = await observer.query(`select h.stopped,v.document from poggle.eval_reviews r
+        const audit = await observer.query(`select h.stopped,v.document,r.session_id from poggle.eval_reviews r
           join poggle.authority_versions v on v.workspace_id=r.workspace_id
             and v.revision=split_part(r.authority_revision,'/',1)::bigint
           join poggle.authority_stop_history h on h.workspace_id=r.workspace_id
             and h.generation=split_part(r.authority_revision,'/',2)::bigint
           where r.run_id=$1`,[first.run_id]);
-        expect(audit.rows).toEqual([{stopped:false,document}]);
+        expect(audit.rows).toEqual([{stopped:false,document,session_id:sessionId}]);
+        if (sessionRace) {
+          const replacement=randomBytes(32).toString("base64url");
+          await issue(replacement,pins.organization);
+          expect(await recordReview(db,{...session,secret:replacement},input,localReview)).toBe("conflict");
+          await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+          expect(await review()).toBe("unconfirmed");
+          expect(await count()).toBe(1);
+        }
       } finally {
         vi.unstubAllEnvs();
         server.closeAllConnections();
@@ -607,7 +738,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       // A concurrent revocation is visible only once it commits. Wait for
       // the review's final row lock, then let the revocation win.
       const scope = {organization:pins.organization,workspace,installation:"pilot"};
-      const session = {pins,installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
+      const session = {pins,secret:randomBytes(32).toString("base64url"),installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
       const expiresAt = Math.floor(Date.now()/1000)+300;
       const grant = {...scope,revoked:false,notBefore:1,expiresAt,parent:null};
       const facts:ReviewFacts = {
@@ -624,6 +755,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           {...grant,id:"review",holder:"human",clientId:"web",scopes:["evals:review"]},
         ],
       };
+      await issue(session.secret,pins.organization);
       await owner.query("grant poggle_review_writer to runner");
       try {
         await owner.query("begin");

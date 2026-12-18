@@ -99,7 +99,7 @@ it("rejects unverified receipts before loading membership",async()=>{
 // the real SQL against a signed decision and an actual revoked bearer.
 function authorityFixture() {
   const {binding,receipt,state} = fixture();
-  const session = {...binding,grantId:"webGrant",clientId:"web"};
+  const session = {...binding,secret:"A".repeat(43),grantId:"webGrant",clientId:"web"};
   const scope = {organization:state.organization,workspace:state.workspace,installation:state.installation};
   const person = {...scope,kind:"human" as const,status:"active" as const};
   const principals = [
@@ -134,6 +134,10 @@ function authorityFixture() {
       query:async (sql:string,args:unknown[]=[])=>{
         if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
         if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
+        if (sql.includes("poggle.review_session")) return {rows:[{value:{
+          sessionId:"8a671c02-6239-489d-bc46-d713183ab471",organization:scope.organization,
+          installation:scope.installation,reviewerId:"reviewer",clientId:"web",grantId:"webGrant",expiresAt:350,
+        }}]};
         if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{
           submission_origin,result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
         }]};
@@ -210,10 +214,12 @@ for (const action of ["approve","reject"] as const) {
     const input={request_id:"8a671c02-6239-489d-bc46-d713183ab471",action,reason:"Examined evidence"};
     const source:ReviewSource={read:async()=>({revision:"r1",facts})};
     const save=(patch:object={})=>recordReview(db,session,{...input,...patch},source);
+    expect(await recordReview(db,{...session,secret:"invalid"},input,source)).toBe("unconfirmed");
     expect(await save({reason:" "})).toBe("invalid_request");
     expect(await save({reviewer:"forged"})).toBe("invalid_request");
     expect(await save()).toBe("recorded");
     const original=ledger.row;
+    expect(original).not.toContain(session.secret);
     expect(!!original).toBe(true);
     expect(await save()).toBe("replayed");
     expect(ledger.checks).toBe(2);

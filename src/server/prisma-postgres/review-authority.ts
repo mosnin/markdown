@@ -1,7 +1,9 @@
+import { confirmSession, type ReviewerIdentity, type ReviewerSession } from "./review-session";
+export type { ReviewerSession } from "./review-session";
 import { confirmOrigin } from "./submission-origin";
 import { z } from "zod";
 import { evaluationHash } from "@/lib/evals/receipt";
-import { reviewEligibility, type ReviewBinding, type ReviewState } from "@/lib/evals/review-eligibility";
+import { reviewEligibility, type ReviewState } from "@/lib/evals/review-eligibility";
 import { scoped, type Database, type SqlSession } from "./db";
 
 type Scope = Pick<ReviewState,"organization"|"workspace"|"installation">;
@@ -28,7 +30,7 @@ export type ReviewFacts = Omit<ReviewState,"submitter"|"reviewer"|"now"|"suiteDi
   submitterGrant:string;
   submitterTokenDigest:string;
 };
-export type ReviewerSession = ReviewBinding & { grantId:string; clientId:string };
+
 type Stored = {submission_origin:unknown; run_id:string; result:unknown; suite_id:string; reviewed:boolean};
 type Current = {organization:string; digest:string; observed_at:number};
 
@@ -110,16 +112,20 @@ type ReadFacts = (sql:SqlSession, workspace:string, runId:string)=>Promise<Revie
 export async function inspectReview(
   db:Database, session:ReviewerSession, action:"approve"|"reject", readFacts:ReadFacts,
 ) {
-  const binding = { ...session, pins:{...session.pins} };
+  const { secret, ...identity } = session;
+  const binding = { ...identity, pins:{...identity.pins} };
   try {
-    return await scoped(db,binding.pins.workspace,sql=>assessReview(sql,binding,action,readFacts));
+    return await scoped(db,binding.pins.workspace,async sql=>{
+      const live = await confirmSession(sql,binding,secret,false);
+      return assessReview(sql,binding,live.expiresAt,action,readFacts);
+    });
   } catch {
     return "unconfirmed";
   }
 }
 
 async function assessReview(
-  sql:SqlSession, binding:ReviewerSession, action:"approve"|"reject", readFacts:ReadFacts,
+  sql:SqlSession, binding:ReviewerIdentity, sessionExpiry:number, action:"approve"|"reject", readFacts:ReadFacts,
   phase:"inspect"|"prepare"|"final"="inspect",
 ) {
   const { workspace, operation, actor, client_id, organization } = binding.pins;
@@ -170,7 +176,7 @@ async function assessReview(
        WHERE original.workspace_id=$1 AND original.id=$2
        ORDER BY latest.revision DESC LIMIT 1`,[workspace,row.suite_id,facts.submitterTokenDigest,actor,client_id]);
     const head = current.rows[0];
-    if (!head || head.organization !== organization) throw Error("Workspace unavailable");
+    if (!head || head.organization !== organization || head.observed_at >= sessionExpiry) throw Error("Workspace unavailable");
     return {...facts,submitter,reviewer,now:head.observed_at,suiteDigest:head.digest,
       stage:phase === "inspect" && row.reviewed ? "closed" : facts.stage};
   });
@@ -196,15 +202,22 @@ export async function recordReview(
   const parsed = reviewInput.safeParse(raw);
   if (!parsed.success) return "invalid_request";
   const { request_id, action, reason } = parsed.data;
-  const binding = { ...session, pins:{...session.pins} };
+  const { secret, ...identity } = session;
+  const binding = { ...identity, pins:{...identity.pins} };
   const { workspace } = binding.pins;
   try {
     return await scoped(db,workspace,async sql=>{
+      const live = await confirmSession(sql,binding,secret,false);
       const audit = { runId:"", revision:"", digest:"" };
       const check = (phase:"prepare"|"final") =>
-        assessReview(sql,binding,action,async (tx,w,runId)=>{
+        assessReview(sql,binding,live.expiresAt,action,async (tx,w,runId)=>{
           const {revision,facts} = await source.read(tx,w,runId,phase);
-          const digest = evaluationHash({version:1,binding,revision:key(revision),facts});
+          if (phase === "final") {
+            const current = await confirmSession(tx,binding,secret,true);
+            if (current.sessionId !== live.sessionId || current.expiresAt !== live.expiresAt)
+              throw Error("Session changed");
+          }
+          const digest = evaluationHash({version:2,binding,sessionId:live.sessionId,revision:key(revision),facts});
           if (phase === "prepare") Object.assign(audit,{runId,revision,digest});
           else if (runId !== audit.runId || digest !== audit.digest) throw Error("Authority changed");
           return facts;
@@ -213,19 +226,19 @@ export async function recordReview(
       const initial = await check("prepare");
       if (initial !== "eligible") return initial;
       const args = [workspace,audit.runId,request_id,action,reason,binding.reviewerId,
-        binding.clientId,binding.grantId,binding.installation,audit.revision,audit.digest];
+        binding.clientId,binding.grantId,binding.installation,audit.revision,audit.digest,live.sessionId];
       const inserted = await sql.query(
         `INSERT INTO poggle.eval_reviews
          (workspace_id,run_id,request_id,action,reason,reviewer,client_id,grant_id,installation,
-          authority_revision,authority_digest)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          authority_revision,authority_digest,session_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT DO NOTHING RETURNING request_id`,args);
       if (!inserted.rows.length) {
         const same = await sql.query(
           `SELECT request_id FROM poggle.eval_reviews
            WHERE workspace_id=$1 AND run_id=$2 AND request_id=$3 AND action=$4 AND reason=$5
              AND reviewer=$6 AND client_id=$7 AND grant_id=$8 AND installation=$9
-             AND authority_revision=$10 AND authority_digest=$11`,args);
+             AND authority_revision=$10 AND authority_digest=$11 AND session_id=$12`,args);
         if (same.rows.length !== 1) return "conflict";
       }
       // Throw inside the transaction. Returning a denial here would commit

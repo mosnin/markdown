@@ -8,7 +8,7 @@ separate trust boundaries. Do not enable this with customer data.
 
 ## Data and roles
 
-Migrations through 0007 are required before this runtime or dispatcher starts. Leave
+Migrations through 0008 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -93,6 +93,37 @@ independent stop immediately. A failed update leaves the prior head in place.
 Never clear the stop as part of sync. Qualify propagation latency and failure
 alerts before enabling a real upstream source.
 
+## Reviewer sessions
+
+Migration 0008 also precedes publisher startup. Refresh prisma/grant_review.sql
+for the isolated review server. Stop older writers first. Existing audit rows
+keep a null session reference. They cannot establish current authority.
+Only new reviews with a matching session can commit.
+
+In a disposable environment the fixture acts as the trusted identity service.
+After independent authentication, generate 32 random bytes as unpadded
+base64url. Store only reviewSessionDigest(secret) in review_sessions along
+with the server selected workspace, organization, installation, canonical
+human principal, client, grant and a short expiry. The session UUID is an
+audit reference. Never send the secret in a command body, receipt, reason,
+trace or queue message. Supply it privately alongside the expected identity
+to inspectReview and recordReview. Both fail closed on a missing lookup
+grant. Keep the review login trusted. It can insert rows directly and the
+database consistency check alone cannot prove reviewer independence.
+
+For logout, set revoked_at to database time on the scoped session row and
+confirm the transaction. Rotation always creates a new session. Changes to
+an issued binding, reactivation and deletion are refused. Provider logout
+only takes effect here when the local revocation commits. No browser login,
+session issuer or upstream logout bridge is enabled by this pilot. Qualify
+those boundaries, bounded lifetime, privacy and erasure before real use.
+
+If review is unconfirmed, hold the action. Check the audit record under the
+original request UUID. If absent, authenticate again and inspect current
+evidence before retry. A different session cannot replay an existing review.
+An earlier signed decision can still be recovered through HTTP and MCP
+under its own credentials. That recovery conveys no review authority.
+
 ## Recovery
 
 Inject localSubmission into the isolated verification server. A missing or
@@ -103,7 +134,7 @@ access. It never becomes current authority by being retrieved.
 
 Only a trusted server may call recordReview with localReview and a verified
 reviewer session. It reads the head again under lock, then the independent
-stop, original token and database clock. A changed revision or generation
+stop, reviewer session, original token and database clock. A changed revision or generation
 rolls back the tentative review, including a stop that was set and cleared.
 After an uncertain result, inspect the existing audit row before resubmitting.
 A new revision changes the audit digest. A previously recorded request may
@@ -119,5 +150,5 @@ each scenario within 15 seconds. Any review after a winning revocation,
 missing audit link, or authority data exposed to a queue blocks rollout.
 For rollback stop writers, remove publisher, reader and writer memberships
 and restore the compatible application. Older readers can reject observedAt.
-Reconcile before resuming writes. Never drop the ledger to force a downgrade. Keep the migration ledger, versions, stops, reviews,
+Reconcile before resuming writes. Never drop the ledger to force a downgrade. Keep the migration ledger, versions, stops, sessions, reviews,
 submission origins and queues intact. Use a forward migration for repair.

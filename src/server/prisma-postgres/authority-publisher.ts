@@ -64,6 +64,7 @@ export async function publishAuthority(db:Database,pins:Pins,input:unknown) {
       const check=await sql.query<{safe:boolean}>(`
         SELECT bool_and(NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
           AND NOT has_schema_privilege(r.oid,'poggle','CREATE')
+          AND NOT has_function_privilege(r.oid,'poggle.review_session(uuid,text,boolean)','EXECUTE')
           AND NOT has_function_privilege(r.oid,'poggle.local_authority(uuid,boolean)','EXECUTE')
           AND NOT EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
