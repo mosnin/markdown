@@ -1,3 +1,4 @@
+import {syncReviewLogin} from "@/server/prisma-postgres/session-issuer";
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
 import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
@@ -26,14 +27,14 @@ vi.mock("pg", async importOriginal => {
   return { ...pg, Pool: class extends pg.Pool {
     constructor(options:{connectionString:string}) {
       if (!local.port) throw Error("Missing disposable PostgreSQL port");
-      super({ ...local, user: new URL(options.connectionString).username==="syncer"?"syncer":"runner", statement_timeout: 5000 });
+      super({ ...local, user: new URL(options.connectionString).username.replace(/^fixture$/,"runner"), statement_timeout: 5000 });
     }
   }};
 });
 
 const bin = process.env.POGGLE_PG_BIN;
 describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
-  let db: PgDatabase, writer: PgDatabase, syncer: Client, owner: Client, observer: Client;
+  let issuer: PgDatabase, db: PgDatabase, writer: PgDatabase, syncer: Client, owner: Client, observer: Client;
   let started = false, root = "";
   const workspace = randomUUID();
   const legacy=randomUUID(), historical=randomUUID(), fresh=randomUUID();
@@ -61,6 +62,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     await owner.connect();
     await observer.connect();
     await owner.query("create role migrator; create role poggle_authority_publisher; create role syncer login in role poggle_authority_publisher; create role poggle_authority_reader; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
+    await owner.query("create role poggle_session_issuer; create role authn login in role poggle_session_issuer");
+    await owner.query("alter role authn password '" + local.password + "'");
     await owner.query("alter role syncer password '" + local.password + "'");
     await owner.query("alter role runner password '" + local.password + "'");
     await owner.query("grant create on database postgres to migrator; set role migrator");
@@ -82,6 +85,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       values($1,$2,$3,'reject','Legacy','human','web','review','pilot','1/1',repeat('c',64))`,
       [legacy,historical,randomUUID()]);
     await owner.query(readFileSync("prisma/migrations/0008_review_sessions/migration.sql","utf8"));
+    await owner.query(readFileSync("prisma/migrations/0009_session_issuer/migration.sql","utf8"));
+    await owner.query(readFileSync("prisma/grant_session_issuer.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_authority.sql","utf8"));
@@ -91,18 +96,30 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     await syncer.connect();
     writer=new PgDatabase("postgresql://syncer:fixture@db.prisma.io/postgres?sslmode=require",true);
     await owner.query("insert into poggle.workspaces values ($1,'org',true)", [workspace]);
+    issuer=new PgDatabase("postgresql://authn:fixture@db.prisma.io/postgres?sslmode=require",true);
     db = new PgDatabase("postgresql://fixture:fixture@db.prisma.io/postgres?sslmode=require");
   }, 40000);
   afterAll(async () => {
     try {
-      await Promise.all([syncer?.end(), writer?.close(), db?.close(), owner?.end(), observer?.end()]);
+      await Promise.all([issuer?.close(), syncer?.end(), writer?.close(), db?.close(), owner?.end(), observer?.end()]);
     } finally {
       if (started) control("-m", "immediate", "stop");
       if (root) rmSync(root, { recursive: true, force: true });
     }
   }, 20000);
 
+  it("refuses a runtime login sharing the issuer group",async()=>{
+    await owner.query("grant poggle_session_issuer to runner");
+    try {
+      await expect(db.transaction(async()=>true)).rejects.toThrow("unsafe privileges");
+    } finally {
+      await owner.query("revoke poggle_session_issuer from runner");
+    }
+  });
+
   it.each([
+    ["select(login_oid)","session_issuers"], ["insert","session_issuers"],
+    ["update(closed_at)","review_logins"], ["select","review_logins"],
     ["select(digest)", "review_sessions"], ["insert", "review_sessions"],
     ["update(revoked_at)", "review_sessions"], ["delete", "review_sessions"],
     ["update(revoked_at)", "api_tokens"], ["insert", "api_tokens"],
@@ -259,6 +276,18 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     expect(await publishAuthority(writer,pins,input)).toBe("published");
   });
 
+  it("blocks a publisher sharing the issuer role even without inheritance",async()=>{
+    const {pins,input,state}=await provision();
+    await owner.query("grant poggle_session_issuer to syncer with inherit false");
+    try {
+      expect(await publishAuthority(writer,pins,input)).toBe("unconfirmed");
+      expect(await state()).toMatchObject({versions:1});
+    } finally {
+      await owner.query("revoke poggle_session_issuer from syncer");
+    }
+    expect(await publishAuthority(writer,pins,input)).toBe("published");
+  });
+
   it("rolls back both the version and head after a transaction failure",async()=>{
     const {pins,input,state}=await provision();
     const broken:Database={transaction:run=>writer.transaction(async tx=>{
@@ -348,6 +377,160 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     for (const revision of ["0","1","02","9223372036854775808","not-a-revision",2])
       expect(await publishAuthority({transaction},pins,{...input,revision})).toBe("invalid");
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  function loginEvent() {
+    const observedAt=Math.floor(Date.now()/1000);
+    return {action:"issue",loginId:randomUUID(),reviewerId:"human",clientId:"web",
+      grantId:"review",observedAt,expiresAt:observedAt+600};
+  }
+
+  async function bindIssuer(scope:{workspace:string;organization:string;installation:string}) {
+    await owner.query(`insert into poggle.session_issuers values('authn'::regrole,'authn',$1,$2,$3)
+      on conflict(login_oid) do update set workspace_id=excluded.workspace_id,
+      organization=excluded.organization,installation=excluded.installation`,
+      [scope.workspace,scope.organization,scope.installation]);
+  }
+
+  async function identityFixture() {
+    const {pins,input}=await provision();
+    const d=input.document;
+    d.principals.push({id:"human",kind:"human",aliases:[],status:"active"});
+    d.grants.push({...d.grants[0],id:"review",holder:"human",clientId:"web",revoked:false,scopes:["evals:review"]});
+    d.validUntil=d.observedAt+300;
+    expect(await publishAuthority(writer,pins,input)).toBe("published");
+    await owner.query("update poggle.authority_stops set stopped=false where workspace_id=$1",[pins.workspace]);
+    await bindIssuer(pins);
+    const sessions=async()=> (await observer.query(`select session_id,digest,revoked_at,
+      extract(epoch from expires_at)::bigint::text as deadline from poggle.review_sessions where workspace_id=$1`,
+      [pins.workspace])).rows;
+    return {pins,sessions,input};
+  }
+
+  it("issues one bounded credential and closes it even during a stop",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent();
+    const result=await syncReviewLogin(issuer,pins,login);
+    expect(result.status).toBe("issued");
+    if (result.status!=="issued") throw Error("Missing credential");
+    expect(result.expiresAt).toBe(login.observedAt+120);
+    expect(await sessions()).toEqual([{session_id:result.sessionId,digest:reviewSessionDigest(result.secret),
+      revoked_at:null,deadline:String(result.expiresAt)}]);
+    expect(await syncReviewLogin(issuer,pins,login)).toEqual({status:"consumed"});
+    await owner.query("update poggle.authority_stops set stopped=true where workspace_id=$1",[pins.workspace]);
+    expect(await syncReviewLogin(issuer,pins,loginEvent())).toEqual({status:"denied"});
+    const logout={action:"logout",loginId:login.loginId};
+    for (let i=0;i<2;i++) expect(await syncReviewLogin(issuer,pins,logout)).toEqual({status:"closed"});
+    expect(await sessions()).toEqual([expect.objectContaining({revoked_at:expect.any(Date)})]);
+  });
+
+  it("consumes a logout before login and never issues an orphan on duplicate delivery",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent();
+    expect(await syncReviewLogin(issuer,pins,{action:"logout",loginId:login.loginId})).toEqual({status:"closed"});
+    expect(await syncReviewLogin(issuer,pins,login)).toEqual({status:"consumed"});
+    expect(await sessions()).toEqual([]);
+    const next=loginEvent();
+    const outcomes=await Promise.all([1,2].map(()=>syncReviewLogin(issuer,pins,next)));
+    expect(outcomes.map(o=>o.status).sort()).toEqual(["consumed","issued"]);
+    expect(await sessions()).toHaveLength(1);
+  });
+
+  it("refuses stale authentication, mismatched pins and untrusted identity overrides",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent();
+    for (const override of [{workspace:legacy,organization:"legacy"},{installation:"another"},{organization:"other"}])
+      expect(await syncReviewLogin(issuer,{...pins,...override},{action:"logout",loginId:login.loginId})).toEqual({status:"denied"});
+    for (const override of [{clientId:"other"},{reviewerId:"writer"},{grantId:"submit"},
+      {observedAt:login.observedAt-31},{observedAt:login.observedAt+60},{expiresAt:login.observedAt}])
+      expect(await syncReviewLogin(issuer,pins,{...login,...override})).toEqual({status:"denied"});
+    for (const override of [{digest:"a".repeat(64)},{secret:"client"},{workspace:legacy}])
+      expect(await syncReviewLogin(issuer,pins,{...login,...override})).toEqual({status:"invalid"});
+    expect(await sessions()).toEqual([]);
+    const expiresAt=login.observedAt+45;
+    expect(await syncReviewLogin(issuer,pins,{...login,expiresAt})).toMatchObject({status:"issued",expiresAt});
+  });
+
+  it("limits issue to a current human with an active direct grant",async()=>{
+    const {pins,input,sessions}=await identityFixture();
+    const d=input.document;
+    let head=2;
+    for (const [kind,status,revoked] of [["agent","active",false],["human","erased",false],
+      ["human","suspended",false],["human","active",true]] as const) {
+      Object.assign(d.principals[1],{kind,status});
+      d.grants[1].revoked=revoked;
+      expect(await publishAuthority(writer,pins,{expected:String(head),revision:String(++head),document:d})).toBe("published");
+      expect(await syncReviewLogin(issuer,pins,loginEvent())).toEqual({status:"denied"});
+    }
+    expect(await sessions()).toEqual([]);
+    d.grants[1].revoked=false;
+    d.grants[1].expiresAt=d.observedAt+70;
+    d.validUntil=d.observedAt+50;
+    expect(await publishAuthority(writer,pins,{expected:String(head),revision:String(++head),document:d})).toBe("published");
+    expect(await syncReviewLogin(issuer,pins,loginEvent())).toMatchObject({status:"issued",expiresAt:d.validUntil});
+  });
+
+  it("isolates the issuer and fails closed after privilege drift",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent();
+    for (const sql of ["select * from poggle.review_sessions","select * from poggle.session_issuers",
+      "delete from poggle.review_logins","select poggle.local_authority(null,true)",
+      "select poggle.publish_authority(null,null,null,null)"])
+      await expect(issuer.transaction(tx=>tx.query(sql))).rejects.toThrow(/permission denied/);
+    for (const other of [db,writer])
+      expect(await syncReviewLogin(other,pins,login)).toEqual({status:"unconfirmed"});
+    await owner.query("grant select(digest) on poggle.review_sessions to authn");
+    try {
+      expect(await syncReviewLogin(issuer,pins,login)).toEqual({status:"unconfirmed"});
+      expect(await sessions()).toEqual([]);
+    } finally {
+      await owner.query("revoke select(digest) on poggle.review_sessions from authn");
+    }
+    expect(await syncReviewLogin(issuer,pins,login)).toMatchObject({status:"issued"});
+  });
+
+  it.each(["issue","logout"] as const)("serializes %s against the opposite event under real contention",async first=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent(), logout={action:"logout",loginId:login.loginId};
+    const client=new Client({...local,user:"authn"});
+    await client.connect();
+    try {
+      await client.query("begin");
+      const pid=(await client.query("select pg_backend_pid() pid")).rows[0].pid;
+      // Hold the first transaction open. Do not expose any precommit secret.
+      const held:Database={transaction:run=>run({query:async <T>(sql:string,values?:unknown[])=>({
+        rows:(await client.query(sql,values)).rows as T[],
+      })})};
+      const earlier=await syncReviewLogin(held,pins,first==="issue"?login:logout);
+      expect(earlier.status).toBe(first==="issue"?"issued":"closed");
+      const later=syncReviewLogin(issuer,pins,first==="issue"?logout:login);
+      await vi.waitFor(async()=>{
+        const blocked=await observer.query(`select 1 from pg_stat_activity where usename='authn'
+          and query like 'SELECT poggle.sync_review_login%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+        expect(blocked.rowCount).toBe(1);
+      },{interval:10,timeout:2500});
+      await client.query("commit");
+      expect(await later).toEqual({status:first==="issue"?"closed":"consumed"});
+      expect(await sessions()).toEqual(first==="issue"?[expect.objectContaining({revoked_at:expect.any(Date)})]:[]);
+      expect(await syncReviewLogin(issuer,pins,login)).toEqual({status:"consumed"});
+    } finally {
+      await client.query("rollback");
+      await client.end();
+    }
+  });
+
+  it("recovers from lost commit replies without reissuing or disclosing a secret",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const login=loginEvent(), logout={action:"logout",loginId:login.loginId};
+    const uncertain:Database={transaction:async run=>{
+      await issuer.transaction(run);
+      throw Error("Connection dropped after commit");
+    }};
+    expect(await syncReviewLogin(uncertain,pins,login)).toEqual({status:"unconfirmed"});
+    expect(await syncReviewLogin(issuer,pins,login)).toEqual({status:"consumed"});
+    expect(await syncReviewLogin(uncertain,pins,logout)).toEqual({status:"unconfirmed"});
+    expect(await syncReviewLogin(issuer,pins,logout)).toEqual({status:"closed"});
+    expect(await sessions()).toEqual([expect.objectContaining({revoked_at:expect.any(Date)})]);
   });
 
   async function issue(secret:string, org:string, tenant=workspace, lifetime=300) {
@@ -513,6 +696,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         expect(JSON.stringify([view,first])).not.toContain(verifier.digest);
         const sessionRace=change==="logout" || change==="logout rollback";
         const expiring=change==="expiry";
+        let activeLogin:string|undefined;
         let sessionId=await issue(session.secret,pins.organization,workspace,expiring?2:300);
         const review = ()=>recordReview(db,session,input,localReview);
         if (change==="logout") {
@@ -574,8 +758,14 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             expect(await review()).toBe("unconfirmed");
             expect((await (await verify()).json()).data).toEqual(first);
             expect((await (await verify(true)).json()).result.structuredContent).toEqual(first);
-            session.secret=randomBytes(32).toString("base64url");
-            sessionId=await issue(session.secret,pins.organization);
+            const scope={workspace,organization:"org",installation:"pilot"};
+            await bindIssuer(scope);
+            const login=loginEvent();
+            const issued=await syncReviewLogin(issuer,scope,login);
+            if (issued.status!=="issued") throw Error("Login recovery failed: "+issued.status);
+            session.secret=issued.secret;
+            sessionId=issued.sessionId;
+            activeLogin=login.loginId;
           }
           if (change==="removal") {
             expect(await review()).toBe("unconfirmed");
@@ -609,7 +799,26 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           const replacement=randomBytes(32).toString("base64url");
           await issue(replacement,pins.organization);
           expect(await recordReview(db,{...session,secret:replacement},input,localReview)).toBe("conflict");
-          await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+          if (activeLogin) {
+            const scope={workspace,organization:"org",installation:"pilot"};
+            const logout={action:"logout",loginId:activeLogin};
+            // A failed sync is not a revocation. The independent operator
+            // stop must hold review while logout is retried and confirmed.
+            await owner.query("revoke poggle_session_issuer from authn");
+            try {
+              expect(await syncReviewLogin(issuer,scope,logout)).toEqual({status:"unconfirmed"});
+              await stop(true);
+              expect(await review()).toBe("emergency_stop");
+              const active=await observer.query("select revoked_at from poggle.review_sessions where session_id=$1",[sessionId]);
+              expect(active.rows).toEqual([{revoked_at:null}]);
+            } finally {
+              await owner.query("grant poggle_session_issuer to authn");
+            }
+            expect(await syncReviewLogin(issuer,scope,logout)).toEqual({status:"closed"});
+            await stop(false);
+          } else {
+            await owner.query("update poggle.review_sessions set revoked_at=now() where session_id=$1",[sessionId]);
+          }
           expect(await review()).toBe("unconfirmed");
           expect(await count()).toBe(1);
         }
