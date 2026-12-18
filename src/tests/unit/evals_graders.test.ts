@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gradeDeterministic, MAX_GRADED_TEXT, parseGrader, type Grader } from "@/lib/evals/graders";
+import { compileJsRegex } from "@/lib/evals/js_regex";
 import { fakeModelGrader, guardedModelGrader, unconfiguredModelGrader } from "@/lib/evals/model_grader";
 
 function grade(grader: unknown, output: unknown, expected?: unknown) {
@@ -68,8 +69,8 @@ describe("deterministic graders", () => {
     expect(grade({ kind: "regex", pattern: "^[\\s,]+$" }, ",\u3000,")).toBe("pass");
     expect(grade({ kind: "regex", pattern: "^[^\\s]+$" }, "a\u00a0b")).toBe("fail");
     expect(grade({ kind: "regex", pattern: "^\\\\s$" }, "\\s")).toBe("pass");
-    // No RE2 spelling keeps RegExp's meaning here, so the pattern is refused.
-    expect(parseGrader({ kind: "regex", pattern: "[\\S]" })).toMatchObject({ ok: false });
+    expect(grade({ kind: "regex", pattern: "^[\\S,]+$" }, "a,b")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[\\S,]+$" }, "a\u00a0b")).toBe("fail");
   });
 
   it("regex lines end where RegExp's do", () => {
@@ -90,6 +91,38 @@ describe("deterministic graders", () => {
     expect(grade({ kind: "regex", pattern: "^\\uD83D\\uDE00$" }, "\u{1F600}")).toBe("pass");
     expect(grade({ kind: "regex", pattern: "^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$" }, "\u{1F600}")).toBe("pass");
     expect(grade({ kind: "regex", pattern: "^caf\\u00e9 \\w+$" }, "caf\u00e9 ok")).toBe("pass");
+  });
+
+  it("regex answers as RegExp does, across flags", () => {
+    // RegExp is the reference here; these patterns cannot stall it.
+    const patterns = ["^ok$", "^\\s*ok\\s*$", "a.b", "^.{2}$", "[^\\s]+", "^[\\S,]+$", "\\bk\\b", "^[a-z]+$", "^[\\u2100-\\u2200]$", "[^k]", "^[@-\\uFFFF]+$", "\\uD83D\\uDE00", "ß", "^ᾀ$", "a{,2}", "[]", "[^]", "[\\d-x]", "^[^\\n]+$", "\\p{L}+"];
+    const texts = ["ok", "ok\r\n", " ok\u00a0", "a\rb", "x\u2028y", "\u{1F600}", "\u212A", "k", "\u017F", "S", "ẞ", "ß", "ᾈ", "Θ", "ϴ", "a{,2}", "-", "\r\n", "a,b"];
+    const diffs: string[] = [];
+    for (const pattern of patterns) {
+      for (const flags of ["", "i", "m", "s", "u", "iu", "im", "imsu"]) {
+        let reference: RegExp;
+        try {
+          reference = new RegExp(pattern, flags);
+        } catch {
+          continue;
+        }
+        const matcher = compileJsRegex(pattern, flags);
+        if (!matcher) {
+          diffs.push(`/${pattern}/${flags} refused`);
+          continue;
+        }
+        for (const text of texts) {
+          const got = matcher(text);
+          if (got !== null && got !== reference.test(text)) diffs.push(`/${pattern}/${flags} on ${JSON.stringify(text)}`);
+        }
+      }
+    }
+    expect(diffs).toEqual([]);
+  });
+
+  it("regex says so when a pattern tells line ends apart and the output mixes them", () => {
+    expect(grade({ kind: "regex", pattern: "^ok$\\r\\n^next$", flags: "m" }, "ok\r\nnext")).toBe("neutral");
+    expect(grade({ kind: "regex", pattern: "^ok$\\n^next$", flags: "m" }, "ok\nnext")).toBe("pass");
   });
 
   it("regex runs in linear time, so a catastrophic pattern cannot stall a run", () => {
