@@ -10,7 +10,7 @@ separate trust boundaries. Do not enable this with customer data.
 
 Follow the [evaluation writer procedure](prisma-postgres.md#evaluation-writer) before accepting submissions. Review access alone cannot publish suites or submit decisions.
 
-Migrations through 0012 are required before this runtime or dispatcher starts. Leave
+Migrations through 0013 are required before this runtime or dispatcher starts. Leave
 the reader grant off by default. For a disposable test, create a separate
 NOLOGIN group named poggle_authority_reader and apply prisma/grant_authority.sql
 as the migration owner. Only the isolated service login may inherit this
@@ -97,7 +97,7 @@ alerts before enabling a real upstream source.
 
 ## Reviewer sessions
 
-Migration 0012 precedes publisher, dispatcher, runtime and issuer startup.
+Migration 0013 precedes publisher, dispatcher, runtime and issuer startup.
 Stop older writers first. Refresh prisma/grant_review.sql for the isolated
 review server. Existing audit rows keep their original session references,
 including null for historical rows. Existing 0008 and 0009 sessions have
@@ -132,8 +132,8 @@ audit row. A session alone cannot authorize review. The service and database bot
 
 ### Restricted writer upgrade
 
-Hold reviews, drain old transactions and migrate through 0012 with the migration
-owner. It removes the old table insert grant. Apply prisma/grant_review.sql
+Hold reviews, drain old transactions and migrate through 0013 with the migration
+owner. Migration 0011 removes the old table insert grant. Apply prisma/grant_review.sql
 before starting the new writer. Check effective rights on the login, including
 column privileges and inherited roles. The login must have no INSERT on
 eval_reviews. Only the dedicated writer group gets stage_review execution.
@@ -149,7 +149,18 @@ compatible local authority before writing. The function expects a trusted
 publisher, immutable decisions and a trusted service to verify signatures,
 expiry and audit hashes. It cannot independently validate the JWT or prove
 human intent. The service still checks eligibility again before commit.
-A compromised runtime can also insert decision rows. Keep public access off.
+Migration 0013 requires a matching review proof from a separate verifier.
+The evaluator retains responsibility for accurate grading. Keep public access off.
+
+### Isolated review proof
+
+Use the setup and recovery procedure under Transactional review history in
+[Prisma Postgres](prisma-postgres.md). The attester observes the operator
+command independently of the writer. Both services must agree on the exact
+session, source revision, facts, pins and signed decision. Never expose
+attestReview as a generic signing service. Only recordReview may finalize.
+If the proof is missing, stale or mismatched, keep the operation held.
+Retrieve the existing audit first. A proof by itself is never a review.
 
 On unconfirmed, hold the action and inspect the session, stop generation,
 authority revision and existing audit record. Recover with fresh proof and

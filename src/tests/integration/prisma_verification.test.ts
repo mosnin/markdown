@@ -1,6 +1,6 @@
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {dispatcherDatabase,dispatchCloudflareNotices} from "@/server/prisma-postgres/cloudflare-notices";
-import {inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
+import {attestReview,inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
 import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
 import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -68,6 +68,9 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0010_session_freshness/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0011_review_writer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0012_evaluation_writer/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0013_review_proof/migration.sql","utf8"));
+  await engine.exec("create role poggle_review_attester; create role witness in role poggle_review_attester");
+  await engine.exec(readFileSync("prisma/grant_attester.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec("create role poggle_evaluation_writer; create role evaluator_login in role poggle_runtime,poggle_evaluation_writer");
   await engine.exec(readFileSync("prisma/grant_evaluation.sql","utf8"));
@@ -343,10 +346,11 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
      {...grant,id:"human",holder:"reviewAlias",parent:null,clientId:"web",scopes:["evals:review"]},
     ],
    };
-   const writer:Database={transaction:async run=>engine.transaction(async(tx:any)=>{
-     await tx.exec("set local role reviewer_login");
+   const asRole=(role:"reviewer_login"|"witness"):Database=>({transaction:async run=>engine.transaction(async(tx:any)=>{
+     await tx.exec("set local role "+role);
      return run({query:async <T>(sql:string,params?:unknown[])=>tx.query(sql,params) as Promise<{rows:T[]}>});
-   })};
+   })});
+   const writer=asRole("reviewer_login");
    await engine.query(`insert into poggle.review_sessions
      (workspace_id,digest,organization,installation,principal,client_id,grant_id,expires_at)
      values($1,$2,$3,'pilot','reviewer','web','human',now()+interval '5 minutes')`,
@@ -396,6 +400,12 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    }})};
    expect(await recordReview(writer,reviewer,input,substituted)).toBe("unconfirmed");
    expect(await recordReview(db,reviewer,input,source)).toBe("unconfirmed");
+   expect(await countReviews()).toBe(0);
+   const witness=asRole("witness");
+   expect(await recordReview(writer,reviewer,input,source)).toBe("unconfirmed");
+   expect(await attestReview(writer,reviewer,input,source)).toBe("unconfirmed");
+   expect(await attestReview(witness,reviewer,input,source)).toBe("attested");
+   expect(await recordReview(writer,reviewer,{...input,action:"reject"},source)).toBe("unconfirmed");
    expect(await countReviews()).toBe(0);
    let staged=false;
    const revoked:ReviewSource={read:async(sql,workspace,runId,phase)=>{

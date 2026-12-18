@@ -31,7 +31,7 @@ export type ReviewFacts = Omit<ReviewState,"submitter"|"reviewer"|"now"|"suiteDi
   submitterTokenDigest:string;
 };
 
-type Stored = {submission_origin:unknown; run_id:string; result:unknown; suite_id:string; reviewed:boolean};
+type Stored = {result_sha:string; submission_origin:unknown; run_id:string; result:unknown; suite_id:string; reviewed:boolean};
 type Current = {organization:string; digest:string; observed_at:number};
 
 function key(value:unknown) {
@@ -125,20 +125,22 @@ export async function inspectReview(
 }
 
 async function assessReview(
-  sql:SqlSession, binding:ReviewerIdentity, sessionExpiry:number, action:"approve"|"reject", readFacts:ReadFacts,
+  sql:SqlSession, binding:ReviewerIdentity, sessionExpiry:number, action:"approve"|"reject",
+  readFacts:(sql:SqlSession,workspace:string,runId:string,proof:VerifiedResult)=>Promise<ReviewFacts>,
   phase:"inspect"|"prepare"|"final"="inspect",
 ) {
   const { workspace, operation, actor, client_id, organization } = binding.pins;
   const saved = await sql.query<Stored>(
-    `SELECT run_id,result,suite_id,submission_origin, EXISTS (
+    `SELECT run_id,result,suite_id,submission_origin,
+       encode(sha256(convert_to(result::text,'UTF8')),'hex') AS result_sha, EXISTS (
        SELECT 1 FROM poggle.eval_reviews r WHERE r.workspace_id=d.workspace_id AND r.run_id=d.run_id
      ) AS reviewed FROM poggle.eval_decisions d
      WHERE workspace_id=$1 AND operation=$2 AND actor=$3 AND client_id=$4`,
     [workspace,operation,actor,client_id]);
   if (saved.rows.length !== 1) return "unconfirmed";
   const row = saved.rows[0];
-  return reviewEligibility(row.result,binding,action,async()=>{
-    const facts = await readFacts(sql,workspace,row.run_id);
+  return reviewEligibility(row.result,binding,action,async window=>{
+    const facts = await readFacts(sql,workspace,row.run_id,{...window,resultSha:row.result_sha});
     if (facts.workspace !== workspace || facts.organization !== organization ||
         facts.installation !== binding.installation || facts.runId !== row.run_id ||
         facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
@@ -196,6 +198,64 @@ export type ReviewSource = {
     Promise<{revision:string; facts:ReviewFacts}>;
 };
 
+type VerifiedResult = {issuedAt:number; expiresAt:number; resultSha:string};
+
+function reviewDigest(binding:ReviewerIdentity, sessionId:string, revision:string, facts:ReviewFacts,
+  input:z.infer<typeof reviewInput>, proof:VerifiedResult) {
+  return evaluationHash({version:3,binding,sessionId,revision:key(revision),facts,input,proof});
+}
+
+// Invoke on an isolated service with its own trusted pins, source and login.
+// The caller supplies only reviewInput. Never accept a writer supplied digest,
+// signed decision, timestamp or proposed authority document as proof.
+export async function attestReview(
+  db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource,
+) {
+  const parsed = reviewInput.safeParse(raw);
+  if (!parsed.success) return "invalid_request";
+  const input = parsed.data;
+  const {secret,...identity} = session;
+  const binding = {...identity,pins:{...identity.pins}};
+  const {workspace} = binding.pins;
+  try {
+    return await scoped(db,workspace,async sql=>{
+      // This direct connection has a different privilege set from runtime.
+      const role = await sql.query<{safe:boolean}>(`SELECT NOT rolsuper AND NOT rolbypassrls
+        AND NOT rolcreaterole AND NOT has_schema_privilege(current_user,'poggle','CREATE')
+        AND pg_has_role(current_user,'poggle_review_attester','USAGE')
+        AND NOT EXISTS (SELECT 1 FROM pg_roles g
+          WHERE g.rolname IN ('poggle_runtime','poggle_review_writer','poggle_evaluation_writer',
+            'poggle_session_issuer','poggle_authority_publisher')
+          AND pg_has_role(current_user,g.oid,'MEMBER'))
+        AND NOT has_function_privilege(current_user,
+          'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
+        AND NOT has_any_column_privilege(current_user,'poggle.review_proofs','UPDATE,SELECT')
+        AND NOT has_table_privilege(current_user,'poggle.review_proofs','DELETE,TRUNCATE,TRIGGER')
+        AS safe FROM pg_roles WHERE rolname=current_user`);
+      if (role.rows[0]?.safe!==true) throw Error("Attester unavailable");
+      const live = await confirmSession(sql,binding,secret,false);
+      const args:unknown[] = [];
+      const status = await assessReview(sql,binding,live.expiresAt,input.action,async (tx,w,runId,proof)=>{
+        const {revision,facts} = await source.read(tx,w,runId,"prepare");
+        args.push(w,runId,reviewDigest(binding,live.sessionId,revision,facts,input,proof),
+          revision,input.request_id,live.sessionId,binding.reviewerId,binding.clientId,
+          binding.grantId,binding.installation,input.action,input.reason,proof.resultSha,
+          proof.issuedAt,proof.expiresAt);
+        return facts;
+      },"prepare");
+      if (status !== "eligible") return status;
+      await sql.query(`INSERT INTO poggle.review_proofs
+        (workspace_id,run_id,authority_digest,authority_revision,request_id,session_id,reviewer,
+         client_id,grant_id,installation,action,reason_sha,result_sha,issued_at,expires_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,sha256(convert_to($12,'UTF8')),decode($13,'hex'),$14,$15)
+        ON CONFLICT DO NOTHING`,args);
+      return "attested";
+    });
+  } catch {
+    return "unconfirmed";
+  }
+}
+
 export async function recordReview(
   db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource,
 ) {
@@ -210,14 +270,14 @@ export async function recordReview(
       const live = await confirmSession(sql,binding,secret,false);
       const audit = { runId:"", revision:"", digest:"" };
       const check = (phase:"prepare"|"final") =>
-        assessReview(sql,binding,live.expiresAt,action,async (tx,w,runId)=>{
+        assessReview(sql,binding,live.expiresAt,action,async (tx,w,runId,proof)=>{
           const {revision,facts} = await source.read(tx,w,runId,phase);
           if (phase === "final") {
             const current = await confirmSession(tx,binding,secret,true);
             if (current.sessionId !== live.sessionId || current.expiresAt !== live.expiresAt)
               throw Error("Session changed");
           }
-          const digest = evaluationHash({version:2,binding,sessionId:live.sessionId,revision:key(revision),facts});
+          const digest = reviewDigest(binding,live.sessionId,revision,facts,parsed.data,proof);
           if (phase === "prepare") Object.assign(audit,{runId,revision,digest});
           else if (runId !== audit.runId || digest !== audit.digest) throw Error("Authority changed");
           return facts;
