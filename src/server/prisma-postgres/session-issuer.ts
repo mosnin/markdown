@@ -4,9 +4,10 @@ import type { Database } from "./db";
 import { reviewSessionDigest } from "./review-session";
 
 const id = z.string().min(1).max(256);
-const pinsSchema = z.strictObject({workspace:z.uuid(),organization:id,installation:id});
+export const pinsSchema = z.strictObject({workspace:z.uuid(),organization:id,installation:id});
 const observation=z.strictObject({loginId:z.uuid(),reviewerId:id,clientId:id,grantId:id,
   observedAt:z.int().positive(),expiresAt:z.int().positive()});
+export const loginBinding = observation.omit({observedAt:true,expiresAt:true});
 const eventSchema = z.discriminatedUnion("action",[
   z.strictObject({action:z.literal("logout"),loginId:z.uuid()}),
   observation.extend({action:z.literal("issue")}),

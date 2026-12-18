@@ -1,3 +1,4 @@
+import {checkReviewLogin,type ReviewChallenge} from "@/server/prisma-postgres/review-source";
 import {syncReviewLogin} from "@/server/prisma-postgres/session-issuer";
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
@@ -6,7 +7,7 @@ import {Evaluations} from "@/server/prisma-postgres/evaluations";
 import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import { execFileSync, spawnSync } from "node:child_process";
-import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -427,6 +428,173 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       [w,reviewSessionDigest(secret),lock]);
     return r.rows[0].value;
   }
+
+  // Independent synthetic provider. Sign the wire tuple without importing
+  // the verifier's serializer or sharing any private key with the adapter.
+  function sourceFixture(scope: Parameters<typeof syncReviewLogin>[1]) {
+    const {privateKey,publicKey}=generateKeyPairSync("ed25519");
+    const login={loginId:randomUUID(),reviewerId:"human",clientId:"web",grantId:"review"};
+    const proof=(c:ReviewChallenge, state:"active"|"closed"="active",
+      observedAt=Math.floor(Date.now()/1000), expiresAt:number|null=state==="active"?observedAt+600:null)=>{
+      const body=["poggle.review.source.v1",c.nonce,c.action,c.workspace,c.organization,c.installation,
+        c.loginId,c.reviewerId,c.clientId,c.grantId,state,observedAt,expiresAt];
+      const signature=sign(null,Buffer.from(JSON.stringify(body)),privateKey).toString("base64url");
+      return {state,observedAt,expiresAt,signature};
+    };
+    const issue={scope,login,action:"issue" as const};
+    const confirm={...issue,action:"confirm" as const};
+    const active=async(c:ReviewChallenge)=>proof(c);
+    const open=async()=>{
+      const result=await checkReviewLogin(issuer,issue,publicKey,active);
+      if(result.status!=="issued") throw Error("Missing authenticated session");
+      return result;
+    };
+    return {proof,issue,confirm,active,open,publicKey};
+  }
+
+  it("signed source issues once, confirms without secrets and closes on authenticated logout",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const first=await f.open();
+    const refreshed=await checkReviewLogin(issuer,f.confirm,f.publicKey,f.active);
+    expect(refreshed).toEqual({status:"confirmed",freshUntil:expect.any(Number)});
+    expect(await lookupLogin(pins.workspace,first.secret)).toMatchObject({sessionId:first.sessionId});
+    expect(await checkReviewLogin(issuer,f.confirm,f.publicKey,async c=>f.proof(c,"closed")))
+      .toEqual({status:"closed",reason:"revoked"});
+    expect(await lookupLogin(pins.workspace,first.secret)).toBeNull();
+    expect(await checkReviewLogin(issuer,f.issue,f.publicKey,f.active)).toEqual({status:"closed",reason:"issuer"});
+  });
+
+  it("signed source rejects the identical affirmative response on a second challenge",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const first=await f.open();
+    let cached:unknown;
+    const replay=async(c:ReviewChallenge)=>cached??=f.proof(c);
+    expect(await checkReviewLogin(issuer,f.confirm,f.publicKey,replay)).toMatchObject({status:"confirmed"});
+    expect(await checkReviewLogin(issuer,f.confirm,f.publicKey,replay)).toEqual({status:"closed",reason:"proof"});
+    expect(await lookupLogin(pins.workspace,first.secret,true)).toBeNull();
+  });
+
+  it("signed source binds every target field and closes only the pinned login on mismatch",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const healthy=await sourceFixture(pins).open();
+    for(const mismatch of [{workspace:randomUUID()},{organization:"other"},{installation:"other"},
+      {loginId:randomUUID()},{reviewerId:"alias"},{clientId:"mobile"},{grantId:"other"},{action:"confirm" as const}]) {
+      const f=sourceFixture(pins);
+      expect(await checkReviewLogin(issuer,f.issue,f.publicKey,async c=>f.proof({...c,...mismatch})))
+        .toEqual({status:"closed",reason:"proof"});
+      expect(await checkReviewLogin(issuer,f.issue,f.publicKey,f.active)).toEqual({status:"closed",reason:"issuer"});
+    }
+    expect(await sessions()).toHaveLength(1);
+    expect(await lookupLogin(pins.workspace,healthy.secret,true)).toMatchObject({sessionId:healthy.sessionId});
+  });
+
+  it("signed source rejects unexpected signers, altered fields and malformed envelopes",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const other=sourceFixture(pins);
+    for(const edit of ["key","tamper","shape","encoding","algorithm"]) {
+      const f=sourceFixture(pins);
+      const key=edit==="algorithm"?generateKeyPairSync("ed448").publicKey:f.publicKey;
+      const result=await checkReviewLogin(issuer,f.issue,key,async c=>{
+        if(edit==="key") return other.proof(c);
+        const reply=f.proof(c);
+        if(edit==="tamper") return {...reply,expiresAt:reply.observedAt+100};
+        if(edit==="encoding") return {...reply,signature:reply.signature+"=="};
+        return {...reply,extra:true};
+      });
+      expect(result).toEqual({status:"closed",reason:edit==="algorithm"?"configuration":"proof"});
+    }
+    expect(await sessions()).toHaveLength(0);
+  });
+
+  it("signed source holds past and future source clocks and elapsed upstream deadlines",async()=>{
+    const {pins,sessions}=await identityFixture();
+    for(const offset of [-1,10,0]) {
+      const f=sourceFixture(pins);
+      const t=Math.floor(Date.now()/1000);
+      expect(await checkReviewLogin(issuer,f.issue,f.publicKey,async c=>f.proof(c,"active",t+offset,offset?t+60:t)))
+        .toEqual({status:"closed",reason:offset?"clock":"expired"});
+    }
+    expect(await sessions()).toHaveLength(0);
+  });
+
+  it("signed source closes on timeout, ignores a late response and requires a new login",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const first=await f.open();
+    let aborted=false;
+    let late!:()=>void;
+    const result=await checkReviewLogin(issuer,f.confirm,f.publicKey,(c,signal)=>new Promise(resolve=>{
+      signal.addEventListener("abort",()=>{aborted=true});
+      late=()=>resolve(f.proof(c));
+    }));
+    expect(aborted).toBe(true);
+    expect(result).toEqual({status:"closed",reason:"unavailable"});
+    late();
+    expect(await lookupLogin(pins.workspace,first.secret)).toBeNull();
+    expect(await checkReviewLogin(issuer,f.confirm,f.publicKey,f.active)).toEqual({status:"closed",reason:"issuer"});
+    await sourceFixture(pins).open();
+  });
+
+  it("signed source cannot revive a login closed during an in flight provider request",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const first=await f.open();
+    let deliver!:()=>void;
+    const pending=checkReviewLogin(issuer,f.confirm,f.publicKey,c=>new Promise(resolve=>{
+      const valid=f.proof(c);
+      deliver=()=>resolve(valid);
+    }));
+    const revoked=await checkReviewLogin(issuer,f.confirm,f.publicKey,async c=>f.proof(c,"closed"));
+    deliver();
+    expect(revoked).toEqual({status:"closed",reason:"revoked"});
+    expect(await pending).toEqual({status:"closed",reason:"issuer"});
+    expect(await lookupLogin(pins.workspace,first.secret)).toBeNull();
+  });
+
+  it("signed source refuses untrusted target fields before calling the provider or database",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const transaction=vi.fn(), probe=vi.fn();
+    const malformed={...f.issue,login:{...f.issue.login,observedAt:1}};
+    expect(await checkReviewLogin({transaction},malformed,f.publicKey,probe))
+      .toEqual({status:"stop_required",reason:"configuration"});
+    expect(transaction).not.toHaveBeenCalled();
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  it("signed source reconciles lost issue replies through durable logout",async()=>{
+    const {pins,sessions}=await identityFixture();
+    const f=sourceFixture(pins);
+    let lost=true;
+    const uncertain:Database={async transaction(run){
+      const reply=await issuer.transaction(run);
+      if(lost){lost=false;throw Error("lost commit reply")}
+      return reply;
+    }};
+    expect(await checkReviewLogin(uncertain,f.issue,f.publicKey,f.active)).toEqual({status:"closed",reason:"issuer"});
+    expect(await sessions()).toMatchObject([{revoked_at:expect.any(Date)}]);
+    expect(await checkReviewLogin(issuer,f.issue,f.publicKey,f.active)).toEqual({status:"closed",reason:"issuer"});
+  });
+
+  it("signed source escalates unconfirmed closure and recovers without clearing an operator stop",async()=>{
+    const {pins}=await identityFixture();
+    const f=sourceFixture(pins);
+    const first=await f.open();
+    const offline=async()=>{throw Error(first.secret)};
+    const down:Database={async transaction(){throw Error("database unavailable")}};
+    expect(await checkReviewLogin(down,f.confirm,f.publicKey,offline))
+      .toEqual({status:"stop_required",reason:"unavailable"});
+    await owner.query("update poggle.authority_stops set stopped=true where workspace_id=$1",[pins.workspace]);
+    expect(await checkReviewLogin(issuer,f.confirm,f.publicKey,offline)).toEqual({status:"closed",reason:"unavailable"});
+    expect(await lookupLogin(pins.workspace,first.secret)).toBeNull();
+    const next=sourceFixture(pins);
+    expect(await checkReviewLogin(issuer,next.issue,next.publicKey,next.active))
+      .toEqual({status:"closed",reason:"issuer"});
+    expect((await owner.query("select stopped from poggle.authority_stops where workspace_id=$1",[pins.workspace]))
+      .rows).toEqual([{stopped:true}]);
+  });
 
   it("renews only one exact login without extending its hard deadline or issuing another secret",async()=>{
     const {pins}=await identityFixture();
@@ -914,11 +1082,23 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             await bindIssuer(scope);
             const login=loginEvent();
             if (change==="logout") login.observedAt-=11;
-            const issued=await syncReviewLogin(issuer,scope,login);
+            if (change==="freshness") {
+              const source=sourceFixture(scope);
+              session.secret=(await source.open()).secret;
+              expect(await checkReviewLogin(issuer,source.confirm,source.publicKey,async c=>source.proof(c,"closed")))
+                .toEqual({status:"closed",reason:"revoked"});
+              expect(await review()).toBe("unconfirmed");
+              expect(await count()).toBe(0);
+              expect((await (await verify()).json()).data).toEqual(first);
+              expect((await (await verify(true)).json()).result.structuredContent).toEqual(first);
+            }
+            const issued=change==="freshness"
+              ? await sourceFixture(scope).open()
+              : await syncReviewLogin(issuer,scope,login);
             if (issued.status!=="issued") throw Error("Login recovery failed: "+issued.status);
             session.secret=issued.secret;
             sessionId=issued.sessionId;
-            activeLogin=login.loginId;
+            if (sessionRace) activeLogin=login.loginId;
           }
           if (change==="removal") {
             expect(await review()).toBe("unconfirmed");

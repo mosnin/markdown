@@ -184,6 +184,69 @@ evidence before retry. A different session cannot replay an existing review.
 An earlier signed decision can still be recovered through HTTP and MCP
 under its own credentials. That recovery conveys no review authority.
 
+## Authenticated reviewer source pilot
+
+In a trusted service, use checkReviewLogin in review-source.ts for one
+issuance or confirmation. The synthetic provider is in the signed source
+cases in prisma_contention.test.ts. No network transport is installed.
+The identity service must already have authenticated the human. Supply a
+dedicated issuer database, a trusted target, an independently pinned Ed25519
+public KeyObject per installation and an asynchronous probe. Pin the key at
+configuration time. Never choose it from the reply or accept a browser
+supplied probe or logout target. Keep the raw syncReviewLogin interface
+internal. A holder of the database credential can bypass this adapter.
+
+The target contains scope (workspace, organization, installation), login
+(loginId, reviewerId, clientId, grantId) and action (issue or confirm).
+Each call sends these flat fields plus a random 32 byte nonce encoded
+as unpadded base64url. The provider must check the exact current binding
+after receiving the challenge. Sign the UTF8 bytes of the following
+compact JSON array using Ed25519 and JavaScript JSON.stringify semantics.
+
+```text
+["poggle.review.source.v1",nonce,action,workspace,organization,installation,loginId,reviewerId,clientId,grantId,state,observedAt,expiresAt]
+```
+
+Reply with only state, observedAt, expiresAt and signature. Use canonical
+unpadded base64url for the signature. An active observation uses state
+"active" and a future expiry. A definitive logout uses "closed" and null
+expiry. Times are integer Unix seconds. Observe between request and response
+inclusive at second precision. The service refuses either direction of
+skew outside this interval. The database independently enforces its clock
+and the original deadlines. No signing key or login secret goes to the
+other party. Never log these messages.
+
+Serialize checks per login. The pilot allows two seconds per provider call
+within a five second polling interval. This excludes database work. The
+probe must yield, respect AbortSignal and bound its input before decoding.
+No connection is reserved during a probe. The service ignores a late
+reply. Continuous outage can force repeated authentication. Do not retry
+a failed issue under the same login or overlap probes to increase throughput.
+
+| Result | Required action |
+| --- | --- |
+| issued or confirmed | Apply the session rules above. Check independent review eligibility at use. |
+| closed | Discard the credential. Reauthenticate with a new login ID after reconciliation. |
+| stop_required | Closure is uncertain. Engage the independent stop immediately, verify the trusted target, retry logout on that ID and reconcile before resuming. |
+
+Reasons identify what triggered the hold. For proof or configuration,
+check the pinned key, signed tuple and service binding. For unavailable
+or clock, inspect source availability and clock offsets. For issuer,
+check database grants, deadlines and any prior use of the ID. For revoked
+or expired, confirm upstream state. A failed proof can close only the
+target chosen by the service. This deliberate availability cost prevents
+silent continuation on uncertain identity. A stop_required reply does
+not itself set a stop. If the process dies before logout, the prior
+observation can still be usable until its original freshness cutoff.
+
+For qualification run the signed source cases plus the finalization
+freshness case against disposable PostgreSQL. Any accepted replay, review
+after closure or change to a historical receipt blocks rollout. To withdraw
+this pilot stop checks, hold reviews, close outstanding login IDs and
+reconcile before reverting. Do not fall back to unsigned provider input.
+Keep public review disabled pending an audited service integration,
+independent stop handling, managed role checks and measured clock behavior.
+
 ## Recovery
 
 Inject localSubmission into the isolated verification server. A missing or
