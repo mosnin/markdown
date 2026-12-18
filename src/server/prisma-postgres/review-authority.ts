@@ -39,7 +39,7 @@ function key(value:unknown) {
   return value;
 }
 
-function directory(facts:ReviewFacts) {
+export function directory(facts:Pick<ReviewFacts,"workspace"|"organization"|"installation"|"principals"|"grants"|"submittedBy"|"contributors">) {
   const people = new Map<string,Principal>();
   const grants = new Map<string,Delegation>();
   const { organization, workspace, installation } = facts;

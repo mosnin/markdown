@@ -29,10 +29,11 @@ export class UnsafeRuntimePrivileges extends Error {}
 const runtimeCheck = `
   WITH protected_tables(name) AS (
     VALUES ('workspaces'),('api_tokens'),('record_entries'),('assurance_events'),
-           ('eval_revisions'),('eval_decisions'),('eval_reviews')
+           ('eval_revisions'),('eval_decisions'),('eval_reviews'),('authority_versions'),('authority_heads'),('authority_stops'),('authority_stop_history')
   )
   SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
     AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
+    AND NOT has_function_privilege('poggle_runtime','poggle.local_authority(uuid,boolean)','EXECUTE')
     AND (SELECT count(*)=(SELECT count(*) FROM protected_tables) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
          WHERE n.nspname='poggle' AND c.relkind IN ('r','p')
            AND c.relname IN (SELECT name FROM protected_tables))
@@ -47,6 +48,8 @@ const runtimeCheck = `
           OR (c.relname='eval_reviews' AND (
             has_any_column_privilege('poggle_runtime',c.oid,'INSERT')
             OR has_column_privilege('poggle_runtime',c.oid,'reason','SELECT')))
+          OR (c.relname IN ('authority_versions','authority_heads','authority_stops','authority_stop_history')
+              AND has_any_column_privilege(current_user,c.oid,'INSERT,SELECT'))
           OR (c.relname IN ('workspaces','api_tokens')
               AND has_any_column_privilege(current_user,c.oid,'INSERT'))
         ))

@@ -1,3 +1,6 @@
+import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
+import {Evaluations} from "@/server/prisma-postgres/evaluations";
+import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
@@ -54,13 +57,14 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     observer = new Client({ ...local, user: "postgres" });
     await owner.connect();
     await observer.connect();
-    await owner.query("create role migrator; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
+    await owner.query("create role migrator; create role poggle_authority_reader; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
     await owner.query("alter role runner password '" + local.password + "'");
     await owner.query("grant create on database postgres to migrator; set role migrator");
-    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin"])
+    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority"])
       await owner.query(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
+    await owner.query(readFileSync("prisma/grant_authority.sql","utf8"));
     await owner.query("reset role");
     await owner.query("insert into poggle.workspaces values ($1,'org',true)", [workspace]);
     db = new PgDatabase("postgresql://fixture:fixture@db.prisma.io/postgres?sslmode=require");
@@ -81,6 +85,8 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     ["update(title)", "record_entries"], ["delete", "assurance_events"],
     ["insert", "eval_reviews"], ["select(reason)", "eval_reviews"],
     ["update(reason)", "eval_reviews"], ["delete", "eval_reviews"],
+    ["select(document)", "authority_versions"], ["update(revision)", "authority_heads"],
+    ["insert", "authority_versions"], ["update(stopped)", "authority_stops"],
     ["update(submission_origin)", "eval_decisions"], ["update(result)", "eval_decisions"], ["truncate", "eval_revisions"],
   ])("refuses inherited %s on %s before application work", async (grant, table) => {
     const access = grant + " on poggle." + table;
@@ -94,6 +100,188 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     }
     expect(await db.transaction(work)).toBe(true);
   });
+
+  it("refuses a shared runtime grant to the authority reader",async()=>{
+    await owner.query("grant poggle_authority_reader to poggle_runtime");
+    try {
+      await expect(db.transaction(async()=>true)).rejects.toThrow("unsafe privileges");
+    } finally {
+      await owner.query("revoke poggle_authority_reader from poggle_runtime");
+    }
+  });
+
+  it("keeps authority history immutable and fails closed on absent or foreign scope",async()=>{
+    const other = randomUUID();
+    await owner.query("insert into poggle.workspaces values ($1,'other',false)",[other]);
+    await owner.query("insert into poggle.authority_versions values ($1,1,'{}'),($1,2,'{}')",[other]);
+    await owner.query("insert into poggle.authority_heads values ($1,2)",[other]);
+    const read = () => db.transaction(async sql=>{
+      await sql.query("select set_config('poggle.workspace_id',$1,true)",[other]);
+      return sql.query("select poggle.local_authority($1,true)",[other]);
+    });
+    await expect(read()).rejects.toThrow("permission denied");
+    await owner.query("grant poggle_authority_reader to runner");
+    try {
+      await expect(read()).rejects.toThrow("query returned no rows");
+      await owner.query("begin");
+      await owner.query("set local role migrator");
+      await owner.query("select set_config('poggle.workspace_id',$1,true)",[other]);
+      await owner.query("insert into poggle.authority_stops(workspace_id) values ($1)",[other]);
+      await owner.query("commit");
+      expect((await read()).rows[0]).toMatchObject({local_authority:{revision:"2/1",stopped:true}});
+      await db.transaction(async sql=>{
+        await sql.query("select set_config('poggle.workspace_id',$1,true)",[workspace]);
+        expect((await sql.query("select poggle.local_authority($1,true) as data",[other])).rows).toEqual([{data:null}]);
+      });
+      await expect(owner.query("update poggle.authority_heads set revision=1 where workspace_id=$1",[other]))
+        .rejects.toThrow("must increase");
+      await expect(owner.query("update poggle.authority_versions set document='{}' where workspace_id=$1",[other]))
+        .rejects.toThrow("Immutable");
+      await expect(owner.query("delete from poggle.authority_stop_history where workspace_id=$1",[other]))
+        .rejects.toThrow("Immutable");
+      await expect(owner.query("delete from poggle.authority_stops where workspace_id=$1",[other]))
+        .rejects.toThrow("Immutable");
+    } finally {
+      await owner.query("rollback");
+      await owner.query("revoke poggle_authority_reader from runner");
+    }
+  });
+
+  it.each(["revocation","stop","stop cycle","rollback"] as const)(
+    "locks local identity and independent stop at review finalization: %s",async change=>{
+      const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
+      const publisher = await key("evals:publish");
+      const verifier = await key("evals:verify");
+      const suite = await new Evaluations(db,publisher.digest,"org").publish(actor,{
+        slug:"local-"+randomUUID(),name:"Local",expected_revision:0,cases:[{key:"build",expected:"ok"}],
+      });
+      const args = {operation:randomUUID(),suite:suite.slug,suite_digest:suite.suite_digest,
+        subject_revision:"c".repeat(64),urn:"urn:admetos:operate:task:example",output:"ok",require_receipt:true};
+      const keys = generateKeyPairSync("ed25519");
+      const pins = {publicKey:keys.publicKey.export({type:"spki",format:"pem"}).toString(),
+        kid:"local",iss:"poggle",aud:"fixture",environment:"test",workspace,organization:"org",
+        actor:actor.userId,client_id:actor.clientId,operation:args.operation,subject:args.urn,
+        subject_revision:args.subject_revision,suite_digest:args.suite_digest};
+      const expiresAt = Math.floor(Date.now()/1000)+300;
+      const grant = {revoked:false,notBefore:1,expiresAt,parent:null,clientId:"fixture",scopes:["evals:verify"]};
+      const document = {
+        version:1,workspace,organization:"org",installation:"pilot",validUntil:expiresAt,
+        principals:["writer","parent","human","author"].map(id=>({
+          id,kind:id==="writer"?"agent":"human",aliases:[],status:"active",
+        })),
+        grants:[
+          {...grant,id:"submit",holder:"writer",parent:"root"},
+          {...grant,id:"root",holder:"parent"},
+          {...grant,id:"review",holder:"human",clientId:"web",scopes:["evals:review"]},
+        ],
+        operations:[{operation:args.operation,subject:args.urn,subjectRevision:args.subject_revision,
+          suiteDigest:args.suite_digest,submitterTokenDigest:verifier.digest,submitterGrant:"submit",
+          contributorsComplete:true,contributors:[{principal:"author",ancestors:[],lineageComplete:true}],
+          superseded:false,stage:"pending"}],
+      };
+      const publish = async (doc:unknown) => {
+        const result = await owner.query(`INSERT INTO poggle.authority_versions
+          SELECT $1,coalesce(max(revision),0)+1,$2 FROM poggle.authority_versions
+          WHERE workspace_id=$1 RETURNING revision`,[workspace,JSON.stringify(doc)]);
+        await owner.query(`INSERT INTO poggle.authority_heads VALUES ($1,$2)
+          ON CONFLICT(workspace_id) DO UPDATE SET revision=excluded.revision`,[workspace,result.rows[0].revision]);
+      };
+      const stop = (on:boolean)=>owner.query(`INSERT INTO poggle.authority_stops(workspace_id,stopped)
+        VALUES ($1,$2) ON CONFLICT(workspace_id) DO UPDATE SET stopped=excluded.stopped`,[workspace,on]);
+      const session = {pins,installation:"pilot",reviewerId:"human",clientId:"web",grantId:"review"};
+      const input = {request_id:randomUUID(),action:change==="stop"?"reject":"approve",reason:"Checked"};
+      const server = verificationServer(db,localSubmission);
+      await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+      try {
+        const address = server.address();
+        if (!address || typeof address==="string") throw Error("Missing port");
+        const verify = (mcp=false)=>fetch("http://127.0.0.1:"+address.port+"/api/"+(mcp?"mcp":"v1/verify"),{
+          method:"POST",headers:{authorization:verifier.authorization,"x-poggle-workspace":workspace},
+          body:JSON.stringify(mcp?{id:1,jsonrpc:"2.0",method:"tools/call",params:{name:"verify",arguments:args}}:args),
+          signal:AbortSignal.timeout(6000),
+        });
+        vi.stubEnv("POGGLE_RECEIPT_PRIVATE_KEY",keys.privateKey.export({type:"pkcs8",format:"pem"}).toString());
+        vi.stubEnv("POGGLE_RECEIPT_KID",pins.kid);
+        vi.stubEnv("POGGLE_RECEIPT_ISSUER",pins.iss);
+        vi.stubEnv("POGGLE_RECEIPT_AUDIENCE",pins.aud);
+        vi.stubEnv("POGGLE_RECEIPT_ENVIRONMENT",pins.environment);
+        await owner.query("select set_config('poggle.workspace_id',$1,false)",[workspace]);
+        await owner.query("grant poggle_authority_reader,poggle_review_writer to runner");
+        await stop(false);
+        const invalid = structuredClone(document);
+        switch (change) {
+          case "revocation": invalid.grants[1].revoked=true;break;
+          case "stop": invalid.operations[0].contributorsComplete=false;break;
+          case "stop cycle": invalid.operations.push(invalid.operations[0]);break;
+          case "rollback": invalid.principals[3].status="erased";break;
+        }
+        await publish(invalid);
+        expect((await verify()).status).toBe(503);
+        expect((await (await verify(true)).json()).error).toEqual({code:-32603,message:"Verification unconfirmed"});
+        expect((await observer.query("select 1 from poggle.eval_decisions where operation=$1",[args.operation])).rowCount).toBe(0);
+        await publish(document);
+        const first = (await (await verify(true)).json()).result.structuredContent;
+        expect((await verifyReceipt(first,pins)).decision.verdict).toBe("pass");
+        expect((await (await verify()).json()).data).toEqual(first);
+        const saved = await observer.query("select submission_origin from poggle.eval_decisions where operation=$1",[args.operation]);
+        expect(saved.rows[0].submission_origin.history).toMatchObject({submittedBy:["writer","parent"],contributors:[["author"]]});
+        const view = await new EvaluationReview(db,workspace).overview();
+        expect(view.runs.some(r=>r.id===first.run_id)).toBe(true);
+        expect(JSON.stringify([view,first])).not.toContain(verifier.digest);
+        const review = ()=>recordReview(db,session,input,localReview);
+        await owner.query("begin");
+        const pid = (await owner.query("select pg_backend_pid() pid")).rows[0].pid;
+        if (change==="revocation" || change==="rollback") {
+          const revoked = structuredClone(document);
+          revoked.grants[2].revoked=true;
+          await publish(revoked);
+        } else {
+          await stop(true);
+          if (change==="stop cycle") await stop(false);
+        }
+        const pending = review();
+        try {
+          await vi.waitFor(async()=>{
+            const blocked=await observer.query(`select 1 from pg_stat_activity where usename='runner'
+              and query like 'SELECT poggle.local_authority%' and $1=any(pg_blocking_pids(pid))`,[pid]);
+            expect(blocked.rowCount).toBe(1);
+          },{interval:10,timeout:2500});
+        } finally {
+          await owner.query(change==="rollback"?"rollback":"commit");
+        }
+        const count = async()=> (await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount;
+        if (change==="rollback") {
+          expect(await pending).toBe("recorded");
+        } else {
+          expect(await pending).toBe("unconfirmed");
+          expect(await count()).toBe(0);
+          if (change==="revocation") {
+            expect(await review()).toBe("ineligible");
+            await publish(document);
+          }
+          if (change==="stop") {
+            expect(await review()).toBe("emergency_stop");
+            await stop(false);
+          }
+          expect(await review()).toBe("recorded");
+        }
+        expect(await review()).toBe("replayed");
+        expect(await count()).toBe(1);
+        const audit = await observer.query(`select h.stopped,v.document from poggle.eval_reviews r
+          join poggle.authority_versions v on v.workspace_id=r.workspace_id
+            and v.revision=split_part(r.authority_revision,'/',1)::bigint
+          join poggle.authority_stop_history h on h.workspace_id=r.workspace_id
+            and h.generation=split_part(r.authority_revision,'/',2)::bigint
+          where r.run_id=$1`,[first.run_id]);
+        expect(audit.rows).toEqual([{stopped:false,document}]);
+      } finally {
+        vi.unstubAllEnvs();
+        server.closeAllConnections();
+        server.close();
+        await owner.query("rollback");
+        await owner.query("revoke poggle_authority_reader,poggle_review_writer from runner");
+      }
+    },15000);
 
   async function key(scope: string) {
     const secret = randomBytes(32).toString("base64url");
