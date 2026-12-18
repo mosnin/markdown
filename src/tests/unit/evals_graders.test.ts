@@ -72,6 +72,26 @@ describe("deterministic graders", () => {
     expect(parseGrader({ kind: "regex", pattern: "[\\S]" })).toMatchObject({ ok: false });
   });
 
+  it("regex lines end where RegExp's do", () => {
+    expect(grade({ kind: "regex", pattern: "^ok$", flags: "m" }, "ok\r\nnext")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^next$", flags: "m" }, "ok\rnext")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^b$", flags: "m" }, "a\u2028b")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^ok$" }, "ok\r\n")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "a.b" }, "a\rb")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "a.b", flags: "s" }, "a\rb")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[.$^]+$" }, ".$^")).toBe("pass");
+  });
+
+  it("regex counts UTF-16 code units without u, as RegExp does", () => {
+    expect(grade({ kind: "regex", pattern: "^.{2}$" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^.$" }, "\u{1F600}")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "^.$", flags: "u" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^\u{1F600}$" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^\\uD83D\\uDE00$" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]$" }, "\u{1F600}")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^caf\\u00e9 \\w+$" }, "caf\u00e9 ok")).toBe("pass");
+  });
+
   it("regex runs in linear time, so a catastrophic pattern cannot stall a run", () => {
     // A backtracking engine takes about eight seconds on 28 characters here,
     // and doubles with each one more; the graded text may hold 20,000.

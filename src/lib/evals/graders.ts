@@ -99,49 +99,88 @@ export function parseGrader(
  * text. Patterns are written by whoever authors a suite, so the backtracking
  * engine behind RegExp would let one pattern stall a run for as long as it
  * likes. RE2 has no backreferences or lookaround; a pattern that needs them
- * does not compile. `u` needs no flag: RE2 always matches code points. The
- * pattern is JavaScript syntax, so its escapes RE2 spells differently (`\u0041`,
- * `\u{1F600}`, `\cJ`) are translated first; the translation adds no backtracking.
+ * does not compile. The pattern is JavaScript syntax and keeps RegExp's
+ * meaning: `jsToRe2` spells out what RE2 reads differently, and the escapes
+ * RE2 spells differently (`\u0041`, `\u{1F600}`, `\cJ`) are translated
+ * after it. Neither step adds backtracking.
  */
-function compilePattern(pattern: string, flags = ""): RE2JS | null {
+function compilePattern(pattern: string, flags = ""): ((text: string) => boolean) | null {
   let f = 0;
   if (flags.includes("i")) f |= RE2JS.CASE_INSENSITIVE;
   if (flags.includes("m")) f |= RE2JS.MULTILINE;
   if (flags.includes("s")) f |= RE2JS.DOTALL;
-  const js = withJsWhitespace(pattern);
+  const unicode = flags.includes("u");
+  const js = jsToRe2(pattern, { multiline: flags.includes("m"), dotAll: flags.includes("s"), unicode });
   if (js === null) return null;
+  let re: RE2JS;
   try {
-    return RE2JS.compile(RE2JS.translateRegExp(js), f);
+    re = RE2JS.compile(RE2JS.translateRegExp(js), f);
   } catch {
     return null;
   }
+  return (text) => re.test(unicode ? text : codeUnits(text));
 }
 
-/** What JavaScript's `\s` matches, as class members in JavaScript syntax. RE2's `\s` is ASCII only. */
+/** What JavaScript's `\s` matches, as class members. RE2's `\s` is ASCII only. */
 const JS_WHITESPACE = "\\t\\n\\u000b\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+/** The line terminators RegExp knows. RE2 knows only `\n`. */
+const JS_LINE_END = "\\n\\r\\u2028\\u2029";
 
 /**
- * The pattern with `\s` and `\S` spelled out, so a grader matches the same
- * whitespace it did under RegExp. `\S` inside a character class has no RE2
- * spelling, so that pattern is refused (null) rather than graded differently.
+ * Without `u`, RegExp reads a pattern and its text as UTF-16 code units: an
+ * emoji is two characters to `.`. RE2 reads code points, so each surrogate
+ * code unit, in the pattern and in the text alike, stands in as one code
+ * point of its own in a private use plane (U+F0000 to U+F07FF). The mapping
+ * is one to one and keeps surrogate ranges contiguous.
  */
-function withJsWhitespace(pattern: string): string | null {
+function codeUnits(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    out += c >= 0xd800 && c <= 0xdfff ? String.fromCodePoint(0xf0000 + (c - 0xd800)) : text[i];
+  }
+  return out;
+}
+
+/**
+ * The pattern with what RE2 reads differently from RegExp spelled out:
+ * `\s` and `\S` match RegExp's whitespace; `.` (without `s`) stops at every
+ * RegExp line terminator; with `m`, `^` and `$` also meet a line at `\r`,
+ * U+2028 and U+2029, taking that terminator into the match, which a grader
+ * that only asks whether there is a match cannot see; without `u`, surrogate
+ * code units are mapped as `codeUnits` maps the text. `\S` inside a
+ * character class has no RE2 spelling, so that pattern is refused (null)
+ * rather than graded differently.
+ */
+function jsToRe2(pattern: string, opts: { multiline: boolean; dotAll: boolean; unicode: boolean }): string | null {
+  const src = opts.unicode ? pattern : codeUnits(pattern);
   let out = "";
   let inClass = false;
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i];
-    if (c === "\\" && i + 1 < pattern.length) {
-      const next = pattern[++i];
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\" && i + 1 < src.length) {
+      const next = src[++i];
       if (next === "s") out += inClass ? JS_WHITESPACE : `[${JS_WHITESPACE}]`;
       else if (next === "S") {
         if (inClass) return null;
         out += `[^${JS_WHITESPACE}]`;
+      } else if (next === "u" && !opts.unicode && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 1, i + 5))) {
+        const unit = parseInt(src.slice(i + 1, i + 5), 16);
+        out += unit >= 0xd800 && unit <= 0xdfff ? codeUnits(String.fromCharCode(unit)) : `\\u${src.slice(i + 1, i + 5)}`;
+        i += 4;
       } else out += c + next;
       continue;
     }
-    if (c === "[" && !inClass) inClass = true;
-    else if (c === "]" && inClass) inClass = false;
-    out += c;
+    if (inClass) {
+      if (c === "]") inClass = false;
+      out += c;
+      continue;
+    }
+    if (c === "[") inClass = true;
+    if (c === "." && !opts.dotAll) out += `[^${JS_LINE_END}]`;
+    else if (c === "^" && opts.multiline) out += `(?:^|[${JS_LINE_END}])`;
+    else if (c === "$" && opts.multiline) out += `(?:$|[${JS_LINE_END}])`;
+    else out += c;
   }
   return out;
 }
@@ -229,9 +268,9 @@ export function gradeDeterministic(grader: Grader, output: unknown): Grading {
         : { result: "fail", detail: `does not contain "${short(grader.expected)}"` };
     }
     case "regex": {
-      const re = compilePattern(grader.pattern, grader.flags);
-      if (!re) return { result: "neutral", detail: "the pattern does not compile" };
-      return re.test(outputText(output).slice(0, MAX_GRADED_TEXT))
+      const matches = compilePattern(grader.pattern, grader.flags);
+      if (!matches) return { result: "neutral", detail: "the pattern does not compile" };
+      return matches(outputText(output).slice(0, MAX_GRADED_TEXT))
         ? { result: "pass", detail: `matches /${short(grader.pattern)}/` }
         : { result: "fail", detail: `does not match /${short(grader.pattern)}/` };
     }
