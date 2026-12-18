@@ -34,6 +34,7 @@ const runtimeCheck = `
   SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
     AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
     AND NOT has_function_privilege('poggle_runtime','poggle.local_authority(uuid,boolean)','EXECUTE')
+    AND NOT has_function_privilege(current_user,'poggle.publish_authority(uuid,bigint,bigint,jsonb)','EXECUTE')
     AND (SELECT count(*)=(SELECT count(*) FROM protected_tables) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
          WHERE n.nspname='poggle' AND c.relkind IN ('r','p')
            AND c.relname IN (SELECT name FROM protected_tables))

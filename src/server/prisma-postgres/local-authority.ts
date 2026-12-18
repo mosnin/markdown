@@ -14,22 +14,25 @@ const snapshot = z.strictObject({
   document:z.strictObject({
     version:z.literal(1), workspace:z.uuid(), organization:id, installation:id,
     validUntil:z.int().positive(),
+    observedAt:z.int().positive().optional(),
     principals:z.array(z.strictObject({
       id, aliases:z.array(id).max(64), kind:z.enum(["agent","human"]),
       status:z.enum(["active","suspended","erased"]),
-    })).min(1).max(2048),
+    })).max(2048),
     grants:z.array(z.strictObject({
       id, holder:id, clientId:id, parent:id.nullable(), revoked:z.boolean(),
       notBefore:z.int().nonnegative(), expiresAt:z.int().positive(), scopes:z.array(id).max(64),
-    })).min(1).max(4096),
+    })).max(4096),
     operations:z.array(z.strictObject({
       operation:z.uuid(), subject:id, subjectRevision:digest, suiteDigest:digest,
       submitterTokenDigest:digest, submitterGrant:id,
       contributorsComplete:z.literal(true), contributors:z.array(lineage).max(256),
       superseded:z.boolean(), stage:z.enum(["pending","closed"]),
-    })).min(1).max(1024),
+    })).max(1024),
   }),
 });
+
+export const authorityDocument = snapshot.shape.document;
 
 function requireFact(ok:unknown):asserts ok {
   if (!ok) throw Error("Local authority unavailable");

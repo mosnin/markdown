@@ -21,6 +21,7 @@ export function dispatcherDatabase(db:Database):Database {
         AND NOT has_any_column_privilege(current_user,'poggle.eval_decisions','SELECT')
         AND NOT has_any_column_privilege(current_user,'poggle.eval_reviews','SELECT')
         AND NOT has_function_privilege(current_user,'poggle.local_authority(uuid,boolean)','EXECUTE')
+        AND NOT has_function_privilege(current_user,'poggle.publish_authority(uuid,bigint,bigint,jsonb)','EXECUTE')
         AND NOT has_any_column_privilege(current_user,'poggle.authority_versions','SELECT')
         AND NOT has_any_column_privilege(current_user,'poggle.authority_heads','SELECT')
         AND NOT has_any_column_privilege(current_user,'poggle.authority_stops','SELECT')

@@ -61,6 +61,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0004_evaluation_reviews/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0005_submission_origin/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0006_local_authority/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0007_authority_publisher/migration.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
   await engine.exec(readFileSync("prisma/grant_runtime.sql","utf8"));
   await engine.exec(readFileSync("prisma/grant_review.sql","utf8"));
@@ -508,6 +509,9 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec("grant execute on function poggle.local_authority(uuid,boolean) to poggle_dispatcher");
   await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
   await engine.exec("revoke execute on function poggle.local_authority(uuid,boolean) from poggle_dispatcher");
+  await engine.exec("grant execute on function poggle.publish_authority(uuid,bigint,bigint,jsonb) to poggle_dispatcher");
+  await expect(queueStore.claimNotices(id)).rejects.toThrow("Unsafe queue role");
+  await engine.exec("revoke execute on function poggle.publish_authority(uuid,bigint,bigint,jsonb) from poggle_dispatcher");
   expect(await queueStore.claimNotices(id,1,60,"previous")).toEqual([]);
   const [row]=await queueStore.claimNotices(id,1,60,"pilot");
   expect(row.organization).toBe("pilot");

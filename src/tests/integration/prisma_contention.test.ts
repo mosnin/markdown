@@ -1,8 +1,9 @@
+import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
 import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
 import {Evaluations} from "@/server/prisma-postgres/evaluations";
 import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -22,16 +23,16 @@ const local = vi.hoisted(() => ({ host: "127.0.0.1", database: "postgres", port:
 vi.mock("pg", async importOriginal => {
   const pg = await importOriginal<typeof import("pg")>();
   return { ...pg, Pool: class extends pg.Pool {
-    constructor() {
+    constructor(options:{connectionString:string}) {
       if (!local.port) throw Error("Missing disposable PostgreSQL port");
-      super({ ...local, user: "runner", statement_timeout: 5000 });
+      super({ ...local, user: new URL(options.connectionString).username==="syncer"?"syncer":"runner", statement_timeout: 5000 });
     }
   }};
 });
 
 const bin = process.env.POGGLE_PG_BIN;
 describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
-  let db: PgDatabase, owner: Client, observer: Client;
+  let db: PgDatabase, writer: PgDatabase, syncer: Client, owner: Client, observer: Client;
   let started = false, root = "";
   const workspace = randomUUID();
   const control = (...args: string[]) => execFileSync(join(bin!, "pg_ctl"),
@@ -57,21 +58,26 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     observer = new Client({ ...local, user: "postgres" });
     await owner.connect();
     await observer.connect();
-    await owner.query("create role migrator; create role poggle_authority_reader; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
+    await owner.query("create role migrator; create role poggle_authority_publisher; create role syncer login in role poggle_authority_publisher; create role poggle_authority_reader; create role poggle_review_writer; create role poggle_runtime; create role runner login in role poggle_runtime");
+    await owner.query("alter role syncer password '" + local.password + "'");
     await owner.query("alter role runner password '" + local.password + "'");
     await owner.query("grant create on database postgres to migrator; set role migrator");
-    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority"])
+    for (const name of ["0001_verification", "0002_evaluations", "0003_evaluation_authority", "0004_evaluation_reviews", "0005_submission_origin", "0006_local_authority", "0007_authority_publisher"])
       await owner.query(readFileSync("prisma/migrations/" + name + "/migration.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_runtime.sql", "utf8"));
     await owner.query(readFileSync("prisma/grant_review.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_authority.sql","utf8"));
+    await owner.query(readFileSync("prisma/grant_publisher.sql","utf8"));
     await owner.query("reset role");
+    syncer=new Client({...local,user:"syncer"});
+    await syncer.connect();
+    writer=new PgDatabase("postgresql://syncer:fixture@db.prisma.io/postgres?sslmode=require",true);
     await owner.query("insert into poggle.workspaces values ($1,'org',true)", [workspace]);
     db = new PgDatabase("postgresql://fixture:fixture@db.prisma.io/postgres?sslmode=require");
   }, 40000);
   afterAll(async () => {
     try {
-      await Promise.all([db?.close(), owner?.end(), observer?.end()]);
+      await Promise.all([syncer?.end(), writer?.close(), db?.close(), owner?.end(), observer?.end()]);
     } finally {
       if (started) control("-m", "immediate", "stop");
       if (root) rmSync(root, { recursive: true, force: true });
@@ -147,7 +153,184 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     }
   });
 
-  it.each(["revocation","stop","stop cycle","rollback"] as const)(
+  function updateFor(id:string) {
+    const now=Math.floor(Date.now()/1000);
+    const pins={workspace:id,organization:"org",installation:"isolated"};
+    const document={
+      ...pins,version:1,observedAt:now,validUntil:now+120,
+      principals:[{id:"writer",kind:"agent",aliases:["local"],status:"active"}],
+      grants:[{id:"submit",holder:"writer",clientId:"fixture",revoked:true,parent:null,
+        notBefore:1,expiresAt:now+500,scopes:["evals:verify"]}],
+      operations:[{operation:randomUUID(),subject:"task",subjectRevision:"a".repeat(64),
+        suiteDigest:"b".repeat(64),submitterGrant:"submit",submitterTokenDigest:"c".repeat(64),
+        contributorsComplete:true,contributors:[],superseded:false,stage:"pending"}],
+    };
+    return {pins,input:{expected:"1",revision:"2",document}};
+  }
+
+  async function provision() {
+    const id=randomUUID(), source=updateFor(id);
+    await owner.query("select set_config('poggle.workspace_id',$1,false)",[id]);
+    await owner.query("insert into poggle.workspaces values($1,'org',false)",[id]);
+    const first=structuredClone(source.input.document);
+    first.grants[0].revoked=false;
+    await owner.query("insert into poggle.authority_versions values($1,1,$2)",[id,JSON.stringify(first)]);
+    await owner.query("insert into poggle.authority_heads values($1,1)",[id]);
+    await owner.query("insert into poggle.authority_stops(workspace_id) values($1)",[id]);
+    const state=async()=> (await observer.query(`select h.revision,s.stopped,s.generation,
+      v.document #>> '{grants,0,revoked}' as revoked,
+      (select count(*)::int from poggle.authority_versions where workspace_id=$1) as versions
+      from poggle.authority_heads h join poggle.authority_versions v using(workspace_id,revision)
+      join poggle.authority_stops s using(workspace_id) where h.workspace_id=$1`,[id])).rows[0];
+    return {...source,state};
+  }
+
+  it("reports distinct publish, replay and conflict outcomes through the operator command",async()=>{
+    const {pins,input,state}=await provision();
+    const preload=join(root,"local-pool.cjs");
+    // The child cannot use the parent Vitest mock. Route the Pool to the
+    // disposable PostgreSQL process and keep credentials out of stdout.
+    writeFileSync(preload,`
+      const pg=require("node:module").createRequire(process.cwd()+"/package.json")("pg");
+      pg.Pool=class extends pg.Pool {
+        constructor() {super({...JSON.parse(process.env.PILOT_LOCAL),user:"syncer"})}
+      };
+    `);
+    const run=(data:unknown)=>spawnSync(process.execPath,[
+      "--require",preload,"--import","tsx","scripts/prisma-authority.ts","--publish",
+    ],{encoding:"utf8",input:JSON.stringify(data),timeout:8000,env:{
+      PATH:process.env.PATH,PILOT_LOCAL:JSON.stringify(local),
+      POGGLE_AUTHORITY_DIRECT_URL:"postgresql://syncer:fixture@db.prisma.io/postgres?sslmode=require",
+      POGGLE_AUTHORITY_WORKSPACE:pins.workspace,POGGLE_AUTHORITY_INSTALLATION:pins.installation,
+      POGGLE_AUTHORITY_ORGANIZATION:pins.organization,
+    }});
+    expect(run(input)).toMatchObject({status:0,stdout:'{"outcome":"published"}\n',stderr:""});
+    expect(run(input)).toMatchObject({status:2,stdout:'{"outcome":"replayed"}\n',stderr:""});
+    input.document.grants[0].revoked=false;
+    expect(run(input)).toMatchObject({status:1,stdout:'{"outcome":"conflict"}\n',stderr:""});
+    expect(await state()).toMatchObject({versions:2,revoked:"true"});
+  },30000);
+
+  it("keeps publication separate from runtime, stop control and directory reads",async()=>{
+    const {pins,input,state}=await provision();
+    expect(await publishAuthority(db,pins,input)).toBe("unconfirmed");
+    for (const sql of ["select * from poggle.authority_versions","update poggle.authority_stops set stopped=false",
+      "update poggle.authority_heads set revision=2","select * from poggle.api_tokens",
+      "select poggle.local_authority(null,true)"])
+      await expect(writer.transaction(tx=>tx.query(sql))).rejects.toThrow(/permission denied/);
+    await owner.query("grant poggle_authority_publisher to runner");
+    try {
+      await expect(db.transaction(async()=>true)).rejects.toThrow("unsafe privileges");
+    } finally {
+      await owner.query("revoke poggle_authority_publisher from runner");
+    }
+    expect(await state()).toMatchObject({revision:"1",versions:1});
+  });
+
+  it.each(["syncer","poggle_authority_publisher"])("refuses privilege drift on %s and recovers on the same pool",async role=>{
+    const {pins,input,state}=await provision();
+    await owner.query("grant update(stopped) on poggle.authority_stops to "+role);
+    try {
+      expect(await publishAuthority(writer,pins,input)).toBe("unconfirmed");
+      expect(await state()).toMatchObject({versions:1});
+    } finally {
+      await owner.query("revoke update(stopped) on poggle.authority_stops from "+role);
+    }
+    expect(await publishAuthority(writer,pins,input)).toBe("published");
+  });
+
+  it("rolls back both the version and head after a transaction failure",async()=>{
+    const {pins,input,state}=await provision();
+    const broken:Database={transaction:run=>writer.transaction(async tx=>{
+      expect(await run(tx)).toBe("published");
+      throw Error("simulated failure before commit");
+    })};
+    expect(await publishAuthority(broken,pins,input)).toBe("unconfirmed");
+    expect(await state()).toMatchObject({revision:"1",versions:1,revoked:"false"});
+    expect(await publishAuthority(writer,pins,input)).toBe("published");
+  });
+
+  it("confirms a lost commit without resurrecting a superseded grant or clearing a stop",async()=>{
+    const {pins,input,state}=await provision();
+    const lost:Database={transaction:async run=>{await writer.transaction(run);throw Error("reply lost")}};
+    const original=structuredClone(input);
+    original.document.grants[0].revoked=false;
+    expect(await publishAuthority(lost,pins,original)).toBe("unconfirmed");
+    expect(await publishAuthority(writer,pins,original)).toBe("replayed");
+    expect(await publishAuthority(writer,pins,input)).toBe("conflict");
+    const revision="9007199254740993";
+    expect(await publishAuthority(writer,pins,{...input,expected:"2",revision})).toBe("published");
+    expect(await publishAuthority(writer,pins,original)).toBe("replayed");
+    expect(await publishAuthority(writer,pins,{...original,expected:"2",revision:"9007199254740994"})).toBe("conflict");
+    expect(await state()).toEqual({revision,stopped:true,generation:"1",versions:3,revoked:"true"});
+  });
+
+  it("serializes two successors of one head with no orphan version",async()=>{
+    const {pins,input,state}=await provision();
+    const results=await Promise.all(["2","3"].map(revision=>publishAuthority(writer,pins,{...input,revision})));
+    expect(results.sort()).toEqual(["conflict","published"]);
+    expect(await state()).toMatchObject({versions:2,revoked:"true"});
+  });
+
+  it("refuses stale, future, overlong and regressing observation times",async()=>{
+    const {pins,input,state}=await provision();
+    const now=input.document.observedAt;
+    for (const [observedAt,validUntil] of [[now-70,now+30],[now+60,now+120],[now,now+301],[now-1,now+120],[now,now]]) {
+      expect(await publishAuthority(writer,pins,{...input,document:{...input.document,observedAt,validUntil}})).toBe("stale");
+    }
+    expect(await state()).toMatchObject({versions:1});
+  });
+
+  it("checks the database clock again after waiting behind a locked head",async()=>{
+    const {pins,input,state}=await provision();
+    const id=pins.workspace;
+    await owner.query("begin");
+    const pid=(await owner.query("select pg_backend_pid() pid")).rows[0].pid;
+    await owner.query("select * from poggle.authority_heads where workspace_id=$1 for update",[id]);
+    input.document.validUntil=Math.floor(Date.now()/1000)+2;
+    const pending=publishAuthority(writer,pins,input);
+    try {
+      await vi.waitFor(async()=>{
+        const blocked=await observer.query("select 1 from pg_stat_activity where usename='syncer' and $1=any(pg_blocking_pids(pid))",[pid]);
+        expect(blocked.rowCount).toBe(1);
+      },{interval:10,timeout:1200});
+      await observer.query("select pg_sleep(greatest(0,$1-extract(epoch from clock_timestamp())))",[input.document.validUntil]);
+    } finally {await owner.query("rollback")}
+    expect(await pending).toBe("stale");
+    expect(await state()).toMatchObject({versions:1});
+  },10000);
+
+  it("rejects foreign bindings even when the caller supplies matching incorrect pins",async()=>{
+    const {pins,input,state}=await provision();
+    for (const patch of [{workspace:randomUUID()},{organization:"other"},{installation:"other"}]) {
+      const foreign={...input,document:{...input.document,...patch}};
+      expect(await publishAuthority(writer,pins,foreign)).toBe("unbound");
+      expect(await publishAuthority(writer,{...pins,...patch},foreign)).toBe("unbound");
+    }
+    const result=await writer.transaction(async tx=>{
+      await tx.query("select set_config('poggle.workspace_id',$1,true)",[randomUUID()]);
+      return tx.query("select poggle.publish_authority($1,1,2,$2) outcome",[pins.workspace,JSON.stringify(input.document)]);
+    });
+    expect(result.rows).toEqual([{outcome:"invalid"}]);
+    expect(await state()).toMatchObject({versions:1});
+  });
+
+  it("rejects malformed identity graphs, duplicate operations and imprecise revisions before SQL",async()=>{
+    const {pins,input}=updateFor(randomUUID());
+    const d=input.document, g=d.grants[0], p=d.principals[0];
+    const transaction=vi.fn(async()=>{throw Error("unexpected transaction")});
+    for (const patch of [{observedAt:undefined},{grants:[g,g]},{grants:[{...g,parent:g.id}]},
+      {grants:[{...g,holder:"local"}]},{principals:[p,{...p,id:"other"}]},
+      {operations:[...d.operations,{...d.operations[0],operation:d.operations[0].operation.toUpperCase()}]},
+      {operations:[{...d.operations[0],contributorsComplete:false}]},{stopped:false}]) {
+      expect(await publishAuthority({transaction},pins,{...input,document:{...d,...patch}})).toBe("invalid");
+    }
+    for (const revision of ["0","1","02","9223372036854775808","not-a-revision",2])
+      expect(await publishAuthority({transaction},pins,{...input,revision})).toBe("invalid");
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(["revocation","removal","stop","stop cycle","rollback"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -165,7 +348,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       const expiresAt = Math.floor(Date.now()/1000)+300;
       const grant = {revoked:false,notBefore:1,expiresAt,parent:null,clientId:"fixture",scopes:["evals:verify"]};
       const document = {
-        version:1,workspace,organization:"org",installation:"pilot",validUntil:expiresAt,
+        version:1,workspace,organization:"org",installation:"pilot",validUntil:expiresAt,observedAt:expiresAt-300,
         principals:["writer","parent","human","author"].map(id=>({
           id,kind:id==="writer"?"agent":"human",aliases:[],status:"active",
         })),
@@ -210,6 +393,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         await stop(false);
         const invalid = structuredClone(document);
         switch (change) {
+          case "removal": invalid.operations=[];break;
           case "revocation": invalid.grants[1].revoked=true;break;
           case "stop": invalid.operations[0].contributorsComplete=false;break;
           case "stop cycle": invalid.operations.push(invalid.operations[0]);break;
@@ -219,7 +403,10 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         expect((await verify()).status).toBe(503);
         expect((await (await verify(true)).json()).error).toEqual({code:-32603,message:"Verification unconfirmed"});
         expect((await observer.query("select 1 from poggle.eval_decisions where operation=$1",[args.operation])).rowCount).toBe(0);
-        await publish(document);
+        const current=(await observer.query("select revision from poggle.authority_heads where workspace_id=$1",[workspace])).rows[0].revision;
+        expect(await publishAuthority(writer,{workspace,organization:"org",installation:"pilot"},{
+          expected:current,revision:String(Number(current)+1),document,
+        })).toBe("published");
         const first = (await (await verify(true)).json()).result.structuredContent;
         expect((await verifyReceipt(first,pins)).decision.verdict).toBe("pass");
         expect((await (await verify()).json()).data).toEqual(first);
@@ -229,12 +416,24 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         expect(view.runs.some(r=>r.id===first.run_id)).toBe(true);
         expect(JSON.stringify([view,first])).not.toContain(verifier.digest);
         const review = ()=>recordReview(db,session,input,localReview);
-        await owner.query("begin");
-        const pid = (await owner.query("select pg_backend_pid() pid")).rows[0].pid;
-        if (change==="revocation" || change==="rollback") {
+        const blocker=change==="stop" || change==="stop cycle"?owner:syncer;
+        await blocker.query("begin");
+        const pid = (await blocker.query("select pg_backend_pid() pid")).rows[0].pid;
+        if (change==="revocation" || change==="removal" || change==="rollback") {
           const revoked = structuredClone(document);
-          revoked.grants[2].revoked=true;
-          await publish(revoked);
+          if (change==="removal") {
+            revoked.principals=[];
+            revoked.grants=[];
+            revoked.operations=[];
+          } else revoked.grants[2].revoked=true;
+          // Exercise the actual publisher inside an open transaction. Hold
+          // its head lock until the reviewer demonstrably waits on this PID.
+          const held:Database={transaction:run=>run({
+            query:async (sql,params)=>({rows:(await blocker.query(sql,params)).rows}),
+          })};
+          expect(await publishAuthority(held,{workspace,organization:"org",installation:"pilot"},{
+            expected:String(Number(current)+1),revision:String(Number(current)+2),document:revoked,
+          })).toBe("published");
         } else {
           await stop(true);
           if (change==="stop cycle") await stop(false);
@@ -247,7 +446,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             expect(blocked.rowCount).toBe(1);
           },{interval:10,timeout:2500});
         } finally {
-          await owner.query(change==="rollback"?"rollback":"commit");
+          await blocker.query(change==="rollback"?"rollback":"commit");
         }
         const count = async()=> (await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount;
         if (change==="rollback") {
@@ -255,6 +454,15 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         } else {
           expect(await pending).toBe("unconfirmed");
           expect(await count()).toBe(0);
+          if (change==="removal") {
+            expect(await review()).toBe("unconfirmed");
+            expect((await (await verify()).json()).data).toEqual(first);
+            expect((await (await verify(true)).json()).result.structuredContent).toEqual(first);
+            expect(await count()).toBe(0);
+            expect(await publishAuthority(writer,{workspace,organization:"org",installation:"pilot"},{
+              expected:String(Number(current)+2),revision:String(Number(current)+3),document,
+            })).toBe("published");
+          }
           if (change==="revocation") {
             expect(await review()).toBe("ineligible");
             await publish(document);
@@ -278,6 +486,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         vi.unstubAllEnvs();
         server.closeAllConnections();
         server.close();
+        await syncer.query("rollback");
         await owner.query("rollback");
         await owner.query("revoke poggle_authority_reader,poggle_review_writer from runner");
       }
