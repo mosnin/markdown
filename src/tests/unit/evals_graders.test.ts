@@ -95,8 +95,8 @@ describe("deterministic graders", () => {
 
   it("regex answers as RegExp does, across flags", () => {
     // RegExp is the reference here; these patterns cannot stall it.
-    const patterns = ["^ok$", "^\\s*ok\\s*$", "a.b", "^.{2}$", "[^\\s]+", "^[\\S,]+$", "\\bk\\b", "^[a-z]+$", "^[\\u2100-\\u2200]$", "[^k]", "^[@-\\uFFFF]+$", "\\uD83D\\uDE00", "ß", "^ᾀ$", "a{,2}", "[]", "[^]", "[\\d-x]", "^[^\\n]+$", "\\p{L}+"];
-    const texts = ["ok", "ok\r\n", " ok\u00a0", "a\rb", "x\u2028y", "\u{1F600}", "\u212A", "k", "\u017F", "S", "ẞ", "ß", "ᾈ", "Θ", "ϴ", "a{,2}", "-", "\r\n", "a,b"];
+    const patterns = ["^ok$", "^\\s*ok\\s*$", "a.b", "^.{2}$", "[^\\s]+", "^[\\S,]+$", "\\bk\\b", "^[a-z]+$", "^[\\u2100-\\u2200]$", "[^k]", "^[@-\\uFFFF]+$", "\\uD83D\\uDE00", "ß", "^ᾀ$", "a{,2}", "[]", "[^]", "[\\d-x]", "^[^\\n]+$", "\\p{L}+", "^\\P{Lu}$", "^[^\\p{Lu}]$", "^[\\P{Lu}x]$", "^\\p{Script=Greek}+$", "^\\p{Lowercase_Letter}$", "^\\p{sc=Latn}\\P{White_Space}$"];
+    const texts = ["ok", "ok\r\n", " ok\u00a0", "a\rb", "x\u2028y", "\u{1F600}", "\u212A", "k", "\u017F", "S", "ẞ", "ß", "ᾈ", "Θ", "ϴ", "a{,2}", "-", "\r\n", "a,b", "a", "A", "Ab", "θ"];
     const diffs: string[] = [];
     for (const pattern of patterns) {
       for (const flags of ["", "i", "m", "s", "u", "iu", "im", "imsu"]) {

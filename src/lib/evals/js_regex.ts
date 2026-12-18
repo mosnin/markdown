@@ -19,6 +19,10 @@ import { RE2JS } from "re2js";
  *   folds together (the Kelvin sign and K, the long s and S, and the others in
  *   `LONE_FOLDS`). Those letters stand in as private use code points too.
  *
+ * - Unicode property escapes (`\p{...}`, `\P{...}`) are spelled differently
+ *   and, under `i`, folded in a different order. They are expanded to the code
+ *   points RegExp gives them (`propertyRanges`).
+ *
  * With `u` and `i`, RE2's case folding is RegExp's, but RegExp also counts
  * the long s and the Kelvin sign as word characters for `\b`; RE2 does not.
  * They fold to s and k, so the text carries those instead, which changes
@@ -144,6 +148,45 @@ function standIns(ranges: Range[], opts: Opts): Range[] {
   return out;
 }
 
+/** Unicode property escapes one pattern may use; each costs a pass over every code point the first time. */
+const MAX_PROPERTIES = 16;
+const propertyCache = new Map<string, Range[] | null>();
+
+/**
+ * The code points a `\p{...}` or `\P{...}` escape matches under `u`, read from
+ * RegExp itself, so JavaScript's property names and aliases mean what they
+ * mean there. With `i`, the set is taken after RegExp's case folding (for
+ * `\P` that is the folded complement, not the complement of the folded set);
+ * it is closed under folding, so RE2 folding it again changes nothing. A
+ * single escape cannot backtrack. Null when RegExp rejects the escape.
+ */
+function propertyRanges(escape: string, ignoreCase: boolean): Range[] | null {
+  if (!/^\\[pP]\{[A-Za-z0-9_=]+\}$/.test(escape)) return null;
+  const key = `${escape}/${ignoreCase ? "i" : ""}`;
+  const cached = propertyCache.get(key);
+  if (cached !== undefined) return cached;
+  let ranges: Range[] | null;
+  try {
+    const re = new RegExp(`^${escape}$`, ignoreCase ? "iu" : "u");
+    ranges = [];
+    let start = -1;
+    for (let c = 0; c <= MAX_CODE_POINT; c++) {
+      const hit = re.test(String.fromCodePoint(c));
+      if (hit && start < 0) start = c;
+      else if (!hit && start >= 0) {
+        ranges.push([start, c - 1]);
+        start = -1;
+      }
+    }
+    if (start >= 0) ranges.push([start, MAX_CODE_POINT]);
+  } catch {
+    ranges = null;
+  }
+  if (propertyCache.size >= 256) propertyCache.clear();
+  propertyCache.set(key, ranges);
+  return ranges;
+}
+
 function complement(ranges: Range[]): Range[] {
   const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
   const out: Range[] = [];
@@ -166,6 +209,7 @@ function rewrite(pattern: string, opts: Opts): { source: string; anchors: boolea
   let out = "";
   let anchors = false;
   let lineEndsAlike = true;
+  let properties = 0;
   const n = pattern.length;
   const peek = (at = i): number | undefined => (at < n ? (opts.unicode ? pattern.codePointAt(at) : pattern.charCodeAt(at)) : undefined);
   const take = (): number => {
@@ -248,9 +292,10 @@ function rewrite(pattern: string, opts: Opts): { source: string; anchors: boolea
         if (!opts.unicode) return char(c.charCodeAt(0));
         const end = pattern.indexOf("}", i);
         if (pattern[i] !== "{" || end < 0) return null;
-        const raw = `\\${c}${pattern.slice(i, end + 1)}`;
+        const ranges = propertyRanges(`\\${c}${pattern.slice(i, end + 1)}`, opts.ignoreCase);
         i = end + 1;
-        return { ranges: [], raw: [raw], lineEnds: "mixed" };
+        if (!ranges || ++properties > MAX_PROPERTIES) return null;
+        return { ranges, raw: [], lineEnds: lineEndsOf(ranges) };
       }
       default:
         if (/[1-9]/.test(c) || c === "k") return opts.unicode || c !== "k" || pattern[i] === "<" ? null : char(0x6b);
@@ -273,7 +318,7 @@ function rewrite(pattern: string, opts: Opts): { source: string; anchors: boolea
     const negate = pattern[i] === "^";
     if (negate) i++;
     const atom: Atom = { ranges: [], raw: [], lineEnds: "none" };
-    // A raw class holds all four line ends or none of them, or (\p) is not known.
+    // A raw class (\d, \w and their complements) holds all four line ends or none of them.
     let rawLineEnds = "none" as LineEnds;
     const add = (a: Atom) => {
       atom.ranges.push(...a.ranges);
