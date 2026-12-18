@@ -60,8 +60,9 @@ vi.mock("@/server/repositories/audit_event_repository", () => ({
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
-import { updateNote, updateNoteOnBranch } from "@/server/services/note_service";
+import { createNote, createNoteOnBranch, updateNote, updateNoteOnBranch } from "@/server/services/note_service";
 import * as noteRepo from "@/server/repositories/note_repository";
+import * as folderRepo from "@/server/repositories/folder_repository";
 import * as auditService from "@/server/services/audit_service";
 import * as diffUtils from "@/server/services/diff_utils";
 import * as branchService from "@/server/services/branch_service";
@@ -236,6 +237,87 @@ beforeEach(() => {
     created_at: "2026-01-01T00:00:00.000Z",
   } as never);
   vi.mocked(auditEventRepo.createAuditEvent).mockResolvedValue(undefined as never);
+});
+
+// ─── createNote tests ─────────────────────────────────────────────────────────
+
+/** boxes answers with the given workspace; anything else is empty. */
+function makeCreateSupabase({
+  boxWorkspaceId = WORKSPACE_ID,
+}: { boxWorkspaceId?: string | null } = {}): SupabaseArg {
+  const row = (data: unknown) => ({
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    neq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+    single: vi.fn().mockResolvedValue({ data, error: null }),
+  });
+  return {
+    from: vi.fn((table: string) => {
+      if (table === "boxes") return row(boxWorkspaceId === null ? null : { workspace_id: boxWorkspaceId, slug: "box" });
+      return row(null);
+    }),
+    rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "stop after the guard" } }),
+  } as unknown as SupabaseArg;
+}
+
+describe("createNote", () => {
+  it("refuses a box in another workspace before writing anything", async () => {
+    const supabase = makeCreateSupabase({ boxWorkspaceId: OTHER_WORKSPACE_ID });
+    await expect(
+      createNote(supabase, USER_ID, WORKSPACE_ID, { boxId: BOX_ID, title: "Planted" }),
+    ).rejects.toThrow("Box not found");
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses a box that does not exist", async () => {
+    const supabase = makeCreateSupabase({ boxWorkspaceId: null });
+    await expect(
+      createNote(supabase, USER_ID, WORKSPACE_ID, { boxId: BOX_ID, title: "Planted" }),
+    ).rejects.toThrow("Box not found");
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses a folder that is not in the box", async () => {
+    vi.mocked(folderRepo.getFolderById).mockResolvedValue({ id: "folder-1", box_id: "box-elsewhere", path_cache: "theirs" } as never);
+    const supabase = makeCreateSupabase();
+    await expect(
+      createNote(supabase, USER_ID, WORKSPACE_ID, { boxId: BOX_ID, folderId: "folder-1", title: "Planted" }),
+    ).rejects.toThrow("Folder not found");
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("writes when the box is in the workspace", async () => {
+    const supabase = makeCreateSupabase();
+    await expect(
+      createNote(supabase, USER_ID, WORKSPACE_ID, { boxId: BOX_ID, title: "Fine" }),
+    ).rejects.toThrow("stop after the guard");
+    expect(supabase.rpc).toHaveBeenCalledWith("create_note_with_initial_version", expect.objectContaining({ p_box_id: BOX_ID }));
+  });
+
+  it("createNoteOnBranch refuses a box in another workspace", async () => {
+    const supabase = makeCreateSupabase({ boxWorkspaceId: OTHER_WORKSPACE_ID });
+    vi.mocked(supabase.from).mockImplementation(((table: string) => {
+      const data =
+        table === "draft_branches"
+          ? { id: BRANCH_ID, workspace_id: WORKSPACE_ID, status: "open" }
+          : table === "boxes"
+            ? { workspace_id: OTHER_WORKSPACE_ID }
+            : null;
+      return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+        single: vi.fn().mockResolvedValue({ data, error: null }),
+      };
+    }) as never);
+    await expect(
+      createNoteOnBranch(supabase, USER_ID, WORKSPACE_ID, BRANCH_ID, { boxId: BOX_ID, title: "Planted" }),
+    ).rejects.toThrow("Box not found");
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
 });
 
 // ─── updateNote tests ─────────────────────────────────────────────────────────

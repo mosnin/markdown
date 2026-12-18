@@ -103,6 +103,19 @@ export async function revokeConnectedAppAction(
     const ctx = await requireAuthenticatedUser();
     const admin = createAdminClient();
 
+    // The workspace id comes from the caller and this client bypasses RLS,
+    // so only a consent this user holds there may be revoked or audited:
+    // otherwise any user could write audit events into any workspace.
+    const { data: consent } = await admin
+      .from("oauth_consents")
+      .select("id")
+      .eq("user_id", ctx.user.id)
+      .eq("client_id", clientId)
+      .eq("workspace_id", workspaceId)
+      .limit(1)
+      .maybeSingle();
+    if (!consent) return { ok: false, error: "Connected app not found" };
+
     await admin
       .from("oauth_consents")
       .update({ revoked_at: new Date().toISOString() })
