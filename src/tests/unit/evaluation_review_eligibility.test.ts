@@ -128,11 +128,12 @@ function authorityFixture() {
     },history:{installation:scope.installation,submitterGrant:"workerGrant",
       submittedBy:["author","owner"],contributors:[["helper","team"]]},
   };
-  const ledger = { row:"", trusted:true, allowed:true, failCommit:false, checks:0 };
+  const ledger = { row:"", operator:true, trusted:true, allowed:true, failCommit:false, checks:0 };
   const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>{
     let staged = ledger.row;
     const result = await work({
       query:async (sql:string,args:unknown[]=[])=>{
+        if (sql.includes("poggle.pin_operator")) return {rows:[{ok:ledger.operator}]};
         if (sql.includes("poggle.review_key_current")) return {rows:[{ok:ledger.trusted}]};
         if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
         if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
@@ -141,7 +142,7 @@ function authorityFixture() {
           installation:scope.installation,reviewerId:"reviewer",clientId:"web",grantId:"webGrant",expiresAt:350,
         }}]};
         if (sql.includes("FROM poggle.eval_decisions")) return {rows:[{
-          submission_origin,result:receipt,run_id:state.runId,suite_id:"suite",reviewed:!!staged,
+          submission_origin,result:{...receipt,receipt:"signed.fixture"},run_id:state.runId,suite_id:"suite",reviewed:!!staged,
         }]};
         if (sql.includes("JOIN poggle.api_tokens")) return {rows:[head]};
         if (sql.includes("evaluation_granted")) {
@@ -225,6 +226,9 @@ for (const action of ["approve","reject"] as const) {
     expect(!!original).toBe(true);
     expect(await save()).toBe("replayed");
     expect(ledger.checks).toBe(2);
+    ledger.operator=false;
+    expect(await save()).toBe("unconfirmed");
+    ledger.operator=true;
     expect(await save({reason:"replaced"})).toBe("conflict");
     expect(await save({action:action==="approve"?"reject":"approve"})).toBe("conflict");
     expect(await save({request_id:"7881f3ac-ef4e-4438-a120-c87acaf090e0"})).toBe("conflict");

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {dispatcherDatabase,dispatchCloudflareNotices} from "@/server/prisma-postgres/cloudflare-notices";
-import {attestReview,inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
+import {prepareReviewIntent,attestReview,inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
 import {evaluationApi} from "@/server/prisma-postgres/evaluation-api";
 import {evaluationMcp} from "@/server/prisma-postgres/evaluation-mcp";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -9,7 +9,7 @@ import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {verifyReceipt} from "@/lib/evals/receipt";
-import {generateKeyPairSync,randomBytes,randomUUID} from "node:crypto";
+import {sign,generateKeyPairSync,randomBytes,randomUUID} from "node:crypto";
 import {beforeAll,afterAll,expect,it,describe,vi} from "vitest";
 import {ContextStore} from "@/server/prisma-postgres/context";
 import {stateCheck} from "@/lib/verifier/effects";
@@ -71,6 +71,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0012_evaluation_writer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0013_review_proof/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0014_review_keys/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0015_review_intent/migration.sql","utf8"));
   await engine.exec("create role poggle_review_attester; create role witness in role poggle_review_attester");
   await engine.exec(readFileSync("prisma/grant_attester.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
@@ -411,7 +412,14 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
    const witness=asRole("witness");
    expect(await recordReview(writer,reviewer,input,source)).toBe("unconfirmed");
    expect(await attestReview(writer,reviewer,input,source)).toBe("unconfirmed");
-   expect(await attestReview(witness,reviewer,input,source)).toBe("attested");
+   const operator=generateKeyPairSync("ed25519");
+   const spki=operator.publicKey.export({format:"der",type:"spki"});
+   await engine.query("insert into poggle.review_operators(workspace_id,spki,organization,installation,reviewer) values ($1,$2,'org','pilot','reviewer')",[w,spki]);
+   const preview=await prepareReviewIntent(witness,reviewer,input,source);
+   if (typeof preview==="string") throw Error(preview);
+   expect(await attestReview(witness,reviewer,input,source,{
+     spki:spki.toString("base64url"),signature:sign(null,Buffer.from(preview.message),operator.privateKey).toString("base64url"),
+   })).toBe("attested");
    expect(await recordReview(writer,reviewer,{...input,action:"reject"},source)).toBe("unconfirmed");
    expect(await countReviews()).toBe(0);
    let staged=false;

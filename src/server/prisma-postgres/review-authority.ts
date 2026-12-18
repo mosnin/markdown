@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { importSPKI } from "jose";
 import { confirmSession, reviewSessionDigest, type ReviewerIdentity, type ReviewerSession } from "./review-session";
 export type { ReviewerSession } from "./review-session";
@@ -148,7 +148,8 @@ async function assessReview(
     const fingerprint = createHash("sha256").update(new Uint8Array(der)).digest("hex");
     const context = {organization,kid,iss,aud,environment};
     const facts = await readFacts(sql,workspace,row.run_id,{
-      ...window,resultSha:row.result_sha,fingerprint,context,
+      ...window,receiptSha:createHash("sha256").update((row.result as {receipt:string}).receipt).digest("hex"),
+      resultSha:row.result_sha,fingerprint,context,
     });
     if (facts.workspace !== workspace || facts.organization !== organization ||
         facts.installation !== binding.installation || facts.runId !== row.run_id ||
@@ -201,7 +202,7 @@ async function assessReview(
 const reviewInput = z.strictObject({
   request_id:z.uuid().transform(id=>id.toLowerCase()),
   action:z.enum(["approve","reject"]),
-  reason:z.string().trim().min(1).max(2000),
+  reason:z.string().trim().min(1).max(2000).refine(s=>!/[\u0000\ud800-\udfff]/u.test(s)),
 });
 
 // The final read MUST lock the authoritative rows for the remainder of this
@@ -213,20 +214,48 @@ export type ReviewSource = {
 };
 
 type VerifiedResult = {
-  issuedAt:number; expiresAt:number; resultSha:string; fingerprint:string;
+  issuedAt:number; expiresAt:number; resultSha:string; receiptSha:string; fingerprint:string;
   context:Pick<ReviewerIdentity["pins"],"organization"|"kid"|"iss"|"aud"|"environment">;
 };
 
 function reviewDigest(binding:ReviewerIdentity, sessionId:string, revision:string, facts:ReviewFacts,
   input:z.infer<typeof reviewInput>, proof:VerifiedResult) {
-  return evaluationHash({version:4,binding,sessionId,revision:key(revision),facts,input,proof});
+  return evaluationHash({version:5,binding,sessionId,revision:key(revision),facts,input,proof});
 }
 
-// Invoke on an isolated service with its own trusted pins, source and login.
-// The caller supplies only reviewInput. Never accept a writer supplied digest,
-// signed decision, timestamp or proposed authority document as proof.
+const confirmation = z.strictObject({
+  spki:z.string().length(59).regex(/^[A-Za-z0-9_-]+$/),
+  signature:z.string().length(86).regex(/^[A-Za-z0-9_-]+$/),
+});
+
+function authenticate(message:string, raw:unknown) {
+  const data = confirmation.parse(raw);
+  const spki = Buffer.from(data.spki,"base64url");
+  const signature = Buffer.from(data.signature,"base64url");
+  const publicKey = createPublicKey({key:spki,format:"der",type:"spki"});
+  const bytes = Buffer.from(message,"utf8");
+  if (spki.toString("base64url")!==data.spki || signature.toString("base64url")!==data.signature ||
+      publicKey.asymmetricKeyType!=="ed25519" || !publicKey.export({format:"der",type:"spki"}).equals(spki) ||
+      !verify(null,bytes,publicKey,signature)) throw Error("Unconfirmed operator");
+  return {spki,signature,bytes};
+}
+
+// Never hold database locks across operator interaction. Both passes derive
+// the same UTF8 bytes independently. No signer or caller supplies the digest.
+export function prepareReviewIntent(db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource) {
+  return processIntent(db,session,raw,source,{preview:true});
+}
+
 export async function attestReview(
+  db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource, signed?:unknown,
+) {
+  const result = await processIntent(db,session,raw,source,{preview:false,signed});
+  return typeof result==="string" ? result : "unconfirmed";
+}
+
+async function processIntent(
   db:Database, session:ReviewerSession, raw:unknown, source:ReviewSource,
+  mode:{preview:true}|{preview:false;signed:unknown},
 ) {
   const parsed = reviewInput.safeParse(raw);
   if (!parsed.success) return "invalid_request";
@@ -248,31 +277,59 @@ export async function attestReview(
           'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
         AND NOT has_any_column_privilege(current_user,'poggle.review_keys','UPDATE,SELECT,INSERT')
         AND NOT has_table_privilege(current_user,'poggle.review_keys','DELETE,TRUNCATE,TRIGGER')
+        AND NOT has_any_column_privilege(current_user,'poggle.review_operators','UPDATE,SELECT,INSERT')
+        AND NOT has_table_privilege(current_user,'poggle.review_operators','DELETE,TRUNCATE,TRIGGER')
         AND NOT has_any_column_privilege(current_user,'poggle.review_proofs','UPDATE,SELECT')
         AND NOT has_table_privilege(current_user,'poggle.review_proofs','DELETE,TRUNCATE,TRIGGER')
         AS safe FROM pg_roles WHERE rolname=current_user`);
       if (role.rows[0]?.safe!==true) throw Error("Attester unavailable");
       const live = await confirmSession(sql,binding,secret,false);
       const args:unknown[] = [];
+      const intent = {message:"",run:"",digest:""};
       const status = await assessReview(sql,binding,live.expiresAt,input.action,async (tx,w,runId,proof)=>{
         const {revision,facts} = await source.read(tx,w,runId,"prepare");
-        args.push(w,runId,reviewDigest(binding,live.sessionId,revision,facts,input,proof),
+        const digest = reviewDigest(binding,live.sessionId,revision,facts,input,proof);
+        const pins = binding.pins;
+        intent.run = runId;
+        intent.digest = digest;
+        intent.message = JSON.stringify({
+          type:"poggle.review.intent.v1",organization:pins.organization,workspace:w,
+          installation:binding.installation,environment:pins.environment,issuer:pins.iss,audience:pins.aud,
+          reviewer:binding.reviewerId,client:binding.clientId,grant:binding.grantId,session:live.sessionId,
+          operation:pins.operation,run:runId,subject:pins.subject,revision:pins.subject_revision,
+          suite:pins.suite_digest,receiptSha256:proof.receiptSha,expiresAt:proof.expiresAt,
+          authority:revision,digest,request:input.request_id,action:input.action,reason:input.reason,
+        });
+        args.push(w,runId,digest,
           revision,input.request_id,live.sessionId,binding.reviewerId,binding.clientId,
           binding.grantId,binding.installation,input.action,input.reason,proof.resultSha,
           proof.issuedAt,proof.expiresAt,proof.fingerprint,JSON.stringify(proof.context));
         return facts;
       },"prepare");
       if (status !== "eligible") return status;
+      const {message} = intent;
+      if (!message) throw Error("Missing intent");
+      if (mode.preview) return {message};
+      const {spki,bytes,signature} = authenticate(message,mode.signed);
       await sql.query(`INSERT INTO poggle.review_proofs
         (workspace_id,run_id,authority_digest,authority_revision,request_id,session_id,reviewer,
-         client_id,grant_id,installation,action,reason_sha,result_sha,issued_at,expires_at,key_fingerprint,key_context)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,sha256(convert_to($12,'UTF8')),decode($13,'hex'),$14,$15,$16,$17)
-        ON CONFLICT DO NOTHING`,args);
+         client_id,grant_id,installation,action,reason_sha,result_sha,issued_at,expires_at,key_fingerprint,key_context,
+         operator_spki,intent_message,intent_signature)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,sha256(convert_to($12,'UTF8')),decode($13,'hex'),$14,$15,$16,$17,$18,$19,$20)
+        ON CONFLICT DO NOTHING`,[...args,spki,bytes,signature]);
+      // Check the actual winning proof, including on duplicate delivery.
+      await pinOperator(sql,workspace,intent.run,intent.digest,spki);
       return "attested";
     });
   } catch {
     return "unconfirmed";
   }
+}
+
+async function pinOperator(sql:SqlSession, workspace:string, run:string, digest:string, spki:Buffer|null) {
+  const check = await sql.query<{ok:boolean}>("SELECT poggle.pin_operator($1,$2,$3,$4) AS ok",
+    [workspace,run,digest,spki]);
+  if (check.rows[0]?.ok!==true) throw Error("Unconfirmed operator");
 }
 
 export async function recordReview(
@@ -316,6 +373,8 @@ export async function recordReview(
              AND reviewer=$6 AND client_id=$7 AND grant_id=$8 AND installation=$9
              AND authority_revision=$10 AND authority_digest=$11 AND session_id=$12`,args);
         if (same.rows.length !== 1) return "conflict";
+        // Replay has no deferred insert trigger. Lock before final clock checks.
+        await pinOperator(sql,workspace,audit.runId,audit.digest,null);
       }
       // Throw inside the transaction. Returning a denial here would commit
       // the tentative audit row after a failed authorization check.

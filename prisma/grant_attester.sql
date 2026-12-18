@@ -9,3 +9,4 @@ GRANT EXECUTE ON FUNCTION poggle.local_authority(uuid,boolean),
   poggle.review_session(uuid,text,boolean) TO poggle_review_attester;
 GRANT INSERT ON poggle.review_proofs TO poggle_review_attester;
 GRANT EXECUTE ON FUNCTION poggle.review_key_current(uuid,text,text,jsonb,boolean) TO poggle_review_attester;
+GRANT EXECUTE ON FUNCTION poggle.pin_operator(uuid,uuid,text,bytea) TO poggle_review_attester;

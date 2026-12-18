@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, verify as verifySignature } from "node:crypto";
 import {checkReviewLogin,type ReviewChallenge} from "@/server/prisma-postgres/review-source";
 import {syncReviewLogin} from "@/server/prisma-postgres/session-issuer";
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
@@ -6,7 +6,7 @@ import {publishAuthority} from "@/server/prisma-postgres/authority-publisher";
 import {localReview,localSubmission} from "@/server/prisma-postgres/local-authority";
 import {Evaluations} from "@/server/prisma-postgres/evaluations";
 import {EvaluationReview} from "@/server/prisma-postgres/evaluation-review";
-import {attestReview,recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
+import {prepareReviewIntent,attestReview,recordReview,type ReviewFacts} from "@/server/prisma-postgres/review-authority";
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -109,8 +109,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       values($1,$2,repeat('a',64),'1/1',$3,$4,'human','web','review','pilot','approve',
         sha256('note'),sha256('decision'),1,301)`,[legacy,fresh,randomUUID(),randomUUID()]);
     await owner.query(readFileSync("prisma/migrations/0014_review_keys/migration.sql","utf8"));
+    await owner.query(readFileSync("prisma/migrations/0015_review_intent/migration.sql","utf8"));
     expect((await owner.query("select key_fingerprint,key_context from poggle.review_proofs where run_id=$1",[fresh])).rows)
       .toEqual([{key_fingerprint:null,key_context:null}]);
+    expect((await owner.query("select poggle.pin_operator($1,$2,repeat('a',64),null) as ok",[legacy,fresh])).rows)
+      .toEqual([{ok:false}]);
     await owner.query(readFileSync("prisma/grant_attester.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_evaluation.sql","utf8"));
     await owner.query(readFileSync("prisma/grant_session_issuer.sql","utf8"));
@@ -138,6 +141,9 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
 
   it.each(["execute on function poggle.stage_revision(uuid,text,text,text,text,integer,text,jsonb) to poggle_runtime",
     "execute on function poggle.stage_decision(uuid,text,text,text,text,uuid,uuid,uuid,text,jsonb,jsonb) to poggle_runtime",
+    "insert(spki) on poggle.review_operators to runner",
+    "update(withdrawn_at) on poggle.review_operators to poggle_runtime",
+    "select(reviewer) on poggle.review_operators to runner",
     "insert(context) on poggle.review_keys to runner",
     "update(withdrawn_at) on poggle.review_keys to poggle_runtime",
     "select(fingerprint) on poggle.review_keys to runner",
@@ -1007,7 +1013,9 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
   it.each(["revocation","removal","stop","stop cycle","rollback","logout","logout rollback","expiry","freshness","independence",
     "audit binding","receipt replacement","receipt expiry","attester isolation","key missing","key context","key installation",
     "key withdrawal","key rollback","key replay","key wait expiry",
-    "late delegation","late document","late credential"] as const)(
+    "intent missing","intent command","intent session","intent receipt","intent revision","intent key",
+    "intent reviewer","intent installation","intent organization","intent workspace","intent isolation",
+    "intent withdrawn","intent rollback","intent replay","intent audit","late delegation","late document","late credential"] as const)(
     "locks local identity and independent stop at review finalization: %s",async change=>{
       const actor = {workspaceId:workspace,userId:"writer",clientId:"fixture"};
       const publisher = await key("evals:publish");
@@ -1102,7 +1110,24 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
         const expiring=change==="expiry" || change==="freshness";
         let activeLogin:string|undefined;
         let sessionId=await issue(session.secret,pins.organization,workspace,change==="expiry"?2:300,change==="freshness" || change==="key wait expiry"?12:0);
-        const attest = (intent=input)=>attestReview(attester,session,intent,localReview);
+        const operator = change==="intent key"?keys:generateKeyPairSync("ed25519");
+        const der = operator.publicKey.export({format:"der",type:"spki"});
+        const enrollOperator=()=>owner.query(`insert into poggle.review_operators
+          (workspace_id,spki,organization,installation,reviewer) values ($1,$2,$3,$4,$5)`,
+          [change==="intent workspace"?legacy:workspace,der,change==="intent organization"?"other":"org",
+            change==="intent installation"?"other":"pilot",change==="intent reviewer"?"author":"human"]);
+        if (change==="intent workspace") await owner.query("select set_config('poggle.workspace_id',$1,false)",[legacy]);
+        await enrollOperator();
+        await owner.query("select set_config('poggle.workspace_id',$1,false)",[workspace]);
+        const withdrawOperator=()=>owner.query("update poggle.review_operators set withdrawn_at=now() where spki=$1",[der]);
+        const signIntent=(message:string)=>({
+          spki:der.toString("base64url"),signature:sign(null,Buffer.from(message),operator.privateKey).toString("base64url"),
+        });
+        const attest = async (intent=input)=>{
+          const preview = await prepareReviewIntent(attester,session,intent,localReview);
+          if (typeof preview==="string") return preview;
+          return attestReview(attester,session,intent,localReview,signIntent(preview.message));
+        };
         const review = ()=>recordReview(db,session,input,localReview);
         if (change==="key missing") {
           expect(await attest()).toBe("unconfirmed");
@@ -1118,6 +1143,70 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           expect(await review()).toBe("unconfirmed");
           return;
         }
+        if (change==="intent missing") {
+          expect(await attestReview(attester,session,input,localReview)).toBe("unconfirmed");
+          expect(await review()).toBe("unconfirmed");
+          return;
+        }
+        if (change.startsWith("intent ") && !["intent rollback","intent withdrawn","intent audit"].includes(change)) {
+          const preview=await prepareReviewIntent(attester,session,input,localReview);
+          if (typeof preview==="string") throw Error(preview);
+          const {message}=preview;
+          expect(JSON.parse(message)).toMatchObject({type:"poggle.review.intent.v1",workspace,reviewer:"human",
+            request:input.request_id,action:input.action,reason:input.reason,run:first.run_id,session:sessionId,
+            receiptSha256:createHash("sha256").update(first.receipt).digest("hex")});
+          expect(message).not.toContain(session.secret);
+          expect(message).not.toContain(verifier.digest);
+          const signed=signIntent(message);
+          const submit=(intent=input,proof:unknown=signed)=>attestReview(attester,session,intent,localReview,proof);
+          if (change==="intent replay") {
+            expect(await submit()).toBe("attested");
+            expect(await review()).toBe("recorded");
+            expect(await review()).toBe("replayed");
+            await withdrawOperator();
+            expect(await submit()).toBe("unconfirmed");
+            expect(await review()).toBe("unconfirmed");
+            await expect(enrollOperator()).rejects.toThrow(/duplicate key/);
+            await expect(owner.query("update poggle.review_operators set withdrawn_at=null where spki=$1",[der])).rejects.toThrow(/immutable/);
+            expect((await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount).toBe(1);
+            return;
+          }
+          if (change==="intent command") {
+            for (const patch of [{reason:"Changed"},{action:"reject"},{request_id:randomUUID()}])
+              expect(await submit({...input,...patch})).toBe("unconfirmed");
+            for (const proof of [null,{}, {...signed,extra:true},signIntent(message+" "),
+              {...signed,signature:signed.signature+"="},{...signed,spki:signed.spki+"="}])
+              expect(await submit(input,proof)).toBe("unconfirmed");
+            expect(await submit({...input,reason:"bad\u0000"})).toBe("invalid_request");
+            expect(await submit({...input,reason:"bad\ud800"})).toBe("invalid_request");
+          } else if (change==="intent isolation") {
+            await owner.query("grant insert(spki) on poggle.review_operators to witness");
+            try { expect(await submit()).toBe("unconfirmed"); }
+            finally { await owner.query("revoke insert(spki) on poggle.review_operators from witness"); }
+          } else {
+            if (change==="intent session") {
+              session.secret=randomBytes(32).toString("base64url");
+              await issue(session.secret,pins.organization);
+            }
+            if (change==="intent revision") await publish(document);
+            if (change==="intent receipt") {
+              const iat=Math.floor(Date.now()/1000)-5;
+              const replacement=await new SignJWT({...decodeJwt(first.receipt),iat,exp:iat+300})
+                .setProtectedHeader({...decodeProtectedHeader(first.receipt),alg:"EdDSA"}).sign(keys.privateKey);
+              await verifyReceipt({...first,receipt:replacement},pins);
+              await observer.query("update poggle.eval_decisions set result=jsonb_set(result,'{receipt}',to_jsonb($2::text)) where run_id=$1",
+                [first.run_id,replacement]);
+            }
+            expect(await submit()).toBe("unconfirmed");
+          }
+          expect(await review()).toBe("unconfirmed");
+          expect((await observer.query("select 1 from poggle.review_proofs where run_id=$1",[first.run_id])).rowCount).toBe(0);
+          if (["intent session","intent receipt","intent revision","intent command","intent isolation"].includes(change)) {
+            expect(await attest()).toBe("attested");
+            expect(await review()).toBe("recorded");
+          }
+          return;
+        }
         const withdraw=()=>owner.query("update poggle.review_keys set withdrawn_at=clock_timestamp() where workspace_id=$1 and fingerprint=$2",[workspace,fp]);
         if (change==="key replay") {
           expect(await attest()).toBe("attested");
@@ -1129,7 +1218,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           expect((await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount).toBe(1);
           return;
         }
-        if (change.startsWith("late ") || change==="key withdrawal" || change==="key rollback" ||
+        if (change.startsWith("intent ") || change.startsWith("late ") || change==="key withdrawal" || change==="key rollback" ||
             change==="key wait expiry" || change==="audit binding" || change==="receipt replacement" ||
             change==="receipt expiry" || change==="attester isolation") {
           // Only the fixture owner can replace stored bytes to model a bad restore.
@@ -1184,12 +1273,28 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             expect((await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount).toBe(0);
             return;
           }
-          if (change==="key withdrawal" || change==="key rollback" || change==="key wait expiry") {
+          if (change==="intent audit") {
+            expect(proof.operator_spki).toEqual(der);
+            expect(verifySignature(null,proof.intent_message,operator.publicKey,proof.intent_signature)).toBe(true);
+            expect(JSON.parse(proof.intent_message.toString())).toMatchObject({
+              digest:proof.authority_digest,action:input.action,reason:input.reason,request:input.request_id,
+            });
+            // Copy a real signature and message to a different request. Even a
+            // malformed direct proof insertion must fail before deduplication.
+            await expect(owner.query(`insert into poggle.review_proofs
+              select (jsonb_populate_record(null::poggle.review_proofs,
+                to_jsonb(p)||jsonb_build_object('request_id',gen_random_uuid()))).*
+              from poggle.review_proofs p where run_id=$1 on conflict do nothing`,[first.run_id]))
+              .rejects.toThrow(/Unconfirmed operator command/);
+            expect(await review()).toBe("recorded");
+            return;
+          }
+          if (change==="intent withdrawn" || change==="intent rollback" || change==="key withdrawal" || change==="key rollback" || change==="key wait expiry") {
             expect(proof.key_fingerprint).toBe(fp);
             await owner.query("begin");
             const pid=(await owner.query("select pg_backend_pid() pid")).rows[0].pid;
             const pending=direct({},false,async()=>{
-              expect((await withdraw()).rowCount).toBe(1);
+              expect((await (change.startsWith("intent ")?withdrawOperator():withdraw())).rowCount).toBe(1);
             }).then(()=>"recorded",e=>String(e));
             try {
               // Wait for a confirmed lock conflict, not an arbitrary sleep.
@@ -1200,13 +1305,17 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
               if (change==="key wait expiry")
                 await observer.query(`select pg_sleep(greatest(0,extract(epoch from
                   poggle.fresh_until($1,$2)-clock_timestamp())+0.05))`,[workspace,sessionId]);
-              await owner.query(change==="key withdrawal"?"commit":"rollback");
+              await owner.query(change==="key withdrawal" || change==="intent withdrawn"?"commit":"rollback");
             } finally { await owner.query("rollback"); }
             const outcome=await pending;
             if (change==="key wait expiry") {
               expect(outcome).toContain("Unconfirmed review session");
               expect((await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount).toBe(0);
-            } else if (change==="key rollback") {
+            } else if (change==="intent withdrawn") {
+              expect(outcome).toContain("Unconfirmed review proof");
+              expect(await review()).toBe("unconfirmed");
+              expect((await observer.query("select 1 from poggle.eval_reviews where run_id=$1",[first.run_id])).rowCount).toBe(0);
+            } else if (change==="key rollback" || change==="intent rollback") {
               expect(outcome).toBe("recorded");
               expect(await review()).toBe("replayed");
             } else {
@@ -1226,7 +1335,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           }
           if (change==="audit binding") {
             // Model an unbound legacy proof on restore using only the fixture owner.
-            await observer.query("update poggle.review_proofs set key_fingerprint=null,key_context=null where run_id=$1",[first.run_id]);
+            await observer.query("update poggle.review_proofs set key_context=null where run_id=$1",[first.run_id]);
             await expect(direct()).rejects.toThrow(/Unconfirmed review proof/);
             await observer.query("update poggle.review_proofs set key_fingerprint=$1,key_context=$2 where run_id=$3",
               [fp,proof.key_context,first.run_id]);
@@ -1612,11 +1721,11 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       expect(apply()).toMatchObject({status:0,stderr:""});
       const ledger=async()=>(await check.query("select * from poggle.schema_migrations order by version")).rows;
       const rows=await ledger();
-      expect(rows).toHaveLength(14);
-      expect(rows.at(-1).version).toBe("0014_review_keys");
+      expect(rows).toHaveLength(15);
+      expect(rows.at(-1).version).toBe("0015_review_intent");
       expect(apply()).toMatchObject({status:0,stderr:""});
       expect(await ledger()).toEqual(rows);
-      await check.query("update poggle.schema_migrations set sha256=repeat('0',64) where version='0014_review_keys'");
+      await check.query("update poggle.schema_migrations set sha256=repeat('0',64) where version='0015_review_intent'");
       const changed=await ledger();
       expect(apply()).toMatchObject({status:1,stderr:"Prisma migration refused or unconfirmed\n"});
       expect(await ledger()).toEqual(changed);
