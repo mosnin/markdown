@@ -108,11 +108,42 @@ function compilePattern(pattern: string, flags = ""): RE2JS | null {
   if (flags.includes("i")) f |= RE2JS.CASE_INSENSITIVE;
   if (flags.includes("m")) f |= RE2JS.MULTILINE;
   if (flags.includes("s")) f |= RE2JS.DOTALL;
+  const js = withJsWhitespace(pattern);
+  if (js === null) return null;
   try {
-    return RE2JS.compile(RE2JS.translateRegExp(pattern), f);
+    return RE2JS.compile(RE2JS.translateRegExp(js), f);
   } catch {
     return null;
   }
+}
+
+/** What JavaScript's `\s` matches, as class members in JavaScript syntax. RE2's `\s` is ASCII only. */
+const JS_WHITESPACE = "\\t\\n\\u000b\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+
+/**
+ * The pattern with `\s` and `\S` spelled out, so a grader matches the same
+ * whitespace it did under RegExp. `\S` inside a character class has no RE2
+ * spelling, so that pattern is refused (null) rather than graded differently.
+ */
+function withJsWhitespace(pattern: string): string | null {
+  let out = "";
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === "\\" && i + 1 < pattern.length) {
+      const next = pattern[++i];
+      if (next === "s") out += inClass ? JS_WHITESPACE : `[${JS_WHITESPACE}]`;
+      else if (next === "S") {
+        if (inClass) return null;
+        out += `[^${JS_WHITESPACE}]`;
+      } else out += c + next;
+      continue;
+    }
+    if (c === "[" && !inClass) inClass = true;
+    else if (c === "]" && inClass) inClass = false;
+    out += c;
+  }
+  return out;
 }
 
 /** The output as text: a string as is, anything else as JSON. */

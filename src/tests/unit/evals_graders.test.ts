@@ -61,6 +61,17 @@ describe("deterministic graders", () => {
     expect(grade({ kind: "regex", pattern: "^a\\cJb$" }, "a\nb")).toBe("pass");
   });
 
+  it("regex \\s and \\S match the whitespace RegExp does", () => {
+    expect(grade({ kind: "regex", pattern: "^\\s+$" }, " \u00a0\u2003\t")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^\\S+$" }, "a\u00a0b")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "^\\S+$" }, "abc")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[\\s,]+$" }, ",\u3000,")).toBe("pass");
+    expect(grade({ kind: "regex", pattern: "^[^\\s]+$" }, "a\u00a0b")).toBe("fail");
+    expect(grade({ kind: "regex", pattern: "^\\\\s$" }, "\\s")).toBe("pass");
+    // No RE2 spelling keeps RegExp's meaning here, so the pattern is refused.
+    expect(parseGrader({ kind: "regex", pattern: "[\\S]" })).toMatchObject({ ok: false });
+  });
+
   it("regex runs in linear time, so a catastrophic pattern cannot stall a run", () => {
     // A backtracking engine takes about eight seconds on 28 characters here,
     // and doubles with each one more; the graded text may hold 20,000.
