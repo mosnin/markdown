@@ -29,7 +29,7 @@ export class UnsafeRuntimePrivileges extends Error {}
 const runtimeCheck = `
   WITH protected_tables(name) AS (
     VALUES ('workspaces'),('api_tokens'),('record_entries'),('assurance_events'),
-           ('eval_revisions'),('eval_decisions'),('eval_reviews'),('review_proofs'),('authority_versions'),('authority_heads'),('authority_stops'),('authority_stop_history'),('review_sessions'),('session_issuers'),('review_logins'),('session_observations')
+           ('eval_revisions'),('eval_decisions'),('eval_reviews'),('review_proofs'),('review_keys'),('authority_versions'),('authority_heads'),('authority_stops'),('authority_stop_history'),('review_sessions'),('session_issuers'),('review_logins'),('session_observations')
   )
   SELECT NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreaterole
     AND NOT has_schema_privilege(current_user, 'poggle', 'CREATE')
@@ -67,7 +67,7 @@ const runtimeCheck = `
           OR (c.relname IN ('eval_revisions','eval_decisions') AND
               (has_any_column_privilege(current_user,c.oid,'INSERT')
                 OR has_any_column_privilege('poggle_runtime',c.oid,'INSERT')))
-          OR (c.relname='review_proofs' AND (has_any_column_privilege(current_user,c.oid,'INSERT,SELECT')
+          OR (c.relname IN ('review_proofs','review_keys') AND (has_any_column_privilege(current_user,c.oid,'INSERT,SELECT')
               OR has_any_column_privilege('poggle_runtime',c.oid,'INSERT,SELECT')))
           OR (c.relname='eval_reviews' AND (
             has_any_column_privilege(current_user,c.oid,'INSERT')

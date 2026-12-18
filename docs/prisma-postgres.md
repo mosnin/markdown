@@ -12,7 +12,7 @@ An explicit legacy selection remains solely for old-schema compatibility and mig
 
 ## Native verification API
 
-Apply all numbered migrations through 0013 in order with the migration runner. The runner verifies all previously recorded hashes. Refresh the grants below before starting the service.
+Apply all numbered migrations through 0014 in order with the migration runner. The runner verifies all previously recorded hashes. Refresh the grants below before starting the service.
 
 ### Evaluation writer
 
@@ -68,7 +68,7 @@ No actual managed database is provisioned by this commit. Production is not prom
 
 ## Evaluation authority and receipts
 
-Apply migrations through `0013_review_proof` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
+Apply migrations through `0014_review_keys` with the existing migration runner and apply `prisma/grant_runtime.sql` again before updating the server. Retain the previous migrations unchanged. The runtime needs EXECUTE on the new check. Only the migration owner should control its definition. Keep token and workspace UPDATE privileges away from the runtime.
 
 On publication, verification, replay and lookup, the last database statement checks the credential digest, actor, client, workspace, organization, scope, revocation and expiry. It takes a shared row lock on the matching token and workspace until commit. A change committed before this check can cancel the transaction, including its outbox entry. A later revocation leaves the committed history intact. Browser reviews independently recheck workspace membership through the existing identity service after reading the data. The browser check is separate from the database transaction.
 
@@ -100,7 +100,7 @@ A verified pass authenticates a historical result. Before acting, separately con
 
 ### Runtime permission checks and recovery
 
-Before serving traffic, apply migrations 0001 through 0013 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. Protected tables include workspaces, api_tokens, record_entries, assurance_events, eval_revisions, eval_decisions and eval_reviews. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens, workspaces, revisions, decisions or reviews, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
+Before serving traffic, apply migrations 0001 through 0014 and the current runtime grants. The restricted connection checks its effective permissions at the start of each transaction. Protected tables include workspaces, api_tokens, record_entries, assurance_events, eval_revisions, eval_decisions, eval_reviews, review_proofs and review_keys. All must have forced row security. The runtime must have no UPDATE (including individual columns), DELETE, TRUNCATE or TRIGGER on those tables, no INSERT on tokens, workspaces, revisions, decisions or reviews, no CREATE on the schema and no CREATEROLE. Use a dedicated login. The check does not audit policy contents, function bodies or every possible role escalation path.
 
 If verification is unconfirmed (HTTP 503 or MCP error code -32603), hold the protected operation. Inspect service logs for the unsafe privileges error. Check the runtime login and inherited memberships against prisma/grant_runtime.sql as the operator. Reapplying GRANT does not remove excess permissions. Restore the restricted role and forced policies before retrying. Use Retry view to read the existing decision. For an uncertain submission, look up its operation UUID first and reuse that UUID and identical inputs for a retry. A historical receipt cannot establish current release eligibility.
 
@@ -140,10 +140,12 @@ Migration `0004_evaluation_reviews` adds one terminal review per workspace and r
 
 The optional writer requires a separate NOLOGIN group named `poggle_review_writer`. Apply `prisma/grant_review.sql` as migration owner. Only the dedicated review server login should inherit both the runtime and writer groups. Keep this access disabled during qualification. No HTTP or MCP review endpoint is enabled.
 
-Migration 0013 adds a separate proof for every new review. Preserve the old review rows without backfilling proofs. A previous audit digest cannot replay under version 3. Reconcile historical requests by their existing review rows.
+Apply migration 0014 with both review services stopped. Refresh the optional writer and attester grants. Enrollment starts empty. The runtime, writer and attester must have no direct access to review_keys. Keep the enrollment authority separate from all three. Follow the key procedure below before starting review services.
+
+Migration 0013 adds a separate proof for every new review. Preserve the old review rows without backfilling proofs. A previous audit digest cannot replay under version 4. Reconcile historical requests by their existing review rows.
 
 1. With reviews held, create a separate NOLOGIN group named `poggle_review_attester`. Apply `prisma/grant_attester.sql` as migration owner. Use a dedicated direct login with only this membership in an isolated service. Keep its credentials and trusted receipt pins separate from the writer and evaluator. It can read sensitive token digests and authority facts. Never log SQL parameters, secrets or session proofs.
-2. The attester must receive the authenticated operator command independently. Resolve trusted pins and the session on the server. Call `attestReview` with that direct database, session, command and `localReview`. It verifies Ed25519, current eligibility and origin against stored records. It derives a version 3 digest over the binding, session ID, revision, facts, normalized command and proof. The proof binds the signed lifetime and SHA256 of the UTF8 PostgreSQL JSONB text of the entire stored result. This internal hash is separate from portable receipt verification.
+2. The attester must receive the authenticated operator command independently. Resolve trusted pins and the session on the server. Call `attestReview` with that direct database, session, command and `localReview`. It verifies Ed25519, current eligibility and origin against stored records. It derives a version 4 digest over the binding, session ID, revision, facts, normalized command and proof. The proof binds the key fingerprint, exact context, signed lifetime and SHA256 of the UTF8 PostgreSQL JSONB text of the entire stored result. This internal hash is separate from portable receipt verification.
 3. Only after `attested`, send the identical command to the writer with the same session and pins. The writer repeats verification. A deferred trigger checks the exact request, reason hash, action, reviewer, authority, session and result against the proof using database time. Keep constraints deferred. Proofs may outlive failed attempts. They grant no release authority. A new valid signature on the same body requires new evidence of review.
 4. If verification is unavailable, maintain the hold. Check current authentication, the migration ledger, group separation, trusted keys and the audit row. After transient failure retry the identical command with its original request ID only while it remains valid. If the receipt expired, preserve it and submit a fresh operation for new evidence and human review. If it changed unexpectedly, stop writes and investigate before retrying. Never edit a stored decision to recover.
 5. In isolation confirm a missing proof and a changed reason both yield zero reviews. Confirm an unchanged authorized retry yields one row. Check independent review of the code and role configuration before enabling any external caller.
@@ -154,4 +156,32 @@ The server supplies a trusted `ReviewSource`. Both reads must use stable orderin
 
 A workspace advisory lock serializes Poggle writers. The server checks eligibility, stages the review, reads authority again, locks the original native credential and workspace, and checks the signed decision and current suite against database time. A changed snapshot or final denial rolls back the transaction. A confirmed new row returns `recorded`. A matching retry with current eligibility returns `replayed`. A conflicting request or decision returns `conflict`. On `unconfirmed`, keep the operation held and reconcile using the original request. An ambiguous commit may already have succeeded. Review history is independent of release and never executes an effect.
 
-For rollback stop attesters and review writers, drain transactions, remove both dedicated memberships, retain migration 0013, preserve all proof and audit rows and reconcile in flight requests before restoring a compatible service. Do not drop review history.
+For rollback stop attesters and review writers, drain transactions, remove both dedicated memberships, retain migrations through 0014, preserve all proof and audit rows and reconcile in flight requests before restoring a compatible service. Do not drop review history.
+
+
+### Review signing key enrollment and withdrawal
+
+This procedure governs human review only. It does not invalidate a historical signature, withdraw an already committed review, disable signing or stop downstream consumption. For a suspected compromise, stop affected workflows first, disable signing, reconcile affected operations and separately invalidate downstream decisions. Keep review endpoints closed until independent operator intent and managed permissions are qualified.
+
+Use an isolated authorized administrator with the workspace setting scoped to a single transaction. Verify the public key from an independent source. Compute lowercase SHA256 over the Ed25519 public key in DER SubjectPublicKeyInfo format, for example with `openssl pkey -pubin -in public.pem -outform DER | openssl dgst -sha256` with pipefail enabled. Check both commands succeeded and verify the fingerprint separately. Never derive enrollment from an incoming token or request.
+
+Bind parameters through the administrator's SQL client. Within a transaction set the workspace with `SELECT set_config('poggle.workspace_id',$1,true)`. For enrollment use the following separate statement with workspace, fingerprint, installation, organization, issuer, audience, environment and key ID in that order.
+
+```sql
+INSERT INTO poggle.review_keys(workspace_id,fingerprint,installation,context)
+VALUES ($1,$2,$3,jsonb_build_object('organization',$4::text,'iss',$5::text,
+  'aud',$6::text,'environment',$7::text,'kid',$8::text))
+RETURNING workspace_id,fingerprint,installation,context;
+```
+
+Verify exactly one returned row against the trusted configuration before commit. One physical key has one installation and context per workspace for its entire lifetime. Use distinct key pairs across contexts. Rehearse a valid review and an incorrect context on disposable data.
+
+For withdrawal, use a new transaction with the same workspace setting. Bind workspace and fingerprint separately for this statement.
+
+```sql
+UPDATE poggle.review_keys SET withdrawn_at=clock_timestamp()
+WHERE workspace_id=$1 AND fingerprint=$2 AND withdrawn_at IS NULL
+RETURNING workspace_id,fingerprint,withdrawn_at;
+```
+
+Confirm one matching row, commit and check the durable state from a fresh transaction. Zero rows or a lost response requires reconciliation. A review that acquired the shared row lock first may finish before withdrawal. A pending withdrawal blocks the final lock until commit or rollback. After that wait PostgreSQL checks receipt time, login freshness, session and token expiry, the authority deadline and both delegation chains again. Inspect the original request before retrying. After withdrawal expect `unconfirmed` even for an exact retry. Never restore or relabel the old key. Rotate to fresh material and issue a new operation and receipt for a fresh human decision. Never backfill legacy proofs. On rollback keep both services offline and preserve enrollments, withdrawals and history.

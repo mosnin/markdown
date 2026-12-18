@@ -5,3 +5,4 @@ REVOKE INSERT ON poggle.eval_reviews FROM poggle_review_writer;
 GRANT SELECT ON poggle.eval_reviews TO poggle_review_writer;
 GRANT EXECUTE ON FUNCTION poggle.review_session(uuid,text,boolean) TO poggle_review_writer;
 GRANT EXECUTE ON FUNCTION poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text) TO poggle_review_writer;
+GRANT EXECUTE ON FUNCTION poggle.review_key_current(uuid,text,text,jsonb,boolean) TO poggle_review_writer;

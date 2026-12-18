@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {reviewSessionDigest} from "@/server/prisma-postgres/review-session";
 import {dispatcherDatabase,dispatchCloudflareNotices} from "@/server/prisma-postgres/cloudflare-notices";
 import {attestReview,inspectReview,recordReview,type ReviewFacts,type ReviewSource} from "@/server/prisma-postgres/review-authority";
@@ -69,6 +70,7 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
   await engine.exec(readFileSync("prisma/migrations/0011_review_writer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0012_evaluation_writer/migration.sql","utf8"));
   await engine.exec(readFileSync("prisma/migrations/0013_review_proof/migration.sql","utf8"));
+  await engine.exec(readFileSync("prisma/migrations/0014_review_keys/migration.sql","utf8"));
   await engine.exec("create role poggle_review_attester; create role witness in role poggle_review_attester");
   await engine.exec(readFileSync("prisma/grant_attester.sql","utf8"));
   await engine.exec("create role poggle_runtime nologin; create role poggle_review_writer nologin; create role reviewer_login nologin in role poggle_runtime,poggle_review_writer");
@@ -360,6 +362,11 @@ describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable Post
      from poggle.review_sessions where workspace_id=$1`,[w]);
    expect(await inspectReview(db,reviewer,"approve",async()=>facts)).toBe("unconfirmed");
    const inspect=()=>inspectReview(writer,reviewer,"approve",async()=>facts);
+   expect(await inspect()).toBe("unconfirmed");
+   await engine.query("insert into poggle.review_keys(workspace_id,fingerprint,installation,context) values ($1,$2,'pilot',$3)",[
+     w,createHash("sha256").update(keys.publicKey.export({format:"der",type:"spki"})).digest("hex"),
+     JSON.stringify({kid:"test1",iss:"poggle",aud:"pipes",environment:"test",organization:"org"}),
+   ]);
    const original=(await engine.query(
      "select submission_origin from poggle.eval_decisions where run_id=$1",[first.run_id])).rows[0];
    expect(original.submission_origin).toMatchObject({version:1,binding:{runId:first.run_id,

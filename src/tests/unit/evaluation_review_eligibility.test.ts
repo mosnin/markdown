@@ -1,3 +1,4 @@
+import {generateKeyPairSync} from "node:crypto";
 import { captureOrigin, confirmOrigin } from "@/server/prisma-postgres/submission-origin";
 import { inspectReview, recordReview, type ReviewSource } from "@/server/prisma-postgres/review-authority";
 import type { Database } from "@/server/prisma-postgres/db";
@@ -26,7 +27,7 @@ function fixture() {
   const pins = { organization:scope.organization,workspace:scope.workspace,operation:decision.operation, subject:decision.subject,
     subject_revision:decision.subject_revision, suite_digest:decision.suite_digest,
     iss:"issuer",aud:"consumer",environment:"test",actor:identity.principal,
-    client_id:submitter.clientId, kid:"test", publicKey:"mock" };
+    client_id:submitter.clientId, kid:"test", publicKey:generateKeyPairSync("ed25519").publicKey.export({format:"pem",type:"spki"}).toString() };
   const binding = {pins, installation:scope.installation, reviewerId:reviewer.principal};
   const receipt = {decision, issuedAt:100, expiresAt:400};
   const state = { ...scope, now:120,validUntil:250,emergencyStop:false,stage:"pending" as const,
@@ -127,11 +128,12 @@ function authorityFixture() {
     },history:{installation:scope.installation,submitterGrant:"workerGrant",
       submittedBy:["author","owner"],contributors:[["helper","team"]]},
   };
-  const ledger = { row:"", allowed:true, failCommit:false, checks:0 };
+  const ledger = { row:"", trusted:true, allowed:true, failCommit:false, checks:0 };
   const db = {transaction:async (work:(tx:unknown)=>Promise<unknown>)=>{
     let staged = ledger.row;
     const result = await work({
       query:async (sql:string,args:unknown[]=[])=>{
+        if (sql.includes("poggle.review_key_current")) return {rows:[{ok:ledger.trusted}]};
         if (sql.includes("set_config") || sql.includes("pg_advisory_xact_lock")) return {rows:[]};
         if (sql.includes("select workspace_id from poggle.workspaces")) return {rows:[scope]};
         if (sql.includes("poggle.review_session")) return {rows:[{value:{
@@ -232,7 +234,7 @@ for (const action of ["approve","reject"] as const) {
   });
 
   it("rolls back " + action + " on late changes or commit failure",async()=>{
-    for (const failure of ["revision","stop","authority","expiry","suite","token","provider","commit"]) {
+    for (const failure of ["revision","stop","authority","expiry","suite","token","key","provider","commit"]) {
       const {db,session,facts,ledger,head}=authorityFixture();
       let finalized=false;
       const source:ReviewSource={read:async(_sql,_workspace,_run,phase)=>{
@@ -244,6 +246,7 @@ for (const action of ["approve","reject"] as const) {
           if (failure==="expiry") head.observed_at=250;
           if (failure==="suite") head.digest="changed";
           if (failure==="token") ledger.allowed=false;
+          if (failure==="key") ledger.trusted=false;
           if (failure==="commit") ledger.failCommit=true;
           if (failure==="provider") throw Error("Source unavailable");
         }

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { importSPKI } from "jose";
 import { confirmSession, reviewSessionDigest, type ReviewerIdentity, type ReviewerSession } from "./review-session";
 export type { ReviewerSession } from "./review-session";
 import { confirmOrigin } from "./submission-origin";
@@ -140,7 +142,14 @@ async function assessReview(
   if (saved.rows.length !== 1) return "unconfirmed";
   const row = saved.rows[0];
   return reviewEligibility(row.result,binding,action,async window=>{
-    const facts = await readFacts(sql,workspace,row.run_id,{...window,resultSha:row.result_sha});
+    const {publicKey,kid,iss,aud,environment} = binding.pins;
+    const spki = await importSPKI(publicKey,"EdDSA",{extractable:true});
+    const der = await crypto.subtle.exportKey("spki",spki);
+    const fingerprint = createHash("sha256").update(new Uint8Array(der)).digest("hex");
+    const context = {organization,kid,iss,aud,environment};
+    const facts = await readFacts(sql,workspace,row.run_id,{
+      ...window,resultSha:row.result_sha,fingerprint,context,
+    });
     if (facts.workspace !== workspace || facts.organization !== organization ||
         facts.installation !== binding.installation || facts.runId !== row.run_id ||
         facts.operation !== operation || typeof facts.submitterTokenDigest !== "string" ||
@@ -161,6 +170,11 @@ async function assessReview(
         [workspace,facts.submitterTokenDigest,actor,client_id,organization]);
       if (grant.rows[0]?.allowed !== true) throw Error("Grant unavailable");
     }
+    // Lock for the final check even on exact replay (no INSERT trigger).
+    const trust = await sql.query<{ok:boolean}>(
+      "SELECT poggle.review_key_current($1,$2,$3,$4,$5) AS ok",
+      [workspace,binding.installation,fingerprint,JSON.stringify(context),phase==="final"]);
+    if (trust.rows[0]?.ok!==true) throw Error("Unconfirmed review key");
     // Sample the database clock after waiting for the provider. Republished
     // suites invalidate the original pin, even after reverting content.
     const current = await sql.query<Current>(
@@ -198,11 +212,14 @@ export type ReviewSource = {
     Promise<{revision:string; facts:ReviewFacts}>;
 };
 
-type VerifiedResult = {issuedAt:number; expiresAt:number; resultSha:string};
+type VerifiedResult = {
+  issuedAt:number; expiresAt:number; resultSha:string; fingerprint:string;
+  context:Pick<ReviewerIdentity["pins"],"organization"|"kid"|"iss"|"aud"|"environment">;
+};
 
 function reviewDigest(binding:ReviewerIdentity, sessionId:string, revision:string, facts:ReviewFacts,
   input:z.infer<typeof reviewInput>, proof:VerifiedResult) {
-  return evaluationHash({version:3,binding,sessionId,revision:key(revision),facts,input,proof});
+  return evaluationHash({version:4,binding,sessionId,revision:key(revision),facts,input,proof});
 }
 
 // Invoke on an isolated service with its own trusted pins, source and login.
@@ -229,6 +246,8 @@ export async function attestReview(
           AND pg_has_role(current_user,g.oid,'MEMBER'))
         AND NOT has_function_privilege(current_user,
           'poggle.stage_review(uuid,uuid,uuid,text,text,text,text,text,text,text,text,uuid,text)','EXECUTE')
+        AND NOT has_any_column_privilege(current_user,'poggle.review_keys','UPDATE,SELECT,INSERT')
+        AND NOT has_table_privilege(current_user,'poggle.review_keys','DELETE,TRUNCATE,TRIGGER')
         AND NOT has_any_column_privilege(current_user,'poggle.review_proofs','UPDATE,SELECT')
         AND NOT has_table_privilege(current_user,'poggle.review_proofs','DELETE,TRUNCATE,TRIGGER')
         AS safe FROM pg_roles WHERE rolname=current_user`);
@@ -240,14 +259,14 @@ export async function attestReview(
         args.push(w,runId,reviewDigest(binding,live.sessionId,revision,facts,input,proof),
           revision,input.request_id,live.sessionId,binding.reviewerId,binding.clientId,
           binding.grantId,binding.installation,input.action,input.reason,proof.resultSha,
-          proof.issuedAt,proof.expiresAt);
+          proof.issuedAt,proof.expiresAt,proof.fingerprint,JSON.stringify(proof.context));
         return facts;
       },"prepare");
       if (status !== "eligible") return status;
       await sql.query(`INSERT INTO poggle.review_proofs
         (workspace_id,run_id,authority_digest,authority_revision,request_id,session_id,reviewer,
-         client_id,grant_id,installation,action,reason_sha,result_sha,issued_at,expires_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,sha256(convert_to($12,'UTF8')),decode($13,'hex'),$14,$15)
+         client_id,grant_id,installation,action,reason_sha,result_sha,issued_at,expires_at,key_fingerprint,key_context)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,sha256(convert_to($12,'UTF8')),decode($13,'hex'),$14,$15,$16,$17)
         ON CONFLICT DO NOTHING`,args);
       return "attested";
     });
