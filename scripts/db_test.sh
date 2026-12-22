@@ -89,8 +89,8 @@ start_cluster() {
   while :; do
     port=$(( 20000 + RANDOM % 40000 ))
     if as_pg "$BIN/pg_ctl" -D "$dir/data" -l "$dir/server.log" -w -t 30 start -o \
-        "-p $port -c listen_addresses=127.0.0.1 -k $dir -c fsync=off -c synchronous_commit=off \
-         -c full_page_writes=off -c shared_preload_libraries=pg_cron -c cron.database_name=$DB_NAME" \
+        "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=on -c synchronous_commit=on \
+         -c full_page_writes=on -c shared_preload_libraries=pg_cron -c cron.database_name=$DB_NAME" \
         >/dev/null 2>&1; then
       break
     fi

@@ -1,4 +1,4 @@
-import {usePrismaVerification} from "@/server/prisma-postgres/db";
+import {isPrismaVerificationEnabled} from "@/server/prisma-postgres/db";
 import {prismaVerification} from "@/server/prisma-postgres/verification";
 import { inngest } from "@/lib/inngest/client";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,7 +11,7 @@ export const assuranceWatch = inngest.createFunction(
   },
   { cron: "* * * * *" },
   async () => {
-    if(usePrismaVerification()){
+    if(isPrismaVerificationEnabled()){
       const workspaces=(process.env.POGGLE_PRISMA_WATCH_WORKSPACES??"").split(",").map(v=>v.trim()).filter(Boolean);
       if(!workspaces.length)throw Error("Prisma watch workspace inventory not configured");
       let halted=0;

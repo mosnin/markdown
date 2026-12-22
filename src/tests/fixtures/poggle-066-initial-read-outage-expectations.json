@@ -1,0 +1,30 @@
+{
+  "freshOutage": {
+    "status": "interrupted",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "obsoleteOwnerWrites": 0
+  },
+  "freshRetry": {
+    "status": "completed",
+    "effectCalls": 1,
+    "chargeCalls": 1,
+    "acknowledgementCalls": 1,
+    "obsoleteOwnerWrites": 0
+  },
+  "completedOutage": {
+    "status": "interrupted",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "obsoleteOwnerWrites": 0
+  },
+  "completedRetry": {
+    "status": "completed",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "obsoleteOwnerWrites": 0
+  }
+}

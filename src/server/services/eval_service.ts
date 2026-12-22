@@ -1,4 +1,4 @@
-import { usePrismaVerification } from "@/server/prisma-postgres/db";
+import { isPrismaVerificationEnabled } from "@/server/prisma-postgres/db";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { slugify } from "@/lib/slugify";
@@ -34,7 +34,7 @@ import { scheduleAdmetosEvent } from "@/server/services/admetos_bus_service";
 // Legacy callers (including older MCP tools) cannot issue a second verdict
 // or mutate a different suite store while native verification is selected.
 function requireLegacyEvaluationStore() {
-  if (usePrismaVerification())
+  if (isPrismaVerificationEnabled())
     throw new ValidationError("Use the native evaluation API with a pinned suite revision");
 }
 

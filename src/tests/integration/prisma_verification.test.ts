@@ -14,7 +14,7 @@ import {beforeAll,afterAll,expect,it,describe,vi} from "vitest";
 import {ContextStore} from "@/server/prisma-postgres/context";
 import {stateCheck} from "@/lib/verifier/effects";
 import {VerificationStore} from "@/server/prisma-postgres/verification";
-import {prismaConnection,scoped,usePrismaVerification,type Database,type SqlSession} from "@/server/prisma-postgres/db";
+import {prismaConnection,scoped,isPrismaVerificationEnabled,type Database,type SqlSession} from "@/server/prisma-postgres/db";
 import {tokenDigest,authenticate} from "@/server/prisma-postgres/auth";
 import {verificationServer} from "@/server/prisma-postgres/http";
 import {RecordConflict} from "@/lib/records";
@@ -47,9 +47,9 @@ it("only permits Prisma TCP hosts and TLS without insecure overrides",()=>{
 
 it("defaults new deployments to Prisma and allows legacy only by explicit selection",()=>{
  try{
-  vi.stubEnv("POGGLE_VERIFICATION_STORE",undefined);expect(usePrismaVerification()).toBe(true);
-  vi.stubEnv("POGGLE_VERIFICATION_STORE","legacy");expect(usePrismaVerification()).toBe(false);
-  vi.stubEnv("POGGLE_VERIFICATION_STORE","invalid");expect(()=>usePrismaVerification()).toThrow();
+  vi.stubEnv("POGGLE_VERIFICATION_STORE",undefined);expect(isPrismaVerificationEnabled()).toBe(true);
+  vi.stubEnv("POGGLE_VERIFICATION_STORE","legacy");expect(isPrismaVerificationEnabled()).toBe(false);
+  vi.stubEnv("POGGLE_VERIFICATION_STORE","invalid");expect(()=>isPrismaVerificationEnabled()).toThrow();
  }finally{vi.unstubAllEnvs()}
 });
 describe.skipIf(!modulePath)("native Prisma Postgres SQL kernel (disposable PostgreSQL engine)",()=>{

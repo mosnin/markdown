@@ -1,0 +1,15 @@
+{
+  "expected": {
+    "legacyEffectRecovery": "completed",
+    "legacyChargeRecovery": "completed",
+    "staleAuthority": "reopen",
+    "contradictedCheckpoint": "fail",
+    "effectCount": 1,
+    "chargeCount": 1,
+    "obsoleteOwnerWrites": 0,
+    "legacyEffectRevision": 4,
+    "legacyChargeRevision": 3,
+    "staleWrites": 0,
+    "contradictedWrites": 0
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "freshAllowed": "completed",
+  "expiredAtBoundary": "hold",
+  "futureObservation": "hold",
+  "invalidClock": "hold",
+  "interruptedAfterEffect": "interrupted",
+  "expiredRecovery": "hold",
+  "freshReplacementRecovery": "completed",
+  "effectCount": 1,
+  "chargeCount": 1,
+  "obsoleteOwnerWrites": 0
+}

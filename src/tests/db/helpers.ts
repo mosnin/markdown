@@ -168,14 +168,14 @@ function jsonish(row: Record<string, unknown>): Record<string, unknown> {
 
 /**
  * The subset of supabase-js's query builder the outbox service uses
- * (select / update / delete with eq, lt, lte, is, not-is, order, limit),
+ * (select / insert / update / delete with eq, lt, lte, is, not-is, order, limit),
  * compiled to one SQL statement on a real connection, the way PostgREST runs
  * one statement per request. Anything else throws, so a test cannot pass by
  * quietly ignoring a filter.
  */
 export function postgrest(db: ClientBase): SupabaseClient {
   const from = (table: string) => {
-    let op: "select" | "update" | "delete" = "select";
+    let op: "select" | "insert" | "update" | "delete" = "select";
     let patch: Record<string, unknown> = {};
     let cols = "*";
     let returning = false;
@@ -199,7 +199,12 @@ export function postgrest(db: ClientBase): SupabaseClient {
       } else {
         if (orderBy || limit) throw new Error("postgrest stand-in: order/limit on a write");
         const ret = returning ? ` RETURNING ${columns(cols)}` : "";
-        if (op === "delete") {
+        if (op === "insert") {
+          if (filter) throw new Error("postgrest stand-in: filtered insert");
+          const keys = Object.keys(patch);
+          const args = keys.map((key) => param(patch[key]));
+          sql = `INSERT INTO public.${ident(table)} (${keys.map(ident).join(", ")}) VALUES (${args.join(", ")})${ret}`;
+        } else if (op === "delete") {
           sql = `DELETE FROM public.${ident(table)}${filter}${ret}`;
         } else {
           const set = Object.entries(patch).map(([k, v]) => `${ident(k)} = ${param(v)}`);
@@ -220,6 +225,11 @@ export function postgrest(db: ClientBase): SupabaseClient {
         if (op !== "select") returning = true;
         return q;
       },
+      insert: (p: Record<string, unknown>) => {
+        op = "insert";
+        patch = p;
+        return q;
+      },
       update: (p: Record<string, unknown>) => {
         op = "update";
         patch = p;
@@ -230,6 +240,7 @@ export function postgrest(db: ClientBase): SupabaseClient {
         return q;
       },
       eq: cmp("="),
+      neq: cmp("<>"),
       lt: cmp("<"),
       lte: cmp("<="),
       gt: cmp(">"),
@@ -245,12 +256,18 @@ export function postgrest(db: ClientBase): SupabaseClient {
         return q;
       },
       order: (c: string, o: { ascending?: boolean } = {}) => {
-        orderBy = ` ORDER BY ${ident(c)} ${o.ascending === false ? "DESC" : "ASC"}`;
+        orderBy += `${orderBy ? ", " : " ORDER BY "}${ident(c)} ${o.ascending === false ? "DESC" : "ASC"}`;
         return q;
       },
       limit: (n: number) => {
         limit = ` LIMIT ${Math.floor(n)}`;
         return q;
+      },
+      single: async () => {
+        const r = await run();
+        if (r.error) return r;
+        if (r.data?.length !== 1) throw new Error("postgrest stand-in: expected one row");
+        return { data: r.data[0], error: null };
       },
       maybeSingle: async () => {
         const r = await run();
@@ -263,5 +280,12 @@ export function postgrest(db: ClientBase): SupabaseClient {
     };
     return q;
   };
-  return { from } as unknown as SupabaseClient;
+  async function rpc(name: string, args: { p_run: unknown; p_results: unknown }) {
+    if (name !== "record_eval_run") throw new Error("postgrest stand-in: unsupported RPC");
+    const result = await db.query("SELECT public.record_eval_run($1::jsonb, $2::jsonb) AS id", [
+      JSON.stringify(args.p_run), JSON.stringify(args.p_results),
+    ]);
+    return { data: result.rows[0].id, error: null };
+  }
+  return { from, rpc } as unknown as SupabaseClient;
 }

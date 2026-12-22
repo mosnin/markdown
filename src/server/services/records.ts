@@ -1,11 +1,11 @@
-import {usePrismaVerification} from "@/server/prisma-postgres/db";
+import {isPrismaVerificationEnabled} from "@/server/prisma-postgres/db";
 import {prismaVerification} from "@/server/prisma-postgres/verification";
 import { isDeepStrictEqual } from "node:util";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { entry, filter, RecordConflict, validateNext } from "@/lib/records";
 
 export async function history(workspace: string, input: unknown) {
-  if (usePrismaVerification()) return prismaVerification().history(workspace,input);
+  if (isPrismaVerificationEnabled()) return prismaVerification().history(workspace,input);
   const f = filter.parse(input);
   let q = createAdminClient()
     .from("record_history")
@@ -33,7 +33,7 @@ export async function append(
   },
   input: unknown,
 ) {
-  if (usePrismaVerification()) return prismaVerification().append(actor,input);
+  if (isPrismaVerificationEnabled()) return prismaVerification().append(actor,input);
   if (!actor.userId) throw Error("Sign in first");
   const c = entry.parse(input);
   const { expected, ...body } = c;

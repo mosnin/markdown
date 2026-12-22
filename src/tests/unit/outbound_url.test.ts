@@ -1,6 +1,6 @@
 import http from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   checkOutboundUrl,
@@ -148,12 +148,6 @@ describe("sendOutbound", () => {
 });
 
 describe("connect-time guard", () => {
-  let server: http.Server | null = null;
-  afterEach(async () => {
-    await new Promise<void>((done) => (server ? server.close(() => done()) : done()));
-    server = null;
-  });
-
   it("refuses inside the socket lookup", async () => {
     const lookup = guardedLookup(dns({ "rebind.example.test": ["10.0.0.1"] }));
     const err = await new Promise<NodeJS.ErrnoException | null>((done) =>
@@ -163,23 +157,41 @@ describe("connect-time guard", () => {
   });
 
   it("refuses a name that answers public first and private at connect time", async () => {
-    let hits = 0;
-    server = http.createServer((_req, res) => {
-      hits++;
-      res.end("internal secret");
+    // Exercise the lookup installed by nodeTransport without opening a socket.
+    // A host proxy or pooled connection can otherwise consume the request before lookup.
+    const rebinding = vi.fn().mockResolvedValueOnce(["93.184.215.14"]).mockResolvedValueOnce(["127.0.0.1"]);
+    const onAddress = vi.fn();
+    const request = vi.spyOn(http, "request").mockImplementation((url, options) => {
+      if (!(url instanceof URL) || typeof options !== "object" || !options.lookup) {
+        throw new Error("missing guarded lookup");
+      }
+      const lookup = options.lookup;
+      const req = Object.assign(new EventEmitter(), {
+        end() {
+          lookup(url.hostname, { all: true }, (err, address) => {
+            if (err) req.emit("error", err);
+            else {
+              onAddress(address);
+              req.emit("error", new Error("unexpected connection attempt"));
+            }
+          });
+        },
+      });
+      return req as unknown as http.ClientRequest;
     });
-    await new Promise<void>((done) => server!.listen(0, "127.0.0.1", () => done()));
-    const port = (server.address() as AddressInfo).port;
-
-    let calls = 0;
-    const rebinding = async () => (++calls === 1 ? ["93.184.215.14"] : ["127.0.0.1"]);
-    const r = await sendOutbound(`http://rebind.example.test:${port}/`, POST, {
-      resolve: rebinding,
-      allowHttp: true,
-      transport: nodeTransport(rebinding),
-    });
-    expect(r).toEqual({ kind: "refused", reason: "Refused: address is not public" });
-    expect(hits).toBe(0);
+    try {
+      const r = await sendOutbound("http://rebind.example.test/", POST, {
+        resolve: rebinding,
+        allowHttp: true,
+        transport: nodeTransport(rebinding),
+      });
+      expect(r).toEqual({ kind: "refused", reason: "Refused: address is not public" });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(rebinding.mock.calls).toEqual([["rebind.example.test"], ["rebind.example.test"]]);
+      expect(onAddress).not.toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+    }
   });
 });
 

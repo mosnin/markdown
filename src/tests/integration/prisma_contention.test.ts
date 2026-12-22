@@ -311,7 +311,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
     const run=(data:unknown)=>spawnSync(process.execPath,[
       "--require",preload,"--import","tsx","scripts/prisma-authority.ts","--publish",
     ],{encoding:"utf8",input:JSON.stringify(data),timeout:8000,env:{
-      PATH:process.env.PATH,PILOT_LOCAL:JSON.stringify(local),
+      NODE_ENV:"test",PATH:process.env.PATH,PILOT_LOCAL:JSON.stringify(local),
       POGGLE_AUTHORITY_DIRECT_URL:"postgresql://syncer:fixture@db.prisma.io/postgres?sslmode=require",
       POGGLE_AUTHORITY_WORKSPACE:pins.workspace,POGGLE_AUTHORITY_INSTALLATION:pins.installation,
       POGGLE_AUTHORITY_ORGANIZATION:pins.organization,
@@ -1329,8 +1329,14 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
             if (change==="intent revision") await publish(document);
             if (change==="intent receipt") {
               const iat=Math.floor(Date.now()/1000)-5;
+              const header=decodeProtectedHeader(first.receipt);
               const replacement=await new SignJWT({...decodeJwt(first.receipt),iat,exp:iat+300})
-                .setProtectedHeader({...decodeProtectedHeader(first.receipt),alg:"EdDSA"}).sign(keys.privateKey);
+                .setProtectedHeader({
+                  alg:"EdDSA",
+                  ...(typeof header.kid==="string"?{kid:header.kid}:{}),
+                  ...(typeof header.typ==="string"?{typ:header.typ}:{}),
+                  ...(typeof header.cty==="string"?{cty:header.cty}:{}),
+                }).sign(keys.privateKey);
               await verifyReceipt({...first,receipt:replacement},pins);
               await observer.query("update poggle.eval_decisions set result=jsonb_set(result,'{receipt}',to_jsonb($2::text)) where run_id=$1",
                 [first.run_id,replacement]);
@@ -1363,8 +1369,16 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
           const replace=async (receipt:string)=>observer.query(
             "update poggle.eval_decisions set result=jsonb_set(result,'{receipt}',to_jsonb($2::text)) where run_id=$1",
             [first.run_id,receipt]);
-          const signedAt=(iat:number)=>new SignJWT({...decodeJwt(first.receipt),iat,exp:iat+300})
-            .setProtectedHeader({...decodeProtectedHeader(first.receipt),alg:"EdDSA"}).sign(keys.privateKey);
+          const signedAt=(iat:number)=>{
+            const header=decodeProtectedHeader(first.receipt);
+            return new SignJWT({...decodeJwt(first.receipt),iat,exp:iat+300})
+              .setProtectedHeader({
+                alg:"EdDSA",
+                ...(typeof header.kid==="string"?{kid:header.kid}:{}),
+                ...(typeof header.typ==="string"?{typ:header.typ}:{}),
+                ...(typeof header.cty==="string"?{cty:header.cty}:{}),
+              }).sign(keys.privateKey);
+          };
           const time=Math.floor(Date.now()/1000);
           if (change==="receipt expiry") await replace(await signedAt(time-297));
           if (change==="attester isolation") {
@@ -1853,7 +1867,7 @@ describe.skipIf(!bin)("independent PostgreSQL authority checks", () => {
       const apply=()=>spawnSync(process.execPath,[
         "--require",preload,"--import","tsx","scripts/prisma-migrate.ts","--apply",
       ],{encoding:"utf8",timeout:10000,env:{
-        PATH:process.env.PATH,LOCAL_LEDGER:JSON.stringify(connection),
+        NODE_ENV:"test",PATH:process.env.PATH,LOCAL_LEDGER:JSON.stringify(connection),
         POGGLE_PRISMA_DIRECT_URL:"postgresql://migrator:fixture@db.prisma.io/postgres?sslmode=require",
       }});
       expect(apply()).toMatchObject({status:0,stderr:""});

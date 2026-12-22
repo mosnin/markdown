@@ -1,4 +1,4 @@
-import {usePrismaVerification} from "@/server/prisma-postgres/db";
+import {isPrismaVerificationEnabled} from "@/server/prisma-postgres/db";
 import {prismaContext} from "@/server/prisma-postgres/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -131,7 +131,7 @@ export async function scheduleDriftCheck(req: { workspaceId: string; recordId: s
 export async function graphForWorkspace(admin: SupabaseClient, workspaceId: string): Promise<GraphReader> {
   const cfg = admetosBusConfig();
   if (!cfg) return unavailableGraph("Admetos is not configured");
-  const org = usePrismaVerification() ? await prismaContext().organization(workspaceId) : await admetosOrgForWorkspace(admin, workspaceId);
+  const org = isPrismaVerificationEnabled() ? await prismaContext().organization(workspaceId) : await admetosOrgForWorkspace(admin, workspaceId);
   if (!org) return unavailableGraph("the workspace is not in an Admetos org");
   return httpGraphReader(cfg, org, { fetch: admetosFetch, now: Date.now });
 }
@@ -182,7 +182,7 @@ export async function checkDrift(
   const counts = countResults(judged.map((j) => j.result));
   const status = driftStatus(counts);
   await saveDrift(admin, record.id, { ...counts, status }, judged,actor.workspaceId);
-  if (!usePrismaVerification() && status === "drifted" && record.drift_status !== "drifted") {
+  if (!isPrismaVerificationEnabled() && status === "drifted" && record.drift_status !== "drifted") {
     await (deps.publish ?? scheduleAdmetosEvent)({ workspaceId: actor.workspaceId, event: "drift.detected", recordId: record.id });
   }
   return {

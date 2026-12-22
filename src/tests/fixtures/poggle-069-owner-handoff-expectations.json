@@ -1,0 +1,15 @@
+{
+  "case": "ENG01",
+  "operation": "urn:admetos:symbolic:review:eng01",
+  "subjectRevision": "symbolic_rev_17",
+  "expected": {
+    "interruptedOriginal": "interrupted",
+    "staleReplacement": "reopen",
+    "freshReplacementRecovery": "completed",
+    "effectCount": 1,
+    "chargeCount": 1,
+    "obsoleteOwnerWrites": 0,
+    "checkpointGenerationsBeforeFreshRecovery": 1,
+    "checkpointGenerations": 2
+  }
+}

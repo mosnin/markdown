@@ -1,0 +1,25 @@
+{
+  "case": "ENG01",
+  "operation": "urn:admetos:symbolic:review:eng01",
+  "subjectRevision": "symbolic_rev_17",
+  "grantVersion": 3,
+  "ownerGeneration": "owner_replacement_1",
+  "expected": {
+    "freshAllowedApproval": "completed",
+    "staleReviewer": "reopen",
+    "withdrawnGrant": "reopen",
+    "interruptionAfterEffectFirstAttempt": "interrupted",
+    "interruptionAfterEffectRecovery": "completed",
+    "missingAcknowledgementWithProvenDelivery": "completed_unacknowledged",
+    "missingMandatoryProof": "hold",
+    "contradictedRecord": "fail",
+    "obsoleteOwner": "reopen",
+    "effectCount": 1,
+    "chargeCount": 1,
+    "obsoleteOwnerWrites": 0,
+    "due": 1000,
+    "graded": 900,
+    "ungraded": 100,
+    "coverageBasisPoints": 9000
+  }
+}

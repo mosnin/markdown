@@ -1,5 +1,5 @@
 import { withCurrentMembership } from "@/server/auth/get_request_context";
-import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { prismaDatabase, isPrismaVerificationEnabled } from "@/server/prisma-postgres/db";
 import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
 import Link from "next/link";
@@ -12,6 +12,7 @@ import { outputText } from "@/lib/evals/graders";
 import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { CaseResultWord, Verdict, percent, relative } from "@/components/evals/verdict";
+import { projectOperatorRecovery } from "@/lib/evals/operator-recovery";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function RunPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
   const ctx = await requireAuthenticatedUser();
-  const { run, suite, results } = await (usePrismaVerification()
+  const { run, suite, results } = await (isPrismaVerificationEnabled()
     ? withCurrentMembership(ctx, new EvaluationReview(prismaDatabase(),ctx.workspace.id).run(runId))
     : getRunDetail(
     createAdminClient(),
@@ -33,6 +34,18 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
   const suiteHref = `/app/evals/${encodeURIComponent(suite.slug)}${"revision" in suite ? "?revision="+suite.revision : ""}`;
   const firstFailed = results.find((r) => r.result === "fail");
   const firstUnchecked = results.find((r) => r.result === "neutral");
+  const recovery = "subject_revision" in run
+    ? projectOperatorRecovery({
+        evidenceVerdict: run.verdict,
+        authority: "unknown",
+        effect: "unknown",
+        charge: "unknown",
+        acknowledgement: "unknown",
+        subjectRevision: run.subject_revision,
+        suiteDigest: run.suite_digest,
+        operation: run.operation,
+      })
+    : null;
 
   return (
     <>
@@ -80,7 +93,23 @@ export default async function RunPage({ params }: { params: Promise<{ runId: str
           </section>
         )}
 
-        <section className="flex flex-col gap-3">
+        {recovery ? (
+          <section aria-label="Recovery decision" className="grid min-w-0 gap-4 rounded-12 border border-hairline bg-raised p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+            <div className="min-w-0">
+              <h2 className="t-group-label text-ink-3">{recovery.headline}</h2>
+              <p className="t-caption mt-2 [overflow-wrap:anywhere] text-ink-2">{recovery.detail}</p>
+              <p className="t-mono-micro mt-3 text-ink-3">Replay blocked</p>
+            </div>
+            <a
+              href={recovery.actionHref}
+              className="t-caption w-fit rounded-8 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+            >
+              {recovery.actionLabel}
+            </a>
+          </section>
+        ) : null}
+
+        <section id="evidence" className="flex scroll-mt-12 flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="t-group-label text-ink-3">Evidence</h2>
             {firstFailed || firstUnchecked ? (

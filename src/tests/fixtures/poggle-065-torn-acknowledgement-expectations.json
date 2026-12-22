@@ -1,0 +1,23 @@
+{
+  "presentWithoutCharge": {
+    "status": "fail",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "obsoleteOwnerWrites": 0
+  },
+  "missingWithoutCharge": {
+    "status": "fail",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "obsoleteOwnerWrites": 0
+  },
+  "pendingWithEffect": {
+    "status": "completed",
+    "effectCalls": 0,
+    "chargeCalls": 1,
+    "acknowledgementCalls": 1,
+    "obsoleteOwnerWrites": 0
+  }
+}

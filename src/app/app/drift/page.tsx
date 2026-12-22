@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { driftReport } from "@/server/services/context_ledger_service";
+import { ReadUnavailable } from "@/components/evals/read-unavailable";
 import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
 import { relative } from "@/components/evals/verdict";
@@ -19,8 +20,8 @@ export default async function DriftPage() {
     workspaceId: ctx.workspace.id,
     userId: ctx.user.id,
     clientId: null,
-  }).catch(() => ({ agents: [], runs: [], records: [] }));
-  const drifted = report.agents.reduce((n, a) => n + a.drifted, 0);
+  }).catch(() => null);
+  const drifted = report?.agents.reduce((n, a) => n + a.drifted, 0);
 
   return (
     <>
@@ -30,13 +31,17 @@ export default async function DriftPage() {
           size="display"
           title="Drift"
           description={
-            report.records.length === 0
-              ? "No decisions recorded yet."
-              : `${report.records.length} decision${report.records.length === 1 ? "" : "s"} recorded. ${drifted} drifted.`
+            report === null
+              ? "Decision count unavailable."
+              : report.records.length === 0
+                ? "No decisions recorded yet."
+                : `${report.records.length} decision${report.records.length === 1 ? "" : "s"} recorded. ${drifted} drifted.`
           }
         />
 
-        {report.agents.length === 0 ? (
+        {report === null ? (
+          <ReadUnavailable message="Drift could not be checked." />
+        ) : report.agents.length === 0 ? (
           <div className="rounded-12 border border-dashed border-hairline px-6 py-10 text-center">
             <p className="t-caption text-ink-3">
               Agents record what they believed with the{" "}

@@ -1,8 +1,7 @@
 import { withCurrentMembership } from "@/server/auth/get_request_context";
-import { prismaDatabase, usePrismaVerification } from "@/server/prisma-postgres/db";
+import { prismaDatabase, isPrismaVerificationEnabled } from "@/server/prisma-postgres/db";
 import { EvaluationReview } from "@/server/prisma-postgres/evaluation-review";
 import { EvaluationMissing } from "@/server/prisma-postgres/evaluations";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAuthenticatedUser } from "@/server/auth/require_authenticated_user";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,7 +9,8 @@ import { getSuiteDetail, storedGrader } from "@/server/services/eval_service";
 import { NotFoundError } from "@/server/domain/errors";
 import { PageHeader } from "@/components/ui/page-header";
 import { Topbar, Breadcrumb } from "@/components/relay/topbar";
-import { Verdict, percent, relative } from "@/components/evals/verdict";
+import { RecentRuns } from "@/components/evals/recent-runs";
+import { percent } from "@/components/evals/verdict";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +27,8 @@ export default async function SuitePage({ params, searchParams }: { params: Prom
   const { slug } = await params;
   const ctx = await requireAuthenticatedUser();
   const {revision} = await searchParams;
-  if (Array.isArray(revision) || (revision !== undefined && !usePrismaVerification())) notFound();
-  const detail = await (usePrismaVerification()
+  if (Array.isArray(revision) || (revision !== undefined && !isPrismaVerificationEnabled())) notFound();
+  const detail = await (isPrismaVerificationEnabled()
     ? withCurrentMembership(ctx, new EvaluationReview(prismaDatabase(),ctx.workspace.id).suite(slug,revision))
     : getSuiteDetail(
     createAdminClient(),
@@ -68,21 +68,7 @@ export default async function SuitePage({ params, searchParams }: { params: Prom
           {runs.length === 0 ? (
             <p className="t-caption text-ink-3">Not run yet.</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-hairline overflow-hidden rounded-12 border border-hairline bg-raised">
-              {runs.map((run) => (
-                <li key={run.id}>
-                  <Link
-                    href={`/app/evals/runs/${run.id}`}
-                    className="focus-ring-canvas flex items-center gap-4 px-6 py-3 outline-none transition-colors hover:bg-state-hover"
-                  >
-                    <Verdict verdict={run.verdict} className="w-12 shrink-0" />
-                    <span className="t-mono-micro min-w-0 truncate text-ink-2">{run.subject_urn}</span>
-                    <span className="t-mono-micro ml-auto shrink-0 text-ink-4">{percent(run.pass_rate)}</span>
-                    <span className="t-mono-micro w-16 shrink-0 text-right text-ink-4">{relative(run.created_at)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <RecentRuns runs={runs} />
           )}
         </section>
 

@@ -128,7 +128,7 @@ let current:PgDatabase|undefined;
 export function prismaDatabase() {
   return current ??= new PgDatabase(process.env.POGGLE_PRISMA_DATABASE_URL);
 }
-export function usePrismaVerification() {
+export function isPrismaVerificationEnabled() {
   const value=process.env.POGGLE_VERIFICATION_STORE;
   if(value==="legacy")return false;
   if(value===undefined||value==="prisma")return true;

@@ -1,4 +1,4 @@
-import { usePrismaVerification } from "@/server/prisma-postgres/db";
+import { isPrismaVerificationEnabled } from "@/server/prisma-postgres/db";
 import { prismaContext } from "@/server/prisma-postgres/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Belief, DriftCounts, DriftJudgement, DriftStatus } from "@/lib/ledger/drift";
@@ -24,7 +24,7 @@ export interface RecordContextInput {
 
 /** A record and its beliefs, written in one transaction (record_context). */
 export async function insertContextRecord(supabase: SupabaseClient, input: RecordContextInput): Promise<string> {
-  if(usePrismaVerification())return prismaContext().insert(input);
+  if(isPrismaVerificationEnabled())return prismaContext().insert(input);
   const { items, ...record } = input;
   const { data, error } = await supabase.rpc("record_context", { p_record: record, p_items: items });
   if (error) throw error;
@@ -36,7 +36,7 @@ export async function getContextRecord(
   workspaceId: string,
   id: string,
 ): Promise<ContextRecord | null> {
-  if(usePrismaVerification())return prismaContext().get(workspaceId,id);
+  if(isPrismaVerificationEnabled())return prismaContext().get(workspaceId,id);
   const { data, error } = await supabase
     .from("context_records")
     .select("*")
@@ -48,7 +48,7 @@ export async function getContextRecord(
 }
 
 export async function listContextItems(supabase: SupabaseClient, recordId: string,workspaceId?:string): Promise<ContextItem[]> {
-  if(usePrismaVerification()){if(!workspaceId)throw Error("Workspace is required");return prismaContext().items(workspaceId,recordId)}
+  if(isPrismaVerificationEnabled()){if(!workspaceId)throw Error("Workspace is required");return prismaContext().items(workspaceId,recordId)}
   const { data, error } = await supabase
     .from("context_items")
     .select("*")
@@ -64,7 +64,7 @@ export async function listContextRecords(
   workspaceId: string,
   opts: { agentRef?: string; runRef?: string; limit?: number } = {},
 ): Promise<ContextRecord[]> {
-  if(usePrismaVerification())return prismaContext().list(workspaceId,opts);
+  if(isPrismaVerificationEnabled())return prismaContext().list(workspaceId,opts);
   let q = supabase
     .from("context_records")
     .select("*")
@@ -85,7 +85,7 @@ export async function saveDrift(
   results: (DriftJudgement & { id: string })[],
   workspaceId?:string,
 ): Promise<void> {
-  if(usePrismaVerification()){if(!workspaceId)throw Error("Workspace is required");return prismaContext().saveDrift(workspaceId,recordId,summary,results)}
+  if(isPrismaVerificationEnabled()){if(!workspaceId)throw Error("Workspace is required");return prismaContext().saveDrift(workspaceId,recordId,summary,results)}
   const { error } = await supabase.rpc("record_context_drift", {
     p_record_id: recordId,
     p_summary: summary,
@@ -115,7 +115,7 @@ export interface InsertStateCheckInput {
 }
 
 export async function insertStateCheck(supabase: SupabaseClient, input: InsertStateCheckInput): Promise<StateCheckRow> {
-  if(usePrismaVerification())return prismaContext().insertCheck(input);
+  if(isPrismaVerificationEnabled())return prismaContext().insertCheck(input);
   const { data, error } = await supabase
     .from("state_checks")
     .insert({
@@ -141,7 +141,7 @@ export async function getStateCheck(
   workspaceId: string,
   id: string,
 ): Promise<StateCheckRow | null> {
-  if(usePrismaVerification())return prismaContext().getCheck(workspaceId,id);
+  if(isPrismaVerificationEnabled())return prismaContext().getCheck(workspaceId,id);
   const { data, error } = await supabase
     .from("state_checks")
     .select("*")
@@ -153,7 +153,7 @@ export async function getStateCheck(
 }
 
 export async function listStateChecks(supabase: SupabaseClient, workspaceId: string, limit = 100): Promise<StateCheckRow[]> {
-  if(usePrismaVerification())return prismaContext().listChecks(workspaceId,limit);
+  if(isPrismaVerificationEnabled())return prismaContext().listChecks(workspaceId,limit);
   const { data, error } = await supabase
     .from("state_checks")
     .select("*")

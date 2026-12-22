@@ -1,0 +1,41 @@
+{
+  "regressedSuccessfulResponse": {
+    "status": "interrupted",
+    "effectCalls": 1,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "effectCount": 1,
+    "chargeCount": 0,
+    "obsoleteOwnerWrites": 0,
+    "durableEffect": false,
+    "durableCharge": false
+  },
+  "lostCompareAndSwapReply": {
+    "status": "completed",
+    "effectCalls": 1,
+    "chargeCalls": 1,
+    "acknowledgementCalls": 1,
+    "effectCount": 1,
+    "chargeCount": 1,
+    "obsoleteOwnerWrites": 0,
+    "durableAcknowledgement": "present"
+  },
+  "invalidInitialRevision": {
+    "status": "fail",
+    "effectCalls": 0,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "effectCount": 0,
+    "chargeCount": 0,
+    "obsoleteOwnerWrites": 0
+  },
+  "reusedRevision": {
+    "status": "interrupted",
+    "effectCalls": 1,
+    "chargeCalls": 0,
+    "acknowledgementCalls": 0,
+    "effectCount": 1,
+    "chargeCount": 0,
+    "obsoleteOwnerWrites": 0
+  }
+}
