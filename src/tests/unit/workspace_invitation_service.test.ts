@@ -213,7 +213,23 @@ function makeFakeSupabase(state: MockState) {
   function rpc(
     name: string,
     args: { p_token: string; p_user_id: string; p_user_email: string }
-  ) {
+  ): Promise<{ data: unknown; error: { message: string } | null }> {
+    // Mirrors decline_workspace_invitation (migration 20261217000001):
+    // pending to declined, returning the row. The real function also binds
+    // the caller to the invitation's email (src/tests/db covers that).
+    if (name === "decline_workspace_invitation") {
+      const pending = state.invitations.find(
+        (r) => r.token === args.p_token && r.status === "pending"
+      );
+      if (!pending) {
+        return Promise.resolve({
+          data: null,
+          error: { message: "Invitation not found or already used." },
+        });
+      }
+      pending.status = "declined";
+      return Promise.resolve({ data: { ...pending }, error: null });
+    }
     if (name !== "accept_workspace_invitation") {
       return Promise.resolve({
         data: null,
@@ -657,6 +673,15 @@ describe("workspace_invitation_service", () => {
 
       const result = await declineInvitation(sb as never, "decline-token-abc");
       expect(result.status).toBe("declined");
+      expect(state.invitations[0].status).toBe("declined");
+    });
+
+    it("refuses a token that is not pending", async () => {
+      const sb = makeFakeSupabase(state);
+
+      await expect(
+        declineInvitation(sb as never, "no-such-token")
+      ).rejects.toThrow("Invitation not found or already used.");
     });
   });
 

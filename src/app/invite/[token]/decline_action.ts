@@ -8,8 +8,8 @@ type ActionResult<T = void> =
   | { ok: false; error: string };
 
 /**
- * Decline an invitation by token. Does not require authentication —
- * anyone with the token can decline (the token is a secret).
+ * Decline an invitation by token. The database declines it only for the
+ * signed-in user the invitation is addressed to.
  */
 export async function declineInvitationClientAction(
   token: string
