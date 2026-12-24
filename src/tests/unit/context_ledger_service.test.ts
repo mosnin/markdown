@@ -131,9 +131,9 @@ describe("drift per agent and per run", () => {
 describe("verifying a claimed effect", () => {
   it("records the check with its answer and evidence", async () => {
     const graph = fakeGraph({
-      [URN]: { id: URN, urns: [URN], records: [{ urn: URN, app: "operate", kind: "task", card: { is: "work", title: "T", state: "done" }, time: "2026-12-13T10:00:00Z" }], recent: [] },
+      [URN]: { id: URN, urns: [URN], records: [{ urn: URN, app: "operate", kind: "task", card: { is: "work", title: "T", state: "done" }, time: "2026-12-13T10:00:00Z" }], recent: [{ id: "event", type: "com.admetos.operate.task.completed", subject: URN, time: "2026-12-13T10:00:00Z" }] },
     });
-    const res = await verifyState(admin, agentToken, { effect: "field_changed", urn: URN, field: "state", value: "done", run: "run-7" }, { graph, now: () => NOW });
+    const res = await verifyState(admin, agentToken, { effect: "field_changed", urn: URN, field: "state", value: "done", run: "run-7" }, { graph: { ...graph, confirmOperate: async () => true }, now: () => NOW });
     expect(res).toMatchObject({ check_id: "chk-1", effect: "field_changed", subject: URN, result: "verified", gate_verdict: "go" });
     expect(repo.insertStateCheck.mock.calls[0]![1]).toMatchObject({ agent_ref: "agt_abcdefgh12", run_ref: "run-7", subject: URN });
   });

@@ -44,6 +44,8 @@ export type GraphAnswer =
 
 export interface GraphReader {
   node(urn: string): Promise<GraphAnswer>;
+  /** Bound by the server to the same organization as the graph read. */
+  confirmOperate?(proof: { urn: string; state: string; event: string }): Promise<boolean>;
 }
 
 /** A reader that can never answer: the bus is off, or the workspace has no org. */

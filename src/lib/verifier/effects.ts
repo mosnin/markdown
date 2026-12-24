@@ -43,6 +43,8 @@ export const ClaimedEffect = z.discriminatedUnion("effect", [
     urn: Urn,
     field: z.string().regex(/^[a-z][a-zA-Z0-9_]{0,39}$/, "field is a card field name"),
     value: Value,
+    // Optional binding for an exact Operate occurrence transition.
+    event_id: z.string().min(1).max(128).optional(),
     at: At,
   }),
   z.object({ effect: z.literal("record_deleted"), urn: Urn, at: At }),
@@ -130,6 +132,47 @@ export async function checkEffect(effect: ClaimedEffect, deps: VerifierDeps): Pr
   const node = answer.node;
   const live = node.records.find((r) => r.urn === effect.urn) ?? null;
 
+  let confirmedEvent: string | undefined;
+  // A matching card can be older than an undelivered reopen. Compare the
+  // actual source event, even when the new value happens to equal the old.
+  if (effect.urn.startsWith("urn:admetos:operate:task:") &&
+      (effect.effect === "record_exists" || effect.effect === "record_deleted" ||
+       (effect.effect === "field_changed" && effect.field === "state"))) {
+    const pending = () => stateCheck("unknown", [{
+      source: "graph",
+      detail: "Current Operate task state could not be confirmed. Check the exact occurrence again.",
+    }]);
+    if (!deps.graph.confirmOperate || !node.urns.includes(effect.urn)) return pending();
+    const records = node.records.filter(r => r.urn === effect.urn);
+    if (records.length > 1 || (live && (live.app !== "operate" || live.kind !== "task" || live.card.is !== "work"))) return pending();
+    const state = live ? live.card.state : "deleted";
+    if (typeof state !== "string" || (live && !["open", "active", "done", "canceled"].includes(state))) return pending();
+    const events = node.recent.filter(e => e.subject === effect.urn &&
+      /^com[.]admetos[.]operate[.]task[.](created|completed|approved|status_changed|deleted)$/.test(e.type));
+    const eventsAtVersion = live ? events.filter(e => ms(e.time) === ms(live.time)) : events.filter(e => e.type.endsWith(".deleted"));
+    const evidence = eventsAtVersion[0];
+    const version = ms(live?.time ?? evidence?.time);
+    if (version === null || eventsAtVersion.length > 1 ||
+        events.some(e => ms(e.time) === null || ms(e.time)! > version) ||
+        (live && evidence?.type.endsWith(".deleted"))) return pending();
+    // Admetos returns the last ten arrivals. With reverse delivery that
+    // window can omit the live record's transition. Require a direct,
+    // exact owner version match. Never use it for a pinned event or deletion.
+    if (!evidence && (!live || node.recent.length < 10 || !events.length)) return pending();
+    if (effect.effect === "field_changed" && effect.event_id && effect.event_id !== evidence?.id) return pending();
+    const receipt = evidence?.id ?? `version:${version}`;
+    try {
+      if (!await deps.graph.confirmOperate({ urn: effect.urn, state, event: receipt })) return pending();
+      confirmedEvent = receipt;
+    } catch {
+      return pending();
+    }
+  }
+
+  if (effect.effect === "field_changed" && effect.event_id && !confirmedEvent) {
+    return stateCheck("unknown", [{source: "graph", detail: "This record cannot confirm a particular source event."}]);
+  }
+
   switch (effect.effect) {
     case "record_exists": {
       if (live) {
@@ -151,7 +194,8 @@ export async function checkEffect(effect: ClaimedEffect, deps: VerifierDeps): Pr
       ]);
     }
     case "record_deleted": {
-      const deletion = node.recent.find((e) => e.subject === effect.urn && /\.deleted$/.test(e.type));
+      const deletion = node.recent.find((e) => e.subject === effect.urn &&
+        (effect.urn.startsWith("urn:admetos:operate:task:") ? e.type === "com.admetos.operate.task.deleted" : /\.deleted$/.test(e.type)));
       if (!live && deletion) {
         return stateCheck("verified", [
           { source: "graph", detail: `The Graph recorded ${deletion.type}.`, observed: { event: deletion.id, time: deletion.time } },
@@ -180,7 +224,7 @@ export async function checkEffect(effect: ClaimedEffect, deps: VerifierDeps): Pr
         ]);
       }
       const seen = record.card[effect.field];
-      const observed = { urn: record.urn, field: effect.field, value: seen, time: record.time };
+      const observed = { urn: record.urn, field: effect.field, value: seen, time: record.time, ...(confirmedEvent ? { event: confirmedEvent } : {}) };
       const matches = seen === null || effect.value === null ? seen === effect.value : typeof seen !== "object" && String(seen) === String(effect.value);
       if (matches) {
         return stateCheck("verified", [{ source: "graph", detail: `The Graph's card has ${effect.field} = ${printable(seen)}.`, observed }]);

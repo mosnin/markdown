@@ -12,11 +12,13 @@ const LATER = Date.parse(SET_AT) + GRAPH_GRACE_MS + 1_000;
 const noProbe: UrlProbe = async () => ({ ok: false, reason: "not used" });
 
 function task(state: string, time: string): GraphNode {
-  return { id: URN, urns: [URN], records: [{ urn: URN, app: "operate", kind: "task", card: { is: "work", title: "Ship", state }, time }], recent: [] };
+  return { id: URN, urns: [URN], records: [{ urn: URN, app: "operate", kind: "task", card: { is: "work", title: "Ship", state }, time }], recent: [
+    {id: "event", subject: URN, type: "com.admetos.operate.task.status_changed", time},
+  ] };
 }
 
 async function check(raw: unknown, graph = fakeGraph({}), now = LATER, probe: UrlProbe = noProbe) {
-  return checkEffect(ClaimedEffect.parse(raw), { graph, probe, now: () => now });
+  return checkEffect(ClaimedEffect.parse(raw), { graph: { ...graph, confirmOperate: async () => true }, probe, now: () => now });
 }
 
 describe("field_changed", () => {
