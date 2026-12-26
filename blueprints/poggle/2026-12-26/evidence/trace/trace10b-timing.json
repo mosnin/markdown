@@ -1,0 +1,56 @@
+{
+  "total": 10000,
+  "edgeCount": 39958,
+  "plannedMs": 12959.14,
+  "fullBytes": 5903164,
+  "compact": {
+    "requests": 150,
+    "p50ms": 1.508,
+    "p95ms": 3.185,
+    "p95bytes": 2766,
+    "maxBytes": 2769,
+    "partial": 125
+  },
+  "walks": [
+    {
+      "i": 0,
+      "direction": "downstream",
+      "ms": 1018.282,
+      "requests": 207,
+      "bytes": 7053490,
+      "tasks": 10000,
+      "statements": 1576,
+      "rows": 80208
+    },
+    {
+      "i": 9999,
+      "direction": "upstream",
+      "ms": 1220.318,
+      "requests": 226,
+      "bytes": 6979977,
+      "tasks": 10000,
+      "statements": 1655,
+      "rows": 79443
+    },
+    {
+      "i": 5000,
+      "direction": "downstream",
+      "ms": 343.821,
+      "requests": 112,
+      "bytes": 1413746,
+      "tasks": 5000,
+      "statements": 792,
+      "rows": 16296
+    },
+    {
+      "i": null,
+      "direction": "downstream",
+      "ms": 1298.08,
+      "requests": 188,
+      "bytes": 6725967,
+      "tasks": 9873,
+      "statements": 1418,
+      "rows": 76541
+    }
+  ]
+}

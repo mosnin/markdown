@@ -1,0 +1,27 @@
+{
+  "schema": "structures.report.v1",
+  "case": "poggle_chain",
+  "revision": 1,
+  "case_sha256": "1536c96083f0c1fb8d23957893e142d7b3b8397b7a00714d20c4427a1e1cff97",
+  "actor": "Project host",
+  "promise": "Classify whether the exact chain qualifies for automatic verification.",
+  "scope": {
+    "steps": 1,
+    "live": false,
+    "commit": 5
+  },
+  "coverage": "finite declared histories and edit subsets",
+  "commit": 5,
+  "first_useful_observation": 5,
+  "minimal_repairs": [
+    [
+      "automatic",
+      "coverage",
+      "current",
+      "links",
+      "signature"
+    ]
+  ],
+  "decision": "test_change",
+  "external_action": false
+}

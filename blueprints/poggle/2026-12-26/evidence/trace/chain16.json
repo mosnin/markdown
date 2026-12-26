@@ -1,0 +1,44 @@
+{
+  "width": 16,
+  "nodes": 4369,
+  "inputs": 98304,
+  "outputs": 1228800,
+  "planAndWorkMs": 36702,
+  "chainApiMs": 18000,
+  "chainMcpMs": 12008,
+  "verified": 4369,
+  "reopened": 4369,
+  "requests": {
+    "execute": {
+      "count": 1625,
+      "requestBytes": 1693837,
+      "responseBytes": 22344579
+    },
+    "trace": {
+      "count": 1,
+      "requestBytes": 156,
+      "responseBytes": 2026
+    },
+    "api": {
+      "count": 562,
+      "requestBytes": 555286,
+      "responseBytes": 18385154
+    },
+    "mcp": {
+      "count": 565,
+      "requestBytes": 719144,
+      "responseBytes": 19401465
+    },
+    "invalidate": {
+      "count": 18,
+      "requestBytes": 207456,
+      "responseBytes": 460175
+    }
+  },
+  "tokens": {
+    "encoding": "o200k_base",
+    "brief": 61,
+    "trace": 835
+  },
+  "modelCalls": 0
+}

@@ -152,3 +152,41 @@ The last run covered 393,216 integer inputs with zero model calls. It used 8,679
 [Host interruption tests](../../../workers/platform/test/fleet.test.mjs) terminate a separate process after a committed claim, after executor entry, after a checkpoint and after a committed submission. The tests distinguish a paused assignment from a resumable checkpoint and require independent review for an unresolved write. A retired key cannot race past a committed request. A second local writer cannot take the journal. Gateway holds retain a handle for read-only status checks.
 
 Run `INFORMATION_PRO=/path/to/information-pro npm run recovery` with Information Pro `0c625dd`. The [cases and replayable reports](evidence/recovery) enumerate 72 phase, receipt, lease, checkpoint and handler combinations. Of these, two allow an ordinary start, one allows the explicit checkpoint handler, eight demand verification and 61 hold. Each late-signal control produced a conflicting pair at the deadline. All six reports reproduced. This establishes distinguishability for the stated policy. It grants no permission to operate. [Architecture Pro](evidence/architecture-11.json) found zero cycles in the measured implementation. It retained a hold on the relative static JSON catalog import. TypeScript, the actual Worker build, the catalog test and the public readback checked that dependency independently.
+
+## Revision 12 · Dependency traces and current proof
+
+The source for these tests is [fe2cc67](https://github.com/mosnin/markdown/commit/fe2cc6731bd35060d81078bfb0ba15db866278cc). The [project guide](../../../workers/platform/README.md) lists reproduction commands. Measurements are local wall time on a shared development host with synthetic data. The traversal test uses real Poggle commands on Node SQLite. It does not include geographic network latency. The delivery test uses the compiled Worker and packaged client on workerd. Neither exercise uses a production organization.
+
+### Compare complete coverage before optimizing
+
+The [generator](../../../workers/platform/scripts/trace-matrix.mjs) saves a deterministic numeric plan and the distances and predecessors returned by each host walk. The [independent checker](../../../workers/platform/scripts/trace-oracle.py) uses NetworkX 3.7 to compute shortest distances, compare both sets and check every predecessor against the original edges. Random task IDs can change keyset boundaries and which equally short path is selected. The plan and expected distances stay fixed.
+
+| 10,000 tasks and 39,958 edges | 150 compact reads, p95 | Complete downstream walk | Response JSON |
+| --- | ---: | ---: | ---: |
+| [Initial implementation](evidence/trace/traces10-timing.json) | 13.97 ms | 212 requests | 7,059,931 bytes |
+| [Lookup by task ID](evidence/trace/trace10b-timing.json) | 3.185 ms | 207 requests | 7,053,490 bytes |
+| [Packed continuations](evidence/trace/trace10c-timing.json) | 3.069 ms | 56 requests | 2,465,624 bytes |
+
+SQLite initially walked the project index for two task-ID lists. Driving those joins from bounded keys removed the project scans. Packed pages reference parent and child indexes. All three [distance](evidence/trace/traces10-oracle.json), [lookup](evidence/trace/trace10b-oracle.json) and [packed](evidence/trace/trace10c-oracle.json) checks cover 34,873 task positions.
+
+The larger graph has 100,000 tasks and 399,950 edges. Both [runs](evidence/trace/trace100c-oracle.json) [agreed](evidence/trace/trace100final-oracle.json) on 349,873 positions across four walks, including an upstream dependency 440 steps from the target. Of 150 compact calls, 125 returned an explicit limit or depth stop. Keeping a short answer and checking a complete graph are different jobs. Use the host for exhaustive coverage.
+
+The first large run measured [2.30 ms p95](evidence/trace/trace100c-timing.json) on compact reads. The [repeat under concurrent build and test load](evidence/trace/trace100final-timing.json) measured 15.711 ms. Both returned under 2,800 bytes for even the largest default response. A complete 100,000-task downstream walk returned about 25.4 MB. These samples do not establish a production service level.
+
+### Test what a reviewer can conclude
+
+[Structures Pro](https://github.com/mosnin/structures-pro/commit/f9c4c30) compared [11 histories](evidence/trace/decision-case.json) and [63 observation combinations](evidence/trace/decision-report.json). The declared model needs coverage, trusted signatures, exact dependency links, the applicable automated check and confirmation at decision time. A check arriving after commitment cannot resolve a stale decision. This result depends on the histories supplied. Exercise the implementation as well.
+
+The [client tests](../../../workers/platform/test/mcp-client.test.mjs) compare a shared dependency across the API, direct MCP and a simulated team gateway. They withhold confirmation after an omitted prerequisite, a changed source, an incorrect digest or an incomplete trace. [Browser tests](../../../workers/platform/test/browser.mjs) exercise a seven-result chain with two simultaneous readers. A note edit reopens the chain and removes stale summaries from both displays. [Local Neo4j tests](../../../workers/platform/test/graph.test.mjs) change a stored priority and remove a result link while preserving the graph head. Both fail readback. A hosted connection remains separate.
+
+[Architecture Pro](evidence/architecture-12.json) found zero dependency cycles across 85 parsed modules. The review remains on hold for its unresolved relative JSON import. The source adapter resolves the checked-in catalog file and the Worker build and catalog tests exercise it. [Client contracts](evidence/clients-12.json) record the repository revisions and pass, hold and fail results for the Symbolic, Pipes and Fabric1 adapters.
+
+### Follow every outcome to the source
+
+The [delivery exercise](../../../workers/platform/scripts/chain-bench.mjs) reads 24 integers per partition, sums them and checks each output against an independently calculated total. Each reducer consumes the exact accepted run IDs from its lease. A separate read-only grant checks the final artifact and all signed dependencies over REST and direct MCP. A source edit then reopens all affected work.
+
+The [first run](evidence/trace/chain4.json) covered 85 results. The [larger run](evidence/trace/chain16.json) and [release repeat](evidence/trace/chain16final.json) each covered 98,304 inputs, 4,369 accepted results, 4,368 dependency edges and 4,369 reopened tasks. The expected sum was 1,228,800. Both transports returned the same verification digest within each run. No model calls were made. The final host summary was 61 tokens with o200k_base. Checking the full records required 18,385,154 response bytes over REST or 19,401,465 over direct MCP in the repeat.
+
+Initially the stale run check walked every old dependency before declining the result. Checking the expected run on the first page cut post-edit traffic for the two checks, including connection setup, from 18 requests and 460,175 response bytes to five requests and 22,298 response bytes.
+
+The release has 64 capability records, 16 agent skills, 14 MCP tools and 16 approved audio files. The production origin served the same kit as the release build. Its SHA-256 digest was `04b3513ee853848c26b082d5785c589167932c9cef531ec81a45a59c50aca3e1`. A live Admetos PKCE redirect and the public read-only release checks exercise the sign-in boundary. The team gateway and Events exercise used an isolated installation and test identities.

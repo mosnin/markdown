@@ -1,4 +1,4 @@
-# poggle · blueprint 11
+# poggle · blueprint 12
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -820,6 +820,72 @@ flowchart TD
 
 **Admetos** · approved scope, route and project grant → the pinned fleet host after identity checks. Hold while the grant, installation or consent is unavailable.
 
+## Report which tasks are affected and whether the expected chain still holds · Delivery reviewer
+
+**trace** · A source revision or accepted delivery needs a fresh check
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Work graph"]
+  n2 --> n3
+  n4["Poggle · Dependency trace"]
+  n3 --> n4
+  n5["Poggle · Standard"]
+  n4 --> n5
+  n6["Poggle · Evaluation"]
+  n5 --> n6
+  n7["Poggle · Decision"]
+  n6 --> n7
+  n8["Poggle · Signed prerequisite check"]
+  n7 --> n8
+  n8 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Report which tasks are affected and whether the expected chain still holds"]
+  q -->|"unconfirmed"| b1["Withhold verification and preserve the earlier record as historical."]
+~~~
+
+**Interruption** · A source changes, a frontier is cut short or a required record cannot be confirmed Withhold verification and preserve the earlier record as historical. Reopen the current graph and repeat the check with the latest authorized grant and the expected delivery.
+
+**Proof** · Signed decisions connect the expected result to all prerequisites at the checked project cursor.
+
+**confirmed** · Signed decisions connect the expected result to all prerequisites at the checked project cursor. → Report which tasks are affected and whether the expected chain still holds
+
+**unconfirmed** · A source changes, a frontier is cut short or a required record cannot be confirmed → Withhold verification and preserve the earlier record as historical.
+
+**Admetos** · workspace and current project permission → the selected trace under its current scope. Stop before reading any tasks.
+
+## Confirm the scoped projection and identify unfinished work · Graph operator
+
+**projected** · A project projection is needed for structural analysis
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Work graph"]
+  n1 --> n2
+  n3["Poggle · Dependency trace"]
+  n2 --> n3
+  n4["Poggle · Graph projection review"]
+  n3 --> n4
+  n4 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm the scoped projection and identify unfinished work"]
+  q -->|"unconfirmed"| b1["Hold analysis. Preserve the source ledger and any external history."]
+~~~
+
+**Interruption** · The graph source changes or the readback fails Hold analysis. Preserve the source ledger and any external history. Refresh the source and verify the projection after the database operator reconciles it.
+
+**Proof** · All active graph facts match a live authorized snapshot. The analysis lists its scope and any truncation.
+
+**confirmed** · All active graph facts match a live authorized snapshot. The analysis lists its scope and any truncation. → Confirm the scoped projection and identify unfinished work
+
+**unconfirmed** · The graph source changes or the readback fails → Hold analysis. Preserve the source ledger and any external history.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -912,7 +978,7 @@ flowchart TD
 
 ## New information · Writer
 
-**product.sources** · write, resume, exit, retrieve, restore, dictate · 12 entries
+**product.sources** · write, resume, exit, retrieve, restore, dictate, trace, projected · 12 entries
 
 Locate notes and context by capability ID and inspect the current delivery boundary.
 
@@ -942,7 +1008,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate, join, attest, replay · 14 entries
+**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected · 15 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1017,7 +1083,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet · 56 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected · 58 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1077,7 +1143,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet · 16 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace · 18 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1102,5 +1168,35 @@ flowchart TD
   b -->|"Confirmed"| c["One durable request maps to each assignment. Each submission has a verified result and its own current decision."]
   b -->|"Interrupted"| d["A lease expires, a claim or report loses its reply, or the executor exits with incomplete work"]
   d --> e["Read the original receipt. Check the live assignment before running. Require an authorized checkpoint handler or a reviewed end to an unresolved request."]
+  e --> b
+~~~
+
+## A source revision or accepted delivery needs a fresh check · Delivery reviewer
+
+**edge.walk** · trace · 2 entries
+
+Load only the needed graph. Recover the chain from authenticated input records and the expected run.
+
+~~~mermaid
+flowchart TD
+  a["A source revision or accepted delivery needs a fresh check"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Signed decisions connect the expected result to all prerequisites at the checked project cursor."]
+  b -->|"Interrupted"| d["A source changes, a frontier is cut short or a required record cannot be confirmed"]
+  d --> e["Reopen the current graph and repeat the check with the latest authorized grant and the expected delivery."]
+  e --> b
+~~~
+
+## A project projection is needed for structural analysis · Graph operator
+
+**edge.projection** · projected · 4 entries
+
+Use project metadata in a separate controlled store. Reconcile it before analysis.
+
+~~~mermaid
+flowchart TD
+  a["A project projection is needed for structural analysis"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["All active graph facts match a live authorized snapshot. The analysis lists its scope and any truncation."]
+  b -->|"Interrupted"| d["The graph source changes or the readback fails"]
+  d --> e["Refresh the source and verify the projection after the database operator reconciles it."]
   e --> b
 ~~~

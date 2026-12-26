@@ -1,0 +1,30 @@
+{
+  "networkx": "3.7",
+  "distances": 34873,
+  "walks": [
+    {
+      "from": 0,
+      "direction": "downstream",
+      "tasks": 10000,
+      "depth": 6
+    },
+    {
+      "from": 9999,
+      "direction": "upstream",
+      "tasks": 10000,
+      "depth": 106
+    },
+    {
+      "from": 5000,
+      "direction": "downstream",
+      "tasks": 5000,
+      "depth": 97
+    },
+    {
+      "from": -1,
+      "direction": "downstream",
+      "tasks": 9873,
+      "depth": 14
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 11 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 12 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -30,11 +30,12 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
 | Project runner | [API and MCP client](../../workers/platform/sdk/client.mjs), [team transport](../../workers/platform/sdk/mcp.mjs) and [Admetos scope tests](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) | Discover the approved route, verify caller pins and batch at most 16 reads. Every write has an individual key. The status command observes a pending or approved call without executing it. The shared team route still requires operator setup. |
 | Fleet | [Setup](../../workers/platform/ui/fleet.tsx), [host](../../workers/platform/sdk/fleet.mjs), [recovery](../../workers/platform/sdk/journal.mjs) and [operator guide](../../workers/platform/README.md) | Poggle serves the profile preview and agent kit. The operator supplies the executor, grant, checked signing key and private storage. A local run reached 512 assignments in flight and reconciled 16,384 signed results. Production team delegation requires installation and policy approval. |
-| Graph | Project ledger and [optional Neo4j exporter](../../workers/platform/scripts/graph.mjs) | Authorized edges are live in the project ledger. Neo4j tests use a local database. A managed remote graph needs an approved destination and separate configuration. |
+| Work graph | [Trace](../../workers/platform/src/work-graph.ts), [inspector](../../workers/platform/ui/trace.tsx), [bounded traversal](../../workers/platform/sdk/graph.mjs) and [signature checks](../../workers/platform/shared/chain.ts) | Inspect one task, result, shared note or standard. Follow a shortest path or verify every signed prerequisite. A partial traversal is insufficient for a decision. |
+| Optional projection | [Neo4j client](../../workers/platform/scripts/graph.mjs) and [readback tests](../../workers/platform/test/graph.test.mjs) | An operator host can verify every active fact and calculate dependency depth from metadata. A local database passed. A hosted graph still requires an approved destination. |
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 51 nodes, 25 decision paths and 484 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 54 nodes, 27 decision paths and 495 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -113,6 +114,13 @@ flowchart TD
     I -->|No| K
     R -->|Revise| C
     K -->|Recheck descendants| J
+    J --> TC["Trace one current input or task"]
+    TC -->|More paths| TF["Continue with the same project cursor"]
+    TF --> TC
+    TC -->|Complete| VC["Check every signed prerequisite"]
+    VC -->|Current| K
+    VC -->|Historical or incomplete| R
+    TC -->|Optional metadata export| NA["Check the current Neo4j projection"]
     K --> WA["Verify signed decisions and each dependency"]
     WA -->|Graph changed| R
     WA -->|Signed steps confirmed| REC["Recalculate approved operations from pinned inputs"]
@@ -157,6 +165,8 @@ flowchart TD
 7. Run a transaction to its final receipt and interrupt the write. Confirm that reservations, usage and evidence return to the original state. Reopen one step without executing accepted work again. Recalculate the result, then test a separately sponsored method. A mismatch must stop the join.
 
 8. Separate a never-started assignment from interrupted execution and a prepared report. Kill a real host before replies, restart it with the same profile and compare its decisions with the project ledger. Recheck the same inputs with missing and delayed signals.
+
+9. Follow a source across project pages. Compare every task, shortest distance and parent link with an independent graph implementation. Confirm the entire signed decision chain and reopen it on a source edit. Change one projected field at a stable pointer and require readback to fail.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 

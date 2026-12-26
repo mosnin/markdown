@@ -9,21 +9,21 @@
       }
     ],
     "external_action_authorized": false,
-    "revision": 11,
-    "blueprint_sha256": "6c9ab4dbb442144619f078c5e145e6dcd8d90a658f45f998077b327d37694a32",
-    "nodes": 51,
-    "flows": 25,
-    "facts": 54,
-    "operations": 484
+    "revision": 12,
+    "blueprint_sha256": "1a1c191b122b001e1a3d2c299ef7ded6865307d3c20827c4473b71f6f671bcdc",
+    "nodes": 54,
+    "flows": 27,
+    "facts": 58,
+    "operations": 495
   },
   "attempts": {
-    "node": 51,
-    "flow": 25,
-    "recovery": 25,
-    "contradiction": 25,
-    "handoff": 12,
-    "return_context": 11,
-    "operation": 484
+    "node": 54,
+    "flow": 27,
+    "recovery": 27,
+    "contradiction": 27,
+    "handoff": 13,
+    "return_context": 12,
+    "operation": 495
   },
   "misses": [],
   "external_action_authorized": false

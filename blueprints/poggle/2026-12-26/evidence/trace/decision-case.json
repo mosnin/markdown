@@ -1,0 +1,221 @@
+{
+  "schema": "structures.case.v1",
+  "case": "poggle_chain",
+  "actor": "Project host",
+  "promise": "Classify whether the exact chain qualifies for automatic verification.",
+  "revision": 1,
+  "scope": {
+    "steps": 1,
+    "live": false,
+    "commit": 5
+  },
+  "actions": [
+    "confirm",
+    "withhold"
+  ],
+  "worlds": [
+    {
+      "id": "valid",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "confirm"
+      ]
+    },
+    {
+      "id": "limit",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "missing_run",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "changed_output",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "untrusted_key",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "manual_only",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "withdrawn",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "different_run",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "source_changed_during_check",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "expired_receipt",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    },
+    {
+      "id": "partial_and_changed",
+      "visible": [
+        "positive top level result"
+      ],
+      "valid": [
+        "withhold"
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "id": "coverage",
+      "at": 1,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "held",
+        "missing_run": "ok",
+        "changed_output": "ok",
+        "untrusted_key": "ok",
+        "manual_only": "ok",
+        "withdrawn": "ok",
+        "different_run": "ok",
+        "source_changed_during_check": "ok",
+        "expired_receipt": "ok",
+        "partial_and_changed": "held"
+      }
+    },
+    {
+      "id": "signature",
+      "at": 2,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "ok",
+        "missing_run": "ok",
+        "changed_output": "held",
+        "untrusted_key": "held",
+        "manual_only": "ok",
+        "withdrawn": "ok",
+        "different_run": "ok",
+        "source_changed_during_check": "ok",
+        "expired_receipt": "held",
+        "partial_and_changed": "ok"
+      }
+    },
+    {
+      "id": "links",
+      "at": 3,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "ok",
+        "missing_run": "held",
+        "changed_output": "ok",
+        "untrusted_key": "ok",
+        "manual_only": "ok",
+        "withdrawn": "ok",
+        "different_run": "held",
+        "source_changed_during_check": "ok",
+        "expired_receipt": "ok",
+        "partial_and_changed": "ok"
+      }
+    },
+    {
+      "id": "automatic",
+      "at": 4,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "ok",
+        "missing_run": "ok",
+        "changed_output": "ok",
+        "untrusted_key": "ok",
+        "manual_only": "held",
+        "withdrawn": "ok",
+        "different_run": "ok",
+        "source_changed_during_check": "ok",
+        "expired_receipt": "ok",
+        "partial_and_changed": "ok"
+      }
+    },
+    {
+      "id": "current",
+      "at": 5,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "ok",
+        "missing_run": "ok",
+        "changed_output": "ok",
+        "untrusted_key": "ok",
+        "manual_only": "ok",
+        "withdrawn": "held",
+        "different_run": "ok",
+        "source_changed_during_check": "held",
+        "expired_receipt": "ok",
+        "partial_and_changed": "held"
+      }
+    },
+    {
+      "id": "after_decision",
+      "at": 6,
+      "adds_observation": {
+        "valid": "ok",
+        "limit": "ok",
+        "missing_run": "ok",
+        "changed_output": "ok",
+        "untrusted_key": "ok",
+        "manual_only": "ok",
+        "withdrawn": "held",
+        "different_run": "ok",
+        "source_changed_during_check": "held",
+        "expired_receipt": "ok",
+        "partial_and_changed": "held"
+      }
+    }
+  ]
+}
