@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { cues, defaultSounds } from '../shared/cues'
 
 export type Capability = 'read' | 'work' | 'plan' | 'verify'
 export type Principal = {
@@ -102,6 +103,15 @@ export const preferences = z.strictObject({
     .default('overview'),
   accent: z.enum(['blue', 'green', 'violet', 'amber', 'graphite']).default('blue'),
   sounds: z.boolean().default(true),
+  soundMap: z
+    .strictObject({
+      review: z.enum(cues),
+      blocked: z.enum(cues),
+      accepted: z.enum(cues),
+      handoff: z.enum(cues),
+      updates: z.enum(cues),
+    })
+    .default(defaultSounds),
   volume: z.number().int().min(0).max(100).default(38),
   notify: z
     .array(z.enum(['review', 'blocked', 'accepted', 'handoff', 'updates']))
@@ -174,6 +184,7 @@ export const tables = [
  input_digest TEXT NOT NULL, inputs TEXT NOT NULL, last_note TEXT, next_step TEXT, attempt INTEGER NOT NULL)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS one_lease ON sessions(task) WHERE state='active'`,
   `CREATE INDEX IF NOT EXISTS leases ON sessions(state,expires)`,
+  `CREATE INDEX IF NOT EXISTS actor_recent ON sessions(actor,updated DESC)`,
   `CREATE INDEX IF NOT EXISTS actor_lease ON sessions(actor,state)`,
   `CREATE INDEX IF NOT EXISTS project_lease ON sessions(project,state)`,
   `CREATE INDEX IF NOT EXISTS reservations ON sessions(state,project,reserved_cents,cents,reserved_tokens,tokens) WHERE state='active'`,

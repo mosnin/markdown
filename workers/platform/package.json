@@ -9,14 +9,21 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/*.test.ts",
+    "test": "node --import tsx --test --test-concurrency=2 test/*.test.ts test/*.test.mjs",
+    "test:ui": "node test/browser.mjs",
     "simulate": "node --import tsx scripts/simulate.ts",
     "dev": "wrangler dev",
-    "check": "npm run typecheck && npm test && npm run build && wrangler deploy --dry-run --outdir dist"
+    "check": "npm run typecheck && npm test && npm run build && wrangler deploy --dry-run --outdir dist",
+    "clients": "node scripts/integrations.mjs",
+    "release": "node scripts/build.mjs --release && wrangler deploy --dry-run --outdir dist",
+    "graph": "node scripts/graph.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261203.1",
+    "@playwright/test": "1.59.1",
     "@types/node": "^24.10.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
     "esbuild": "^0.27.0",
     "miniflare": "5.20261201.0-beta",
     "neo4j-driver": "5.28.2",
@@ -26,8 +33,12 @@
     "ws": "8.23.1"
   },
   "dependencies": {
+    "diff": "9.0.0",
+    "jose": "6.2.2",
     "lucide-react": "0.577.0",
+    "marked": "18.4.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "zod": "4.6.7"
   }
 }

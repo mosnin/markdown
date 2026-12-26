@@ -1,0 +1,467 @@
+// End-to-end checks against the bundled UI, application Worker, HTTPS, a real
+// workerd SQLite object and its live WebSocket. Only identity is a local fixture.
+import { chromium, expect } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { readFileSync, mkdirSync, existsSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:net'
+import { setTimeout as wait } from 'node:timers/promises'
+const listener = createServer()
+listener.listen(0, '127.0.0.1')
+await once(listener, 'listening')
+const port = listener.address().port
+listener.close()
+await once(listener, 'close')
+const origin = 'https://127.0.0.1:' + port
+const app = origin + '/app/'
+const child = spawn(process.execPath, ['test/ui-server.mjs'], {
+  env: { ...process.env, UI_PORT: String(port) },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+const errors = []
+const captures = 'generated/browser'
+const access = '__Host-poggle-session'
+const withMedia = existsSync('generated/site/icon.png')
+const button = (node, name) => node.getByRole('button', { name, exact: true })
+const heading = (node, name) => node.getByRole('heading', { name, exact: true })
+const field = (node, name) => node.getByLabel(name, { exact: true })
+const dialog = (node) => node.getByRole('dialog')
+const click = async (node, name) => button(node, name).first().click()
+const show = async (node, name) => expect(heading(node, name).first()).toBeVisible({ timeout: 8000 })
+const shot = (page, name) =>
+  page.screenshot({ path: captures + '/' + name + '.png', animations: 'disabled' })
+const stage = (name) => console.log('ok', name)
+let focused, browser, ready
+mkdirSync(captures, { recursive: true })
+async function newPage(role, width = 1366, height = 900) {
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    viewport: { width, height },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  })
+  if (role)
+    await context.addCookies([
+      {
+        name: access,
+        url: origin + '/',
+        value: 'demo.' + role,
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Lax',
+      },
+    ])
+  const p = await context.newPage()
+  p.setDefaultTimeout(7000)
+  p.on('dialog', async (d) => {
+    if (d.type() === 'confirm' || d.type() === 'beforeunload') await d.accept()
+    else {
+      errors.push('Unexpected dialog')
+      await d.dismiss()
+    }
+  })
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('response', async (r) => {
+    if (r.status() >= 400 && new URL(r.url()).origin === origin) {
+      let code, op
+      try {
+        code = (await r.json()).error?.code
+        op = r.request().postDataJSON()?.op
+      } catch {}
+      const msg = [r.status(), new URL(r.url()).pathname, op, code].join(' ')
+      console.error('Request error', msg)
+      errors.push(msg)
+    }
+  })
+  return p
+}
+async function go(p, path) {
+  focused = p
+  await p.goto(app + path)
+  await p.locator('#workspace-content h1').first().waitFor({ state: 'visible' })
+}
+async function waitLive(p) {
+  await expect(p.getByRole('button', { name: /^Notifications/ }).first()).toHaveAttribute('title', /live/, {
+    timeout: 12000,
+  })
+}
+async function save(p, name = 'Save changes') {
+  const promise = p.waitForResponse(
+    async (r) => r.url().endsWith('/command') && r.request().postData()?.includes('.save"'),
+  )
+  await click(p, name)
+  const r = await promise
+  assert.equal(r.status(), 200)
+  await expect(p.getByText('Up to date')).toBeVisible()
+}
+async function formSubmit(p, name) {
+  const dlg = dialog(p)
+  await click(dlg, name)
+  await expect(dlg).toBeHidden({ timeout: 6500 })
+}
+async function fit(p, at) {
+  const size = await p.evaluate(() => [
+    document.body.scrollWidth,
+    innerWidth,
+    document.querySelector('main').scrollWidth,
+    document.querySelector('main').clientWidth,
+  ])
+  assert.ok(
+    size[0] <= size[1] && size[2] <= size[3] + 2,
+    'Horizontal overflow at ' + at + ' ' + size.join(' '),
+  )
+}
+async function exercise() {
+  const ready = new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error('Test origin did not start')), 30000)
+    child.stdout.on('data', (buffer) => {
+      if (buffer.toString().includes('Test origin')) {
+        clearTimeout(timer)
+        ok()
+      }
+    })
+    child.once('exit', () => {
+      clearTimeout(timer)
+      fail(new Error('Server ended before test'))
+    })
+  })
+  await ready
+  const seeded = JSON.parse(readFileSync('generated/localhost/' + port + '/test-data.json', 'utf8'))
+  browser = await chromium.launch({
+    headless: true,
+    executablePath:
+      process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+  })
+  const owner = await newPage()
+  focused = owner
+  await owner.goto(origin)
+  await show(owner, 'Sign in to Poggle')
+  await owner.getByRole('link', { name: 'Continue with Admetos' }).click()
+  await show(owner, 'Welcome back, Daniel')
+  await waitLive(owner)
+  await shot(owner, 'overview')
+  await click(owner, 'Switch workspace, Admetos')
+  await owner
+    .locator('.popover-switch')
+    .getByRole('button', { name: /Personal/ })
+    .click()
+  await expect(owner.getByRole('button', { name: 'Switch workspace, Personal' })).toBeVisible()
+  await expect(owner.getByText('Checkout reliability', { exact: true })).toHaveCount(0)
+  await owner.route('https://admetos.si/oauth2/authorize?state=spaces.test*', (route) => {
+    const u = new URL(route.request().url())
+    return route.fulfill({ status: 302, headers: { location: origin + '/auth/callback' + u.search } })
+  })
+  await click(owner, 'Personal Spaces')
+  await click(owner, 'Connect Personal Spaces')
+  await expect(owner.locator('.personal-footer')).toContainText('Read only')
+  await owner.locator('.private-list button').filter({ hasText: 'Poggle' }).first().click()
+  await owner.locator('[data-record="planning"]').click()
+  await show(owner, 'Deployment decision')
+  await expect(button(owner, 'Add checkpoint')).toHaveCount(0)
+  await click(owner, 'Enable checkpoints')
+  await expect(owner.locator('.personal-footer')).toContainText('Read and checkpoint')
+  await click(owner, 'Add checkpoint')
+  await dialog(owner).locator('[name="title"]').fill('Confirm delivery')
+  await dialog(owner).locator('[name="body"]').fill('Compare checksums after the release.')
+  await formSubmit(owner, 'Save checkpoint')
+  await expect(owner.locator('.checkpoint')).toContainText('Compare checksums after the release.')
+  await shot(owner, 'personal-checkpoint')
+  await owner
+    .locator('.reader p')
+    .first()
+    .evaluate((el) => {
+      const r = document.createRange()
+      r.setStart(el.firstChild, 0)
+      r.setEnd(el.firstChild, 15)
+      window.getSelection().removeAllRanges()
+      window.getSelection().addRange(r)
+    })
+  await click(owner, 'Save selection')
+  await expect(dialog(owner).locator('[name="body"]')).toHaveValue('Record the exac')
+  await expect(dialog(owner).locator('select')).toHaveCount(0)
+  await formSubmit(owner, 'Create note')
+  await expect(owner.locator('.reader')).toContainText('Record the exac')
+  await expect(owner.locator('.reader')).not.toContainText('delivery revision')
+  await click(owner, 'Personal Spaces')
+  await click(owner, 'Disconnect')
+  await expect(button(owner, 'Connect Personal Spaces')).toBeVisible()
+  stage('separate Personal Spaces consent, exact private selection, checkpoint and disconnect')
+  await click(owner, 'Switch workspace, Personal')
+  await owner
+    .locator('.popover-switch')
+    .getByRole('button', { name: /Admetos/ })
+    .click()
+  await show(owner, 'Welcome back, Daniel')
+  stage('OAuth callback, workspace switching and isolation')
+  const reviewer = await newPage('reviewer')
+  await go(reviewer, 'review')
+  await waitLive(reviewer)
+  await expect(button(reviewer, 'Monitoring')).toHaveCount(0)
+  await go(owner, 'work')
+  await click(owner, 'Compare checkout traces')
+  await expect(owner.getByText(/different person must review/)).toBeVisible()
+  await expect(button(owner, 'Accept work')).toHaveCount(0)
+  await click(reviewer, 'Compare checkout traces')
+  await show(reviewer, 'Independent decision')
+  await shot(reviewer, 'independent-review')
+  await click(reviewer, 'Accept work')
+  await dialog(reviewer)
+    .locator('textarea')
+    .fill('Compared the submitted output and exact standard revision.')
+  await dialog(reviewer).getByRole('checkbox').check()
+  await formSubmit(reviewer, 'Accept work')
+  await expect(owner.getByText('Review decision')).toBeVisible({ timeout: 10000 })
+  await click(owner, 'Full record')
+  await click(owner, 'Verify signature')
+  await expect(owner.getByText('Signature and record verified')).toBeVisible()
+  await expect(owner.getByText('Accepted by a reviewer')).toBeVisible()
+  await shot(owner, 'verified')
+  await click(reviewer.locator('main'), 'Review queue')
+  await expect(reviewer.getByText('No reviews waiting')).toBeVisible()
+  stage('contributor separation, other-tab changes, receipt signature and reviewed evidence')
+  focused = owner
+  await go(owner, 'projects')
+  await click(owner, 'New project')
+  await field(owner, 'Name').fill('Agent acceptance')
+  await dialog(owner).locator('[name=goal]').fill('Inspect and publish the exact delivery evidence.')
+  await formSubmit(owner, 'Create project')
+  await show(owner, 'Agent acceptance')
+  const project = owner.url().split('/project/').pop().split('?')[0]
+  assert.match(project, /^prj_/)
+  await owner.locator('.tabs').getByText('Standards').click()
+  await click(owner, 'New standard')
+  const dlg = dialog(owner)
+  await dlg.locator('[name=name]').fill('Delivery checks')
+  await dlg.locator('[name=slug]').fill('delivery')
+  await field(dlg, 'Test ID').fill('receipt')
+  await field(dlg, 'Expected value').fill('confirmed')
+  await click(dlg, 'Add test')
+  await field(dlg, 'Test ID').last().fill('amount')
+  await field(dlg, 'Check').last().selectOption('numeric')
+  await field(dlg, 'Expected number').fill('48')
+  await formSubmit(owner, 'Publish standard')
+  await show(owner, 'Delivery checks')
+  await click(owner, 'Check output')
+  await dlg.locator('[name=source]').fill('urn:admetos:operate:task:order-159')
+  await click(dlg, 'By case')
+  await field(dlg, 'Output').fill('{"receipt":"confirmed","amount":49}')
+  await formSubmit(owner, 'Run verification')
+  await expect(owner.getByText('1 of 2 passed')).toBeVisible()
+  await click(owner, 'Verify signature')
+  await expect(owner.getByText('Signature and record verified')).toBeVisible()
+  await expect(owner.getByText('No independent acceptance')).toBeVisible()
+  stage('publishing mixed checks, standalone failure, verifiable denial')
+  await go(owner, 'notes?project=' + project)
+  await click(owner, 'New note')
+  await field(dlg, 'Title').fill('Source controls')
+  await dlg
+    .locator('[name=body]')
+    .fill('## Release\n\nUse **reviewed** evidence only.\n\n- Item one\n- Item two')
+  await formSubmit(owner, 'Create note')
+  await show(owner, 'Source controls')
+  await show(owner, 'Release')
+  const note = owner.url().split('/note/').pop().split('?')[0]
+  await click(owner, 'Create linked task')
+  await field(dlg, 'Title').fill('Record the delivery')
+  await field(dlg, 'Acceptance criteria').fill('A receipt and posted amount must match.')
+  await dlg.locator('[name=suite]').selectOption('delivery')
+  await formSubmit(owner, 'Create task')
+  await show(owner, 'Record the delivery')
+  await expect(owner.getByText('Source controls')).toBeVisible()
+  const task = owner.url().split('/task/').pop().split('?')[0]
+  await click(owner, 'Start task')
+  await click(owner, 'Extend')
+  await expect(owner.getByText('Assignment extended')).toBeVisible()
+  await click(owner, 'Checkpoint')
+  await dlg.locator('textarea[name=progress]').fill('Retrieved confirmation.')
+  await dlg.locator('textarea[name=next]').fill('Cross-check the amount.')
+  await dlg.locator('[name=tokens]').fill('106')
+  await formSubmit(owner, 'Save checkpoint')
+  await show(owner, 'Latest checkpoint')
+  await click(owner, 'Hand off')
+  await dlg.locator('[name=progress]').fill('Receipt ready.')
+  await dlg.locator('[name=next]').fill('Report amount from the ledger.')
+  await formSubmit(owner, 'Hand off task')
+  await expect(button(owner, 'Start task')).toBeVisible()
+  await click(owner, 'Start task')
+  await click(owner, 'Submit output')
+  await dlg.locator('[name=progress]').fill('Compared payment and receipt.')
+  await click(dlg, 'By case')
+  await field(dlg, 'Output').fill('{"receipt":"confirmed","amount":48}')
+  await formSubmit(owner, 'Submit output')
+  await expect(owner.getByText('2 of 2 passed')).toBeVisible()
+  focused = reviewer
+  await click(reviewer, 'Record the delivery')
+  focused = owner
+  await click(reviewer, 'Accept work')
+  await dialog(reviewer).locator('textarea').fill('Reproduced the receipt and amount check.')
+  await dialog(reviewer).getByRole('checkbox').check()
+  await formSubmit(reviewer, 'Accept work')
+  await show(owner, 'Review decision')
+  await click(owner, 'Full record')
+  await click(owner, 'Verify signature')
+  await expect(owner.getByText('Signature and record verified')).toBeVisible()
+  const receiptUrl = owner.url()
+  stage('checkpoint, renew, handoff, exact resubmission, second-person decision')
+  await go(owner, 'note/' + note)
+  await click(owner, 'Edit')
+  await dlg.locator('[name=body]').fill('Updated scope\n\nVerify refund records as well.')
+  await formSubmit(owner, 'Save revision')
+  await owner.getByText('Updated scope').first().waitFor()
+  await click(owner, 'Compare')
+  await expect(owner.locator('.note-diff .added').first()).toContainText('Updated scope')
+  await owner.goto(receiptUrl)
+  await expect(owner.getByText(/This result is historical/)).toBeVisible()
+  await click(owner, 'Verify signature')
+  await expect(owner.getByText('Signature and record verified')).toBeVisible()
+  await expect(owner.getByText('No current acceptance')).toBeVisible()
+  await go(owner, 'task/' + task)
+  await expect(button(owner, 'Start task')).toBeVisible()
+  stage('source revision, comparison, stale-proof rejection and requeue')
+  await go(owner, 'notes?mine=yes')
+  await expect(owner.getByText('Planning notes')).toBeVisible()
+  await click(owner, 'Planning notes')
+  await click(owner, 'Share excerpt')
+  assert.equal(await dlg.locator('textarea').inputValue(), '')
+  await field(dlg, 'Title').fill('Approved excerpt')
+  await dlg.locator('[name=body]').fill('Only this one line is shared.')
+  await formSubmit(owner, 'Share excerpt')
+  await go(reviewer, 'notes')
+  await expect(reviewer.getByText('Approved excerpt')).toBeVisible()
+  await expect(reviewer.getByText('Planning notes')).toHaveCount(0)
+  stage('private notes, explicit excerpt sharing and limited audience')
+  await go(owner, 'work?project=' + project)
+  await click(owner, 'Plan tasks')
+  for (let i = 1; i <= 2; i++) {
+    await field(dlg, 'Task ' + i + ' title').fill('Plan stage ' + i)
+    await field(dlg, 'Task ' + i + ' acceptance').fill('Evidence for ' + i)
+  }
+  await click(dlg, 'step1')
+  await formSubmit(owner, 'Create plan')
+  await show(owner, 'Work graph')
+  await click(owner, 'List')
+  await owner.locator('.graph-list').getByText('Plan stage 1').click()
+  await expect(owner.locator('.graph-group').getByText('Plan stage 2')).toBeVisible()
+  await click(owner, 'Impact')
+  await expect(owner.getByText(/Downstream impact/)).toBeVisible()
+  await click(owner, 'Map')
+  await shot(owner, 'graph')
+  await click(owner, 'Open task')
+  await show(owner, 'Plan stage 1')
+  await owner.keyboard.press('Control+k')
+  await dialog(owner).getByRole('searchbox').fill('Plan stage 2')
+  await dialog(owner).getByText('Plan stage 2', { exact: true }).click()
+  await show(owner, 'Plan stage 2')
+  await expect(owner.getByText('Waiting for prerequisite work to be accepted.')).toBeVisible()
+  await expect(button(owner, 'Start task')).toHaveCount(0)
+  stage('ordered planning, impact graph, search, dependency fences')
+  await go(owner, 'settings/appearance')
+  await click(owner, 'Light')
+  await click(owner, 'Roomy')
+  await field(owner, 'Accent').selectOption('green')
+  await save(owner)
+  await owner.reload()
+  await expect(owner.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(owner.locator('html')).toHaveAttribute('data-density', 'roomy')
+  await shot(owner, 'appearance-light')
+  await go(owner, 'settings/defaults')
+  await field(owner, 'Start page').selectOption('review')
+  await save(owner)
+  await owner.goto(app)
+  await show(owner, 'Review queue')
+  await go(owner, 'settings/notifications')
+  if (withMedia) {
+    const audioFile = JSON.parse(readFileSync('.private/assignments.json', 'utf8'))['wizard-complete']
+    const response = owner.waitForResponse((r) => r.url().endsWith(audioFile) && r.ok())
+    await field(owner, 'Reviews sound').selectOption('wizard-complete')
+    await response
+    await save(owner)
+    await owner.reload()
+    await expect(field(owner, 'Reviews sound')).toHaveValue('wizard-complete')
+  }
+  await go(owner, 'settings/workspace')
+  await click(owner, 'Fleet')
+  await save(owner, 'Save policy')
+  await owner.reload()
+  await expect(field(owner, 'Concurrent sessions')).toHaveValue('512')
+  await expect(field(owner, 'Sessions per worker')).toHaveValue('16')
+  await expect(owner.getByRole('switch', { name: 'Require independent review' })).toBeChecked()
+  stage('persistent themes, sound files, start page and fleet policy')
+  await go(owner, 'settings/access')
+  await click(owner, 'Connect agent')
+  await field(dlg, 'Agent name').fill('Independent runner')
+  await click(dlg, 'Project token')
+  await formSubmitGrant(owner)
+  await expect(owner.getByText('Independent runner')).toBeVisible()
+  const grant = owner.locator('.grant').filter({ hasText: 'Independent runner' })
+  await click(grant, 'Revoke')
+  await formSubmit(owner, 'Revoke access')
+  await expect(grant.getByText('Revoked', { exact: true })).toBeVisible()
+  await go(owner, 'monitor')
+  await show(owner, 'Delivery and collection')
+  await click(owner, '6 hours')
+  await show(owner, 'Delivery and collection')
+  await go(owner, 'settings/account')
+  await click(owner, 'Sign out of Poggle')
+  await show(owner, 'Sign in to Poggle')
+  assert.equal(
+    (await owner.context().cookies()).some((c) => c.name === access),
+    false,
+  )
+  stage('grant lifecycle, settings, telemetry range and logout')
+  const mobile = await newPage('owner', 390, 844)
+  for (const path of [
+    'overview',
+    'work',
+    'settings/appearance',
+    'settings/notifications',
+    'settings/workspace',
+    'settings/agents',
+    'settings/access',
+    'monitor',
+    'sessions',
+    'projects',
+    'notes',
+    'graph?project=' + seeded.project,
+    'activity',
+    'analytics',
+    'task/' + seeded.tasks[0].id,
+  ]) {
+    await go(mobile, path)
+    await wait(160)
+    await fit(mobile, path)
+  }
+  await click(mobile, 'Show navigation')
+  await click(mobile, 'Projects')
+  await show(mobile, 'Projects')
+  await click(mobile, 'Create')
+  await click(dialog(mobile), 'Task Give a worker a brief and acceptance criteria.')
+  await show(mobile, 'New task')
+  await shot(mobile, 'mobile-task')
+  stage('15 mobile routes, drawer and create')
+  assert.deepEqual(errors, [])
+}
+async function formSubmitGrant(p) {
+  const dlg = dialog(p)
+  await click(dlg, 'Grant access')
+  await show(p, 'Agent connected')
+  const value = await field(p, 'One-time project token').inputValue()
+  assert(value.length > 28)
+  await p.getByLabel('I saved the token securely.').check()
+  await click(p, 'Done')
+  await expect(dialog(p)).toBeHidden()
+}
+try {
+  await exercise()
+} catch (error) {
+  if (focused) {
+    const hasSecret = await focused.locator('input[type=password]').count()
+    if (!hasSecret) await shot(focused, 'failure')
+    console.error('On', new URL(focused.url()).pathname, 'errors', errors)
+  }
+  throw error
+} finally {
+  await browser?.close()
+  child.kill('SIGINT')
+}

@@ -8,6 +8,23 @@ const old = { id: org, name: 'Admetos', role: 'owner', personal: false, slug: 'a
 const home = { id: 'org_home', name: 'Personal', role: 'owner', personal: true, slug: 'home' }
 const grants = new Map()
 const frames = []
+let selected = null
+const checkpoints = new Map()
+const pages = [
+  {
+    id: 'start',
+    space: 'Poggle',
+    title: 'Start here',
+    body: 'Use the current acceptance record before resuming work.',
+  },
+  {
+    id: 'planning',
+    space: 'Poggle',
+    title: 'Deployment decision',
+    body: '## Deployment\n\nRecord the exact delivery revision and compare the result before release.',
+  },
+  { id: 'retro', space: 'Engineering', title: 'Recovery notes', body: 'A private draft for the owner.' },
+].map((p) => ({ ...p, version: 2, updated: '2026-12-25T09:17:00Z' }))
 function person(name, workspace = old) {
   return {
     actor: 'user:' + name,
@@ -71,6 +88,58 @@ export class Fixture extends WorkerEntrypoint {
     }
     if (input.action === 'audit') return ok({ items: [], next: null })
     return ok({ items: Array.from(grants.values()), next: null })
+  }
+  async library(auth, target, input) {
+    if (auth.value !== 'demo.personal' || target !== home.id) return fail()
+    const { action, args = {} } = input
+    if (action === 'authorize')
+      return ok({
+        target:
+          'https://admetos.si/oauth2/authorize?state=spaces.test&code=' + (input.write ? 'write' : 'read'),
+      })
+    if (action === 'disconnect') {
+      selected = null
+      return ok({ connected: false })
+    }
+    if (action === 'status') return ok(selected || { connected: false })
+    if (!selected) return fail()
+    if (action === 'spaces')
+      return ok({
+        result: {
+          revision: 'fixture',
+          spaces: ['Poggle', 'Engineering'].map((space) => ({
+            space,
+            pages: 1,
+            updated: '2026-12-25T09:17:00Z',
+          })),
+        },
+      })
+    if (action === 'recent')
+      return ok({ result: [...checkpoints.values()].filter((x) => !args.page || x.page === args.page) })
+    if (action === 'read') return ok({ result: pages.find((x) => x.id === args.id) })
+    if (action === 'search')
+      return ok({
+        result: {
+          items: pages.filter(
+            (x) =>
+              x.id !== 'start' &&
+              (!args.space || x.space === args.space) &&
+              (!args.query || x.title.toLowerCase().includes(args.query.toLowerCase())),
+          ),
+          nextOffset: null,
+        },
+      })
+    if (action === 'checkpoint' && selected.write) {
+      const item = { ...args, id: args.key, updated: new Date().toISOString() }
+      checkpoints.set(args.key, item)
+      return ok({ result: { id: args.key, created: true } })
+    }
+    return { ok: false, code: 'library_read_only', status: 403 }
+  }
+  async finishLibrary(auth, state, code) {
+    if (auth.value !== 'demo.personal') return fail()
+    selected = { connected: true, write: code === 'write', expires: Date.now() + 1800000 }
+    return ok(selected)
   }
   async workspaces(auth) {
     const { value } = await this.resolve(auth)

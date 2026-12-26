@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import {
   check,
-  clock,
   digest,
   canonical,
   id,
@@ -27,6 +26,7 @@ const listSchema = z.strictObject({
   sort: z.enum(['priority', 'recent', 'due']).default('recent'),
   mine: z.boolean().default(false),
   skill: slug.optional(),
+  actor: z.string().max(160).optional(),
 })
 function page(rows: Row[], a: { offset: number; limit: number }) {
   return { items: rows.slice(0, a.limit), next: rows.length > a.limit ? a.offset + a.limit : null }
@@ -78,10 +78,16 @@ export function lists(c: Context, type: string, input: unknown) {
   if (type === 'projects')
     return page(
       c.query(
-        `SELECT * FROM projects WHERE (? IS NULL OR id=?) AND instr(lower(name||' '||goal),?)>0
+        `SELECT p.*,
+         (SELECT count(*) FROM tasks t WHERE t.project=p.id) tasks,
+         (SELECT count(*) FROM tasks t WHERE t.project=p.id AND t.state='accepted') accepted,
+         (SELECT count(*) FROM tasks t WHERE t.project=p.id AND t.state='active') active
+         FROM projects p WHERE (? IS NULL OR id=?) AND (? IS NULL OR status=?) AND instr(lower(name||' '||goal),?)>0
   ORDER BY updated DESC,id LIMIT ? OFFSET ?`,
         p,
         p,
+        a.state ?? null,
+        a.state ?? null,
         q,
         ...last,
       ),
@@ -128,7 +134,7 @@ export function lists(c: Context, type: string, input: unknown) {
       c.query(
         `SELECT s.id,s.project,s.task,s.actor,s.agent_name,s.state,s.expires,s.created,s.updated,s.tokens,s.cents,s.attempt,s.last_note,s.next_step,t.title,t.state task_state
    FROM sessions s JOIN tasks t ON s.task=t.id WHERE (? IS NULL OR s.project=?) AND (? IS NULL OR s.state=?)
-   AND (?=0 OR s.actor=?) AND instr(lower(t.title||' '||s.agent_name||' '||s.id),?)>0 ${filter}
+   AND (?=0 OR s.actor=?) AND (? IS NULL OR s.actor=?) AND instr(lower(t.title||' '||s.agent_name||' '||s.id),?)>0 ${filter}
    ORDER BY s.updated DESC,s.rowid DESC LIMIT ? OFFSET ?`,
         p,
         p,
@@ -136,6 +142,8 @@ export function lists(c: Context, type: string, input: unknown) {
         a.state ?? null,
         +a.mine,
         c.actor.actor,
+        a.actor ?? null,
+        a.actor ?? null,
         q,
         ...last,
       ),
@@ -191,9 +199,14 @@ export function lists(c: Context, type: string, input: unknown) {
   if (type === 'agents')
     return page(
       c.query(
-        `SELECT actor,max(updated) updated,count(*) sessions,sum(state='active') active,sum(tokens) tokens,sum(cents) cents
-   FROM sessions WHERE (? IS NULL OR project=?) AND instr(lower(agent_name||' '||actor),?)>0 GROUP BY actor
-   ORDER BY updated DESC,actor LIMIT ? OFFSET ?`,
+        `SELECT s.actor,(SELECT n.agent_name FROM sessions n WHERE n.actor=s.actor AND (? IS NULL OR n.project=?) ORDER BY n.updated DESC,n.rowid DESC LIMIT 1) name,
+   max(s.updated) updated,count(*) sessions,sum(s.state='active' AND s.expires>?) active,sum(s.tokens) tokens,sum(s.cents) cents
+   FROM sessions s WHERE (? IS NULL OR s.project=?) GROUP BY s.actor
+   HAVING max(instr(lower(s.agent_name||' '||s.actor),?))>0
+   ORDER BY updated DESC,s.actor LIMIT ? OFFSET ?`,
+        p,
+        p,
+        c.now,
         p,
         p,
         q,
@@ -335,6 +348,29 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       )
       return {
         ...t,
+        labels: {
+          tasks: Object.fromEntries(
+            c
+              .query(
+                'SELECT t.id,t.title FROM edges e JOIN tasks t ON t.id=e.requires WHERE e.task=?',
+                t.id,
+              )
+              .map((r) => [r.id, r.title]),
+          ),
+          notes: Object.fromEntries(
+            c
+              .query(
+                'SELECT n.id,n.title FROM inputs i JOIN notes n ON i.note=n.id WHERE i.task=? AND n.project=? AND n.version=(SELECT max(version) FROM notes WHERE id=n.id)',
+                t.id,
+                t.project,
+              )
+              .map((r) => [r.id, r.title]),
+          ),
+        },
+        dependents: c.query(
+          'SELECT t.id,t.title,t.state FROM edges e JOIN tasks t ON t.id=e.task WHERE e.requires=? ORDER BY t.priority DESC,t.updated DESC LIMIT 25',
+          t.id,
+        ),
         inputs: pinned,
         dependenciesReady: ready,
         sessions,

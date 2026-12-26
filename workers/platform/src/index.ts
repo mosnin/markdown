@@ -15,7 +15,7 @@ import {
   unwrap,
   verb,
 } from './http'
-import { operation, type Auth, type Channel, type Env, type Outcome, type Observation } from './interfaces'
+import { operation, type Channel, type Env, type Outcome, type Observation } from './interfaces'
 import { failure } from './workspace'
 export { Workspace } from './workspace'
 
@@ -75,6 +75,15 @@ async function authRoute(env: Env, r: Request, u: URL) {
   if (p === '/auth/callback') {
     const state = u.searchParams.get('state'),
       code = u.searchParams.get('code')
+    if (state?.startsWith('spaces.')) {
+      const value = handle(r, sessionCookie)
+      if (!value || !code || u.searchParams.has('error')) return redirect('/app/spaces?access=cancelled')
+      const access = await env.ACCESS.finishLibrary({ type: 'browser', value }, state, code)
+      return redirect(
+        '/app/spaces?access=' +
+          (access.ok ? 'connected' : access.code === 'library_unavailable' ? 'unavailable' : 'retry'),
+      )
+    }
     const login = handle(r, loginCookie)
     const clear = cookie(loginCookie, '', 0)
     if (!state || !code || !login || u.searchParams.get('error')) return redirect('/?auth=cancelled', clear)
@@ -145,13 +154,31 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   }
   if (p === '/app' || p.startsWith('/app/')) {
     verb(r, 'GET')
-    if (!handle(r, sessionCookie)) return redirect('/auth/start?next=' + encodeURIComponent(p))
+    if (!handle(r, sessionCookie)) {
+      const keep = new URLSearchParams()
+      if (!p.startsWith('/app/spaces')) {
+        for (const name of ['project', 'version', 'root', 'session', 'tab', 'at', 'layout']) {
+          const value = url.searchParams.get(name)
+          if (value && /^[a-zA-Z0-9_-]{1,96}$/.test(value)) keep.set(name, value)
+        }
+      }
+      return redirect(
+        '/auth/start?next=' + encodeURIComponent(p + (keep.size ? '?' + keep.toString() : '')),
+      )
+    }
     return assets(env, r, '/shell.html')
   }
   if (
     p.startsWith('/assets/') ||
     p.startsWith('/skills/') ||
-    ['/robots.txt', '/icon.png', '/admetos.png', '/login.css', '/inter.woff2'].includes(p)
+    [
+      '/robots.txt',
+      '/icon.png',
+      '/admetos.png',
+      '/login.css',
+      '/inter.woff2',
+      '/inter-license.txt',
+    ].includes(p)
   ) {
     if (r.method !== 'HEAD') verb(r, 'GET')
     return assets(env, r, p)
@@ -209,6 +236,20 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   const one = async (item: unknown) => (await many([item]))[0]!
   if (mcp) {
     return rpc(await readBody(r), actor, one)
+  }
+  if (p === '/api/v1/library') {
+    verb(r, 'POST')
+    check(
+      actor.browser && actor.kind === 'person' && actor.personal && actor.role === 'owner',
+      403,
+      'personal_only',
+      'Open your personal workspace to use Spaces.',
+    )
+    check(hint === actor.org, 409, 'workspace_changed', 'Reload your personal workspace.')
+    const body = await readBody(r, 32000)
+    check(typeof body.action === 'string', 400, 'invalid_action', 'Choose a library action.')
+    t.name = body.action === 'checkpoint' ? 'work.step' : 'note'
+    return success(unwrap(await env.ACCESS.library(auth, actor.org, body)))
   }
   if (p === '/api/v1/workspaces') {
     verb(r, 'GET')

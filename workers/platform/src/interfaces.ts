@@ -46,6 +46,8 @@ export interface AccessBinding {
   ): Promise<Reply<{ handle: string; path: string; until: number }>>
   logout(auth: Auth): Promise<Reply<{ signedOut: true }>>
   resolve(auth: Auth): Promise<Reply<Principal>>
+  library(auth: Auth, org: string, operation: Row): Promise<Reply<Row>>
+  finishLibrary(auth: Auth, state: string, code: string): Promise<Reply<Row>>
   workspaces(auth: Auth): Promise<Reply<Row>>
   grants(auth: Auth, org: string, operation: Row): Promise<Reply<Row>>
   metrics(frame: {
@@ -62,9 +64,7 @@ export interface Env {
       commands(actor: Principal, items: unknown[]): Promise<Outcome[]>
       observe(org: string, sample: Observation): Promise<void>
       fetch(req: Request): Promise<Response>
-      monitoring(
-        org: string,
-      ): Promise<{
+      monitoring(org: string): Promise<{
         pending: number
         next: number | null
         lastDelivery: number | null

@@ -1,0 +1,585 @@
+import { useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { api, useApp } from './use'
+import { admins, managed, number, uniqueKey, type Row } from './types'
+import {
+  Button,
+  Copy,
+  Empty,
+  Field,
+  Identifier,
+  IconButton,
+  ModalForm,
+  ModalFrame,
+  Segments,
+  When,
+} from './parts'
+import {
+  amount,
+  CasesInput,
+  ProjectField,
+  SourceField,
+  SuiteChooser,
+  jsonValue,
+  parseOutput,
+  useProjectChoice,
+  useSubmit,
+  val,
+} from './forms'
+import { ClientError } from './client'
+
+type Test = {
+  id: string
+  key: string
+  must: boolean
+  kind: string
+  value: string
+  extra: string
+  modifier: boolean
+}
+function testCase(c?: Row): Test {
+  const g = c?.grader || { kind: 'equals', expected: '' }
+  const type = g.kind === 'equals' && typeof g.expected !== 'string' ? 'json' : g.kind
+  return {
+    id: uniqueKey(),
+    key: c?.key || '',
+    kind: type,
+    must: c?.must ?? true,
+    value:
+      g.kind === 'regex'
+        ? g.pattern
+        : type === 'json'
+          ? JSON.stringify(g.expected)
+          : g.kind === 'json_schema'
+            ? JSON.stringify(g.schema, null, 2)
+            : g.kind === 'model'
+              ? g.rubric
+              : String(g.expected ?? ''),
+    modifier: !!(g.ignoreCase || g.relative),
+    extra: g.flags || String(g.tolerance ?? ''),
+  }
+}
+function serialize(c: Test) {
+  const { kind, value, extra, modifier } = c
+  const grader =
+    kind === 'numeric'
+      ? { kind, expected: Number(value), tolerance: Number(extra || 0), relative: modifier }
+      : kind === 'regex'
+        ? { kind, pattern: value, flags: extra || undefined }
+        : kind === 'json_schema'
+          ? { kind, schema: jsonValue(value, c.key) }
+          : kind === 'json'
+            ? { kind: 'equals', expected: jsonValue(value, c.key) }
+            : kind === 'model'
+              ? { kind, rubric: value }
+              : { kind, expected: value, ignoreCase: modifier }
+  return { key: c.key, must: c.must, grader }
+}
+const kinds = [
+  ['equals', 'Exact text'],
+  ['json', 'Exact JSON'],
+  ['contains', 'Contains text'],
+  ['numeric', 'Numeric tolerance'],
+  ['regex', 'Regular expression'],
+  ['json_schema', 'JSON Schema'],
+  ['model', 'Model rubric (hold)'],
+]
+export function SuiteDialog({ data }: { data: Row }) {
+  const { go } = useApp()
+  const { send, done } = useSubmit()
+  const suite = data.suite
+  const [project, set] = useProjectChoice(suite?.project || data.project, false, true)
+  const [cases, modify] = useState<Test[]>(() =>
+    suite ? suite.definition.cases.map(testCase) : [testCase()],
+  )
+  const change = (c: Test, update: Partial<Test>) =>
+    modify((rows) => rows.map((row) => (row === c ? { ...row, ...update } : row)))
+  return (
+    <ModalForm
+      wide
+      title={suite ? 'Publish a revision' : 'New standard'}
+      description={
+        suite
+          ? 'A new version reopens all work using this standard and its dependent tasks. Older results keep their original tests.'
+          : 'All required tests must pass. Optional tests still count toward the overall passing score.'
+      }
+      action={suite ? 'Publish revision' : 'Publish standard'}
+      disabled={!project}
+      submit={async (f) => {
+        if (suite && !confirm('Publish this revision and reopen work that depends on it?')) return
+        const result = await send('suite.publish', {
+          project,
+          name: val(f, 'name'),
+          slug: suite?.slug || val(f, 'slug'),
+          expected: suite?.version || 0,
+          threshold: amount(f, 'threshold') / 100,
+          baseline: val(f, 'baseline') ? amount(f, 'baseline') / 100 : null,
+          cases: cases.map(serialize),
+        })
+        done(
+          'Standard published',
+          result.reopened ? number(result.reopened) + ' tasks reopened' : undefined,
+        )
+        go('suite', result.slug, { project })
+      }}
+    >
+      <Field label="Name">
+        <input
+          name="name"
+          maxLength={180}
+          placeholder="Release checks"
+          defaultValue={suite?.name}
+          required
+        />
+      </Field>
+      <Field label="Key">
+        <input
+          name="slug"
+          autoCapitalize="none"
+          spellCheck={false}
+          pattern="[a-z0-9][a-z0-9_\-]{0,63}"
+          title="Lowercase letters, digits, underscores and dashes"
+          maxLength={64}
+          readOnly={!!suite}
+          defaultValue={suite?.slug}
+          required
+          placeholder="release"
+        />
+      </Field>
+      <ProjectField manage locked={!!suite} value={project} change={set} />
+      <Field label="Passing score (%)">
+        <input
+          name="threshold"
+          defaultValue={suite ? suite.definition.threshold * 100 : 100}
+          min="1"
+          max="100"
+          step="any"
+          type="number"
+          required
+        />
+      </Field>
+      <Field label="Baseline % (optional)" hint="A regression puts the check on hold.">
+        <input
+          name="baseline"
+          defaultValue={suite?.definition.baseline != null ? suite.definition.baseline * 100 : ''}
+          min="0"
+          max="100"
+          step="any"
+          type="number"
+          placeholder="No baseline"
+        />
+      </Field>
+      {cases.map((c, i) => (
+        <div className="test-edit full modal-grid" key={c.id}>
+          <div className="full flex between">
+            <h3>Test {i + 1}</h3>
+            <IconButton
+              size={14}
+              icon={Trash2}
+              disabled={cases.length === 1}
+              label={'Remove test ' + (i + 1)}
+              onClick={() => modify((items) => items.filter((x) => x !== c))}
+            />
+          </div>
+          <Field label="Test ID">
+            <input
+              placeholder="status"
+              spellCheck={false}
+              value={c.key}
+              onChange={(e) => change(c, { key: e.target.value })}
+              maxLength={100}
+              pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,99}"
+              required
+            />
+          </Field>
+          <Field label="Check">
+            <select
+              value={c.kind}
+              onChange={(e) => change(c, { kind: e.target.value, value: '', extra: '', modifier: false })}
+            >
+              {kinds.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {c.kind === 'numeric' ? (
+            <>
+              <Field label="Expected number">
+                <input
+                  type="number"
+                  step="any"
+                  value={c.value}
+                  onChange={(e) => change(c, { value: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Tolerance">
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={c.extra}
+                  placeholder="0"
+                  onChange={(e) => change(c, { extra: e.target.value })}
+                />
+              </Field>
+            </>
+          ) : c.kind === 'regex' ? (
+            <>
+              <Field label="Pattern">
+                <input
+                  className="mono"
+                  value={c.value}
+                  onChange={(e) => change(c, { value: e.target.value })}
+                  required
+                  maxLength={200}
+                />
+              </Field>
+              <Field label="Flags">
+                <input
+                  value={c.extra}
+                  placeholder="imsu"
+                  pattern="[imsu]{0,4}"
+                  maxLength={4}
+                  onChange={(e) => change(c, { extra: e.target.value })}
+                />
+              </Field>
+            </>
+          ) : (
+            <Field
+              wide
+              label={c.kind === 'model' ? 'Rubric' : c.kind === 'json_schema' ? 'Schema' : 'Expected value'}
+              hint={
+                c.kind === 'model'
+                  ? 'No model judge is configured here. An unevaluated test stays on hold.'
+                  : c.kind === 'json_schema'
+                    ? 'Use a bounded schema without patterns or references.'
+                    : undefined
+              }
+            >
+              <textarea
+                className={c.kind.includes('json') ? 'mono' : ''}
+                value={c.value}
+                maxLength={c.kind === 'model' ? 4000 : c.kind === 'contains' ? 2000 : 50000}
+                rows={c.kind.includes('json') ? 5 : 2}
+                onChange={(e) => change(c, { value: e.target.value })}
+                required
+              />
+            </Field>
+          )}
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={c.must}
+              onChange={(e) => change(c, { must: e.target.checked })}
+            />
+            Required
+          </label>
+          {['numeric', 'equals', 'contains'].includes(c.kind) && (
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={c.modifier}
+                onChange={(e) => change(c, { modifier: e.target.checked })}
+              />
+              {c.kind === 'numeric' ? 'Relative tolerance' : 'Ignore case'}
+            </label>
+          )}
+        </div>
+      ))}
+      <div className="full">
+        <Button
+          small
+          icon={Plus}
+          disabled={cases.length === 100}
+          onClick={() => modify((c) => [...c, testCase()])}
+        >
+          Add test
+        </Button>
+      </div>
+    </ModalForm>
+  )
+}
+export function CheckDialog({ data }: { data: Row }) {
+  const { go, open, ws } = useApp()
+  const { send, done } = useSubmit()
+  const [project, select] = useProjectChoice(data.project)
+  const [suite, pick] = useState(data.slug || '')
+  const canPublish = managed(
+    ws.projects.find((p) => p.id === project),
+    ws.actor,
+  )
+  return (
+    <ModalForm
+      title="Check output"
+      action="Run verification"
+      wide
+      disabled={!project || !suite}
+      description="Check a product result against a specific standard. Poggle stores the evidence and output digest. The original stays at its source."
+      submit={async (f) => {
+        const result = await send('verify', {
+          project,
+          suite,
+          version: data.version,
+          urn: val(f, 'source'),
+          revision: val(f, 'revision'),
+          ...parseOutput(f, 'checkOutput'),
+        })
+        done(
+          'Verification recorded',
+          undefined,
+          result.verdict === 'pass' ? 'task-complete' : 'confirmation',
+        )
+        go('run', result.run_id, { project })
+      }}
+    >
+      <ProjectField
+        value={project}
+        change={(id) => {
+          select(id)
+          pick('')
+        }}
+        locked={!!data.slug}
+      />
+      {project &&
+        (data.slug ? (
+          <Field wide label="Standard">
+            <span className="fixed-value">
+              {data.name || data.slug} · v{data.version}
+            </span>
+          </Field>
+        ) : (
+          <SuiteChooser key={project} project={project} slug={suite} change={pick} required />
+        ))}
+      {!suite && canPublish && (
+        <div className="full">
+          <Button icon={Plus} small onClick={() => open('suite', { project })}>
+            New standard
+          </Button>
+        </div>
+      )}
+      <SourceField required value={data.source} />
+      <Field wide label="Source revision (optional)" hint="If omitted, Poggle uses the output digest.">
+        <input name="revision" maxLength={192} placeholder="Commit, version or immutable ID" />
+      </Field>
+      <CasesInput name="checkOutput" />
+    </ModalForm>
+  )
+}
+
+export function AccessDialog({ data }: { data: Row }) {
+  const { ws, close, go, catalog, play, refresh } = useApp()
+  const [project, select] = useProjectChoice(data.project)
+  const [kind, set] = useState('federated')
+  const [result, setResult] = useState<Row>()
+  const [key] = useState(() => uniqueKey())
+  const [uncertain, flag] = useState(false)
+  const [saved, ack] = useState(false)
+  const federated = kind === 'federated'
+  const leave = () => {
+    close()
+    go('settings', 'access')
+  }
+  if (!admins(ws.actor))
+    return (
+      <ModalFrame title="Agent access">
+        <Empty
+          title="An administrator grants access"
+          description="Ask a workspace owner to authorize this identity for one project."
+        />
+      </ModalFrame>
+    )
+  if (result) {
+    const g = result.grant
+    return (
+      <ModalFrame
+        title="Agent connected"
+        close={() => {
+          if (
+            !result.secret ||
+            saved ||
+            confirm('This secret is shown only once. Close without copying it?')
+          )
+            leave()
+        }}
+      >
+        <div className="modal-fields">
+          <div className="full">
+            <h3>{g.name}</h3>
+            <p>
+              {catalog(g.project)} · {g.permissions.join(', ')}
+            </p>
+            <small>
+              Expires <When full at={g.expires} />
+            </small>
+          </div>
+          <div className="full flex wrap">
+            Grant <Identifier full id={g.id} />
+          </div>
+          {result.secret ? (
+            <div className="full flex-column">
+              <b>One-time project token</b>
+              <p>Save it in your agent’s secret store. This is the only time it can be copied.</p>
+              <input
+                type="password"
+                aria-label="One-time project token"
+                autoComplete="new-password"
+                value={result.secret}
+                readOnly
+                onClick={(e) => e.currentTarget.select()}
+              />
+              <div>
+                <Copy label="Copy token" value={result.secret} />
+              </div>
+              <label className="check-line">
+                <input type="checkbox" checked={saved} onChange={(e) => ack(e.target.checked)} />I saved the
+                token securely.
+              </label>
+            </div>
+          ) : (
+            <div className="full">
+              <b>Admetos identity</b>
+              <p>
+                <code>{g.subject}</code>
+              </p>
+              <p>Use the corresponding Admetos access token. No additional project secret is needed.</p>
+            </div>
+          )}
+          <div className="full flex-column">
+            <b>MCP endpoint</b>
+            <div className="inline wrap">
+              <code>https://admetos.si/mcp/poggle</code>
+              <Copy compact value="https://admetos.si/mcp/poggle" />
+            </div>
+          </div>
+        </div>
+        <div className="dialog-footer">
+          <Button variant="primary" disabled={!!result.secret && !saved} onClick={leave}>
+            Done
+          </Button>
+        </div>
+      </ModalFrame>
+    )
+  }
+  return (
+    <ModalForm
+      title="Connect agent"
+      action="Grant access"
+      disabled={!project || uncertain || !ws.policy.allowAgents}
+      description="Authorize one project for a limited time. Agents can never review submissions or manage workspace policy."
+      submit={async (f) => {
+        const permissions = ['read', ...f.getAll('permissions').map(String)]
+        try {
+          const issued = await api.grants('create', {
+            key,
+            project,
+            permissions,
+            name: val(f, 'name'),
+            subject: federated ? val(f, 'subject') : undefined,
+            hours: amount(f, 'hours'),
+          })
+          setResult(issued)
+          play('agent-created')
+          refresh()
+        } catch (e) {
+          if (
+            e instanceof ClientError &&
+            (e.status === 0 || e.status >= 500 || e.code === 'check_existing_grants')
+          ) {
+            flag(true)
+            throw new Error(
+              'The grant could not be confirmed. Check access history and revoke any uncertain grant before trying again.',
+            )
+          }
+          throw e
+        }
+      }}
+    >
+      <Field label="Agent name" wide>
+        <input name="name" maxLength={80} required placeholder="Release reviewer" />
+      </Field>
+      <ProjectField value={project} change={select} />
+      <div className="full flex-column">
+        <Segments
+          label="Credential type"
+          options={[
+            ['federated', 'Admetos identity'],
+            ['token', 'Project token'],
+          ]}
+          value={kind}
+          change={set}
+        />
+        {federated ? (
+          <Field
+            label="Admetos subject"
+            hint="Use a registered Govern agent or your own Admetos user ID. Each subject may have one active project grant per workspace."
+          >
+            <input
+              name="subject"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="agent:identifier or user:identifier"
+              maxLength={134}
+              pattern="(agent|user):[a-zA-Z0-9_\-]{1,128}"
+              required
+            />
+          </Field>
+        ) : (
+          <small>
+            Use a short-lived project token for an external runner. Store it outside your repository.
+          </small>
+        )}
+      </div>
+      <div className="full flex-column">
+        <b>Permissions</b>
+        <label className="check-line">
+          <input type="checkbox" disabled checked readOnly />
+          Read project records
+        </label>
+        <label className="check-line">
+          <input type="checkbox" name="permissions" value="work" defaultChecked />
+          Claim tasks, checkpoint and submit
+        </label>
+        <label className="check-line">
+          <input type="checkbox" name="permissions" value="verify" />
+          Verify product outputs
+        </label>
+        <label className="check-line">
+          <input type="checkbox" disabled={!ws.policy.allowPlanning} name="permissions" value="plan" />
+          Plan work{ws.policy.allowPlanning ? '' : ' · disabled by policy'}
+        </label>
+      </div>
+      <Field wide label="Duration (hours)" hint="1 to 720 hours. Grant access only for the time needed.">
+        <input name="hours" type="number" min={1} max={720} defaultValue={24} required />
+      </Field>
+      {!ws.policy.allowAgents && (
+        <p className="full error">Agent access is disabled by workspace policy.</p>
+      )}
+    </ModalForm>
+  )
+}
+export function RevokeDialog({ grant }: { grant: Row }) {
+  const { catalog } = useApp()
+  const { done } = useSubmit()
+  return (
+    <ModalForm
+      title="Revoke access"
+      action="Revoke access"
+      danger
+      description="This ends the agent’s active sessions and blocks future requests with this grant. Any checkpoints are preserved."
+      submit={async () => {
+        await api.grants('revoke', { id: grant.id })
+        done('Access revoked', grant.name, 'undo')
+      }}
+    >
+      <div className="full">
+        <h3>{grant.name}</h3>
+        <p>{catalog(grant.project)}</p>
+        <Identifier full id={grant.id} />
+      </div>
+    </ModalForm>
+  )
+}

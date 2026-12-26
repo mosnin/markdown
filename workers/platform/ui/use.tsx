@@ -1,0 +1,292 @@
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { Client, explain } from './client'
+import { sound, type Cue } from './sound'
+import type {
+  Channel,
+  Feed,
+  Modal,
+  Notice,
+  Popup,
+  Prefs,
+  Project,
+  Route,
+  Row,
+  View,
+  Workspace,
+} from './types'
+export const api = new Client()
+export type Remote<T> = { data: T | undefined; error?: string; loading: boolean; reload: () => void }
+export type Go = (
+  view: View,
+  id?: string,
+  params?: Record<string, string | undefined>,
+  replace?: boolean,
+) => void
+export type Context = {
+  ws: Workspace
+  route: Route
+  go: Go
+  open: (type: Modal, data?: Row) => void
+  close: (silent?: boolean) => void
+  popup: Popup
+  project: Project | undefined
+  selectProject: (id: string) => void
+  revision: number
+  refresh: () => void
+  notify: (n: Notice) => void
+  play: (sound: Cue) => void
+  channel: Channel
+  prefs: Prefs
+  unread: Feed[]
+  feed: Feed[]
+  seen: () => void
+  savePrefs: (p: Prefs, version: number) => Promise<void>
+  catalog: (project?: string | null) => string
+  run: (action: () => Promise<unknown>, ok?: string, cue?: Cue) => Promise<boolean>
+}
+export const AppContext = createContext<Context>(null!)
+export function useApp() {
+  return useContext(AppContext)
+}
+export const useRemote = <T,>(f: () => Promise<T>, key: string, watch = true): Remote<T> => {
+  const { revision } = useApp()
+  const fresh = watch ? revision : 0
+  const latest = useRef(f)
+  latest.current = f
+  const [attempt, setAttempt] = useState(0)
+  const [cache, setCache] = useState<{ key: string; data?: T; error?: string }>()
+  useEffect(() => {
+    let current = true
+    latest
+      .current()
+      .then((data) => {
+        if (current) setCache({ key, data })
+      })
+      .catch((err) => {
+        if (current) setCache({ key, error: explain(err) })
+      })
+    return () => {
+      current = false
+    }
+  }, [fresh, attempt, key])
+  return {
+    data: cache?.key === key ? cache.data : undefined,
+    error: cache?.key === key ? cache.error : undefined,
+    loading: cache?.key !== key,
+    reload: () => setAttempt((i) => i + 1),
+  }
+}
+export function useRead<T = Row>(op: string, input: Row = {}, watch = true) {
+  return useRemote(() => api.read<T>(op, input), op + JSON.stringify(input), watch)
+}
+export function useDebounce(s: string, ms = 170) {
+  const [q, set] = useState(s)
+  useEffect(() => {
+    const n = setTimeout(() => set(s), ms)
+    return () => clearTimeout(n)
+  }, [s, ms])
+  return q
+}
+export function useNow(ms = 1000) {
+  const [now, set] = useState(Date.now)
+  useEffect(() => {
+    const i = setInterval(() => set(Date.now()), ms)
+    return () => clearInterval(i)
+  }, [ms])
+  return now
+}
+let edits = 0
+export const allowNavigation = () => !edits || confirm('Discard unsaved settings?')
+export function useUnsaved(dirty: boolean, guardNavigation = false) {
+  useEffect(() => {
+    if (!dirty) return
+    if (guardNavigation) edits++
+    const prevent = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    window.addEventListener('beforeunload', prevent)
+    return () => {
+      if (guardNavigation) edits--
+      window.removeEventListener('beforeunload', prevent)
+    }
+  }, [dirty, guardNavigation])
+}
+export const eventName: Record<string, string> = {
+  'project.created': 'Project created',
+  'project.changed': 'Project updated',
+  'project.suspended': 'Agent sessions suspended',
+  'work.planned': 'Work planned',
+  'work.handoff': 'Handoff ready',
+  'work.review': 'Review requested',
+  'work.accepted': 'Work accepted',
+  'work.blocked': 'Work blocked',
+  'work.cancel': 'Work cancelled',
+  'work.reopen': 'Work reopened',
+  'work.reopened': 'Inputs changed',
+  'work.revise': 'Work revised',
+  'session.expired': 'Assignment expired',
+  'session.started': 'Session started',
+  'session.checkpoint': 'Checkpoint saved',
+  'review.accept': 'Review accepted',
+  'review.return': 'Changes requested',
+  'policy.changed': 'Workspace policy changed',
+  'note.saved': 'Note saved',
+  'suite.published': 'Standard published',
+  'preferences.changed': 'Settings updated',
+  'verification.pass': 'Checks passed',
+  'verification.fail': 'Checks failed',
+  'verification.hold': 'Checks on hold',
+  'grant.revoked': 'Access revoked',
+}
+export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
+export function destination(e: Feed, go: Go) {
+  if (e.ref.startsWith('tsk_')) return go('task', e.ref)
+  if (e.ref.startsWith('note_')) return go('note', e.ref)
+  if (e.ref.startsWith('prj_')) return go('project', e.ref)
+  if (e.ref.startsWith('run_')) return go('run', e.ref)
+  if (e.kind === 'suite.published') return go('suite', e.detail.slug, { project: e.project || undefined })
+  if (e.kind.startsWith('grant.')) return go('settings', 'access')
+  if (e.kind === 'policy.changed') return go('settings', 'workspace')
+  go('settings', 'appearance')
+}
+export function category(e: Feed): Prefs['notify'][number] | null {
+  switch (e.kind) {
+    case 'work.review':
+    case 'review.return':
+      return 'review'
+    case 'work.blocked':
+    case 'session.expired':
+    case 'verification.fail':
+      return 'blocked'
+    case 'work.accepted':
+    case 'review.accept':
+      return 'accepted'
+    case 'work.handoff':
+      return 'handoff'
+    case 'preferences.changed':
+    case 'session.checkpoint':
+      return null
+    default:
+      return 'updates'
+  }
+}
+export function interested(ws: Workspace, e: Feed) {
+  const event = category(e)
+  return !!event && ws.actor.actor !== e.actor && ws.preferences.notify.includes(event)
+}
+export function announce(ws: Workspace, e: Feed) {
+  if (!interested(ws, e)) return
+  const title = eventTitle(e)
+  const p = ws.preferences
+  const sub = ws.projects.find((x) => x.id === e.project)?.name
+  if (
+    document.hidden &&
+    p.desktop &&
+    typeof Notification !== 'undefined' &&
+    Notification.permission === 'granted'
+  ) {
+    try {
+      new Notification(title, {
+        body: sub || ws.actor.workspace,
+        tag: 'poggle-' + ws.actor.org,
+        icon: '/icon.png',
+        silent: true,
+      })
+    } catch {}
+  }
+  const topic = category(e)
+  if (topic) sound(p.soundMap[topic], p)
+}
+export function useChannel(org: string, refresh: () => void) {
+  const [channel, set] = useState<Channel>('connecting')
+  const current = useRef(refresh)
+  current.current = refresh
+  useEffect(() => {
+    let alive = true,
+      ws: WebSocket | undefined,
+      tries = 0,
+      last = 0
+    let next: ReturnType<typeof setTimeout>,
+      poll: ReturnType<typeof setTimeout>,
+      pulse: ReturnType<typeof setInterval>
+    const reconnect = () => {
+      if (!alive) return
+      clearInterval(pulse)
+      set(navigator.onLine ? 'polling' : 'offline')
+      clearTimeout(next)
+      next = setTimeout(start, Math.min(30000, 500 * 2 ** Math.min(tries++, 6)) + Math.random() * 650)
+    }
+    const start = () => {
+      if (!alive) return
+      if (!navigator.onLine) {
+        reconnect()
+        return
+      }
+      if (ws && ws.readyState <= 1) return
+      const u = new URL('/live', location.href)
+      u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      u.searchParams.set('workspace', org)
+      try {
+        const socket = new WebSocket(u)
+        ws = socket
+        socket.onmessage = (e) => {
+          if (!alive || socket !== ws) return
+          last = Date.now()
+          if (e.data === 'ready') {
+            set('live')
+            tries = 0
+            current.current()
+            clearInterval(pulse)
+            pulse = setInterval(() => {
+              if (socket.readyState !== 1) return
+              if (Date.now() - last > 65000) {
+                socket.close()
+                return
+              }
+              socket.send('ping')
+            }, 25000)
+          }
+          if (e.data === 'changed') current.current()
+        }
+        socket.onerror = () => socket.close()
+        socket.onclose = () => {
+          if (socket === ws) reconnect()
+        }
+      } catch {
+        reconnect()
+      }
+    }
+    const fallback = () => {
+      if (!alive) return
+      if (!document.hidden && navigator.onLine && ws?.readyState !== 1) current.current()
+      poll = setTimeout(fallback, 12000)
+    }
+    const visible = () => {
+      if (!document.hidden && navigator.onLine) {
+        current.current()
+        start()
+      }
+    }
+    const offline = () => {
+      set('offline')
+      ws?.close()
+    }
+    start()
+    poll = setTimeout(fallback, 12000)
+    window.addEventListener('online', visible)
+    window.addEventListener('offline', offline)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      alive = false
+      ws?.close()
+      clearInterval(pulse)
+      clearTimeout(poll)
+      clearTimeout(next)
+      window.removeEventListener('online', visible)
+      window.removeEventListener('offline', offline)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [org])
+  return channel
+}
