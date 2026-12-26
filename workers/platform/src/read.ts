@@ -42,16 +42,14 @@ export function workspace(c: Context, input: unknown) {
     c.actor.project ?? null,
   )
   const counts = c.query(
-    `SELECT state,count(*) n FROM tasks WHERE (? IS NULL OR project=?) GROUP BY state`,
-    filter,
-    filter,
+    `SELECT state,count(*) n FROM tasks ${filter ? 'WHERE project=?' : ''} GROUP BY state`,
+    ...(filter ? [filter] : []),
   )
   const activity = c.must(
     `SELECT count(*) sessions, count(distinct actor) actors, sum(CASE WHEN state='active' AND expires>? THEN 1 ELSE 0 END) active
-     FROM sessions WHERE (? IS NULL OR project=?)`,
+     FROM sessions ${filter ? 'WHERE project=?' : ''}`,
     c.now,
-    filter,
-    filter,
+    ...(filter ? [filter] : []),
   )
   const pref = c.setting('preferences:' + c.actor.actor)
   const cursor = c.must('SELECT coalesce(max(seq),0) cursor FROM events').cursor
@@ -101,31 +99,40 @@ export function lists(c: Context, type: string, input: unknown) {
       due: 'deadline IS NULL,deadline,priority DESC,t.id',
     }[a.sort]
     const ready = a.state === 'ready'
-    const state = ready ? 'queued' : (a.state ?? null)
+    if (ready && c.policy.pause) return page([], a)
+    const where = ['1=1']
+    const args: (string | number)[] = []
+    if (p) {
+      where.push('t.project=?')
+      args.push(p)
+    }
+    const open = c.policy.pause ? '0' : '1'
+    const eligible = `t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' AND ${open}`
+    if (ready) {
+      where.push(eligible)
+      args.push(c.now)
+    } else if (a.state !== undefined) {
+      where.push('t.state=?')
+      args.push(a.state)
+    }
+    if (a.skill) {
+      where.push('t.skill=?')
+      args.push(a.skill)
+    }
+    if (a.mine) {
+      where.push('(t.assignee=? OR t.author=?)')
+      args.push(c.actor.actor, c.actor.actor)
+    }
+    if (q) {
+      where.push("instr(lower(t.title||' '||t.id||' '||t.brief),?)>0")
+      args.push(q)
+    }
     const sql = `SELECT t.id,t.title,t.version,t.priority,t.state,t.skill,t.deadline,t.project,t.updated,t.assignee,t.suite,t.result,t.reason,t.session,t.attempts,t.max_attempts,
     (SELECT coalesce(outcome,'pending') FROM reproductions WHERE run=t.result) reproduction,
-    CASE WHEN t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' THEN 1 ELSE 0 END AS ready
-    FROM tasks t JOIN projects p ON t.project=p.id WHERE (? IS NULL OR t.project=?) AND (? IS NULL OR t.state=?)
-    AND (? IS NULL OR t.skill=?) AND (?=0 OR t.assignee=? OR t.author=?) AND instr(lower(t.title||' '||t.id||' '||t.brief),?)>0
-    ${ready ? ' AND ready=1' : ''} ORDER BY ${sort} LIMIT ? OFFSET ?`
-    return page(
-      c.query(
-        sql,
-        c.now,
-        p,
-        p,
-        state,
-        state,
-        a.skill ?? null,
-        a.skill ?? null,
-        +a.mine,
-        c.actor.actor,
-        c.actor.actor,
-        q,
-        ...last,
-      ),
-      a,
-    )
+    ${ready ? '1' : `CASE WHEN ${eligible} THEN 1 ELSE 0 END`} AS ready
+    FROM tasks t ${p && ready && a.sort === 'priority' ? 'INDEXED BY project_priority' : p && a.sort === 'recent' && !a.state ? 'INDEXED BY project_recent' : ''} JOIN projects p ON t.project=p.id WHERE ${where.join(' AND ')}
+    ORDER BY ${sort} LIMIT ? OFFSET ?`
+    return page(c.query(sql, ...(ready ? [] : [c.now]), ...args, ...last), a)
   }
   if (type === 'sessions' || type === 'handoffs') {
     const filter =
@@ -218,7 +225,7 @@ export function lists(c: Context, type: string, input: unknown) {
     )
   throw new Error('Unknown list')
 }
-export function history(c: Context, input: unknown) {
+export function history(c: Context, input: unknown, compact = false) {
   const a = parse(
     z.strictObject({
       project: id.optional(),
@@ -233,22 +240,19 @@ export function history(c: Context, input: unknown) {
   const p = c.projectFilter(a.project),
     privateTo = c.human ? c.actor.actor : ''
   const rows = c.query(
-    `SELECT seq,project,kind,actor,name,ref,created,detail,request FROM events WHERE (private_to IS NULL OR private_to=?)
-    AND (? IS NULL OR project=?) AND seq>? AND (? IS NULL OR seq<?) AND (? IS NULL OR kind=?)
+    `SELECT ${compact ? 'seq,kind,ref' : 'seq,project,kind,actor,name,ref,created,detail,request'} FROM events WHERE (private_to IS NULL OR private_to=?)
+    ${p ? 'AND project=?' : ''} AND seq>? ${a.before !== undefined ? 'AND seq<?' : ''} ${a.kind !== undefined ? 'AND kind=?' : ''}
     ORDER BY seq ${a.after === undefined ? 'DESC' : 'ASC'} LIMIT ?`,
     privateTo,
-    p,
-    p,
+    ...(p ? [p] : []),
     a.after ?? 0,
-    a.before ?? null,
-    a.before ?? null,
-    a.kind ?? null,
-    a.kind ?? null,
+    ...(a.before !== undefined ? [a.before] : []),
+    ...(a.kind !== undefined ? [a.kind] : []),
     a.limit + 1,
   )
   const items: Row[] = rows
     .slice(0, a.limit)
-    .map((r) => ({ ...r, seq: r.seq, detail: JSON.parse(r.detail) }))
+    .map((r) => (compact ? r : { ...r, detail: JSON.parse(r.detail) }))
   return { items, cursor: items.at(-1)?.seq ?? a.after ?? 0, more: rows.length > a.limit }
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
@@ -274,16 +278,28 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         c.now,
         a.limit,
       )
-      const pending = c.must(
-        "SELECT count(*) n FROM tasks WHERE project=? AND state='queued' AND unmet=0 AND attempts<max_attempts AND ready_at<=?",
+      let pending = c.must(
+        `SELECT coalesce(sum(g.n),0) n,coalesce(max(g.latest),0) latest FROM ready_totals g WHERE g.project=? AND (
+          g.resources='[]' OR NOT EXISTS(SELECT 1 FROM json_each(g.resources) e CROSS JOIN active_resources l
+          ON l.project=g.project AND l.resource=e.value))`,
         project,
-        c.now,
       )
-      const h = history(c, {
-        project,
-        limit: a.limit,
-        ...(a.after !== undefined ? { after: a.after } : {}),
-      })
+      // A clock behind the last queue change must not count future work.
+      if (pending.latest > c.now)
+        pending = c.must(
+          `SELECT count(*) n FROM tasks t WHERE project=? AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
+          project,
+          c.now,
+        )
+      const h = history(
+        c,
+        {
+          project,
+          limit: a.limit,
+          ...(a.after !== undefined ? { after: a.after } : {}),
+        },
+        true,
+      )
       return {
         project,
         org: c.actor.org,
@@ -315,6 +331,14 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       const a = parse(z.strictObject({ id }), input),
         t = c.task(a.id)
       const { pinned, ready } = c.inputs(t)
+      const waiting =
+        t.resources && t.state === 'queued'
+          ? c.query(
+              'SELECT task,resource FROM active_resources WHERE project=? AND resource IN (SELECT value FROM json_each(?)) ORDER BY resource',
+              t.project,
+              JSON.stringify(t.resources),
+            )
+          : []
       const cp = c.query(
         'SELECT * FROM checkpoints WHERE task=? ORDER BY created DESC,rowid DESC LIMIT ?',
         a.id,
@@ -332,6 +356,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           checkpoint: cp[0] ?? null,
           proof: t.result,
           inputs: pinned,
+          ...(waiting.length ? { waiting } : {}),
         }
       const checkResult = t.result ? reproduction(c, t.result) : null
       const sessions = c.query(
@@ -379,6 +404,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         ),
         inputs: pinned,
         dependenciesReady: ready,
+        waiting,
         sessions,
         checkpoints: cp,
         proofs,

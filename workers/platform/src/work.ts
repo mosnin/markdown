@@ -36,6 +36,7 @@ export function match(
   budget: { tokens: number | null; cents: number | null },
 ) {
   const assigned = new Map<number, Row>()
+  const reserved = new Set<string>()
   const place = (job: Row, seen: Set<number>): boolean => {
     for (const [idx, s] of slots.entries()) {
       if (seen.has(idx) || (job.skill && !s.skills.includes(job.skill))) continue
@@ -53,11 +54,13 @@ export function match(
     tooExpensive = 0
   for (const job of jobs) {
     if (assigned.size >= limit || assigned.size >= slots.length) break
+    if (job.resources?.some((name: string) => reserved.has(name))) continue
     if (tokens < job.tokens || cents < job.cents) {
       tooExpensive++
       continue
     }
     if (place(job, new Set())) {
+      for (const name of job.resources ?? []) reserved.add(name)
       tokens -= job.tokens
       cents -= job.cents
     }
@@ -65,7 +68,9 @@ export function match(
   return { assigned, tooExpensive }
 }
 
-export const unblocked = `t.unmet=0`
+export const unlocked = `NOT EXISTS(SELECT 1 FROM task_resources tr CROSS JOIN json_each(tr.resources) e
+ CROSS JOIN active_resources l ON l.project=tr.project AND l.resource=e.value WHERE tr.task=t.id)`
+export const unblocked = `t.unmet=0 AND ${unlocked}`
 export function claim(c: Context, input: unknown) {
   c.permit('work')
   const a = parse(claimSchema, input)
@@ -75,31 +80,50 @@ export function claim(c: Context, input: unknown) {
   if (count <= 0) return { leases: [], reason: 'capacity', afterSeconds: 15 }
   const skills = [...new Set(a.slots.flatMap((s) => s.skills))]
   const filter = a.task ? 'AND t.id=?' : ''
-  const find = (skills: string[], remainingCents: number | null, remainingTokens: number | null) =>
-    c.query(
-      `SELECT t.id,t.skill,t.cents,t.tokens
-   FROM tasks t WHERE t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
-    AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} AND ${unblocked}
+  const exclusive = !!c.one('SELECT 1 FROM task_resources WHERE project=? LIMIT 1', a.project)
+  const allowed = exclusive ? unblocked : 't.unmet=0'
+  const window = count === 1 ? 1 : Math.min(128, 16 * count)
+  const find = (
+    skills: string[],
+    remainingCents: number | null,
+    remainingTokens: number | null,
+    omit: string[] = [],
+  ) => {
+    const jobs = c.query(
+      `SELECT t.id,t.skill,t.cents,t.tokens${exclusive ? ',r.resources' : ''}
+   FROM tasks t ${a.task ? '' : 'INDEXED BY ready'} ${exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''}
+   WHERE t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
+    AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} AND ${allowed}
     AND t.cents<=? AND t.tokens<=?
-    ORDER BY t.priority DESC,t.deadline IS NULL,t.deadline,t.ready_at,t.rowid LIMIT 128`,
+    ${omit.length ? 'AND NOT EXISTS(SELECT 1 FROM json_each(r.resources) o WHERE o.value IN (SELECT value FROM json_each(?)))' : ''}
+    ORDER BY t.priority DESC,t.deadline IS NULL,t.deadline,t.ready_at,t.rowid LIMIT ${window}`,
       a.project,
       c.now,
       json(skills),
       ...(a.task ? [a.task] : []),
       remainingCents ?? Number.MAX_SAFE_INTEGER,
       remainingTokens ?? Number.MAX_SAFE_INTEGER,
+      ...(omit.length ? [json(omit)] : []),
     )
+    if (exclusive) for (const row of jobs) row.resources = row.resources ? JSON.parse(row.resources) : []
+    return jobs
+  }
   const candidates = find(skills, cents, budget.tokens)
   const { assigned } = match(candidates, a.slots, count, { tokens: budget.tokens, cents })
   // A long queue for one specialty should not hide the first eligible job
   // for a different slot. Narrow the next search to unmatched skills and
   // remaining budget. Re-run the same exchange on the combined candidates.
-  if (candidates.length === 128 && assigned.size < count && !a.task) {
+  if (candidates.length === window && assigned.size < count && !a.task) {
     const open = a.slots.flatMap((s, i) => (assigned.has(i) ? [] : s.skills))
     const used = [...assigned.values()]
     const left = (available: number | null, key: string) =>
       available === null ? null : available - used.reduce((n, t) => n + t[key], 0)
-    const other = find([...new Set(open)], left(cents, 'cents'), left(budget.tokens, 'tokens'))
+    const other = find(
+      [...new Set(open)],
+      left(cents, 'cents'),
+      left(budget.tokens, 'tokens'),
+      used.flatMap((j) => j.resources ?? []),
+    )
     const visible = new Set(candidates.map((t) => t.id))
     const more = other.filter((t) => !visible.has(t.id))
     if (more.length) {
@@ -108,9 +132,19 @@ export function claim(c: Context, input: unknown) {
     }
   }
   if (!assigned.size) {
+    if (
+      a.task &&
+      exclusive &&
+      c.one(
+        `SELECT 1 FROM tasks t WHERE t.id=? AND t.project=? AND t.state='queued' AND NOT ${unlocked}`,
+        a.task,
+        a.project,
+      )
+    )
+      return { leases: [], reason: 'resource_busy', afterSeconds: 10 }
     const constrained = c.one(
       `SELECT 1 FROM tasks t WHERE t.project=? AND t.state='queued' AND t.ready_at<=?
-   AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?))) ${filter} AND ${unblocked} LIMIT 1`,
+   AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?))) ${filter} AND t.attempts<t.max_attempts AND ${allowed} LIMIT 1`,
       a.project,
       c.now,
       json(skills),
@@ -130,6 +164,14 @@ export function claim(c: Context, input: unknown) {
       pinned,
       digest,
     )
+    if (t.resources)
+      c.query(
+        'INSERT INTO active_resources SELECT ?,value,?,? FROM json_each(?)',
+        a.project,
+        t.id,
+        session,
+        json(t.resources),
+      )
     c.query(
       `UPDATE tasks SET state='active',session=?,assignee=?,version=version+1,attempts=attempts+1,updated=? WHERE id=?`,
       session,
@@ -148,6 +190,7 @@ export function claim(c: Context, input: unknown) {
       version: t.version + 1,
       expires,
       title: t.title,
+      ...(t.resources ? { resources: t.resources } : {}),
       brief: t.brief,
       acceptance: t.acceptance,
       source: t.source,

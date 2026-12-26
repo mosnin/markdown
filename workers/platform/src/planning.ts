@@ -95,10 +95,7 @@ export function projectEdit(c: Context, body: unknown) {
     a.id,
   )
   if (p.goal !== a.goal || (a.source ?? null) !== p.source) {
-    c.invalidate(
-      c.query('SELECT id FROM tasks WHERE project=?', a.id).map((x) => x.id),
-      'Project requirements changed',
-    )
+    c.invalidate({ project: a.id }, 'Project requirements changed')
   }
   c.event('project.changed', a.id, a.id, { status: a.status, version: a.expected + 1 })
   return c.project(a.id)
@@ -115,6 +112,15 @@ const taskDef = z.strictObject({
   suite: slug.optional(),
   review: z.boolean().default(true),
   reproduce: z.boolean().default(false),
+  resources: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9][A-Za-z0-9_.:\/@-]{0,159}$/),
+    )
+    .max(12)
+    .default([]),
   tokens: z.number().int().min(1).max(10_000_000).default(12000),
   cents: budget.default(100),
   attempts: z.number().int().min(1).max(25).default(3),
@@ -204,6 +210,13 @@ export function plan(c: Context, body: unknown) {
       c.now,
       c.actor.actor,
     )
+    if (t.resources.length)
+      c.query(
+        'INSERT INTO task_resources VALUES(?,?,?)',
+        key,
+        project,
+        JSON.stringify([...new Set(t.resources)].sort()),
+      )
     if (t.reproduce) c.query('INSERT INTO task_reproduction VALUES(?)', key)
     for (const req of requires) c.query('INSERT INTO edges VALUES(?,?)', key, req)
     for (const note of notes) c.query('INSERT INTO inputs VALUES(?,?)', key, note)
@@ -259,6 +272,20 @@ export function revise(c: Context, body: unknown) {
   )
   if (changes?.suite)
     c.must('SELECT id FROM suites WHERE project=? AND slug=? LIMIT 1', task.project, changes.suite)
+  if (changes?.resources !== undefined) {
+    const names = [...new Set(changes.resources)].sort()
+    if (JSON.stringify(names) !== JSON.stringify(task.resources ?? [])) {
+      check(
+        c.manager || c.project(task.project).author === c.actor.actor,
+        403,
+        'forbidden',
+        'Only a project owner or administrator can change reserved resources.',
+      )
+      c.query('DELETE FROM task_resources WHERE task=?', task.id)
+      if (names.length)
+        c.query('INSERT INTO task_resources VALUES(?,?,?)', task.id, task.project, JSON.stringify(names))
+    }
+  }
   if (changes?.reproduce !== undefined && !!task.reproduce !== changes.reproduce) {
     check(
       c.manager || c.project(task.project).author === c.actor.actor,
@@ -293,7 +320,7 @@ export function revise(c: Context, body: unknown) {
       changes.attempts ?? task.max_attempts,
       task.id,
     )
-  const affected = c.invalidate([a.id], 'Prerequisite changed', false)
+  const affected = c.invalidate({ project: task.project, task: a.id }, 'Prerequisite changed')
   c.query(
     "UPDATE sessions SET state='superseded',updated=? WHERE task=? AND state='active'",
     c.now,
@@ -353,12 +380,8 @@ export function saveNote(c: Context, body: unknown) {
     c.actor.actor,
     c.now,
   )
-  const affected = previous
-    ? c.invalidate(
-        c.query('SELECT task FROM inputs WHERE note=?', key).map((x) => x.task),
-        'Source changed',
-      )
-    : 0
+  const affected =
+    previous && a.project ? c.invalidate({ project: a.project, note: key }, 'Source changed') : 0
   c.event(
     'note.saved',
     key,

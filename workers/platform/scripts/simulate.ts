@@ -3,11 +3,14 @@ import { performance } from 'node:perf_hooks'
 import { strict as assert } from 'node:assert'
 import { base, LocalDB, agent, person } from '../test/database'
 import { Engine } from '../src/engine'
+import { unblocked } from '../src/work'
 import { Problem, type Row, type Principal } from '../src/model'
 
 const count = Number(process.argv[2] ?? 2000)
 const fleet = Number(process.argv[3] ?? 128)
 const width = Number(process.argv[4] ?? 4)
+const pool = Number(process.argv[5] ?? 0)
+assert.ok(Number.isSafeInteger(pool) && pool >= 0 && pool <= 100000)
 assert.ok(count >= 100 && count <= 50000 && count % 100 === 0)
 assert.ok(fleet >= 2 && width > 0 && width <= 16 && width * fleet <= 5000)
 const db = new LocalDB()
@@ -60,6 +63,7 @@ for (let batch = 0; batch < count / 100; batch++) {
     title: 'Work ' + (batch * 100 + i),
     acceptance: 'Evidence says ready',
     ref: 'job' + i,
+    ...(pool ? { resources: ['area-' + ((batch * 25 + Math.floor(i / 4) + (i % 4)) % pool)] } : {}),
     priority: i % 5,
     skill: i % 3 === 2 ? 'db' : i % 3 === 1 ? 'cpu' : undefined,
     requires: i % 4 ? ['job' + (i - 1)] : [],
@@ -95,7 +99,20 @@ let maxConcurrency = 0,
 const seen = new Set<string>()
 while (accepted < count) {
   cycle++
-  assert.ok(cycle < Math.max(100, Math.ceil(count / (fleet * width)) * 20), 'no progress')
+  assert.ok(
+    cycle < Math.max(100, Math.ceil(count / Math.min(pool || Infinity, fleet * width)) * 20),
+    'no progress',
+  )
+  const locked = new Set<string>()
+  const checkFocus = () => {
+    const exact = db.query(
+      `SELECT count(*) n FROM tasks t WHERE project=? AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
+      project,
+      time,
+    )[0]!.n
+    assert.equal(send(workers[0]!, 'focus').ready, exact, 'Availability summary drift')
+  }
+  checkFocus()
   const live = new Map<string, { worker: Principal; l: Row }>()
   for (const worker of workers) {
     const key = 'acquire.' + cycle + '.' + worker.name
@@ -110,6 +127,11 @@ while (accepted < count) {
       duplicate++
     }
     for (const l of batch.leases as Row[]) {
+      if (pool) {
+        assert.equal(l.resources.length, 1)
+        assert.ok(!locked.has(l.resources[0]), 'Resource overlap')
+        locked.add(l.resources[0])
+      }
       assert.ok(!live.has(l.task), 'no duplicate work in active fleet')
       assert.equal(
         l.prerequisites.every((p: string[]) => p[1]?.startsWith('run_')),
@@ -200,6 +222,7 @@ while (accepted < count) {
     } else assert.equal(result.state, 'accepted')
     accepted++
   }
+  checkFocus()
   time += 31000
   // Recreate the engine at a barrier, as after worker eviction.
   if (cycle % 2 === 0) engine = new Engine(db, owner.org)
@@ -220,7 +243,13 @@ for (const id of taskIds.keys()) {
 const elapsed = performance.now() - start
 const result = send(owner, 'workspace')
 assert.equal(result.counts.accepted, count)
+assert.equal(db.query('SELECT count(*) n FROM ready_totals')[0]!.n, 0)
 assert.equal(result.budget.active, 0)
+assert.equal(db.query('SELECT count(*) n FROM active_resources')[0]!.n, 0)
+assert.equal(
+  db.query('SELECT count(*) n FROM reservations_live WHERE active<>0 OR tokens<>0 OR cents<>0')[0]!.n,
+  0,
+)
 assert.equal(result.budget.used.cents, cost)
 assert.equal(result.budget.used.tokens, tokens)
 assert.equal(stale, expires)
@@ -253,6 +282,7 @@ console.log(
       count,
       fleet,
       width,
+      pool,
       cycle,
       maxConcurrency,
       accepted,

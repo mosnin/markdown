@@ -102,11 +102,7 @@ export function publish(c: Context, body: unknown) {
     c.actor.actor,
     c.now,
   )
-  const affected = c.query('SELECT id FROM tasks WHERE project=? AND suite=?', a.project, a.slug)
-  const reopened = c.invalidate(
-    affected.map((t) => t.id),
-    'Standard changed',
-  )
+  const reopened = c.invalidate({ project: a.project, suite: a.slug }, 'Standard changed')
   c.event('suite.published', row.id, a.project, {
     name: a.name,
     slug: a.slug,

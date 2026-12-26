@@ -324,3 +324,63 @@ test('Cloudflare · a workspace can sign an observation. A revision produces a n
   assert.equal(history.requirement.title, 'Prove a result')
   assert.equal(history.record_digest, before.record_digest)
 })
+
+test('Cloudflare · concurrent multi-slot claims across grants share project resource limits', async () => {
+  const project = (
+    await api.send('project.create', {
+      name: 'Shared targets',
+      goal: 'Serialize each service',
+      maxActive: 32,
+    })
+  ).id
+  const grants = await Promise.all(Array.from({ length: 5 }, (_, i) => api.grant(project, 'Operator ' + i)))
+  const tasks = (
+    await api.send('work.plan', {
+      project,
+      tasks: Array.from({ length: 64 }, (_, i) => ({
+        title: 'Review ' + i,
+        acceptance: 'No concurrent edits',
+        resources: ['service:' + (i % 8), 'slice:' + i],
+      })),
+    })
+  ).tasks
+  const jobs = Array.from({ length: 24 }, (_, i) => ({
+    grant: grants[i % grants.length],
+    key: crypto.randomUUID(),
+  }))
+  const wave = () =>
+    Promise.all(
+      jobs.map(({ grant, key }) =>
+        api.send('work.claim', { project, slots: [{}, {}, {}] }, grant.secret, key),
+      ),
+    )
+  const first = await wave()
+  const active = first.flatMap((r, i) => r.leases.map((lease) => ({ ...lease, by: jobs[i].grant.secret })))
+  assert.equal(active.length, 8)
+  assert.equal(new Set(active.flatMap((t) => t.resources)).size, 16)
+  assert.deepEqual(await wave(), first)
+  assert.equal((await api.send('focus', { project })).ready, 0)
+  const held = tasks.find((t) => !active.some((l) => l.task === t.id))
+  const { waiting } = await api.send('brief', { id: held.id })
+  const leader = active.find((t) => t.task === waiting[0].task)
+  assert.equal(
+    (await api.send('work.claim', { project, task: held.id }, grants[4].secret)).reason,
+    'resource_busy',
+  )
+  await api.send(
+    'work.step',
+    {
+      task: leader.task,
+      session: leader.session,
+      action: 'handoff',
+      progress: 'Checked',
+      next: 'Continue with a new grant',
+    },
+    leader.by,
+  )
+  assert.equal((await api.send('focus', { project })).ready, 8)
+  const next = await api.send('work.claim', { project, task: held.id }, grants[4].secret)
+  assert.equal(next.leases[0].task, held.id)
+  assert.ok(next.leases[0].resources.includes(waiting[0].resource))
+  assert.deepEqual((await api.send('work', { project, state: 'ready' })).items, [])
+})

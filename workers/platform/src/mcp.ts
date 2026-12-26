@@ -116,6 +116,7 @@ export const definitions: Definition[] = [
               reproduce: { type: 'boolean' },
               requires: ids,
               notes: ids,
+              resources: { type: 'array', items: str, maxItems: 12 },
               tokens: num,
               cents: num,
               attempts: num,
@@ -196,7 +197,7 @@ const guides: Record<string, string> = {
   recovery:
     'Retry the same operation and key after transport failure. Or view receipt {key}. On lease_lost stop. Never reuse that assignment. Take another claim and read handoff. Use view events {after:cursor} until more is false.',
   planning:
-    'List prerequisites first. Use ref on tasks and requires for those references. Supply acceptance and token and cent ceilings. review is always required for agent plans. Keep shared inputs in notes by ID. Never attach private notes.',
+    'List prerequisites first. Use ref on tasks and requires for those references. Supply acceptance and token and cent ceilings. review is always required for agent plans. Use resources for up to 12 exact project resource names that must be reserved exclusively during the lease. Keep shared inputs in notes by ID. Never attach private notes.',
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:

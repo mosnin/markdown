@@ -286,7 +286,12 @@ function TaskView({ t }: { t: Row }) {
   const s = t.sessions.find((x: Row) => x.id === t.session)
   const selectedSession = t.sessions.find((x: Row) => x.id === route.params.session)
   const canClaim =
-    active && t.state === 'queued' && t.dependenciesReady && !ws.policy.pause && t.attempts < t.max_attempts
+    active &&
+    t.state === 'queued' &&
+    t.dependenciesReady &&
+    !t.waiting?.length &&
+    !ws.policy.pause &&
+    t.attempts < t.max_attempts
   const claim = async () => {
     if (busy) return
     if (
@@ -306,9 +311,11 @@ function TaskView({ t }: { t: Row }) {
           throw new Error(
             resp.reason === 'capacity'
               ? 'The workspace, project or worker is at capacity.'
-              : resp.reason === 'budget'
-                ? 'This assignment exceeds the remaining budget.'
-                : 'This task is no longer ready. Try another assignment.',
+              : resp.reason === 'resource_busy'
+                ? 'An active assignment holds a required resource.'
+                : resp.reason === 'budget'
+                  ? 'This assignment exceeds the remaining budget.'
+                  : 'This task is no longer ready. Try another assignment.',
           )
       },
       'Assignment started',
@@ -323,7 +330,7 @@ function TaskView({ t }: { t: Row }) {
   const manager = managed(p, ws.actor)
   const status =
     t.state === 'queued'
-      ? !active || !t.dependenciesReady || ws.policy.pause
+      ? !active || !t.dependenciesReady || t.waiting?.length || ws.policy.pause
         ? 'waiting'
         : 'ready'
       : t.state
@@ -371,6 +378,24 @@ function TaskView({ t }: { t: Row }) {
       )}
       {t.state === 'queued' && !t.dependenciesReady && (
         <p className="banner">Waiting for prerequisite work to be accepted.</p>
+      )}
+      {!!t.waiting?.length && (
+        <div className="banner">
+          <b>Waiting for exclusive resources</b>
+          {t.waiting.map((w: Row) => (
+            <p key={w.resource} className="prose">
+              <code>{w.resource}</code>
+              {' · '}
+              <button
+                type="button"
+                className="inline-link"
+                onClick={() => go('task', w.task, { project: t.project })}
+              >
+                View active task
+              </button>
+            </p>
+          ))}
+        </div>
       )}
       {t.reason && !['accepted', 'review'].includes(t.state) && (
         <div className="banner">
@@ -510,6 +535,16 @@ function TaskView({ t }: { t: Row }) {
               ['Creator', <Identifier id={t.author} />],
             ]}
           />
+          {!!t.resources?.length && (
+            <div className="rail-facts">
+              <Subhead title="Exclusive resources" />
+              {t.resources.map((x: string) => (
+                <p key={x} className="prose">
+                  <code>{x}</code>
+                </p>
+              ))}
+            </div>
+          )}
           {t.source && (
             <div className="rail-facts">
               <div>

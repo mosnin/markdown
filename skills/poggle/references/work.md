@@ -20,6 +20,8 @@ The examples show tool arguments. In the gateway put them under `arguments` with
 
 **Plan** only with the plan grant, workspace planning enabled and authority to create the work. Put dependencies first. The whole list commits together. Each task may reference up to 24 earlier refs or existing task IDs and up to 24 shared notes in the project. Use 1–100 tasks, priority 0–4 with 4 highest and positive Unix milliseconds for a deadline. `tokens` and `cents` are per-lease ceilings. Agents cannot turn off human review.
 
+**Reserve a shared target** by putting the same exact name in `resources` on every task that must not overlap. Up to 12 project-local names are supported. For example, `"resources":["staging:checkout","repo:checkout/schema.sql"]`. The claim holds all names until submission, handoff, block, expiry, supersession or revocation. A targeted claim may return `resource_busy`. Check `brief.waiting` for the holder and observe the retry delay. Poggle does not lock the external service. Each executor must use the target’s own concurrency controls and verify authority before acting.
+
 ~~~json
 {"key":"plan-0814-01","tasks":[
   {"ref":"measure","title":"Measure checkout","brief":"Use the approved staging fixture.","acceptance":"Record 100 observations and the fixture revision.","skill":"qa","tokens":2400,"cents":30},

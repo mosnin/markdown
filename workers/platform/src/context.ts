@@ -77,10 +77,12 @@ export class Context {
   }
   task(id: string) {
     const row = this.must(
-      'SELECT t.*,EXISTS(SELECT 1 FROM task_reproduction x WHERE x.task=t.id) reproduce FROM tasks t WHERE t.id=?',
+      'SELECT t.*,EXISTS(SELECT 1 FROM task_reproduction x WHERE x.task=t.id) reproduce,(SELECT r.resources FROM task_resources r WHERE r.task=t.id) resource_names FROM tasks t WHERE t.id=?',
       id,
     )
     this.projectFilter(row.project)
+    if (row.resource_names) row.resources = JSON.parse(row.resource_names)
+    delete row.resource_names
     return row
   }
   setting(id: string) {
@@ -154,7 +156,12 @@ export class Context {
           t.suite,
         )
       : null
-    const pinned = { prerequisites, notes, standard: standard || null }
+    const pinned = {
+      prerequisites,
+      notes,
+      standard: standard || null,
+      ...(t.resources ? { resources: t.resources } : {}),
+    }
     return {
       pinned,
       digest: digest(canonical(pinned)),
@@ -163,34 +170,53 @@ export class Context {
   }
   // Descendants are named by immutable dependency edges. An invalidation, assignment
   // cancellation, and receipt are committed in the same transaction as the source.
-  invalidate(roots: string[], reason: string, include = true) {
-    if (!roots.length) return 0
-    const rows = this.query(
-      `WITH RECURSIVE affected(id) AS (
-    SELECT value FROM json_each(?) UNION SELECT e.task FROM edges e JOIN affected a ON a.id=e.requires
-  ) SELECT t.id,t.state,t.session,t.project FROM affected a JOIN tasks t ON t.id=a.id
-   WHERE t.state<>'cancelled' AND (? OR t.id NOT IN (SELECT value FROM json_each(?)))`,
-      json(roots),
-      +include,
-      json(roots),
+  invalidate(source: { project: string; task?: string; note?: string; suite?: string }, reason: string) {
+    // Keep the entire fan-out in SQLite. Materializing tens of thousands of
+    // ids as two JSON bindings can exceed the per-value size for a DO.
+    const { project, task, note, suite } = source
+    const from = task
+      ? 'SELECT task FROM edges WHERE requires=?'
+      : note
+        ? 'SELECT task FROM inputs WHERE note=?'
+        : suite
+          ? 'SELECT id FROM tasks WHERE project=? AND suite=?'
+          : null
+    const values = task ? [task] : note ? [note] : suite ? [project, suite] : []
+    const scope = from
+      ? `WITH RECURSIVE impact(id) AS (${from} UNION SELECT e.task FROM edges e JOIN impact a ON a.id=e.requires) `
+      : ''
+    const filter = from ? 'id IN (SELECT id FROM impact) AND ' : ''
+    // Keep equality scoping, but leave SQLite free to drive a small dependency
+    // edit by its primary keys instead of walking the whole project index.
+    const target = `${filter} ${from ? '+' : ''}project=? AND state<>'cancelled'`
+    if (task && !this.one('SELECT 1 FROM edges WHERE requires=? LIMIT 1', task)) return 0
+    const stats = this.must(
+      `${scope}SELECT count(*) n,min(id) first FROM tasks WHERE ${target}`,
+      ...values,
+      project,
     )
-    if (!rows.length) return 0
-    const targets = json(rows.map((t) => t.id))
+    if (!stats.n) return 0
+    // Session changes are independent of task state. Include witness sessions.
+    if (this.one("SELECT 1 FROM sessions WHERE project=? AND state='active' LIMIT 1", project)) {
+      this.query(
+        `${scope}UPDATE sessions SET state='superseded',updated=? WHERE ${from ? '+' : ''}project=? AND state='active'
+      ${from ? 'AND task IN (SELECT id FROM impact)' : ''}`,
+        ...values,
+        this.now,
+        project,
+      )
+    }
     this.query(
-      `UPDATE sessions SET state='superseded',updated=? WHERE state='active' AND task IN (SELECT value FROM json_each(?))`,
-      this.now,
-      targets,
-    )
-    this.query(
-      `UPDATE tasks SET state='queued', session=NULL,assignee=NULL,result=NULL,attempts=0,
-   version=version+1,updated=?,ready_at=?,reason=? WHERE id IN (SELECT value FROM json_each(?))`,
+      `${scope}UPDATE tasks SET state='queued',session=NULL,assignee=NULL,result=NULL,attempts=0,
+      version=version+1,updated=?,ready_at=?,reason=? WHERE ${target}`,
+      ...values,
       this.now,
       this.now,
       reason,
-      targets,
+      project,
     )
-    this.event('work.reopened', roots[0], rows[0]!.project, { count: rows.length, reason })
-    return rows.length
+    this.event('work.reopened', task || stats.first, project, { count: stats.n, reason })
+    return stats.n as number
   }
   lease(t: Row, session: string) {
     const s = this.must('SELECT * FROM sessions WHERE id=? AND task=?', session, t.id)
@@ -238,10 +264,10 @@ export class Context {
   capacity(p: Row, limit: number) {
     check(!this.policy.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
     const budget = this.budget()
-    const active = this.must(
-      "SELECT count(*) count,coalesce(sum(reserved_cents-cents),0) reserved FROM sessions WHERE project=? AND state='active'",
+    const active = this.one(
+      'SELECT active count,cents reserved FROM reservations_live WHERE scope=?',
       p.id,
-    )
+    ) ?? { count: 0, reserved: 0 }
     const mine = this.must(
       "SELECT count(*) count FROM sessions WHERE actor=? AND state='active'",
       this.actor.actor,
@@ -283,9 +309,7 @@ export class Context {
     return { session, expires }
   }
   budget() {
-    const active = this.must(
-      `SELECT COUNT(*) count,COALESCE(sum(reserved_tokens-tokens),0) tokens,COALESCE(sum(reserved_cents-cents),0) cents FROM sessions WHERE state='active'`,
-    )
+    const active = this.must("SELECT active count,tokens,cents FROM reservations_live WHERE scope=''")
     const used = this.one('SELECT tokens,cents FROM usage WHERE day=?', this.day) || { tokens: 0, cents: 0 }
     return {
       active: active.count,

@@ -150,6 +150,36 @@ export const policy = z.strictObject({
   retentionDays: z.number().int().min(30).max(730).default(90),
 })
 export type Policy = z.infer<typeof policy>
+// Keep the availability summary proportional to distinct resource sets.
+// This is a read projection only. Dispatch checks the actual tasks, dependency
+// versions and exclusive locks atomically, regardless of the projection.
+const eligible = (p: string) => `${p}.state='queued' AND ${p}.unmet=0 AND ${p}.attempts<${p}.max_attempts`
+const keysFor = (p: string) => `coalesce((SELECT resources FROM task_resources WHERE task=${p}.id),'[]')`
+const addReady = (project: string, resources: string, at: string) => `
+ INSERT INTO ready_totals VALUES(${project},${resources},1,${at})
+ ON CONFLICT(project,resources) DO UPDATE SET n=n+1,latest=max(latest,excluded.latest);`
+const removeReady = (project: string, resources: string) => `
+ UPDATE ready_totals SET n=n-1 WHERE project=${project} AND resources=${resources};
+ DELETE FROM ready_totals WHERE project=${project} AND resources=${resources} AND n=0;`
+const queuedResource = (p: string) =>
+  `EXISTS(SELECT 1 FROM tasks t WHERE t.id=${p}.task AND ${eligible('t')})`
+const resourceAt = (p: string) => `(SELECT ready_at FROM tasks WHERE id=${p}.task)`
+const availability = [
+  `CREATE TABLE IF NOT EXISTS ready_totals(
+   project TEXT NOT NULL, resources TEXT NOT NULL, n INTEGER NOT NULL CHECK(n>=0), latest INTEGER NOT NULL, PRIMARY KEY(project,resources))`,
+  `CREATE TRIGGER IF NOT EXISTS queue_insert AFTER INSERT ON tasks WHEN ${eligible('NEW')} BEGIN ${addReady('NEW.project', keysFor('NEW'), 'NEW.ready_at')} END`,
+  `CREATE TRIGGER IF NOT EXISTS queue_enter AFTER UPDATE OF state,unmet,attempts,max_attempts ON tasks
+    WHEN NOT (${eligible('OLD')}) AND ${eligible('NEW')} BEGIN ${addReady('NEW.project', keysFor('NEW'), 'NEW.ready_at')} END`,
+  `CREATE TRIGGER IF NOT EXISTS queue_leave AFTER UPDATE OF state,unmet,attempts,max_attempts ON tasks
+    WHEN ${eligible('OLD')} AND NOT (${eligible('NEW')}) BEGIN ${removeReady('OLD.project', keysFor('OLD'))} END`,
+  `CREATE TRIGGER IF NOT EXISTS queue_time AFTER UPDATE OF ready_at ON tasks
+    WHEN ${eligible('OLD')} AND ${eligible('NEW')} AND OLD.ready_at<NEW.ready_at
+    BEGIN UPDATE ready_totals SET latest=max(latest,NEW.ready_at) WHERE project=NEW.project AND resources=${keysFor('NEW')}; END`,
+  `CREATE TRIGGER IF NOT EXISTS queue_resources AFTER INSERT ON task_resources
+    WHEN ${queuedResource('NEW')} BEGIN ${removeReady('NEW.project', "'[]'")} ${addReady('NEW.project', 'NEW.resources', resourceAt('NEW'))} END`,
+  `CREATE TRIGGER IF NOT EXISTS queue_unbind AFTER DELETE ON task_resources
+    WHEN ${queuedResource('OLD')} BEGIN ${removeReady('OLD.project', 'OLD.resources')} ${addReady('OLD.project', "'[]'", resourceAt('OLD'))} END`,
+]
 export const tables = [
   `CREATE TABLE IF NOT EXISTS meta (id TEXT PRIMARY KEY, value TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1)`,
   `CREATE TABLE IF NOT EXISTS projects (
@@ -164,6 +194,8 @@ export const tables = [
  session TEXT, assignee TEXT, result TEXT, reason TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, author TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ready ON tasks(project,state,unmet,priority DESC,(deadline IS NULL),deadline,ready_at)`,
   `CREATE INDEX IF NOT EXISTS by_state ON tasks(state,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS project_recent ON tasks(project,updated DESC,id)`,
+  `CREATE INDEX IF NOT EXISTS project_priority ON tasks(project,priority DESC,ready_at,id) WHERE state='queued' AND unmet=0 AND attempts<max_attempts`,
   `CREATE UNIQUE INDEX IF NOT EXISTS assigned_session ON tasks(session) WHERE session IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS by_suite ON tasks(project,suite)`,
   `CREATE TABLE IF NOT EXISTS edges(task TEXT REFERENCES tasks(id), requires TEXT REFERENCES tasks(id), PRIMARY KEY(task,requires), CHECK(task<>requires))`,
@@ -177,6 +209,10 @@ export const tables = [
  WHEN (OLD.state='accepted' AND OLD.result IS NOT NULL) <> (NEW.state='accepted' AND NEW.result IS NOT NULL)
  BEGIN UPDATE tasks SET unmet=unmet+CASE WHEN NEW.state='accepted' AND NEW.result IS NOT NULL THEN -1 ELSE 1 END
  WHERE id IN (SELECT task FROM edges WHERE requires=NEW.id); END`,
+  `CREATE TABLE IF NOT EXISTS task_resources(
+   task TEXT PRIMARY KEY REFERENCES tasks(id), project TEXT NOT NULL, resources TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS project_resources ON task_resources(project)`,
+  ...availability,
   `CREATE TABLE IF NOT EXISTS inputs(task TEXT REFERENCES tasks(id), note TEXT NOT NULL, PRIMARY KEY(task,note))`,
   `CREATE INDEX IF NOT EXISTS consumers ON inputs(note,task)`,
   `CREATE TABLE IF NOT EXISTS sessions(
@@ -192,6 +228,37 @@ export const tables = [
   `CREATE INDEX IF NOT EXISTS reservations ON sessions(state,project,reserved_cents,cents,reserved_tokens,tokens) WHERE state='active'`,
   `CREATE INDEX IF NOT EXISTS task_sessions ON sessions(task,created DESC)`,
   `CREATE INDEX IF NOT EXISTS recent_sessions ON sessions(project,updated DESC)`,
+  // One global row and one per project. Keep reservations and active counts
+  // transactionally aligned even when a mass interruption skips the hot path.
+  `CREATE TABLE IF NOT EXISTS reservations_live(
+    scope TEXT PRIMARY KEY, active INTEGER NOT NULL CHECK(active>=0),
+    tokens INTEGER NOT NULL CHECK(tokens>=0), cents INTEGER NOT NULL CHECK(cents>=0))`,
+  `CREATE TRIGGER IF NOT EXISTS reserve_session AFTER INSERT ON sessions WHEN NEW.state='active'
+    BEGIN
+    INSERT INTO reservations_live VALUES
+       ('',1,NEW.reserved_tokens-NEW.tokens,NEW.reserved_cents-NEW.cents),
+       (NEW.project,1,NEW.reserved_tokens-NEW.tokens,NEW.reserved_cents-NEW.cents)
+    ON CONFLICT(scope) DO UPDATE SET active=active+1,tokens=tokens+excluded.tokens,cents=cents+excluded.cents;
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS spend_session AFTER UPDATE OF tokens,cents ON sessions
+   WHEN OLD.state='active' AND NEW.state='active' AND (OLD.tokens<>NEW.tokens OR OLD.cents<>NEW.cents)
+    BEGIN
+    UPDATE reservations_live SET tokens=tokens+OLD.tokens-NEW.tokens,cents=cents+OLD.cents-NEW.cents
+      WHERE scope IN ('',OLD.project);
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS close_session AFTER UPDATE OF state ON sessions
+   WHEN OLD.state='active' AND NEW.state<>'active'
+    BEGIN
+    UPDATE reservations_live SET active=active-1,tokens=tokens-OLD.reserved_tokens+OLD.tokens,
+     cents=cents-OLD.reserved_cents+OLD.cents WHERE scope IN ('',OLD.project);
+    END`,
+  `CREATE TABLE IF NOT EXISTS active_resources(
+      project TEXT NOT NULL, resource TEXT NOT NULL,task TEXT NOT NULL,session TEXT NOT NULL REFERENCES sessions(id),
+      PRIMARY KEY(project,resource))`,
+  `CREATE INDEX IF NOT EXISTS owned_resources ON active_resources(session)`,
+  `CREATE TRIGGER IF NOT EXISTS release_resources AFTER UPDATE OF state ON sessions
+    WHEN OLD.state='active' AND NEW.state<>'active'
+    BEGIN DELETE FROM active_resources WHERE session=OLD.id; END`,
   `CREATE TABLE IF NOT EXISTS checkpoints(id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id),
  task TEXT NOT NULL, progress TEXT NOT NULL, next_step TEXT NOT NULL, created INTEGER NOT NULL, kind TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS checkpoints_task ON checkpoints(task,created DESC)`,
@@ -240,5 +307,19 @@ export function migrate(db: Sql, org: string) {
       'wrong_workspace',
       'Workspace is unavailable.',
     )
+    if (!db.query("SELECT 1 FROM meta WHERE id='ready_totals_v1'")[0]) {
+      db.query(`INSERT INTO ready_totals SELECT t.project,coalesce(r.resources,'[]'),count(*),max(t.ready_at)
+         FROM tasks t LEFT JOIN task_resources r ON r.task=t.id WHERE ${eligible('t')}
+         GROUP BY t.project,coalesce(r.resources,'[]')`)
+      db.query("INSERT INTO meta(id,value) VALUES('ready_totals_v1','true')")
+    }
+    if (!db.query("SELECT 1 FROM reservations_live WHERE scope=''")[0]) {
+      db.query(`INSERT INTO reservations_live
+        SELECT '',count(*),coalesce(sum(reserved_tokens-tokens),0),coalesce(sum(reserved_cents-cents),0)
+        FROM sessions WHERE state='active'`)
+      db.query(`INSERT INTO reservations_live
+        SELECT project,count(*),sum(reserved_tokens-tokens),sum(reserved_cents-cents)
+        FROM sessions WHERE state='active' GROUP BY project`)
+    }
   })
 }

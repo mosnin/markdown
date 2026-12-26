@@ -211,6 +211,10 @@ const issueValues = (f: FormData) => {
     suite: val(f, 'suite'),
     review: val(f, 'review') !== 'auto',
     reproduce: f.has('reproduce'),
+    resources: String(f.get('resources') ?? '')
+      .trim()
+      .split(/[\s,]+/)
+      .filter(Boolean),
     source: val(f, 'source'),
     tokens: amount(f, 'tokens'),
     cents: amount(f, 'cents'),
@@ -370,7 +374,7 @@ export function TaskForm({ data = {} }: { data?: Row }) {
           onClick={() => show(!advanced)}
           aria-expanded={advanced}
         >
-          Skill, cost and source
+          Skill, resources and cost
         </Button>
       </div>
       <div className="full modal-grid" hidden={!advanced} onInvalidCapture={() => show(true)}>
@@ -400,6 +404,19 @@ export function TaskForm({ data = {} }: { data?: Row }) {
           initial={t?.tokens ?? 12000}
         />
         <NumberField label="US cents per attempt" name="cents" initial={t?.cents ?? 100} />
+        <Field
+          wide
+          label="Exclusive resources"
+          hint="Up to 12 exact names, separated by commas. Only one active task per project can hold each name. This does not lock files outside Poggle."
+        >
+          <input
+            name="resources"
+            maxLength={1932}
+            readOnly={!!t && !role}
+            defaultValue={t?.resources?.join(', ') || ''}
+            placeholder="repo:checkout/src/cart.ts, staging:checkout"
+          />
+        </Field>
         <SourceField value={t?.source} />
       </div>
       {t && (
@@ -586,14 +603,37 @@ export function DecisionDialog({ task: t, decision }: { task: Row; decision: str
   )
 }
 
-type Line = { ref: string; title: string; acceptance: string; requires: string[]; skill?: string }
+type Line = {
+  ref: string
+  title: string
+  acceptance: string
+  requires: string[]
+  skill?: string
+  resources?: string[]
+  reproduce?: boolean
+  review?: boolean
+  tokens?: number
+  cents?: number
+  suite?: string
+}
+function cleaned(rows: Line[]) {
+  return rows.map((row) => ({
+    ...row,
+    skill: row.skill?.trim() || undefined,
+    resources: row.resources?.map((x) => x.trim()).filter(Boolean),
+  }))
+}
 function makeLine(index: number): Line {
   return { ref: 'step' + index, title: '', acceptance: '', requires: [] }
 }
 export function BatchDialog({ data = {} }: { data?: Row }) {
-  const { go } = useApp()
+  const { go, ws } = useApp()
   const { done, send } = useSubmit()
   const [project, select] = useProjectChoice(data.project)
+  const isManager = managed(
+    ws.projects.find((p) => p.id === project),
+    ws.actor,
+  )
   const [lines, set] = useState<Line[]>([makeLine(1), makeLine(2)])
   const [mode, switchMode] = useState('rows')
   const [raw, write] = useState('')
@@ -604,7 +644,7 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
     set((rows) => rows.map((row, j) => (i === j ? { ...row, ...patch } : row)))
   const toggle = (mode: string) => {
     if (mode === 'json') {
-      write(JSON.stringify(lines, null, 2))
+      write(JSON.stringify(cleaned(lines), null, 2))
     } else {
       try {
         const tasks = jsonValue(raw, 'the task plan')
@@ -617,7 +657,13 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
               !t ||
               typeof t !== 'object' ||
               Array.isArray(t) ||
-              (t.requires && !Array.isArray(t.requires)) ||
+              (t.requires !== undefined &&
+                (!Array.isArray(t.requires) || t.requires.some((x: unknown) => typeof x !== 'string'))) ||
+              (t.resources !== undefined &&
+                (!Array.isArray(t.resources) || t.resources.some((x: unknown) => typeof x !== 'string'))) ||
+              (t.skill !== undefined && typeof t.skill !== 'string') ||
+              (t.reproduce !== undefined && typeof t.reproduce !== 'boolean') ||
+              (t.review !== undefined && typeof t.review !== 'boolean') ||
               (t.ref && typeof t.ref !== 'string') ||
               typeof t.title !== 'string' ||
               typeof t.acceptance !== 'string',
@@ -654,7 +700,7 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
       action="Create plan"
       disabled={!project}
       submit={async () => {
-        const input: Row[] = mode === 'json' ? jsonValue(raw, 'the task plan') : lines
+        const input: Row[] = mode === 'json' ? jsonValue(raw, 'the task plan') : cleaned(lines)
         if (!Array.isArray(input) || !input.length || input.length > 100)
           throw new Error('Enter between 1 and 100 tasks.')
         const tasks = input.map((t) => ({ ...t, suite: t.suite || standard || undefined }))
@@ -696,7 +742,7 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
         <Field
           wide
           label="Task array"
-          hint="Use ref and requires for dependencies. Individual tasks can add a brief, suite, notes, priority, skill, review mode, deadline, source or attempt limits."
+          hint="Use ref and requires for dependencies. Individual tasks can add a brief, suite, notes, resources, skill, review, reproduce, priority, deadline, source or attempt limits."
         >
           <textarea
             aria-label="Task array"
@@ -739,6 +785,61 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
                   value={row.acceptance}
                   onChange={(e) => change(i, { acceptance: e.target.value })}
                 />
+                <details className="unfold plan-options">
+                  <summary>
+                    Assignment and checks{row.skill ? ' · ' + row.skill : ''}
+                    {row.resources?.some(Boolean)
+                      ? ' · ' + row.resources.filter(Boolean).length + ' reserved'
+                      : ''}
+                    {row.reproduce ? ' · Witness' : ''}
+                    {row.review === false ? ' · Automatic' : ''}
+                  </summary>
+                  <div className="flex-column">
+                    <Field label="Required skill">
+                      <input
+                        aria-label={'Task ' + (i + 1) + ' skill'}
+                        value={row.skill ?? ''}
+                        onChange={(e) => change(i, { skill: e.target.value })}
+                        pattern="[a-z0-9][a-z0-9_\-]{0,63}"
+                        placeholder="Any worker"
+                        spellCheck={false}
+                      />
+                    </Field>
+                    <Field
+                      label="Exclusive resources"
+                      hint="Use the same name on tasks that must run separately. Separate names with commas."
+                    >
+                      <input
+                        aria-label={'Task ' + (i + 1) + ' resources'}
+                        value={row.resources?.join(',') ?? ''}
+                        onChange={(e) => change(i, { resources: e.target.value.split(',') })}
+                        maxLength={1932}
+                        placeholder="repo:checkout, staging:payments"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                      />
+                    </Field>
+                    <label className="flex">
+                      <input
+                        type="checkbox"
+                        checked={ws.policy.reproduction || !!row.reproduce}
+                        disabled={ws.policy.reproduction}
+                        onChange={(e) => change(i, { reproduce: e.target.checked })}
+                      />
+                      Require independent reproduction
+                    </label>
+                    {isManager && (standard || row.suite) && !ws.policy.humanReview && (
+                      <label className="flex">
+                        <input
+                          type="checkbox"
+                          checked={row.review !== false}
+                          onChange={(e) => change(i, { review: e.target.checked })}
+                        />
+                        Require independent review after checks pass
+                      </label>
+                    )}
+                  </div>
+                </details>
                 {(i > 0 || row.requires.length > 0) && (
                   <div className="flex wrap plan-links">
                     <small>Requires</small>
