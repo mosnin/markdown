@@ -62,7 +62,7 @@ try {
       }),
     )
   }
-  assert.ok(skills >= 15)
+  assert.ok(skills >= 16)
   assert.equal((await json('/api/health')).status, 'serving')
   assert.equal((await json('/api/ready')).status, 'ready')
   assert.deepEqual(await json('/.well-known/poggle-map.json'), catalog)

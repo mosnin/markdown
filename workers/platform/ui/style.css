@@ -4781,3 +4781,214 @@ dialog::backdrop {
  .runner-options .segments {max-width:100%}
  .runner-options .segments button {padding-inline:8px}
 }
+
+
+/* A dependency trace is a shortest-path index. The inspector keeps one
+   route visible even while a text filter hides intermediate tasks. */
+.trace-origin,
+.trace-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--gap);
+}
+.trace-origin {
+  border-top: 1px solid var(--line);
+}
+.trace-origin > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+.trace-origin svg,
+.trace-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+.trace-origin span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 3px;
+}
+.trace-origin strong {
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 525;
+}
+.trace-origin button:hover strong,
+.trace-path button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.trace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 26%);
+  gap: var(--gap);
+  align-items: start;
+}
+.trace-work {
+  min-width: 0;
+  container-type: inline-size;
+}
+.trace-work > .flex {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.trace-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: auto;
+  max-height: 58dvh;
+}
+.trace-list h3 {
+  padding: 8px 13px;
+  background: var(--input);
+  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 12px;
+}
+.trace-list h3:first-child {
+  border-top: 0;
+}
+.trace-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr) 76px 100px 13px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 13px;
+  min-height: calc(var(--row) + 6px);
+  color: var(--body);
+}
+.trace-row + .trace-row {
+  border-top: 1px solid var(--line);
+}
+.trace-row:hover {
+  background: var(--hover);
+}
+.trace-row[aria-pressed='true'] {
+  background: var(--selected);
+}
+.trace-row:focus-visible {
+  outline-offset: -2px;
+}
+.trace-ref {
+  font: 11.5px var(--mono);
+  color: var(--muted);
+}
+.trace-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.trace-verdict {
+  min-width: 0;
+}
+.trace-inspector {
+  padding-top: 4px;
+}
+.trace-path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.trace-path li {
+  position: relative;
+  padding-left: 21px;
+  min-width: 0;
+}
+.trace-path li::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  left: 1px;
+  top: 13px;
+}
+.trace-path li:last-child::before {
+  background: var(--muted);
+}
+.trace-path li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  background: var(--strong);
+  left: 5px;
+  top: 24px;
+  height: calc(100% - 14px);
+  width: 1px;
+}
+.trace-path button {
+  display: block;
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  padding-block: 7px;
+}
+.trace-path small {
+  display: block;
+  color: var(--muted);
+}
+.trace-check {
+  margin-top: calc(-1 * var(--gap));
+}
+.trace-check [role='status'] {
+  display: grid;
+  gap: 3px;
+}
+.trace-check .inline {
+  color: var(--success);
+}
+.trace-error {
+  color: var(--warning);
+}
+@container (max-width:620px) {
+  .trace-row {
+    grid-template-columns: minmax(0, 1fr) 88px 13px;
+    gap: 6px;
+  }
+  .trace-row .trace-verdict,
+  .trace-row > small,
+  .trace-row .trace-ref {
+    display: none;
+  }
+}
+@container (max-width:445px) {
+  .trace-work > .flex > :first-child {
+    width: 100%;
+    max-width: none;
+  }
+  .trace-row {
+    padding: 10px;
+  }
+  .trace-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 1010px) {
+  .trace-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trace-list {
+    max-height: 40dvh;
+  }
+  .trace-row {
+    min-height: 44px;
+  }
+}

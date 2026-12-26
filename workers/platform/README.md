@@ -78,3 +78,37 @@ Provide `trusted-host.mjs` in the host. Validate the entire profile against loca
 ### Optional work graph
 
 Keep the workspace ledger authoritative. The [graph client](scripts/graph.mjs) projects task IDs, status and dependency structure into a separately authorized graph. Provide `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` and the intended `NEO4J_DATABASE` through protected configuration. Use encrypted transport for hosted deployments. Only the disposable loopback test uses `NEO4J_TEST=1` and an unencrypted localhost URI. Keep private notes and model outputs out of the projection.
+
+### Trace a decision across the project
+
+The [graph skill](../../skills/poggle-graph/SKILL.md) covers the project connection and response limits. Use `graph.trace` for one bounded answer and `client.walk` to continue on the host. A trace produces a shortest-path tree. Several consumers can use the same signed run. Use `client.checkChain(task,{run})` to verify every accepted result, including required links which do not appear in that tree. For a matched lease check its pinned inputs with `client.checkChain(task,{inputDigest})` before starting work. Keep `POGGLE_KEY_PIN` in approved configuration.
+
+| Read | Returns |
+| --- | --- |
+| `graph.trace` | One task per ID, with hop count, zero-based parent index, current state and selected run. Request titles explicitly. A note or standard traces current consumers. A historical result traces its task today. |
+| `graph.links` | An ordered page of adjacency pairs at one snapshot. Use `next` as `after` and retain the same direction, origin IDs and `at` cursor. Pass up to 512 task IDs, one shared note or one suite. |
+| `graph` | Existing project or impact pages. The optional `projection:true` mode reads metadata only. It uses the last task ID as `after` with `at` and excludes titles, people, output and source bytes. |
+
+For packed adjacency reads send `packed:true`. Each link is a pair of zero-based indexes into the submitted parent list and returned items. A note or suite uses parent index zero. Items are `[id,state,version,unmet,optionalDetails?]`. Up to 1,024 edges fit per packed request without titles. Other pages are limited to 256. A changed cursor invalidates the combined read. A partial path set cannot establish that all prerequisites are present.
+
+The optional projection runs on an operator host. Set `POGGLE_PROJECT` and a short-lived read-only `POGGLE_TOKEN`. Set `POGGLE_ORG` to pin the intended workspace. Preview counts with `npm run graph`. Initialize once with an approved database owner and then use a restricted role for writes. Use a read-only graph role for verification or analysis.
+
+```sh
+npm run graph -- --init --apply
+npm run graph -- --apply
+npm run graph -- --verify
+npm run graph -- --analyze "$TASK_ID"
+```
+
+Publication checks all returned facts inside the transaction, including a same-cursor retry. Verification deserializes only scoped metadata, compares the canonical snapshot with Poggle and rechecks the cursor. A source change can land after publication. Refresh it before using the projection. Historical relationships stay stored and are filtered by the project head. The operator controls database retention. Analysis reports a longest chain of unfinished upstream work and a bounded list of tasks with no unfinished prerequisites. It makes no timing, staffing or scheduling guarantee.
+
+### Reproduce the graph checks
+
+Use synthetic local data only. The first command exercises the bundled SDK and Worker after `npm run release`. The second materializes actual plans in the local SQL engine and saves numeric observations in the ignored `generated/traces` directory. Python 3.12 with NetworkX 3.7 checks every distance and predecessor independently. Supply Structures Pro on `PYTHONPATH` for the finite decision study.
+
+```sh
+EDGE_BUNDLE=dist/index.js node scripts/chain-bench.mjs 8
+node --import tsx scripts/trace-matrix.mjs 10000
+python3 scripts/trace-oracle.py
+PYTHONPATH=/path/to/structures-pro python3 scripts/trace-decision.py
+```

@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 11,
+  "revision": 12,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -914,6 +914,21 @@
         "session.assignment",
         "work.step",
         "receipt",
+        "attestation"
+      ]
+    },
+    {
+      "id": "64",
+      "group": "assurance",
+      "title": "Verify a dependency chain",
+      "state": "project",
+      "description": "Trace a task, result, shared note or standard. Check every signed prerequisite against the current project and distinguish automated checks from human decisions.",
+      "route": "graph",
+      "guide": "impact",
+      "source": "workers/platform/src/work-graph.ts",
+      "commands": [
+        "graph.trace",
+        "graph.links",
         "attestation"
       ]
     }

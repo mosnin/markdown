@@ -595,6 +595,14 @@ function TaskView({ t }: { t: Row }) {
             </div>
           )}
           <div className="rail-buttons">
+            <Button
+              variant="ghost"
+              small
+              icon={GitBranch}
+              onClick={() => go('graph', undefined, { project: t.project, trace: 'task', item: t.id })}
+            >
+              Trace dependencies
+            </Button>
             <Button variant="ghost" small icon={Waypoints} onClick={graph}>
               Work graph
             </Button>

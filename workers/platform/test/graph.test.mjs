@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { snapshot, driverFor, initialize, publish } from '../scripts/graph.mjs'
+import {
+  snapshot,
+  driverFor,
+  initialize,
+  publish,
+  constraints,
+  verifyProjection,
+} from '../scripts/graph.mjs'
 import { http, runtime } from './runtime.mjs'
 test('projection restarts a changing page and rejects unencrypted remote databases', async () => {
   const project = 'prj_' + 'c'.repeat(32)
@@ -8,7 +15,14 @@ test('projection restarts a changing page and rejects unencrypted remote databas
   let reads = 0
   const snap = await snapshot(async (_, i) => {
     reads++
-    return { cursor: reads === 1 ? 1 : 2, ...empty, next: i.offset ? null : 100 }
+    assert.equal(i.projection, true)
+    const row = { id: 'tsk_' + '1'.repeat(32), state: 'queued', version: 1, unmet: 0, priority: 1 }
+    return {
+      cursor: reads === 1 ? 1 : 2,
+      ...empty,
+      items: i.after ? [] : [row],
+      next: i.after ? null : row.id,
+    }
   }, project)
   assert.equal(reads, 4)
   assert.equal(snap.cursor, 2)
@@ -65,6 +79,37 @@ test(
       assert.ok(!/Secret title|No text|Reviewed|demo\.owner/.test(JSON.stringify(initial)))
       assert.equal((await publish(session, initial)).changed, true)
       assert.equal((await publish(session, initial)).changed, false)
+      const verified = await verifyProjection(session, read, project, { task: c.id })
+      assert.equal(verified.verified, true)
+      assert.equal(verified.digest, initial.digest)
+      assert.equal(verified.analysis.unfinishedDepth, 2)
+      assert.deepEqual(verified.analysis.chain, [b.id, c.id])
+      assert.deepEqual(verified.analysis.frontier, [{ id: b.id, state: 'queued', dependents: 1 }])
+      assert.equal(constraints(initial, a.id).unfinishedDepth, 0)
+      assert.equal(constraints(initial, c.id, 1).partial, true)
+      assert.throws(() => constraints(initial, 'tsk_' + 'f'.repeat(32)), /authorized task/)
+      // A metadata-only edit with a still valid head cannot pass readback.
+      const key = initial.scope + '/' + a.id
+      const original = initial.jobs.find((job) => job.id === a.id)
+      await session.run('MATCH (w:PoggleWork {key:$key}) SET w.priority=$wrong', {
+        key,
+        wrong: original.priority + 1,
+      })
+      await assert.rejects(verifyProjection(session, read, project), /facts differ/)
+      await assert.rejects(publish(session, initial), /facts differ/)
+      await session.run('MATCH (w:PoggleWork {key:$key}) SET w.priority=$fixed', {
+        key,
+        fixed: original.priority,
+      })
+      await session.run('MATCH (w:PoggleWork {key:$key})-[r:RESULT]->(e:PoggleEvidence) SET r.head=-1', {
+        key,
+      })
+      await assert.rejects(verifyProjection(session, read, project), /count mismatch/)
+      await session.run(
+        'MATCH (p:PoggleProject {key:$scope})-[:CONTAINS]->(w:PoggleWork {key:$key})-[r:RESULT]->(e:PoggleEvidence) SET r.head=p.head',
+        { key, scope: initial.scope },
+      )
+      assert.equal((await verifyProjection(session, read, project)).proofs, 1)
       const impacts = await session.run(
         'MATCH (n:PoggleWork {key:$key})<-[:REQUIRES*1..25]-(other:PoggleWork) RETURN DISTINCT other.id AS id',
         { key: initial.scope + '/' + a.id },
@@ -79,8 +124,24 @@ test(
       })
       const updated = await snapshot(read, project)
       assert.equal(updated.proofs.length, 0)
+      await assert.rejects(verifyProjection(session, read, project), /behind/)
       assert.equal((await publish(session, updated)).changed, true)
       await assert.rejects(() => publish(session, initial), /newer graph/)
+      const reopened = await verifyProjection(session, read, project, { task: c.id })
+      assert.equal(reopened.proofs, 0)
+      assert.deepEqual(reopened.analysis.chain, [a.id, b.id, c.id])
+      assert.equal(reopened.analysis.unfinishedDepth, 3)
+      await assert.rejects(
+        verifyProjection(
+          session,
+          async (op, input) => {
+            if (input.limit === 1) await send('work.plan', { project, tasks: [task] })
+            return read(op, input)
+          },
+          project,
+        ),
+        /snapshot_changed/,
+      )
       const proofLinks = await session.run(
         `MATCH (p:PoggleProject {key:$scope})-[:CONTAINS]->(t:PoggleWork)-[r:RESULT]->(:PoggleEvidence)
    RETURN sum(CASE WHEN r.head=p.head THEN 1 ELSE 0 END) AS current,count(*) AS history`,

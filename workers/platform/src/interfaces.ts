@@ -233,6 +233,8 @@ export function operation(name: string): Operation {
       return 'maintenance'
     case 'monitor':
       return 'monitor'
+    case 'graph.trace':
+    case 'graph.links':
     case 'graph':
       return 'graph'
     case 'catalog':

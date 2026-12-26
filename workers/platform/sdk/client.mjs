@@ -1,4 +1,6 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
+import { walkGraph } from './graph.mjs'
+import { checkChain } from '../shared/chain.ts'
 import { ProjectTransport } from './mcp.mjs'
 import { PoggleError, recoveryHints } from './errors.mjs'
 import { replayBuiltin, replayVerified } from '../shared/replay.ts'
@@ -50,6 +52,8 @@ const reads = new Set([
   'task',
   'events',
   'graph',
+  'graph.trace',
+  'graph.links',
   'notes',
   'note',
   'changes',
@@ -100,6 +104,8 @@ const withProject = new Set([
   'work',
   'events',
   'graph',
+  'graph.trace',
+  'graph.links',
   'notes',
   'suites',
   'suite',
@@ -589,6 +595,45 @@ export class Poggle {
       }),
     )
     return results
+  }
+  walk(root, options) {
+    return walkGraph(this, root, options)
+  }
+  async checkChain(
+    task,
+    { run, inputDigest, outputDigest, requireChecks = true, pin = this.#pin, signal, ...options } = {},
+  ) {
+    guard(
+      typeof pin === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(pin) && (!this.#pin || this.#pin === pin),
+      'proof_key_unconfirmed',
+    )
+    const hash = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
+    guard(
+      checkScope(task) &&
+        typeof requireChecks === 'boolean' &&
+        ((run === undefined && hash(inputDigest) && outputDigest === undefined) ||
+          (checkScope(run) &&
+            inputDigest === undefined &&
+            (outputDigest === undefined || hash(outputDigest)))) &&
+        Object.keys(options).every((k) => ['maxTasks', 'maxDepth', 'maxPages', 'at'].includes(k)),
+      'expectation_required',
+    )
+    const graph = await this.walk(
+      { kind: 'task', id: task },
+      { ...options, direction: 'upstream', expectedRun: run, signal },
+    )
+    return checkChain(
+      { task, project: this.project, run, inputDigest, outputDigest, requireChecks },
+      graph,
+      (rows) =>
+        this.evidenceMany(
+          rows.map((t) => ({ run: t.run, expect: { task: t.id, accepted: true, current: true } })),
+          { pin, signal },
+        ),
+      (op, input) => this.read(op, input, { signal }),
+      guard,
+      () => Math.max(Date.now(), this.now()),
+    )
   }
   propose(input, options) {
     return this.write('change.propose', input, options)

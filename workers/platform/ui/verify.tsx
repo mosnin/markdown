@@ -1,3 +1,4 @@
+import { Waypoints } from 'lucide-react'
 import { Replay } from './processor'
 import { Delivery } from './delivery'
 import { useState } from 'react'
@@ -87,6 +88,14 @@ function StandardView({ head, version }: { head: Row; version?: number }) {
           </>
         }
       >
+        {!isOther && (
+          <Button
+            icon={Waypoints}
+            onClick={() => go('graph', undefined, { project, trace: 'suite', item: slug })}
+          >
+            Trace usage
+          </Button>
+        )}
         {managed(p, ws.actor) && !isOther && p?.status === 'active' && (
           <Button onClick={() => open('suite', { suite: record })}>New revision</Button>
         )}
@@ -453,6 +462,14 @@ function RunView({ record: r }: { record: Row }) {
         <Button icon={Download} onClick={() => downloadJson(r, 'poggle-' + r.run_id)}>
           Export JSON
         </Button>
+        {r.task && (
+          <Button
+            icon={Waypoints}
+            onClick={() => go('graph', undefined, { project: r.project, trace: 'run', item: r.run_id })}
+          >
+            Trace inputs
+          </Button>
+        )}
         {r.task && (
           <Button icon={ArrowUpRight} onClick={() => go('task', r.task, { project: r.project })}>
             Open task

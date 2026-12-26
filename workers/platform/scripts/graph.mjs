@@ -12,21 +12,33 @@ const allowedStates = ['queued', 'active', 'review', 'accepted', 'blocked', 'can
 const id = (value, prefix) =>
   typeof value === 'string' && new RegExp('^' + prefix + '_[0-9a-f]{32}$').test(value)
 
+function seal(scope, cursor, jobs, links, notes, proofs) {
+  for (const rows of [jobs, links, notes, proofs])
+    rows.sort((a, b) => {
+      const u = JSON.stringify(a),
+        v = JSON.stringify(b)
+      return u < v ? -1 : u > v ? 1 : 0
+    })
+  const data = { scope, cursor, jobs, links, notes, proofs }
+  return { ...data, digest: hash(JSON.stringify(data)) }
+}
 export async function snapshot(read, project, retries = 3) {
+  assert(Number.isSafeInteger(retries) && retries > 0 && retries <= 5, 'Choose one to five attempts.')
   assert(id(project, 'prj'), 'Choose a Poggle project id.')
   for (let attempt = 0; attempt < retries; attempt++) {
     const jobs = [],
+      seen = new Set(),
       links = [],
       notes = [],
       proofs = []
-    let cursor,
-      offset = 0
+    let cursor, after
     try {
       do {
         const page = await read('graph', {
           project,
           limit: 100,
-          offset,
+          projection: true,
+          ...(after ? { after } : {}),
           ...(cursor === undefined ? {} : { at: cursor }),
         })
         if (cursor !== undefined && cursor !== page.cursor)
@@ -35,9 +47,15 @@ export async function snapshot(read, project, retries = 3) {
         cursor = page.cursor
         for (const t of page.items) {
           assert(
-            id(t.id, 'tsk') && allowedStates.includes(t.state) && Number.isSafeInteger(t.version),
+            id(t.id, 'tsk') &&
+              !seen.has(t.id) &&
+              allowedStates.includes(t.state) &&
+              Number.isSafeInteger(t.version) &&
+              Number.isSafeInteger(t.unmet) &&
+              Number.isSafeInteger(t.priority),
             'Invalid work node.',
           )
+          seen.add(t.id)
           jobs.push({ id: t.id, state: t.state, version: t.version, unmet: t.unmet, priority: t.priority })
         }
         for (const e of page.edges) links.push({ id: e.task, requires: e.requires })
@@ -49,10 +67,14 @@ export async function snapshot(read, project, retries = 3) {
           assert(id(p.id, 'run') && ['pass', 'hold', 'fail'].includes(p.verdict), 'Invalid verification.')
           proofs.push({ task: p.task, id: p.id, grade: p.verdict, suiteVersion: p.suite_version })
         }
-        assert(page.next === null || page.next > offset, 'Graph cursor did not advance.')
-        offset = page.next
-      } while (offset !== null)
-      const all = new Set(jobs.map((j) => j.id))
+        assert(
+          page.next === null ||
+            (id(page.next, 'tsk') && page.next !== after && page.next === page.items.at(-1)?.id),
+          'Graph cursor did not advance.',
+        )
+        after = page.next
+      } while (after !== null)
+      const all = seen
       assert(
         all.size === jobs.length &&
           links.every((e) => all.has(e.id) && all.has(e.requires)) &&
@@ -60,15 +82,7 @@ export async function snapshot(read, project, retries = 3) {
           proofs.every((p) => all.has(p.task)),
         'Incomplete graph.',
       )
-      for (const rows of [jobs, links, notes, proofs])
-        rows.sort((a, b) => {
-          const u = JSON.stringify(a),
-            v = JSON.stringify(b)
-          return u < v ? -1 : u > v ? 1 : 0
-        })
-      const scope = hash('poggle/project/' + project)
-      const data = { scope, cursor, jobs, links, notes, proofs }
-      return { ...data, digest: hash(JSON.stringify(data)) }
+      return seal(hash('poggle/project/' + project), cursor, jobs, links, notes, proofs)
     } catch (e) {
       if (e.code !== 'snapshot_changed' || attempt === retries - 1) throw e
     }
@@ -129,6 +143,7 @@ export async function publish(session, g) {
     assert(head <= g.cursor, 'A newer graph has already been published.')
     if (head === g.cursor) {
       assert(current.get('digest') === g.digest, 'A different graph exists at this cursor.')
+      await auditHead(tx, g)
       return { changed: false, cursor: g.cursor }
     }
     await chunks(
@@ -167,6 +182,7 @@ export async function publish(session, g) {
       'MATCH (p:PoggleProject {key:$scope}) SET p.head=$head,p.digest=$digest,p.observed=datetime() RETURN p.head',
       params,
     )
+    await auditHead(tx, g)
     return {
       changed: true,
       cursor: g.cursor,
@@ -177,14 +193,19 @@ export async function publish(session, g) {
     }
   })
 }
-export function api(token) {
+export function api(token, org) {
   assert(token, 'Supply a read-only project token in POGGLE_TOKEN.')
   return async (op, input) => {
     const res = await fetch('https://poggle.admetos.si/api/v1/command', {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        ...(org ? { 'x-poggle-workspace': org } : {}),
+        'x-poggle-project': input.project,
+      },
       body: JSON.stringify({ op, input }),
     })
     const reply = await res.json()
@@ -195,8 +216,21 @@ export function api(token) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const graph = await snapshot(api(process.env.POGGLE_TOKEN), process.env.POGGLE_PROJECT)
-    if (!process.argv.includes('--apply'))
+    const read = api(process.env.POGGLE_TOKEN, process.env.POGGLE_ORG)
+    const project = process.env.POGGLE_PROJECT
+    const argv = process.argv.slice(2)
+    const apply = argv.includes('--apply')
+    const verify = argv[0] === '--verify'
+    const analyze = argv[0] === '--analyze'
+    assert(
+      !argv.length ||
+        (apply && argv.every((k) => ['--init', '--apply'].includes(k))) ||
+        (verify && argv.length === 1) ||
+        (analyze && argv.length === 2 && id(argv[1], 'tsk')),
+      'Choose preview, --apply [--init], --verify or --analyze TASK_ID.',
+    )
+    const graph = verify || analyze ? null : await snapshot(read, project)
+    if (!apply && graph)
       console.log(
         JSON.stringify({
           preview: true,
@@ -210,8 +244,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const driver = driverFor()
       const s = driver.session({ database: process.env.NEO4J_DATABASE || 'neo4j' })
       try {
-        if (process.argv.includes('--init')) await initialize(s)
-        console.log(JSON.stringify(await publish(s, graph)))
+        if (apply && argv.includes('--init')) await initialize(s)
+        if (graph) {
+          const result = await publish(s, graph)
+          const confirm = await read('graph', { project, projection: true, at: graph.cursor, limit: 1 })
+          assert(
+            confirm.project === project && confirm.cursor === graph.cursor,
+            'The source changed during publication.',
+          )
+          console.log(JSON.stringify({ ...result, verified: true, digest: graph.digest }))
+        } else
+          console.log(
+            JSON.stringify(
+              await verifyProjection(s, read, project, { task: analyze ? argv[1] : undefined }),
+            ),
+          )
       } finally {
         await s.close()
         await driver.close()
@@ -223,5 +270,164 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       error?.code ?? '',
     )
     process.exitCode = 1
+  }
+}
+
+// A matching project pointer alone says nothing about missing facts, duplicate
+// links or changes to a published projection. Read back every active fact with
+// a limit derived from the source and compare the canonical data.
+async function auditHead(tx, g) {
+  const params = { scope: g.scope, head: neo4j.int(g.cursor) }
+  async function pointer() {
+    const r = await tx.run(
+      'MATCH (p:PoggleProject {key:$scope}) RETURN p.head AS head,p.digest AS digest LIMIT 2',
+      params,
+    )
+    const p = r.records[0]
+    assert(
+      r.records.length === 1 &&
+        neo4j.isInt(p.get('head')) &&
+        p.get('head').equals(params.head) &&
+        p.get('digest') === g.digest,
+      'The projection is absent or behind the authorized snapshot.',
+    )
+  }
+  await pointer()
+  async function facts(source, match, guard, properties, pack) {
+    const query = `MATCH (p:PoggleProject {key:$scope})-[:CONTAINS]->(w:PoggleWork)${match}
+     WHERE p.head=$head AND w.head=$head ${match ? ' AND r.head=$head' : ''}
+     RETURN CASE WHEN w.key=$scope+'/'+w.id ${guard} THEN [w.id,${properties}] ELSE null END AS row LIMIT $limit`
+    const result = await tx.run(query, { ...params, limit: neo4j.int(source.length + 1) })
+    assert(result.records.length === source.length, 'Projection fact count mismatch.')
+    return result.records.map((r) => {
+      const row = r.get('row')
+      assert(Array.isArray(row), 'Projection scope mismatch.')
+      return pack(...row.map((x) => (neo4j.isInt(x) ? x.toNumber() : x)))
+    })
+  }
+  const jobs = await facts(
+    g.jobs,
+    '',
+    '',
+    'w.state,w.version,w.unmet,w.priority',
+    (id, state, version, unmet, priority) => ({ id, state, version, unmet, priority }),
+  )
+  const links = await facts(
+    g.links,
+    '-[r:REQUIRES]->(d:PoggleWork)',
+    " AND d.key=$scope+'/'+d.id AND d.head=$head",
+    'd.id',
+    (id, requires) => ({ id, requires }),
+  )
+  const notes = await facts(
+    g.notes,
+    '-[r:USES]->(d:PoggleInput)',
+    " AND d.key=$scope+'/'+d.id",
+    'd.id,d.version',
+    (id, note, version) => ({ id, note, version }),
+  )
+  const proofs = await facts(
+    g.proofs,
+    '-[r:RESULT]->(d:PoggleEvidence)',
+    " AND d.key=$scope+'/'+d.id",
+    'd.id,d.grade,d.suiteVersion',
+    (task, id, grade, suiteVersion) => ({ task, id, grade, suiteVersion }),
+  )
+  await pointer()
+  const actual = seal(g.scope, g.cursor, jobs, links, notes, proofs)
+  assert(actual.digest === g.digest, 'Projection facts differ from Poggle.')
+  return actual
+}
+
+// Longest unfinished dependency chain with unit weights. This is a structural
+// lower bound, without assumptions about throughput, lease eligibility or cost.
+export function constraints(g, task, limit = 12) {
+  assert(
+    id(task, 'tsk') && Number.isInteger(limit) && limit >= 1 && limit <= 100,
+    'Select one task and a bounded output size.',
+  )
+  const jobs = new Map(g.jobs.map((j) => [j.id, j]))
+  assert(jobs.has(task), 'Choose an authorized task.')
+  const parents = new Map()
+  for (const { id, requires } of g.links) {
+    if (!parents.has(id)) parents.set(id, [])
+    parents.get(id).push(requires)
+  }
+  const relevant = new Set([task]),
+    pending = new Map(),
+    followers = new Map()
+  for (const job of relevant) {
+    const inputs = parents.get(job) ?? []
+    pending.set(job, inputs.length)
+    for (const key of inputs) {
+      relevant.add(key)
+      if (!followers.has(key)) followers.set(key, [])
+      followers.get(key).push(job)
+    }
+  }
+  const order = [...relevant].filter((key) => pending.get(key) === 0)
+  const bounds = new Map(),
+    previous = new Map()
+  const state = {},
+    frontier = []
+  for (let i = 0; i < order.length; i++) {
+    const key = order[i],
+      current = jobs.get(key)
+    state[current.state] = (state[current.state] ?? 0) + 1
+    let max = 0
+    for (const parent of parents.get(key) ?? []) {
+      const depth = bounds.get(parent)
+      if (depth > max || (depth === max && depth > 0 && previous.get(key) > parent)) {
+        max = depth
+        previous.set(key, parent)
+      }
+    }
+    const done = current.state === 'accepted'
+    assert(!done || max === 0, 'An accepted task has unfinished dependencies.')
+    if (!max && !done)
+      frontier.push({ id: key, state: current.state, dependents: followers.get(key)?.length ?? 0 })
+    bounds.set(key, max + Number(!done))
+    for (const next of followers.get(key) ?? []) {
+      pending.set(next, pending.get(next) - 1)
+      if (!pending.get(next)) order.push(next)
+    }
+  }
+  assert(order.length === relevant.size, 'A dependency cycle prevents analysis.')
+  const chain = []
+  for (let key = task; key && bounds.get(key); key = previous.get(key)) chain.push(key)
+  chain.reverse()
+  frontier.sort((a, b) => b.dependents - a.dependents || (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
+  return {
+    task,
+    includingTarget: relevant.size,
+    state,
+    unfinishedDepth: bounds.get(task),
+    chain: chain.slice(0, limit),
+    frontierCount: frontier.length,
+    frontier: frontier.slice(0, limit),
+    partial: chain.length > limit || frontier.length > limit,
+  }
+}
+
+// Verify this projection against the project grant. A graph operator cannot
+// make a stale or cross-project snapshot authoritative for the caller.
+export async function verifyProjection(session, read, project, { task, limit } = {}) {
+  const g = await snapshot(read, project)
+  const actual = await session.executeRead((tx) => auditHead(tx, g))
+  const analysis = task ? constraints(actual, task, limit) : undefined
+  const confirm = await read('graph', { project, projection: true, limit: 1, at: g.cursor })
+  assert(
+    confirm.project === project && confirm.cursor === g.cursor,
+    'The source changed during projection review.',
+  )
+  return {
+    verified: true,
+    cursor: g.cursor,
+    digest: g.digest,
+    jobs: g.jobs.length,
+    links: g.links.length,
+    inputs: g.notes.length,
+    proofs: g.proofs.length,
+    ...(analysis ? { analysis } : {}),
   }
 }

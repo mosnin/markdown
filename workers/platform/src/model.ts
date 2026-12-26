@@ -223,10 +223,11 @@ export const tables = [
  session TEXT, assignee TEXT, result TEXT, reason TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, author TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ready ON tasks(project,state,unmet,priority DESC,(deadline IS NULL),deadline,ready_at)`,
   `CREATE INDEX IF NOT EXISTS by_state ON tasks(state,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS project_graph ON tasks(project)`,
   `CREATE INDEX IF NOT EXISTS project_recent ON tasks(project,updated DESC,id)`,
   `CREATE INDEX IF NOT EXISTS project_priority ON tasks(project,priority DESC,ready_at,id) WHERE state='queued' AND unmet=0 AND attempts<max_attempts`,
   `CREATE UNIQUE INDEX IF NOT EXISTS assigned_session ON tasks(session) WHERE session IS NOT NULL`,
-  `CREATE INDEX IF NOT EXISTS by_suite ON tasks(project,suite)`,
+  `CREATE INDEX IF NOT EXISTS suite_tasks ON tasks(project,suite,id) WHERE suite IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS edges(task TEXT REFERENCES tasks(id), requires TEXT REFERENCES tasks(id), PRIMARY KEY(task,requires), CHECK(task<>requires))`,
   `CREATE INDEX IF NOT EXISTS children ON edges(requires,task)`,
   // Materialize only the count of unfinished prerequisites. The full set and its

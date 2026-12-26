@@ -1,7 +1,14 @@
 import { strict as assert } from 'node:assert'
 import { test, before, after } from 'node:test'
 import { runtime, http, org } from './runtime.mjs'
-import { Poggle, PoggleError, fromEnvironment, runReproduction, runWave } from '../sdk/client.mjs'
+import {
+  Poggle,
+  PoggleError,
+  digestJson,
+  fromEnvironment,
+  runReproduction,
+  runWave,
+} from '../sdk/client.mjs'
 import { runCommand, runFleet, reconcileFleet, retireFleet, inspectFleet } from '../sdk/poggle.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -454,4 +461,141 @@ test('a governed fleet retains the original held report, drains siblings and nev
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('a checked upstream closure agrees across REST, MCP and team gateway, keeping evidence on the host', async () => {
+  const source = await api.send('note.save', {
+    project,
+    expected: 0,
+    title: 'Private measurement',
+    body: 'Keep this out of the report',
+  })
+  const spec = { ...task, review: false }
+  const tasks = [
+    { ...spec, ref: 'source', notes: [source.id] },
+    { ...spec, ref: 'one', requires: ['source'] },
+    { ...spec, ref: 'two', requires: ['source'] },
+    { ...spec, ref: 'merge', requires: ['one', 'two'] },
+  ]
+  const ids = (await api.send('work.plan', { project, tasks })).tasks.map((t) => t.id)
+  const direct = client(),
+    pin = (await direct.doctor()).fingerprint
+  const mcp = client({ pin }),
+    rest = client({ pin, transport: 'api' }),
+    { c: team } = teamClient({ pin })
+  let run
+  for (const id of ids) {
+    const {
+      leases: [l],
+    } = await mcp.claim({ task: id }, { key: key() })
+    if (id === ids[3]) {
+      const { inputs } = await mcp.read('brief', { id })
+      const inputDigest = await digestJson(inputs)
+      const checked = await mcp.checkChain(id, { inputDigest })
+      assert.deepEqual([checked.edges, checked.checked, checked.passed], [4, 3, 3])
+      await assert.rejects(mcp.checkChain(id, { inputDigest: '8'.repeat(64) }), { code: 'input_mismatch' })
+    }
+    const r = await mcp.report({ task: id, session: l.session, ...answer }, { key: key() })
+    assert.equal(r.state, 'accepted')
+    run = r.run
+  }
+  const id = ids.at(-1)
+  const out = await runCommand(mcp, ['check-chain', id], [JSON.stringify({ run })])
+  assert.deepEqual([out.edges, out.checked, out.passed, out.manual], [4, 4, 4, 0])
+  assert.ok(
+    out.expires > Date.now() &&
+      !/Private measurement|Keep this|Report count|output_digest|receipt/.test(JSON.stringify(out)),
+  )
+  const fromCli = await runCommand(team, ['trace', id], ['{"depth":1}'])
+  assert.equal(fromCli.stop, 'depth')
+  assert.equal(fromCli.items.length, 3)
+  assert.equal(out.digest, (await rest.checkChain(id, { run })).digest)
+  assert.equal(out.digest, (await team.checkChain(id, { run, at: out.cursor })).digest)
+  await assert.rejects(direct.checkChain(id, { run }), { code: 'proof_key_unconfirmed' })
+  await assert.rejects(mcp.checkChain(id, { run, maxTasks: 3 }), { code: 'graph_incomplete' })
+  await assert.rejects(mcp.checkChain(id, { run, outputDigest: '9'.repeat(64) }), {
+    code: 'evidence_mismatch',
+  })
+  await assert.rejects(runCommand(mcp, ['check-chain', id], [JSON.stringify({ run, pin })]), {
+    code: 'invalid_input',
+  })
+  const omitted = client({ pin }),
+    walk = omitted.walk.bind(omitted)
+  omitted.walk = async (...args) => {
+    const data = await walk(...args)
+    data.items.pop()
+    return data
+  }
+  await assert.rejects(omitted.checkChain(id, { run }), { code: 'dependency_mismatch' })
+  const read = rest.evidenceMany.bind(rest)
+  rest.evidenceMany = async (...args) => {
+    const saved = await read(...args)
+    await api.send('note.save', {
+      project,
+      id: source.id,
+      expected: 1,
+      title: 'New measurement',
+      body: 'Recalculate',
+    })
+    return saved
+  }
+  await assert.rejects(rest.checkChain(id, { run }), { code: 'snapshot_changed' })
+  const changed = await team.walk({ kind: 'run', id: run }, { direction: 'downstream' })
+  assert.equal(changed.root.binding, 'historical')
+  assert.equal(changed.items.length, 1)
+  assert.equal((await rest.walk({ kind: 'note', id: source.id })).items.length, 4)
+  await assert.rejects(mcp.checkChain(id, { run }), { code: 'graph_mismatch' })
+})
+
+test('one MCP trace can resume into wide adjacent frontiers without dropping shortest paths', async () => {
+  const shared = await api.send('note.save', { project, expected: 0, title: 'Wide', body: 'same revision' })
+  const root = await planned(),
+    ids = []
+  for (let i = 0; i < 4; i++) {
+    const rows = await api.send('work.plan', {
+      project,
+      tasks: Array(100).fill({ ...task, requires: [root], notes: [shared.id] }),
+    })
+    ids.push(...rows.tasks.map((t) => t.id))
+  }
+  const next = await api.send('work.plan', {
+    project,
+    tasks: Array.from({ length: 40 }, (_, i) => ({ ...task, requires: ids.slice(i * 10, i * 10 + 10) })),
+  })
+  const all = [...ids, ...next.tasks.map((t) => t.id)].sort()
+  const direct = client(),
+    { c: team } = teamClient({})
+  const r = { kind: 'task', id: root },
+    direction = 'downstream'
+  await assert.rejects(direct.walk(r, { direction, maxPages: 1, expectedRun: 'run_' + 'c'.repeat(32) }), {
+    code: 'graph_mismatch',
+  })
+  const small = await direct.walk(r, { direction, maxTasks: 155 })
+  assert.equal(small.stop, 'limit')
+  assert.equal(small.items.length, 155)
+  assert.deepEqual(
+    small.items.slice(1).map((t) => t.id),
+    [...ids].sort().slice(0, 154),
+  )
+  assert.equal((await direct.walk(r, { direction, maxPages: 1 })).stop, 'pages')
+  assert.equal((await direct.walk(r, { direction, maxDepth: 1 })).stop, 'depth')
+  const page = await team.walk(r, { direction, maxTasks: 441, maxDepth: 2 })
+  assert.equal(page.stop, 'complete')
+  assert.deepEqual(
+    page.items
+      .slice(1)
+      .map((t) => t.id)
+      .sort(),
+    all,
+  )
+  const full = await direct.walk({ kind: 'note', id: shared.id })
+  assert.equal(full.stop, 'complete')
+  assert.deepEqual(full.items.map((t) => t.id).sort(), all)
+  for (const g of [page, full])
+    for (const item of g.items.filter((r) => r.hop === 2)) {
+      const i = next.tasks.findIndex((r) => r.id === item.id)
+      assert.equal(item.hop, 2)
+      assert.ok(i >= 0 && ids.slice(i * 10, i * 10 + 10).includes(g.items[item.via].id))
+    }
+  await assert.rejects(direct.walk(r, { direction, maxDepth: 0 }), { code: 'invalid_graph_limits' })
 })

@@ -1,3 +1,4 @@
+import { Trace } from './trace'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -285,6 +286,13 @@ function Inspector({
         <Button small icon={GitBranch} onClick={() => scope(t.id)}>
           Impact
         </Button>
+        <Button
+          small
+          icon={Waypoints}
+          onClick={() => go('graph', undefined, { project, trace: 'task', item: t.id })}
+        >
+          Trace
+        </Button>
       </div>
       <div className="graph-group">
         <h3>
@@ -358,7 +366,7 @@ function Inspector({
   )
 }
 export default function Graph() {
-  const { ws, project, open } = useApp()
+  const { ws, project, open, route } = useApp()
   const selected = project || ws.projects.find((p) => p.status === 'active') || ws.projects[0]
   if (!selected)
     return (
@@ -374,6 +382,16 @@ export default function Graph() {
           </Button>
         </Empty>
       </>
+    )
+  const { trace, item, direction } = route.params
+  if (trace && item && ['note', 'suite', 'task', 'run'].includes(trace))
+    return (
+      <Trace
+        key={[selected.id, trace, item, direction].join('/')}
+        project={selected.id}
+        kind={trace}
+        id={item}
+      />
     )
   return <GraphPage key={selected.id} id={selected.id} />
 }

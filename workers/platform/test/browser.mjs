@@ -227,6 +227,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'graph') {
+    await checkTrace()
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'gateway') {
     await checkRunnerConfig(await newPage('owner'), seeded.project)
     await checkRunnerConfig(await newPage('owner', 390, 844), seeded.project, true)
@@ -691,6 +696,7 @@ async function exercise() {
   await checkEffects(seeded)
   await checkProcessors(seeded)
   await checkMonitoring(seeded, false)
+  await checkTrace()
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
@@ -1873,5 +1879,152 @@ async function checkProcessors({ third }) {
   await Promise.all([p, peer].map((t) => t.context().close()))
   stage(
     'workspace opt-in, preview drift, exact filtered rows, offline dispatch, independent phone review and stop',
+  )
+}
+
+async function checkTrace() {
+  const p = await newPage('owner'),
+    phone = await newPage('reviewer', 390, 844)
+  const command = async (page, op, input) => {
+    const res = await page.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, key: crypto.randomUUID() },
+    })
+    const body = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  const project = (
+    await command(p, 'project.create', {
+      name: 'Payment recovery',
+      goal: 'Protect each accepted payment through a release.',
+    })
+  ).id
+  await command(p, 'suite.publish', {
+    project,
+    slug: 'persistence',
+    name: 'Persistence after restart',
+    expected: 0,
+    cases: [{ key: 'replay', expected: 'durable' }],
+  })
+  const source = {
+    title: 'Payment processing requirements',
+    body: 'Replay the order after a restart.',
+    project,
+  }
+  const note = await command(p, 'note.save', { ...source, expected: 0 })
+  const plan = [
+    ['Record a captured payment', []],
+    ['Restart the checkout worker', [0]],
+    ['Retry the webhook', [0]],
+    ['Reconcile pending charges', [1, 2]],
+    ['Verify rollback on mobile', [1]],
+    ['Check the release candidate', [3, 4]],
+    ['Prepare the release report', [5]],
+  ]
+  const { tasks } = await command(p, 'work.plan', {
+    project,
+    tasks: plan.map(([title, links], i) => ({
+      ref: 'task' + i,
+      title,
+      acceptance: 'Verify the same charge survived.',
+      suite: 'persistence',
+      requires: links.map((n) => 'task' + n),
+      ...(i === 0 ? { notes: [note.id] } : {}),
+    })),
+  })
+  let run
+  for (const { id: task } of tasks) {
+    const {
+      leases: [l],
+    } = await command(p, 'work.claim', { project, task })
+    const result = await command(p, 'work.step', {
+      task,
+      session: l.session,
+      action: 'submit',
+      progress: 'Checked the restart.',
+      artifact: { output: 'durable' },
+    })
+    run = result.run
+    await command(phone, 'work.review', {
+      task,
+      run,
+      expected: result.version,
+      decision: 'accept',
+      reason: 'Matched the recorded charge.',
+    })
+  }
+  await go(p, 'graph?project=' + project)
+  await click(p, 'List')
+  await p.locator('.graph-list').getByText(plan.at(-1)[0]).click()
+  await click(p, 'Trace')
+  await show(p, 'Dependency trace')
+  await waitLive(p)
+  await expect(p.locator('.trace-row')).toHaveCount(7)
+  await click(p, 'Verify chain')
+  await expect(p.getByText('7 signed results verified')).toBeVisible()
+  await p.locator('.trace-row').first().press('End')
+  await expect(p.locator('.trace-row').last()).toBeFocused()
+  await expect(p.locator('.trace-path li')).toHaveCount(5)
+  await fit(p, 'upstream proof')
+  await shot(p, 'trace')
+  const received = p.waitForEvent('download')
+  await click(p, 'Export summary')
+  const summary = JSON.parse(readFileSync(await (await received).path(), 'utf8'))
+  assert.deepEqual([summary.checked, summary.edges, summary.manual, summary.run], [7, 8, 0, run])
+  await go(phone, 'note/' + note.id + '?project=' + project)
+  await click(phone, 'Trace impact')
+  await show(phone, 'Dependency trace')
+  await expect(phone.locator('.trace-row')).toHaveCount(7)
+  await phone.getByPlaceholder('Find in trace').fill('release report')
+  await expect(phone.locator('.trace-row')).toHaveCount(1)
+  await expect(phone.locator('.trace-path li')).toHaveCount(6)
+  await fit(phone, 'filtered path')
+  await shot(phone, 'mobile-trace')
+  await go(phone, 'suite/persistence?project=' + project)
+  await click(phone, 'Trace usage')
+  await expect(phone.locator('.trace-row')).toHaveCount(7)
+  await fit(phone, 'standard trace')
+  await click(phone, 'Unaccepted 0')
+  await show(phone, 'All shown tasks are accepted')
+  await click(phone, 'Clear filters')
+  await go(phone, 'task/' + tasks.at(-1).id + '?project=' + project)
+  await click(phone, 'Trace dependencies')
+  await click(phone, 'Verify chain')
+  await expect(phone.getByText('7 signed results verified')).toBeVisible()
+  await fit(phone, 'mobile proof')
+  await shot(phone, 'mobile-checked')
+  await command(p, 'note.save', {
+    ...source,
+    id: note.id,
+    expected: 1,
+    body: 'Replay twice, including a restart.',
+  })
+  for (const page of [p, phone]) {
+    await expect(button(page, 'Unaccepted 7')).toBeVisible({ timeout: 12000 })
+    await expect(button(page, 'Export summary')).toHaveCount(0)
+    await expect(button(page, 'Verify chain')).toHaveCount(0)
+  }
+  await expect(p.locator('.trace-inspector h2')).toHaveText(plan[0][0])
+  await go(p, 'evals/runs/' + run + '?project=' + project)
+  await click(p, 'Trace inputs')
+  await expect(p.getByText(/The paths below describe the current task/)).toBeVisible()
+  await click(p, 'Dependents')
+  await expect(p.locator('.trace-row')).toHaveCount(1)
+  await go(p, 'note/' + note.id + '?project=' + project)
+  await click(p, 'Trace impact')
+  await p.locator('.trace-row').last().click()
+  await fit(p, 'reopened trace')
+  await shot(p, 'trace-change')
+  await command(p, 'work.plan', {
+    project,
+    tasks: Array(40).fill({ title: 'Additional recovery case', acceptance: 'Check', notes: [note.id] }),
+  })
+  await click(p, 'Show more')
+  await expect(p.locator('.trace-row')).toHaveCount(47)
+  await p.context().close()
+  await phone.context().close()
+  stage(
+    'trace work, notes, results and standards, desktop and mobile signatures, filtered paths, keyboard, partial result and live invalidation',
   )
 }

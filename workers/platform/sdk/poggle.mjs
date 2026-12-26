@@ -31,6 +31,8 @@ node poggle.mjs fleet-status JOURNAL_PATH
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
+node poggle.mjs trace TASK_ID < options.json
+node poggle.mjs check-chain TASK_ID < expectation.json
 node poggle.mjs check-stream SUBSCRIPTION_ID
 node poggle.mjs replay RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
@@ -83,6 +85,32 @@ export async function runCommand(client, argv, stdin, options = {}) {
     case 'focus':
       if (arg && !/^\d{1,15}$/.test(arg)) throw new PoggleError('invalid_cursor')
       return client.focus(arg ? { after: Number(arg) } : { limit: 2 })
+    case 'trace': {
+      const input = await jsonInput(stdin)
+      if (Object.keys(input).some((k) => !['direction', 'titles', 'depth', 'limit', 'at'].includes(k)))
+        throw new PoggleError('invalid_input')
+      return client.read('graph.trace', { root: { kind: 'task', id: arg }, ...input })
+    }
+    case 'check-chain': {
+      const input = await jsonInput(stdin)
+      if (
+        Object.keys(input).some(
+          (k) =>
+            ![
+              'run',
+              'inputDigest',
+              'outputDigest',
+              'requireChecks',
+              'maxDepth',
+              'maxTasks',
+              'maxPages',
+              'at',
+            ].includes(k),
+        )
+      )
+        throw new PoggleError('invalid_input')
+      return client.checkChain(arg, input)
+    }
     case 'brief':
       return client.read('brief', { id: arg })
     case 'replay': {

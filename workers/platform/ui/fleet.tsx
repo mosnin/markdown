@@ -273,6 +273,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
     [
       'Verification',
       [
+        ['Trace a change and verify dependencies', 'graph'],
         ['Evidence checks', 'verify'],
         ['Independent reproduction', 'witness'],
         ['Review tool calls', 'tools'],

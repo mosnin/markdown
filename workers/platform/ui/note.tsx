@@ -1,6 +1,6 @@
 import { downloadBody } from './source-text'
 import { sourceLabel } from '../shared/library'
-import { Download, FolderSymlink, Folder, Unlink2 } from 'lucide-react'
+import { Waypoints, Download, FolderSymlink, Folder, Unlink2 } from 'lucide-react'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marked, type Token } from 'marked'
 import { diffLines } from 'diff'
@@ -241,6 +241,14 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
         }
       >
         <Copy label="Copy text" value={n.body} />
+        {n.project && !old && (
+          <Button
+            icon={Waypoints}
+            onClick={() => go('graph', undefined, { project: n.project, trace: 'note', item: n.id })}
+          >
+            Trace impact
+          </Button>
+        )}
         {n.filename && (
           <Button icon={Download} onClick={() => downloadBody(n.body, n.filename)}>
             Download

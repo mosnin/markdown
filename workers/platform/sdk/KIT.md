@@ -10,6 +10,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 
 | Job | Read |
 | --- | --- |
+| Trace a change or check an entire chain | [poggle-graph](poggle-graph/SKILL.md) |
 | Keep slots busy and recover after a crash | [poggle-fleet](poggle-fleet/SKILL.md) |
 | Connect a runner or check a held gateway decision | [poggle-gateway](poggle-gateway/SKILL.md) |
 | Plan, claim, checkpoint or hand off | [poggle](poggle/SKILL.md) |

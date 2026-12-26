@@ -1,3 +1,4 @@
+import { graphCursor, traceGraph, graphLinks } from './work-graph'
 import { processorStatus } from './processors'
 import { builtinSkill } from '../shared/builtin'
 import { effects, effectView, observation } from './effects'
@@ -668,45 +669,58 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       }
       return claims ? { claims, record: full } : full
     }
+    case 'graph.trace':
+      return traceGraph(c, input)
+    case 'graph.links':
+      return graphLinks(c, input)
     case 'graph': {
       const a = parse(
         z.strictObject({
           project: id,
           root: id.optional(),
+          projection: z.boolean().default(false),
+          after: id.optional(),
           limit: pageSize,
           offset: after,
           at: z.number().int().nonnegative().safe().optional(),
         }),
         input,
       )
-      c.project(a.project)
-      const cursor = c.must(
-        "SELECT coalesce(max(seq),0) cursor FROM events WHERE project=? AND private_to IS NULL AND kind<>'session.checkpoint'",
-        a.project,
-      ).cursor
+      const cursor = graphCursor(c, a.project, a.at)
       check(
-        a.at === undefined || a.at === cursor,
-        409,
-        'snapshot_changed',
-        'The work graph changed. Read a new snapshot from the first page.',
+        a.projection ? !a.root && !a.offset && (!a.after || a.at !== undefined) : !a.after,
+        400,
+        'invalid_cursor',
+        'Resume a metadata projection with the task ID and its snapshot.',
       )
+      const start = a.after
+        ? c.must('SELECT rowid AS pos FROM tasks WHERE id=? AND project=?', a.after, a.project).pos
+        : 0
       if (a.root)
         check(c.task(a.root).project === a.project, 404, 'not_found', 'Select work from the same project.')
       const where = a.root
         ? `WITH RECURSIVE impact(id) AS (SELECT ? UNION SELECT e.task FROM edges e JOIN impact i ON i.id=e.requires) `
         : ''
-      const rows = c.query(
-        `${where}SELECT t.id,t.title,t.state,t.result,t.version,t.source,t.suite,t.unmet,t.skill,t.priority,t.deadline FROM tasks t
+      const rows = a.projection
+        ? c.query(
+            'SELECT id,state,version,unmet,priority FROM tasks WHERE project=? AND rowid>? ORDER BY rowid LIMIT ?',
+            a.project,
+            start,
+            a.limit + 1,
+          )
+        : c.query(
+            `${where}SELECT t.id,t.title,t.state,t.result,t.version,t.source,t.suite,t.unmet,t.skill,t.priority,t.deadline FROM tasks t
     WHERE t.project=? ${a.root ? 'AND t.id IN (SELECT id FROM impact)' : ''} ORDER BY t.rowid LIMIT ? OFFSET ?`,
-        ...(a.root ? [a.root] : []),
-        a.project,
-        a.limit + 1,
-        a.offset,
-      )
+            ...(a.root ? [a.root] : []),
+            a.project,
+            a.limit + 1,
+            a.offset,
+          )
       const data = page(rows, a)
       const keys = jsonIds(data.items)
       return {
         ...data,
+        ...(a.projection ? { next: data.next === null ? null : data.items.at(-1)?.id } : {}),
         cursor,
         project: a.project,
         edges: c.query(
@@ -718,7 +732,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
           keys,
         ),
         proofs: c.query(
-          'SELECT t.id task,r.id,r.suite_version,r.verdict,r.created FROM tasks t JOIN runs r ON t.result=r.id WHERE t.id IN (SELECT value FROM json_each(?))',
+          `SELECT t.id task,r.id,r.suite_version,r.verdict${a.projection ? '' : ',r.created'} FROM json_each(?) k CROSS JOIN tasks t ON t.id=k.value JOIN runs r ON t.result=r.id`,
           keys,
         ),
       }
