@@ -18,6 +18,7 @@ import {
 } from './model'
 import type { Context } from './context'
 import { noteFor } from './planning'
+import { content, revisionText } from './library-content'
 import { grade, resolveSuite } from './verification'
 const rulesSchema = z.strictObject({
   protected: z.boolean().default(false),
@@ -25,7 +26,6 @@ const rulesSchema = z.strictObject({
   approvals: z.number().int().min(1).max(5).default(1),
   suite: slug.nullable().default(null),
 })
-const content = z.string().trim().min(1).max(50000)
 const editSchema = z.strictObject({
   note: id,
   base: version,
@@ -108,7 +108,7 @@ function applyEdit(note: Row, change: z.infer<typeof editSchema>) {
   }
   const next = {
     title: change.title ?? note.title,
-    body: parse(content, body),
+    body: revisionText(body, note),
     source: change.source === undefined ? note.source : change.source,
   }
   const hash = signature(next)

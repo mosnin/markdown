@@ -1,3 +1,5 @@
+import { packagePage } from './transfer'
+import { library, locations, sourceWindow, relationships } from './library'
 import { discover } from './discovery'
 import { searchStatus, type Meaning } from './semantic'
 import { readMemoryRules, transcript, recall } from './memory'
@@ -181,10 +183,11 @@ export function lists(c: Context, type: string, input: unknown) {
     const mine = c.human ? c.actor.actor : ''
     return page(
       c.query(
-        `SELECT id,project,version,title,digest,created,author,substr(body,1,140) preview FROM notes n WHERE
-    ((? IS NULL AND ((project IS NULL AND owner=?) OR project IS NOT NULL)) OR project=?)
+        `SELECT n.id,n.project,n.version,n.title,n.digest,n.created,n.author,substr(n.body,1,140) preview,
+   coalesce(t.kind,'note') kind,t.format,t.filename FROM notes n LEFT JOIN library_types t ON t.note=n.id WHERE
+    ((? IS NULL AND ((n.project IS NULL AND n.owner=?) OR n.project IS NOT NULL)) OR n.project=?)
     AND n.version=(SELECT max(version) FROM notes WHERE id=n.id)
-    AND (?=0 OR project IS NULL) AND instr(lower(n.title||' '||n.body),?)>0 ORDER BY created DESC,n.rowid DESC LIMIT ? OFFSET ?`,
+    AND (?=0 OR n.project IS NULL) AND instr(lower(n.title||' '||n.body),?)>0 ORDER BY n.created DESC,n.rowid DESC LIMIT ? OFFSET ?`,
         p,
         mine,
         p,
@@ -275,6 +278,14 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown, meaning?: Meaning): Row | undefined {
   switch (op) {
+    case 'library.page':
+      return packagePage(c, input)
+    case 'related':
+      return relationships(c, input)
+    case 'library':
+      return library(c, input)
+    case 'source':
+      return sourceWindow(c, input)
     case 'search':
       return discover(c, input, meaning)
     case 'search.status':
@@ -513,6 +524,11 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
         ...note,
         ...(note.project
           ? {
+              locations: locations(c, note.project, note.id),
+              attributes: JSON.parse(
+                c.one('SELECT details FROM library_attributes WHERE note=?', note.id)?.details || 'null',
+              ),
+              contentHash: digest(note.body),
               rules: rules(c, note.project),
               pending: c.must(
                 "SELECT count(*) n FROM proposal_edits e JOIN proposals r ON r.id=e.proposal WHERE e.note=? AND r.state IN ('open','approved')",

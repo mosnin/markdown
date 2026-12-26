@@ -132,7 +132,19 @@ export const eventName: Record<string, string> = {
   'review.accept': 'Review accepted',
   'review.return': 'Changes requested',
   'policy.changed': 'Workspace policy changed',
-  'note.saved': 'Note saved',
+  'note.saved': 'Revision saved',
+  'library.folder.create': 'Folder created',
+  'library.folder.update': 'Folder updated',
+  'library.folder.remove': 'Folder removed',
+  'library.link.add': 'Source linked',
+  'library.link.move': 'Source link moved',
+  'library.link.remove': 'Source unlinked',
+  'library.source': 'Source added',
+  'library.relation.added': 'Related source added',
+  'library.relation.removed': 'Related source removed',
+  'library.export': 'Library export started',
+  'library.import': 'Library imported',
+  'library.staged': 'Library import started',
   'change.requested': 'Note review requested',
   'change.approve': 'Note change approved',
   'change.promote': 'Note changes published',
@@ -183,6 +195,10 @@ export const eventName: Record<string, string> = {
 }
 export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
 export function destination(e: Feed, go: Go) {
+  if (e.kind.startsWith('library.link.') && e.detail.target)
+    return go('note', e.detail.target, { project: e.project || undefined })
+  if (e.kind.startsWith('library.') && !e.ref.startsWith('note_'))
+    return go('library', undefined, { project: e.project || undefined })
   if (e.kind.startsWith('history.') && e.detail.session)
     return go('transcript', e.detail.session, { project: e.project || undefined })
   if (e.kind.startsWith('tool.') && e.detail.call)

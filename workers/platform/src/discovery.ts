@@ -14,7 +14,7 @@ export const querySchema = z.strictObject({
     .min(1)
     .max(192)
     .refine((s) => terms(s).length > 0 && terms(s).length <= 16),
-  kind: z.enum(['task', 'note', 'entry', 'all']).default('all'),
+  kind: z.enum(['task', 'note', 'entry', 'file', 'skill', 'agent', 'all']).default('all'),
   mode: z.enum(['terms', 'any', 'phrase', 'hybrid']).default('terms'),
   limit: z.number().int().min(1).max(40).default(8),
   cacheOnly: z.boolean().default(false),
@@ -116,12 +116,12 @@ export function discover(c: Context, input: unknown, meaning?: Meaning) {
   const docs = ranked.length
     ? c.query(
         `SELECT d.id,d.ref,d.kind,d.part,d.revision,
-  CASE d.kind WHEN 'task' THEN t.title WHEN 'note' THEN n.title WHEN 'entry' THEN s.kind END title,
-  CASE d.kind WHEN 'task' THEN t.brief||' '||t.acceptance WHEN 'note' THEN n.body WHEN 'entry' THEN s.content END body,
+  CASE d.kind WHEN 'task' THEN t.title WHEN 'entry' THEN s.kind ELSE n.title END title,
+  CASE d.kind WHEN 'task' THEN t.brief||' '||t.acceptance WHEN 'entry' THEN s.content ELSE n.body END body,
   t.state,t.version,s.expires
  FROM json_each(?) q CROSS JOIN search_docs d ON d.id=q.value
  LEFT JOIN tasks t ON d.kind='task' AND t.id=d.ref AND t.project=d.project
- LEFT JOIN notes n ON d.kind='note' AND n.id=d.ref AND n.version=d.revision AND n.project=d.project
+ LEFT JOIN notes n ON d.kind IN ('note','file','skill','agent') AND n.id=d.ref AND n.version=d.revision AND n.project=d.project
  LEFT JOIN log_segments s ON d.kind='entry' AND s.session=d.ref AND s.seq=d.part AND s.project=d.project AND s.expires>?
  WHERE d.project=? AND (t.id IS NOT NULL OR n.id IS NOT NULL OR s.id IS NOT NULL)
    AND (?='all' OR d.kind=?) ORDER BY q.key LIMIT ?`,
@@ -141,7 +141,7 @@ export function discover(c: Context, input: unknown, meaning?: Meaning) {
       id: r.ref,
       ...(r.kind === 'task'
         ? { state: r.state, version: r.version }
-        : r.kind === 'note'
+        : r.kind !== 'entry'
           ? { version: r.revision }
           : { seq: r.part, expires: r.expires }),
       title: r.title,

@@ -13,6 +13,7 @@ export const searchTables = [
    id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT NOT NULL,kind TEXT NOT NULL,ref TEXT NOT NULL,part INTEGER NOT NULL,revision INTEGER NOT NULL,label TEXT NOT NULL,
    UNIQUE(project,kind,ref,part))`,
   `CREATE INDEX IF NOT EXISTS docs_recency ON search_docs(project,kind,id DESC)`,
+  `CREATE INDEX IF NOT EXISTS docs_sources ON search_docs(project,id DESC) WHERE kind IN ('note','file','agent','skill')`,
   `CREATE INDEX IF NOT EXISTS docs_exact ON search_docs(project,label COLLATE NOCASE,id DESC)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS project_terms USING fts5(project,kind,title,body,content='',contentless_delete=1,prefix='1 2',tokenize='unicode61 remove_diacritics 2')`,
   `CREATE TABLE IF NOT EXISTS search_scan(kind TEXT PRIMARY KEY,pos INTEGER NOT NULL,until_row INTEGER NOT NULL)`,
@@ -21,14 +22,17 @@ export const searchTables = [
  WHEN NEW.title<>OLD.title OR NEW.brief<>OLD.brief OR NEW.acceptance<>OLD.acceptance
  BEGIN ${remove('task', 'NEW.id')} ${add('task', 'NEW.id,0,1')} END`,
   `CREATE TRIGGER IF NOT EXISTS find_note AFTER INSERT ON notes WHEN NEW.project IS NOT NULL BEGIN
-   ${remove('note', 'NEW.id')} ${add('note', 'NEW.id,0,NEW.version')} END`,
+   DELETE FROM search_docs WHERE project=NEW.project AND kind IN ('note','file','skill','agent') AND ref=NEW.id;
+   INSERT INTO search_docs(project,kind,ref,part,revision,label)
+   VALUES(NEW.project,coalesce((SELECT kind FROM library_types WHERE note=NEW.id),'note'),NEW.id,0,NEW.version,NEW.title);
+   END`,
   `CREATE TRIGGER IF NOT EXISTS find_log AFTER INSERT ON log_segments BEGIN ${add('entry', 'NEW.session,NEW.seq,1')} END`,
   `CREATE TRIGGER IF NOT EXISTS forget_log AFTER DELETE ON log_segments BEGIN
    DELETE FROM search_docs WHERE kind='entry' AND project=OLD.project AND ref=OLD.session AND part=OLD.seq; END`,
   `CREATE TRIGGER IF NOT EXISTS words_for_task AFTER INSERT ON search_docs WHEN NEW.kind='task' BEGIN
    INSERT INTO project_terms(rowid,project,kind,title,body)
    SELECT NEW.id,project,NEW.kind,title,brief||' '||acceptance FROM tasks WHERE id=NEW.ref AND project=NEW.project;END`,
-  `CREATE TRIGGER IF NOT EXISTS words_for_note AFTER INSERT ON search_docs WHEN NEW.kind='note' BEGIN
+  `CREATE TRIGGER IF NOT EXISTS words_for_note AFTER INSERT ON search_docs WHEN NEW.kind IN ('note','file','skill','agent') BEGIN
    INSERT INTO project_terms(rowid,project,kind,title,body)
    SELECT NEW.id,project,NEW.kind,title,body FROM notes WHERE id=NEW.ref AND version=NEW.revision AND project=NEW.project;END`,
   `CREATE TRIGGER IF NOT EXISTS words_for_log AFTER INSERT ON search_docs WHEN NEW.kind='entry' BEGIN

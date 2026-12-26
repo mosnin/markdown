@@ -5,6 +5,9 @@ import { checkAttestation, digestJson } from '../shared/attest.ts'
 export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'library',
+  'source',
+  'related',
   'search',
   'search.status',
   'catalog',
@@ -58,6 +61,7 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'library',
   'search',
   'search.status',
   'memory.policy',
@@ -1005,6 +1009,21 @@ async function executeLease(client, job, perform, options) {
           noteAt: (index) => {
             guard(Number.isInteger(index) && index >= 0 && index < job.notes.length, 'unknown_input')
             return maintain.note(job.notes[index][0])
+          },
+          // A pinned excerpt is for discovery. Only noteAt verifies the full bytes.
+          sourceAt: async (index, { start = 0, limit = 1200 } = {}) => {
+            guard(Number.isInteger(index) && index >= 0 && index < job.notes.length, 'unknown_input')
+            const [id, version, digest] = job.notes[index]
+            const n = await client.read('source', { id, version, start, limit }, { signal })
+            guard(
+              n.id === id &&
+                n.project === client.project &&
+                n.version === version &&
+                digest === n.digest &&
+                n.start === start,
+              'inputs_changed',
+            )
+            return n
           },
           prerequisiteAt: (index) => {
             guard(

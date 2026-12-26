@@ -1,3 +1,4 @@
+import { editorText } from './source-text'
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { useApp, useRead, useDebounce, api } from './use'
@@ -52,7 +53,7 @@ export function RulesDialog({ current: r }: { current: Row }) {
       <SuiteChooser project={r.project} slug={suite} change={set} />
       {suite && (
         <p className="full muted">
-          Each proposed Markdown body is the input to every case. Use a text standard. A hold or failure
+          Each proposed source body is the input to every case. Use a text standard. A hold or failure
           blocks publication.
         </p>
       )}
@@ -216,11 +217,13 @@ export function ProposalDialog({ data }: { data: Row }) {
         (rules.suite ? ' · ' + rules.suite : '')
       }
       submit={async (f) => {
-        const changes = entries.map(({ head }) => ({
+        const changes = entries.map(({ head, candidate }) => ({
           note: head.id,
           base: head.version,
           title: val(f, 'title-' + head.id),
-          body: val(f, 'body-' + head.id),
+          body: head.filename
+            ? editorText(f.get('body-' + head.id), candidate.body)
+            : val(f, 'body-' + head.id),
           source: val(f, 'source-' + head.id) || null,
         }))
         const r = await send('change.propose', {

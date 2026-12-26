@@ -134,6 +134,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'library') {
+    await checkLibrary(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'search') {
     await checkSearch(seeded)
     assert.deepEqual(errors, [])
@@ -545,6 +550,7 @@ async function exercise() {
   await checkMap()
   await checkMemory(seeded)
   await checkSearch(seeded)
+  await checkLibrary(seeded)
   await checkTools(seeded)
   await checkClients(seeded)
   await checkRollout(seeded)
@@ -1029,4 +1035,139 @@ async function checkTools({ tasks, project }) {
   })
   await Promise.all([p, admin].map((x) => x.context().close()))
   stage('live session guidance, pause, acknowledgement, edited approval and reconciling an uncertain tool')
+}
+
+async function checkLibrary({ second }) {
+  const project = second.id,
+    root = 'library?project=' + project
+  const p = await newPage('owner')
+  await go(p, root)
+  await click(p, 'New box')
+  await field(dialog(p), 'Box name').fill('Product engineering')
+  await field(dialog(p), 'Description').fill('Reviewed inputs for purchase recovery')
+  await formSubmit(p, 'Create box')
+  await show(p, 'Product engineering')
+  await click(p, 'New folder')
+  await field(dialog(p), 'Folder name').fill('Checkout')
+  await formSubmit(p, 'Create folder')
+  await show(p, 'Checkout')
+  const path = p.url().split('/app/')[1]
+  const phone = await newPage('reviewer', 375, 800)
+  await go(phone, path)
+  await waitLive(phone)
+  await expect(button(phone, 'Edit folder')).toHaveCount(0)
+  focused = p
+  const input = Buffer.from('\uFEFF{\r\n  "currency": "EUR",\r\n  "memo": "Delivery 📦"\r\n}\r\n')
+  await click(p, 'Add source')
+  const dlg = dialog(p)
+  await field(dlg, 'Load text from a file').setInputFiles({
+    name: 'checkout.json',
+    mimeType: 'application/json',
+    buffer: input,
+  })
+  await expect(field(dlg, 'Format')).toHaveValue('json')
+  await field(dlg, 'Display title').fill('Order contract')
+  await shot(p, 'library-upload')
+  await formSubmit(p, 'Save source')
+  await show(p, 'Order contract')
+  await expect(p.locator('.source-text')).toContainText('EUR')
+  await expect(phone.locator('.shelf-link')).toContainText('Order contract')
+  const download = p.waitForEvent('download')
+  await click(p, 'Download')
+  const file = await download
+  assert.equal(file.suggestedFilename(), 'checkout.json')
+  assert.deepEqual(readFileSync(await file.path()), input)
+  await shot(p, 'library-source')
+  await click(p, 'Edit')
+  await field(dialog(p), 'Title').fill('Order contract v2')
+  await formSubmit(p, 'Save revision')
+  await show(p, 'Order contract v2')
+  const again = p.waitForEvent('download')
+  await click(p, 'Download')
+  assert.deepEqual(readFileSync(await (await again).path()), input)
+  await expect(phone.locator('.shelf-link')).toContainText('Order contract v2')
+  await go(p, path)
+  await click(p, 'Add source')
+  await field(dlg, 'Source type').selectOption('skill')
+  await field(dlg, 'Filename').fill('SKILL.md')
+  await field(dlg, 'Display title').fill('Verify a refund')
+  await field(dlg, 'Source content').fill(
+    '# Compare receipts\n\nConfirm the original amount before submitting the result.',
+  )
+  await formSubmit(p, 'Save source')
+  await show(p, 'Verify a refund')
+  await click(p, 'Relate')
+  await dialog(p).locator('.shelf-choices label').filter({ hasText: 'Order contract v2' }).click()
+  await field(dialog(p), 'Explanation').fill('Check this contract before applying the skill.')
+  await formSubmit(p, 'Add relationship')
+  await expect(p.locator('.source-relation')).toContainText('Order contract v2')
+  await click(p, 'Link')
+  await dialog(p).getByText('Product engineering', { exact: true }).click()
+  await formSubmit(p, 'Link source')
+  await click(p, 'Product engineering')
+  await show(p, 'Product engineering')
+  await expect(p.locator('.shelf-list')).toHaveCount(2)
+  await shot(p, 'library-box')
+  await click(p, 'Transfer')
+  const saved = p.waitForEvent('download')
+  await formSubmit(p, 'Download JSON')
+  const json = readFileSync(await (await saved).path())
+  const pack = JSON.parse(json)
+  assert.equal(pack.header.scope, 'box')
+  assert.equal(pack.header.count, 8)
+  await click(p, 'Transfer')
+  await click(dialog(p), 'Import')
+  await field(dialog(p), 'Library file').setInputFiles({
+    name: 'restored.json',
+    mimeType: 'application/json',
+    buffer: json,
+  })
+  await field(dialog(p), 'New project name').fill('Restored platform sources')
+  await field(dialog(p), 'Project goal').fill('Confirm the same contract and links.')
+  await dialog(p)
+    .getByLabel(/I reviewed the selection/)
+    .check()
+  await shot(p, 'library-transfer')
+  await formSubmit(p, 'Import as new project')
+  await show(p, 'Library')
+  await expect(p.locator('.heading')).toContainText('Restored platform sources')
+  assert.notEqual(new URL(p.url()).searchParams.get('project'), project)
+  await p.locator('.shelf-link').filter({ hasText: 'Product engineering' }).click()
+  await show(p, 'Product engineering')
+  await p.locator('.shelf-link').filter({ hasText: 'Verify a refund' }).click()
+  await show(p, 'Verify a refund')
+  await expect(p.locator('.source-relation')).toContainText('Order contract v2')
+  await go(p, path)
+  await p
+    .getByRole('navigation', { name: 'Folder path' })
+    .getByText('Product engineering', { exact: true })
+    .click()
+  await show(p, 'Product engineering')
+  await fit(p, 'box')
+  await p.locator('.shelf-link').filter({ hasText: 'Checkout' }).click()
+  await show(p, 'Checkout')
+  await fit(p, 'folder')
+  await shot(p, 'library-folder')
+  focused = phone
+  await expect(phone.locator('.shelf-link')).toHaveCount(2)
+  await fit(phone, 'phone folder')
+  await shot(phone, 'mobile-library')
+  await phone.locator('.shelf-link').filter({ hasText: 'Order contract v2' }).click()
+  await show(phone, 'Order contract v2')
+  await fit(phone, 'phone source')
+  await shot(phone, 'mobile-source')
+  await go(p, root)
+  await field(p, 'Library view').selectOption('skill')
+  await p.getByPlaceholder('Filter project sources').pressSequentially('refund', { delay: 40 })
+  await expect(p.locator('.shelf-link')).toHaveCount(1)
+  await expect(p.getByPlaceholder('Filter project sources')).toHaveValue('refund')
+  await go(p, path)
+  await click(p, 'Unlink Verify a refund')
+  await formSubmit(p, 'Remove link')
+  await expect(p.locator('.shelf-link')).toHaveCount(1)
+  await p.context().close()
+  await phone.context().close()
+  stage(
+    'source library, exact UTF-8 download, typed edits, multiple folders, scoped export and restore, live permissions and phone layout',
+  )
 }

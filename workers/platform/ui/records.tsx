@@ -1,7 +1,7 @@
+import { sourceIcon } from './source-text'
 import { useState, type ReactNode } from 'react'
 import {
   ChevronRight,
-  FileText,
   Folder,
   LockKeyhole,
   ScrollText,
@@ -206,11 +206,19 @@ export function NoteTable({ items }: { items: Row[] }) {
       items={items}
       open={(n) => go('note', n.id, { project: n.project || '' })}
       heading="Note"
-      icon={(n) => (n.project ? <FileText size={14} /> : <LockKeyhole size={14} />)}
+      icon={(n) => {
+        const Icon = n.project ? sourceIcon(n.kind) : LockKeyhole
+        return <Icon size={14} />
+      }}
       subject={(n) => n.title}
       summary={(n) => catalog(n.project)}
       columns={[
-        { name: 'Preview', width: '28%', hide: 'tablet', show: (n) => n.preview },
+        {
+          name: 'Preview',
+          width: '28%',
+          hide: 'tablet',
+          show: (n) => (n.filename ? n.filename + ' · ' + n.format : n.preview),
+        },
         { ...projectColumn(catalog), name: 'Audience' },
         { name: 'Revision', width: '84px', show: (n) => 'v' + n.version },
         lastChange('Updated', 'created'),

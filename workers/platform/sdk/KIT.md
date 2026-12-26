@@ -16,6 +16,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |
 | Report a canary interval or check decision history | [poggle-observe](poggle-observe/SKILL.md) |
 | Follow guidance and request a tool action | [poggle-tools](poggle-tools/SKILL.md) |
+| Read a file, skill or agent profile by version | [poggle-library](poggle-library/SKILL.md) |
 | Search a project, recall a file decision or share selected session entries | [poggle-memory](poggle-memory/SKILL.md) |
 | Open a private archive | [poggle-spaces](poggle-spaces/SKILL.md) |
 

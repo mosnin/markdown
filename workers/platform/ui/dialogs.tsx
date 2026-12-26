@@ -21,6 +21,8 @@ import { api, useApp, useDebounce, useRemote, interested } from './use'
 import { admins, managed, sections, type View, type Row, type Modal } from './types'
 import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from './parts'
 import { HistoryPolicy, RecallDialog, EntryDialog, EraseDialog } from './memory-dialogs'
+import { TransferDialog } from './transfer'
+import { FolderDialog, LinkDialog, NewSource, RelationDialog } from './library-dialogs'
 import { MeaningSettings } from './search-settings'
 import { ToolDialog, SteerDialog } from './controls'
 import { OpenRollout, RolloutAction } from './rollout-dialogs'
@@ -42,6 +44,16 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'libraryTransfer':
+      return <TransferDialog d={d} />
+    case 'relation':
+      return <RelationDialog d={d} />
+    case 'folder':
+      return <FolderDialog d={d} />
+    case 'sourceNew':
+      return <NewSource d={d} />
+    case 'sourceLink':
+      return <LinkDialog d={d} />
     case 'meaningSettings':
       return <MeaningSettings current={d.r} />
     case 'historyPolicy':

@@ -1,3 +1,4 @@
+import { startLibrary } from './library-schema'
 import { searchTables, startSearch } from './search-schema'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -400,6 +401,7 @@ export const tables = [
 export function migrate(db: Sql, org: string) {
   db.transaction(() => {
     for (const stmt of tables) db.query(stmt)
+    startLibrary(db)
     for (const stmt of searchTables) db.query(stmt)
     // Older workspaces always released resources at lease loss. Preserve
     // reservations until any in-flight tool has been reconciled instead.

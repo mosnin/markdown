@@ -1,3 +1,4 @@
+import { content, metadata, revisionText } from './library-content'
 import { z } from 'zod'
 import type { Context } from './context'
 import {
@@ -347,7 +348,7 @@ export function saveNote(c: Context, body: unknown) {
       expected: z.number().int().nonnegative(),
       project: id.optional(),
       title,
-      body: z.string().trim().min(1).max(50000),
+      body: content,
       source: urn.optional(),
     }),
     body,
@@ -372,6 +373,7 @@ export function saveNote(c: Context, body: unknown) {
         'This project requires a reviewed change. Propose a revision instead.',
       )
   }
+  a.body = revisionText(a.body, previous ?? undefined)
   const revision = a.expected + 1,
     hash = digest(canonical({ title: a.title, body: a.body, source: a.source ?? null }))
   if (previous?.digest === hash)
@@ -409,5 +411,5 @@ export function noteFor(c: Context, key: string, version?: number) {
   )
   if (row.project) c.projectFilter(row.project)
   else check(c.human && row.owner === c.actor.actor, 404, 'not_found', 'Note is unavailable.')
-  return row
+  return row.project ? Object.assign(row, metadata(c, key)) : row
 }

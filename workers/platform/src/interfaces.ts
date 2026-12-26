@@ -110,6 +110,11 @@ export function operation(name: string): Operation {
     case 'project.create':
     case 'project.edit':
     case 'change.propose':
+    case 'library.relate':
+    case 'library.transfer':
+    case 'library.folder':
+    case 'library.link':
+    case 'library.create':
     case 'note.save':
       return 'plan'
     case 'search.configure':

@@ -1,9 +1,24 @@
+import { downloadBody } from './source-text'
+import { sourceLabel } from '../shared/library'
+import { Download, FolderSymlink, Folder, Unlink2 } from 'lucide-react'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marked, type Token } from 'marked'
 import { diffLines } from 'diff'
 import { Check, ExternalLink, LockKeyhole, Pencil, Plus, Share, Users, GitPullRequest } from 'lucide-react'
 import { useApp, useRead } from './use'
-import { Button, BackTo, Copy, Load, Identifier, PageTitle, Segments, Subhead, When } from './parts'
+import {
+  Button,
+  IconButton,
+  Pager,
+  BackTo,
+  Copy,
+  Load,
+  Identifier,
+  PageTitle,
+  Segments,
+  Subhead,
+  When,
+} from './parts'
 import { type Row } from './types'
 
 function link(href: string) {
@@ -183,6 +198,7 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
   const { route, ws, open, catalog, go } = useApp()
   const [mode, choose] = useState('read')
   const viewer = useRef<HTMLDivElement>(null)
+  const plain = !!n.filename && n.format !== 'markdown'
   const old = n.version !== head.version
   const project = ws.projects.find((p) => p.id === n.project)
   const setVersion = (v?: number, before?: number) =>
@@ -215,12 +231,22 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
             <span>
               v{n.version} of {head.version}
             </span>
+            {n.filename && (
+              <span>
+                {sourceLabel(n.kind)} · {n.format.toUpperCase()}
+              </span>
+            )}
             <When full at={n.created} />
           </>
         }
       >
         <Copy label="Copy text" value={n.body} />
-        {ws.projects.some((p) => p.status === 'active') && (
+        {n.filename && (
+          <Button icon={Download} onClick={() => downloadBody(n.body, n.filename)}>
+            Download
+          </Button>
+        )}
+        {!n.filename && ws.projects.some((p) => p.status === 'active') && (
           <Button icon={Share} onMouseDown={(e) => e.preventDefault()} onClick={selection}>
             Share excerpt
           </Button>
@@ -264,13 +290,13 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
               options={
                 n.version > 1 || old
                   ? [
-                      ['read', 'Read'],
-                      ['plain', 'Markdown'],
+                      ['read', plain ? 'Wrapped' : 'Read'],
+                      ['plain', plain ? 'Source' : 'Markdown'],
                       ['diff', 'Compare'],
                     ]
                   : [
-                      ['read', 'Read'],
-                      ['plain', 'Markdown'],
+                      ['read', plain ? 'Wrapped' : 'Read'],
+                      ['plain', plain ? 'Source' : 'Markdown'],
                     ]
               }
             />
@@ -286,7 +312,9 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
             )}
           </div>
           <div ref={viewer} className="reader">
-            {mode === 'read' ? (
+            {plain && mode !== 'diff' ? (
+              <pre className={'source-text' + (mode === 'read' ? ' wrapped' : '')}>{n.body}</pre>
+            ) : mode === 'read' ? (
               <Markdown text={n.body} />
             ) : mode === 'plain' ? (
               <pre className="prose">{n.body}</pre>
@@ -313,6 +341,65 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
                 {head.rules.protected ? 'Review required' : 'Direct edits allowed'}
                 {head.rules.suite ? ' · ' + head.rules.suite : ''}
               </small>
+            </div>
+          )}
+          {n.filename && (
+            <div className="change-note">
+              <Subhead title="Source file" />
+              <div className="source-name">{n.filename}</div>
+              <small>
+                {new TextEncoder().encode(n.body).byteLength.toLocaleString()} bytes · UTF-8
+                {n.agentType ? ' · ' + n.agentType : ''}
+              </small>
+              <div className="flex wrap">
+                <small>SHA-256</small>
+                <Identifier id={n.contentHash} />
+              </div>
+            </div>
+          )}
+          {n.project && (
+            <div className="change-note">
+              <Subhead title="Library">
+                {project?.status === 'active' && (
+                  <Button
+                    small
+                    icon={FolderSymlink}
+                    variant="ghost"
+                    onClick={() => open('sourceLink', { project: n.project, entry: n })}
+                  >
+                    Link
+                  </Button>
+                )}
+              </Subhead>
+              {n.locations?.length ? (
+                n.locations.map((f: Row) => (
+                  <Button
+                    key={f.id}
+                    className="shelf-location"
+                    small
+                    variant="ghost"
+                    icon={Folder}
+                    onClick={() => go('library', f.id, { project: n.project })}
+                  >
+                    {f.name}
+                  </Button>
+                ))
+              ) : (
+                <small>Unfiled</small>
+              )}
+            </div>
+          )}
+          {n.project && <Related note={n} active={project?.status === 'active'} />}
+          {n.attributes && (
+            <div className="change-note">
+              <Subhead title="Imported details" />
+              <small>
+                {[n.attributes.guide ? 'Guide' : null, n.attributes.language, n.attributes.tags.join(', ')]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+              {n.attributes.summary && <p>{n.attributes.summary}</p>}
+              {n.attributes.description && <p>{n.attributes.description}</p>}
             </div>
           )}
           <Subhead title="History">
@@ -364,6 +451,49 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
           </div>
         </aside>
       </div>
+    </div>
+  )
+}
+
+function Related({ note, active }: { note: Row; active: boolean }) {
+  const { go, open } = useApp()
+  const [offset, change] = useState(0)
+  const result = useRead('related', { id: note.id, offset, limit: 5 })
+  return (
+    <div className="change-note">
+      <Subhead title="Related sources">
+        {active && (
+          <Button small icon={Plus} variant="ghost" onClick={() => open('relation', { note })}>
+            Relate
+          </Button>
+        )}
+      </Subhead>
+      <Load data={result}>
+        {(r) => (
+          <>
+            {!r.items.length && !offset && <small>No relationships</small>}
+            {r.items.map((x: Row) => (
+              <div className="source-relation" key={x.id}>
+                <button type="button" onClick={() => go('note', x.target, { project: note.project })}>
+                  <small>
+                    {x.direction === 'in' ? 'Incoming' : 'Outgoing'} · {x.relation}
+                  </small>
+                  <span>{x.title}</span>
+                  {x.comment && <small>{x.comment}</small>}
+                </button>
+                {x.canRemove && (
+                  <IconButton
+                    label={'Remove relationship with ' + x.title}
+                    icon={Unlink2}
+                    onClick={() => open('relation', { note, current: x })}
+                  />
+                )}
+              </div>
+            ))}
+            <Pager offset={offset} next={r.next} limit={5} count={r.items.length} change={change} />
+          </>
+        )}
+      </Load>
     </div>
   )
 }

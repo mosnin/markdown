@@ -20,6 +20,7 @@ import {
   ExternalLink,
   FileText,
   FolderKanban,
+  LibraryBig,
   Globe2,
   LayoutGrid,
   ListChecks,
@@ -72,6 +73,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const Library = lazy(() => import('./library'))
 const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))
 const Tools = lazy(() => import('./tools'))
@@ -86,6 +88,7 @@ const Dialogs = lazy(() => import('./dialogs'))
 const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
+  if (view === 'library') return <Library />
   if (view === 'find') return <Discover />
   if (view === 'spaces') return <Spaces />
   if (view === 'transcript') return <History />
@@ -232,7 +235,8 @@ function Shell({ initial }: { initial: Workspace }) {
   }, [notify])
   const channel = useChannel(initial.actor.org, refresh)
   const prefs = ws.preferences
-  const project = ws.projects.find((x) => x.id === projectId)
+  const project =
+    ws.projects.find((x) => x.id === projectId) ?? (route.view === 'library' ? ws.projects[0] : undefined)
   const unread = feed.filter((e) => e.seq > ws.read && interested(ws, e))
   const close = useCallback(
     (silent = false) => {
@@ -570,6 +574,7 @@ const groupItems: NavItem[] = [
   ['projects', FolderKanban],
   ['work', ListChecks],
   ['notes', FileText],
+  ['library', LibraryBig],
   ['graph', Waypoints],
   ['agents', Users],
 ]
@@ -887,18 +892,20 @@ function Topbar({ toggle }: { toggle: () => void }) {
               <div className="popover-switch">
                 <strong>Filter by project</strong>
                 {ws.projects.length > 5 && <SearchBox value={q} set={setQ} placeholder="Find project" />}
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    selectProject('')
-                    set('')
-                  }}
-                >
-                  <LayoutGrid size={15} />
-                  <span>All projects</span>
-                  {!project && <Check size={14} />}
-                </button>
+                {route.view !== 'library' && (
+                  <button
+                    type="button"
+                    className="menu-row"
+                    onClick={() => {
+                      selectProject('')
+                      set('')
+                    }}
+                  >
+                    <LayoutGrid size={15} />
+                    <span>All projects</span>
+                    {!project && <Check size={14} />}
+                  </button>
+                )}
                 {ws.projects
                   .filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))
                   .map((p) => (

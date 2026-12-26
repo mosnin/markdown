@@ -1,12 +1,6 @@
+import { sourceIcon } from './source-text'
 import { useEffect, useState, useRef } from 'react'
-import {
-  ArrowUpRight,
-  FileText,
-  ListChecks,
-  MessageSquareText,
-  Search,
-  SlidersHorizontal,
-} from 'lucide-react'
+import { ArrowUpRight, ListChecks, MessageSquareText, Search, SlidersHorizontal } from 'lucide-react'
 import { api, useApp, useRead, useRemote } from './use'
 import { Button, Empty, Load, PageTitle, SearchBox, Select, Status, Subhead, When } from './parts'
 import { capitalize, type Row } from './types'
@@ -53,7 +47,7 @@ function ProjectSearch({ project }: { project: string }) {
     <div className="document">
       <PageTitle
         title="Project search"
-        meta="Search current tasks, shared notes and selected session entries."
+        meta="Search current tasks, shared sources and selected session entries."
       >
         <Button icon={SlidersHorizontal} onClick={() => go('settings', 'context', { scope: project })}>
           Project context
@@ -87,6 +81,9 @@ function ProjectSearch({ project }: { project: string }) {
               ['all', 'All content'],
               ['task', 'Tasks'],
               ['note', 'Notes'],
+              ['file', 'Files'],
+              ['skill', 'Skills'],
+              ['agent', 'Agent profiles'],
               ['entry', 'Session entries'],
             ]}
             change={(v) => {
@@ -154,7 +151,7 @@ function Results({ request }: { request: Row }) {
   const open = (item: Row) => {
     const p = { project: request.project }
     if (item.kind === 'entry') go('transcript', item.id, { ...p, around: String(item.seq) })
-    else go(item.kind, item.id, p)
+    else go(item.kind === 'task' ? 'task' : 'note', item.id, p)
   }
   return (
     <Load data={remote}>
@@ -180,7 +177,11 @@ function Results({ request }: { request: Row }) {
           ) : (
             r.items.map((row: Row) => {
               const Icon =
-                row.kind === 'task' ? ListChecks : row.kind === 'entry' ? MessageSquareText : FileText
+                row.kind === 'task'
+                  ? ListChecks
+                  : row.kind === 'entry'
+                    ? MessageSquareText
+                    : sourceIcon(row.kind)
               return (
                 <button
                   key={row.kind + row.id + row.seq}

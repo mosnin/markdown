@@ -1,3 +1,5 @@
+import { transfer, expireTransfers } from './transfer'
+import { organize, place, createSource, relate } from './library'
 import { configureSearch, type Meaning } from './semantic'
 import { scanSearch } from './search-schema'
 import { record as recordMemory, erase, setMemoryRules, expireMemory } from './memory'
@@ -90,6 +92,11 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'library.folder': organize,
+  'library.relate': relate,
+  'library.transfer': transfer,
+  'library.link': place,
+  'library.create': createSource,
   'search.configure': configureSearch,
   'session.record': recordMemory,
   'session.erase': erase,
@@ -298,6 +305,7 @@ export class Engine {
      (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
      (SELECT min(expires) FROM log_segments) history,
+     (SELECT min(expires) FROM library_transfers) transfer,
      (SELECT min(due) FROM semantic_projects WHERE due IS NOT NULL) embedding,
      (SELECT 1 FROM search_scan LIMIT 1) scan,
      (SELECT 1 FROM tool_alerts LIMIT 1) reconcile`)[0]!
@@ -322,6 +330,7 @@ export class Engine {
       sweepRollouts(c)
       expireTools(c)
       expireMemory(c)
+      expireTransfers(c)
       scanSearch(this.db)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity

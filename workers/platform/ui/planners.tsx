@@ -1,3 +1,4 @@
+import { editorText } from './source-text'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, X as XIcon, LockKeyhole, Plus } from 'lucide-react'
 import { useApp } from './use'
@@ -121,12 +122,16 @@ export function NoteDialog({
   const subtitle = share
     ? 'Choose exactly what the project can read. The original stays in its current audience.'
     : edit
-      ? 'Saving creates a new revision. The audience stays the same.'
+      ? note?.filename
+        ? note.filename + ' · This creates a revision in every linked folder.'
+        : 'Saving creates a new revision. The audience stays the same.'
       : 'Private notes are visible only to you. A project note is available to its members and authorized agents.'
   return (
     <ModalForm
       wide
-      title={share ? 'Share an excerpt' : edit ? 'Edit note' : 'New note'}
+      title={
+        share ? 'Share an excerpt' : edit ? (note?.filename ? 'Edit source' : 'Edit note') : 'New note'
+      }
       action={share ? 'Share excerpt' : edit ? 'Save revision' : 'Create note'}
       description={subtitle}
       submit={async (f) => {
@@ -135,7 +140,7 @@ export function NoteDialog({
           id: edit ? note!.id : undefined,
           project: project || undefined,
           title: val(f, 'title'),
-          body: val(f, 'body'),
+          body: edit && note?.filename ? editorText(f.get('body'), note.body) : val(f, 'body'),
           source: val(f, 'source'),
         }
         if (
@@ -184,6 +189,8 @@ export function NoteDialog({
       >
         <textarea
           name="body"
+          className={note?.filename ? 'mono' : undefined}
+          spellCheck={!note?.filename}
           rows={10}
           maxLength={50000}
           defaultValue={edit ? note?.body : note?.selectedText}

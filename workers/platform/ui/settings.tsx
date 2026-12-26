@@ -1015,6 +1015,9 @@ function AgentSetup() {
           <a href="/skills/poggle-tools/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Review tool calls
           </a>
+          <a href="/skills/poggle-library/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Work with pinned sources
+          </a>
           <a href="/skills/poggle-memory/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Recall file decisions
           </a>
