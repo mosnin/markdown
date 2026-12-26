@@ -1,0 +1,540 @@
+// Node 24 and newer. No dynamic service URLs or code from work items.
+import { setTimeout as delay } from 'node:timers/promises'
+import { checkAttestation, digestJson } from '../shared/attest.ts'
+
+export { checkAttestation, digestJson }
+export const endpoint = 'https://poggle.admetos.si/api/v1'
+const reads = new Set([
+  'focus',
+  'projects',
+  'work',
+  'brief',
+  'task',
+  'events',
+  'graph',
+  'notes',
+  'note',
+  'suites',
+  'suite',
+  'runs',
+  'run',
+  'sessions',
+  'handoffs',
+  'analytics',
+  'agents',
+  'receipt',
+  'proof',
+  'proof.key',
+])
+const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify'])
+const withProject = new Set([
+  'focus',
+  'projects',
+  'work',
+  'events',
+  'graph',
+  'notes',
+  'suites',
+  'suite',
+  'runs',
+  'sessions',
+  'handoffs',
+  'analytics',
+  'agents',
+  'work.plan',
+  'work.claim',
+  'verify',
+])
+const id = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,127}$/
+const retryable = new Set([408, 429, 500, 502, 503, 504])
+const validKey = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{7,119}$/
+
+export class PoggleError extends Error {
+  constructor(code, status = 0, { key, request, afterSeconds } = {}) {
+    super('Poggle ' + code)
+    this.name = 'PoggleError'
+    this.code = code
+    this.status = status
+    if (key) this.key = key
+    if (request) this.request = request
+    if (afterSeconds) this.afterSeconds = afterSeconds
+  }
+}
+const guard = (condition, code) => {
+  if (!condition) throw new PoggleError(code)
+}
+const asObject = (v) => v && typeof v === 'object' && !Array.isArray(v)
+const unique = () => crypto.randomUUID()
+const checkScope = (v) => typeof v === 'string' && id.test(v)
+const reportError = (e, key) =>
+  e instanceof PoggleError ? e : new PoggleError('transport_uncertain', 0, { key })
+export class Poggle {
+  #credential
+  #send
+  #attempts
+  #timeout
+  #actor
+  #onWrite
+  #offset = 0
+  constructor({
+    token,
+    org,
+    project,
+    actor,
+    fetch: send = globalThis.fetch,
+    attempts = 3,
+    timeoutMs = 12000,
+    onWrite,
+  }) {
+    guard(
+      typeof token === 'function' || (typeof token === 'string' && token.length >= 20),
+      'token_required',
+    )
+    guard(checkScope(org) && checkScope(project), 'scope_required')
+    guard(!actor || /^agent:[\w-]{1,136}$/.test(actor), 'invalid_actor')
+    guard(
+      Number.isInteger(attempts) &&
+        attempts >= 1 &&
+        attempts <= 5 &&
+        Number.isInteger(timeoutMs) &&
+        timeoutMs >= 500 &&
+        timeoutMs <= 60000,
+      'invalid_transport',
+    )
+    this.#credential = typeof token === 'function' ? token : () => token
+    this.#send = send
+    this.#timeout = timeoutMs
+    this.#attempts = attempts
+    this.#actor = actor
+    this.#onWrite = onWrite
+    Object.defineProperties(this, {
+      org: { value: org, enumerable: true },
+      project: { value: project, enumerable: true },
+    })
+  }
+  get actor() {
+    return this.#actor
+  }
+  now() {
+    return Date.now() + this.#offset
+  }
+  #envelope(op, input = {}, key) {
+    guard(asObject(input), 'invalid_input')
+    guard(reads.has(op) || writes.has(op), 'unknown_operation')
+    guard(!input.project || input.project === this.project, 'wrong_project')
+    if (writes.has(op)) guard(typeof key === 'string' && validKey.test(key), 'key_required')
+    const data = withProject.has(op) ? { ...input, project: this.project } : input
+    return { op, input: data, ...(writes.has(op) ? { key } : {}) }
+  }
+  async #request(path, payload, { key, signal } = {}) {
+    signal?.throwIfAborted()
+    const body = JSON.stringify(payload, (_, v) => {
+      if (typeof v === 'number' && !Number.isFinite(v)) throw new PoggleError('invalid_number')
+      return v
+    })
+    if (key && this.#onWrite)
+      await this.#onWrite(
+        Object.freeze({
+          key,
+          op: payload.op,
+          project: this.project,
+          org: this.org,
+          actor: this.#actor,
+          hash: await digestJson(JSON.parse(body)),
+        }),
+      )
+    for (let attempt = 1; attempt <= this.#attempts; attempt++) {
+      signal?.throwIfAborted()
+      const token = await this.#credential()
+      guard(typeof token === 'string' && /^[A-Za-z0-9._~-]{20,16000}$/.test(token), 'invalid_token')
+      const deadline = AbortSignal.timeout(this.#timeout)
+      let error
+      try {
+        const response = await this.#send(endpoint + path, {
+          method: 'POST',
+          redirect: 'error',
+          cache: 'no-store',
+          credentials: 'omit',
+          signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
+          headers: {
+            authorization: 'Bearer ' + token,
+            'content-type': 'application/json',
+            accept: 'application/json',
+            'x-poggle-workspace': this.org,
+            'x-poggle-project': this.project,
+            ...(this.#actor ? { 'x-poggle-actor': this.#actor } : {}),
+            ...(key ? { 'idempotency-key': key } : {}),
+          },
+          body,
+        })
+        const request = response.headers.get('x-request-id')
+        const afterSeconds = Number(response.headers.get('retry-after')) || undefined
+        const json = await response.json().catch(() => null)
+        if (response.ok && json && Object.hasOwn(json, 'data')) return json.data
+        const code =
+          typeof json?.error?.code === 'string' && /^[a-z_]{1,64}$/.test(json.error.code)
+            ? json.error.code
+            : 'http_' + response.status
+        error = new PoggleError(response.ok ? 'transport_uncertain' : code, response.status, {
+          key,
+          request,
+          afterSeconds,
+        })
+        if (!retryable.has(response.status) && !response.ok) throw error
+      } catch (e) {
+        if (e instanceof PoggleError && !retryable.has(e.status)) throw e
+        signal?.throwIfAborted()
+        error = reportError(e, key)
+      }
+      // Bound retry time. A client can explicitly schedule a later retry of the
+      // same logical write using the operation key if the server requests it.
+      if (attempt === this.#attempts || error.afterSeconds > 2) throw error
+      const ms = Math.max((error.afterSeconds || 0) * 1000, 100 * 2 ** (attempt - 1) + Math.random() * 80)
+      await delay(ms, undefined, { signal })
+    }
+  }
+  async focus(input = {}, options = {}) {
+    const began = Date.now()
+    const r = await this.read('focus', input, options)
+    guard(
+      r.org === this.org && r.project === this.project && (!this.#actor || this.#actor === r.actor),
+      'scope_changed',
+    )
+    guard(Number.isSafeInteger(r.now) && Number.isSafeInteger(r.expires) && r.expires > r.now, 'expired')
+    this.#actor = r.actor
+    // Bias expiry calculations toward stopping early by a full round trip.
+    this.#offset = r.now - began
+    return r
+  }
+  read(op, input = {}, options = {}) {
+    guard(reads.has(op), 'unknown_view')
+    return this.#request('/command', this.#envelope(op, input), { signal: options.signal })
+  }
+  async readMany(commands, { signal } = {}) {
+    guard(Array.isArray(commands) && commands.length >= 1 && commands.length <= 16, 'invalid_batch')
+    const batch = commands.map(({ op, input }) => {
+      guard(reads.has(op), 'unknown_view')
+      return this.#envelope(op, input)
+    })
+    const result = await this.#request('/batch', { commands: batch }, { signal })
+    guard(result.results?.length === commands.length, 'invalid_batch')
+    return result.results.map((r) => {
+      if (r.status !== 200 || r.error) throw new PoggleError(r.error?.code || 'read_unavailable', r.status)
+      return r.data
+    })
+  }
+  async write(op, input, { key, signal } = {}) {
+    guard(writes.has(op), 'unknown_write')
+    const envelope = this.#envelope(op, input, key)
+    if (!this.#actor) await this.focus({ limit: 1 }, { signal })
+    return this.#request('/command', envelope, { key, signal })
+  }
+  receipt(key, options) {
+    return this.read('receipt', { key }, options)
+  }
+  claim(input, options) {
+    return this.write('work.claim', input, options)
+  }
+  report(input, options) {
+    return this.write('work.step', input, options)
+  }
+  plan(tasks, options) {
+    return this.write('work.plan', { tasks }, options)
+  }
+  verify(input, options) {
+    return this.write('verify', input, options)
+  }
+  async evidence(run, { pin, signal, expect = {} } = {}) {
+    guard(checkScope(run), 'invalid_run')
+    const [record, proof, keys] = await this.readMany(
+      [{ op: 'run', input: { id: run } }, { op: 'proof', input: { id: run } }, { op: 'proof.key' }],
+      { signal },
+    )
+    let claims
+    try {
+      claims = await checkAttestation(
+        proof.receipt,
+        keys.keys,
+        { org: this.org, project: this.project, run, pin },
+        record,
+      )
+    } catch {
+      throw new PoggleError('invalid_attestation')
+    }
+    for (const [name, value] of Object.entries(expect)) {
+      guard(
+        [
+          'grade',
+          'basis',
+          'source',
+          'revision',
+          'output_digest',
+          'record_digest',
+          'inputs_digest',
+          'requirement_digest',
+          'task',
+          'current',
+          'accepted',
+          'independent',
+          'decision',
+          'suite',
+          'suite_digest',
+          'suite_revision',
+        ].includes(name) &&
+          value !== undefined &&
+          claims[name] === value,
+        'evidence_mismatch',
+      )
+    }
+    return { record, claims, receipt: proof.receipt, expires: proof.expires, fingerprint: keys.keys[0].kid }
+  }
+  // Cursor movement is owned by the caller. Breaking the iterator leaves any
+  // later page unread. Save the cursor only after consuming a whole page.
+  async *changes(after, { signal, limit = 60, maxPages = 100 } = {}) {
+    guard(
+      Number.isSafeInteger(after) && after >= 0 && Number.isInteger(maxPages) && maxPages > 0,
+      'invalid_cursor',
+    )
+    for (let i = 0; i < maxPages; i++) {
+      const page = await this.read('events', { after, limit }, { signal })
+      guard(page.cursor >= after && (!page.more || page.cursor > after), 'invalid_cursor')
+      yield page
+      after = page.cursor
+      if (!page.more) return
+    }
+  }
+}
+export function fromEnvironment(env = process.env) {
+  return new Poggle({
+    token: env.POGGLE_TOKEN,
+    org: env.POGGLE_ORG,
+    project: env.POGGLE_PROJECT,
+    actor: env.POGGLE_ACTOR,
+  })
+}
+
+// One bounded wave, with explicit concurrency and a caller-owned implementation.
+// The host owns all tools, model choices and side effects. The service never
+// supplies executable code or credentials to the host callback.
+export async function runWave(
+  client,
+  { slots = [{}], task, perform, signal, heartbeatMs = 60000, maxRunMs = 900000, confirm = false } = {},
+) {
+  guard(client instanceof Poggle && typeof perform === 'function', 'executor_required')
+  guard(
+    Array.isArray(slots) && slots.length >= 1 && slots.length <= 16 && (!task || slots.length === 1),
+    'invalid_slots',
+  )
+  guard(
+    Number.isSafeInteger(heartbeatMs) &&
+      heartbeatMs >= 1000 &&
+      Number.isSafeInteger(maxRunMs) &&
+      maxRunMs >= 1000 &&
+      maxRunMs <= 86400000,
+    'invalid_deadline',
+  )
+  const focus = await client.focus({ limit: 1 }, { signal })
+  guard(focus.permissions.includes('work'), 'scope_required')
+  if (!focus.active) return { jobs: [], reason: 'paused', afterSeconds: 60, cursor: focus.cursor }
+  if (!focus.ready && !task && !focus.assigned.length)
+    return { jobs: [], reason: 'idle', afterSeconds: 10, cursor: focus.cursor }
+  const key = unique()
+  const response = await client.claim({ slots, ...(task ? { task } : {}) }, { key, signal })
+  if (!response.leases?.length)
+    return {
+      jobs: [],
+      key,
+      reason: response.reason,
+      afterSeconds: response.afterSeconds,
+      cursor: focus.cursor,
+    }
+  const jobs = await Promise.all(
+    response.leases.map((lease) =>
+      executeLease(client, lease, perform, { signal, heartbeatMs, maxRunMs, confirm }),
+    ),
+  )
+  return { key, jobs, cursor: focus.cursor }
+}
+async function executeLease(client, job, perform, options) {
+  const identity = { task: job.task, session: job.session }
+  const outcome = { ...identity, slot: job.slot }
+  const fail = (code, key) => ({ ...outcome, state: 'unconfirmed', error: code, ...(key ? { key } : {}) })
+  if (job.expires <= client.now() + 1000 || options.signal?.aborted) return fail('lease_unavailable')
+  const stop = new AbortController()
+  const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal
+  let expires = job.expires,
+    sending = Promise.resolve(),
+    timer,
+    expiry,
+    halting = false,
+    failure
+  let usage = { tokens: 0, cents: 0 }
+  const setTotals = (next) => {
+    guard(
+      asObject(next) &&
+        Number.isSafeInteger(next.cents) &&
+        Number.isSafeInteger(next.tokens) &&
+        next.cents >= usage.cents &&
+        next.tokens >= usage.tokens,
+      'usage_regressed',
+    )
+    guard(next.tokens <= job.limits.tokens && next.cents <= job.limits.cents, 'reservation_exceeded')
+    usage = { tokens: next.tokens, cents: next.cents }
+  }
+  const cancel = (error) => {
+    failure ??= reportError(error)
+    stop.abort(failure)
+  }
+  const disarm = () => {
+    clearTimeout(timer)
+    clearTimeout(expiry)
+  }
+  const arm = () => {
+    disarm()
+    if (halting || signal.aborted) return
+    const left = expires - client.now()
+    if (left <= 1000) return cancel(new PoggleError('lease_lost'))
+    expiry = setTimeout(() => cancel(new PoggleError('lease_lost')), left - 500)
+    timer = setTimeout(
+      () => {
+        if (!halting && !signal.aborted) enqueue({ action: 'heartbeat' }).catch(() => {})
+      },
+      Math.max(500, Math.min(options.heartbeatMs, Math.floor(left / 3))),
+    )
+  }
+  function enqueue(fields) {
+    const data = { ...identity, ...fields, usage: { ...usage } },
+      key = unique()
+    const next = sending.then(async () => {
+      signal.throwIfAborted()
+      guard(client.now() < expires - 500, 'lease_lost')
+      const reply = await client.report(data, { key, signal })
+      if (!reply.expires || reply.session !== job.session)
+        throw new PoggleError('invalid_reply', 0, { key })
+      expires = reply.expires
+      arm()
+      return reply
+    })
+    sending = next.catch(cancel)
+    return next
+  }
+  const maintain = {
+    signal,
+    now: () => client.now(),
+    remaining: () => ({
+      tokens: job.limits.tokens - usage.tokens,
+      cents: job.limits.cents - usage.cents,
+      ms: Math.max(0, expires - client.now()),
+    }),
+    usage: (next) => {
+      guard(!halting && !signal.aborted, 'closed')
+      setTotals(next)
+    },
+    checkpoint: (progress, next, totals) => {
+      guard(!halting && !signal.aborted, 'closed')
+      if (totals) setTotals(totals)
+      return enqueue({ action: 'checkpoint', progress, next })
+    },
+    // Read only pinned references. No token, arbitrary fetch or write handle is
+    // passed to the executor. Delegate network authority separately if needed.
+    note: async (id) => {
+      const match = job.notes.find(([key]) => key === id)
+      guard(match, 'unknown_input')
+      return client.read('note', { id, version: match[1] }, { signal })
+    },
+    prerequisite: async (id) => {
+      const match = job.prerequisites.find(([key]) => key === id)
+      guard(match, 'unknown_input')
+      return client.evidence(match[1], { signal, expect: { task: id, current: true, accepted: true } })
+    },
+  }
+  const shutdown = setTimeout(() => cancel(new PoggleError('execution_timeout')), options.maxRunMs)
+  let onAbort
+  const cancelled = new Promise((_, reject) => {
+    onAbort = () => reject(failure || new PoggleError('cancelled'))
+    if (signal.aborted) onAbort()
+    else signal.addEventListener('abort', onAbort, { once: true })
+  })
+  let reportKey,
+    submitted = false
+  try {
+    arm()
+    let result
+    try {
+      result = await Promise.race([
+        Promise.resolve().then(() => {
+          signal.throwIfAborted()
+          return perform(structuredClone(job), Object.freeze(maintain))
+        }),
+        cancelled,
+      ])
+    } catch (e) {
+      if (signal.aborted || failure) throw e
+      // Never copy an exception from the executor into a shared checkpoint.
+      result = {
+        action: 'block',
+        progress: 'Executor stopped before producing a complete result.',
+        next: 'Check the executor and confirm the last checkpoint before retrying.',
+      }
+    }
+    halting = true
+    clearTimeout(timer)
+    await sending
+    if (failure) throw failure
+    signal.throwIfAborted()
+    guard(asObject(result) && ['submit', 'handoff', 'block'].includes(result.action), 'invalid_report')
+    guard(
+      typeof result.progress === 'string' && result.progress.trim() && result.progress.length <= 4000,
+      'progress_required',
+    )
+    if (result.action === 'submit') {
+      guard(asObject(result.artifact) && asObject(result.usage), 'artifact_and_usage_required')
+    } else guard(typeof result.next === 'string' && result.next.trim(), 'next_required')
+    if (result.usage) setTotals(result.usage)
+    // A result cannot replace the task, key, session or actor.
+    reportKey = unique()
+    const data = {
+      ...identity,
+      progress: result.progress,
+      action: result.action,
+      usage,
+      ...(result.action === 'submit' ? { artifact: result.artifact } : { next: result.next }),
+    }
+    guard(client.now() < expires - 500, 'lease_lost')
+    const r = await client.report(data, { key: reportKey, signal })
+    submitted = true
+    disarm()
+    if (options.confirm && r.run) {
+      const checked = await client.evidence(r.run, {
+        signal: options.signal,
+        expect: {
+          task: job.task,
+          current: true,
+          grade: r.verdict,
+          output_digest: await digestJson(result.artifact),
+        },
+      })
+      return {
+        ...outcome,
+        ...r,
+        key: reportKey,
+        checked: true,
+        current: checked.claims.current,
+        accepted: checked.claims.accepted,
+        independent: checked.claims.independent,
+      }
+    }
+    return { ...outcome, ...r, key: reportKey }
+  } catch (e) {
+    const error =
+      failure ??
+      (e instanceof PoggleError ? e : new PoggleError(signal.aborted ? 'cancelled' : 'executor_stopped'))
+    return { ...fail(error.code, reportKey || error.key), ...(submitted ? { submitted: true } : {}) }
+  } finally {
+    halting = true
+    clearTimeout(shutdown)
+    disarm()
+    signal.removeEventListener('abort', onAbort)
+    stop.abort()
+  }
+}

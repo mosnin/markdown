@@ -27,6 +27,30 @@ const html = (text: string) =>
 function workspace(env: Env, org: string) {
   return env.WORKSPACES.getByName(digest('poggle-workspace/v1/' + org))
 }
+const serviceId = 'poggle_platform_status_v1'
+function statusObject(env: Env) {
+  return env.WORKSPACES.getByName('poggle-health/v1')
+}
+let availability: { ok: boolean; until: number } | undefined
+async function readiness(env: Env) {
+  if (!availability || availability.until <= Date.now()) {
+    const passed = await Promise.all([
+      env.ACCESS.ready().then((r) => r.ok && r.value),
+      statusObject(env).ready(),
+      env.ASSETS.fetch(new Request(origin + '/shell.html')).then(async (response) => {
+        if (!response.ok) return false
+        return (await response.text()).includes('id="root"')
+      }),
+    ])
+      .then((parts) => parts.every(Boolean))
+      .catch(() => false)
+    availability = { ok: passed, until: Date.now() + (passed ? 30000 : 3000) }
+  }
+  return Response.json(
+    { service: 'poggle', status: availability.ok ? 'ready' : 'degraded' },
+    { status: availability.ok ? 200 : 503 },
+  )
+}
 function response(result: Outcome) {
   if ('error' in result) return Response.json({ error: result.error }, { status: result.status })
   return Response.json({ data: result.data, meta: { replayed: result.replayed } })
@@ -131,6 +155,12 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     verb(r, 'GET')
     return Response.json({ service: 'poggle', version: '1.0.0', status: 'serving', protocol: '1' })
   }
+  if (p === '/api/ready') {
+    verb(r, 'GET')
+    t.name = 'maintenance'
+    await rate(env, r, false)
+    return readiness(env)
+  }
   if (p === '/.well-known/admetos-app.json') {
     verb(r, 'GET')
     return Response.json(manifest)
@@ -145,7 +175,11 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
       instructions: 'https://docs.admetos.si/#product/poggle',
     })
   }
-  if (p.startsWith('/auth/')) return authRoute(env, r, url)
+  if (p.startsWith('/auth/')) {
+    t.channel = 'browser'
+    t.name = 'identity'
+    return authRoute(env, r, url)
+  }
   if (p === '/' || p === '/login') {
     verb(r, 'GET')
     const why = url.searchParams.get('auth')
@@ -185,6 +219,8 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   }
   if (!mcp && p !== '/live' && !p.startsWith('/api/v1/'))
     throw new Problem(404, 'not_found', 'Page not found.')
+  t.name = 'identity'
+  t.channel = mcp ? 'mcp' : 'system'
   await rate(env, r, false)
   const auth = authorize(r, mcp)
   t.channel = mcp
@@ -204,6 +240,17 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     409,
     'workspace_changed',
     'Your active workspace changed. Reload to continue.',
+  )
+  // Optional client pins prevent a rotated credential or a switched profile
+  // from silently sending work to a different project or under another grant.
+  const pinnedProject = r.headers.get('x-poggle-project')
+  const pinnedActor = r.headers.get('x-poggle-actor')
+  check(
+    (pinnedProject === null || pinnedProject === actor.project) &&
+      (pinnedActor === null || pinnedActor === actor.actor),
+    409,
+    'scope_changed',
+    'This request was prepared under another project grant.',
   )
   const space = workspace(env, actor.org)
   if (p === '/live') {
@@ -344,7 +391,7 @@ export default {
         { status: f.status, headers: f.status === 429 ? { 'retry-after': '60' } : {} },
       )
     }
-    if (t.org) {
+    if (t.org || t.name === 'identity' || t.name === 'maintenance') {
       const statuses = t.statuses.length ? t.statuses : [res.status]
       const sample: Observation = {
         operation: operation(t.name),
@@ -358,8 +405,8 @@ export default {
         ms: Date.now() - started,
       }
       ctx.waitUntil(
-        workspace(env, t.org)
-          .observe(t.org, sample)
+        (t.org ? workspace(env, t.org) : statusObject(env))
+          .observe(t.org || serviceId, sample)
           .catch(() => console.warn('poggle.metric_enqueue_failed')),
       )
     } else if (res.status >= 500) console.error('poggle.edge_failure', trace, res.status)

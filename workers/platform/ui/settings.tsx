@@ -891,6 +891,7 @@ function AgentSetup() {
             ['Command API', <Identifier id="https://poggle.admetos.si/api/v1/command" full />],
             ['Transport', 'Streamable HTTP · Bearer'],
             ['Audience', <code>urn:admetos:app:poggle</code>],
+            ['Workspace ID', <Identifier id={ws.actor.org} full />],
             ['Assignment', ws.policy.leaseSeconds + ' seconds · ' + ws.policy.maxPerActor + ' per worker'],
           ]}
         />
@@ -937,6 +938,20 @@ function AgentSetup() {
         <div className="link-stack">
           <a href="/skills/poggle/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Poggle agent skill <ArrowUpRight size={14} />
+          </a>
+          <a href="/skills/poggle-verify/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Evidence checks <ArrowUpRight size={14} />
+          </a>
+          {ws.actor.personal && (
+            <a href="/skills/poggle-spaces/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+              Personal Spaces skill <ArrowUpRight size={14} />
+            </a>
+          )}
+          <a className="text-link" href="/skills/poggle/scripts/poggle.mjs" download="poggle.mjs">
+            Download Node client <Download size={14} />
+          </a>
+          <a href="/skills/SHA256SUMS.txt" target="_blank" rel="noreferrer" className="text-link">
+            File checksums <ArrowUpRight size={14} />
           </a>
           <a
             href="https://docs.admetos.si/#product/poggle"

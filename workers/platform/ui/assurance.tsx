@@ -444,14 +444,39 @@ export function AccessDialog({ data }: { data: Row }) {
               <p>
                 <code>{g.subject}</code>
               </p>
-              <p>Use the corresponding Admetos access token. No additional project secret is needed.</p>
+              <p>
+                Use the Admetos workspace gateway after installing Poggle. Accounts exchanges the delegated
+                token for a project-scoped session.
+              </p>
+            </div>
+          )}
+          {result.secret && (
+            <div className="full flex-column">
+              <b>Runner settings</b>
+              <div className="inline wrap">
+                <Copy
+                  label="Copy scope variables"
+                  value={[
+                    'POGGLE_ORG=' + ws.actor.org,
+                    'POGGLE_PROJECT=' + g.project,
+                    'POGGLE_ACTOR=' + g.actor,
+                  ].join('\n')}
+                />
+                <small>Store POGGLE_TOKEN separately.</small>
+              </div>
             </div>
           )}
           <div className="full flex-column">
-            <b>MCP endpoint</b>
+            <b>{result.secret ? 'MCP endpoint' : 'Product manifest'}</b>
             <div className="inline wrap">
-              <code>https://admetos.si/mcp/apps/poggle</code>
-              <Copy compact value="https://admetos.si/mcp/apps/poggle" />
+              <Identifier
+                full
+                id={
+                  result.secret
+                    ? 'https://admetos.si/mcp/apps/poggle'
+                    : 'https://poggle.admetos.si/.well-known/admetos-app.json'
+                }
+              />
             </div>
           </div>
         </div>

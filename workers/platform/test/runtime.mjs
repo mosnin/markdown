@@ -2,6 +2,7 @@ import { Miniflare, convertV4MiniflareOptions, Log, LogLevel } from 'miniflare'
 import { build } from 'esbuild'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve, extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 export const origin = 'https://poggle.admetos.si'
 export const org = 'org_acme'
 export async function runtime({ persist, artifact, access, extra = [], secrets = {} } = {}) {
@@ -41,7 +42,7 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
           serviceBindings: {
             ACCESS: { name: 'access', entrypoint: access ? 'PoggleAccess' : 'Fixture' },
             ASSETS: async (req) => {
-              const root = resolve('generated/site')
+              const root = resolve(fileURLToPath(new URL('../generated/site/', import.meta.url)))
               const path = resolve(root, '.' + new URL(req.url).pathname)
               if (!path.startsWith(root + '/') || !existsSync(path))
                 return new Response('missing', { status: 404 })
@@ -54,6 +55,7 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
                 '.mp3': 'audio/mpeg',
                 '.svg': 'image/svg+xml',
                 '.md': 'text/markdown',
+                '.mjs': 'application/javascript',
               }
               return new Response(readFileSync(path), {
                 headers: { 'content-type': mime[extname(path)] ?? 'application/octet-stream' },

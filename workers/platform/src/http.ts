@@ -140,7 +140,7 @@ export function secure(res: Response, trace: string, request: Request) {
       h.set('vary', 'Origin')
       h.set(
         'access-control-allow-headers',
-        'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, idempotency-key',
+        'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, idempotency-key, x-poggle-actor, x-poggle-workspace, x-poggle-project',
       )
       h.set('access-control-allow-methods', 'POST, OPTIONS')
       h.set('access-control-expose-headers', 'www-authenticate, x-request-id')

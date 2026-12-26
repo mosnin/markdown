@@ -132,6 +132,15 @@ export class Workspace extends DurableObject<Env> {
       }),
     )
   }
+  // Only used by an isolated service-health object. No project or user
+  // data passes through readiness. Signing here also checks key continuity
+  // across cold starts and Worker upgrades.
+  async ready() {
+    this.open('poggle_platform_status_v1')
+    const key = await this.signer.jwk()
+    const report = this.telemetry!.status()
+    return Boolean(key.kid && (!report.next || Date.now() - report.next < 300000))
+  }
   async observe(org: string, sample: Observation) {
     this.open(org)
     const due = this.db.transaction(() => this.telemetry!.record(sample))

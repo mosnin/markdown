@@ -38,6 +38,7 @@ export type Bin = {
   histogram: number[]
 }
 export interface AccessBinding {
+  ready(): Promise<Reply<boolean>>
   start(path: string, workspace?: string): Promise<Reply<{ handle: string; target: string }>>
   finish(
     login: string,
@@ -62,6 +63,7 @@ export interface Env {
   WORKSPACES: {
     getByName(name: string): {
       commands(actor: Principal, items: unknown[]): Promise<Outcome[]>
+      ready(): Promise<boolean>
       observe(org: string, sample: Observation): Promise<void>
       fetch(req: Request): Promise<Response>
       monitoring(org: string): Promise<{

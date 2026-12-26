@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+import { pathToFileURL } from 'node:url'
+import { existsSync, realpathSync } from 'node:fs'
+import { fromEnvironment, PoggleError } from './client.mjs'
+export {
+  Poggle,
+  PoggleError,
+  checkAttestation,
+  digestJson,
+  endpoint,
+  fromEnvironment,
+  runWave,
+} from './client.mjs'
+
+const help = `Poggle project client • Node 24+
+Configure POGGLE_TOKEN, POGGLE_ORG and POGGLE_PROJECT using the host secret store.
+Use POGGLE_ACTOR and POGGLE_KEY_PIN to pin a grant and workspace signing key.
+Keys identify logical writes. Preserve the exact input and key until reconciled.
+
+node poggle.mjs focus [after]
+node poggle.mjs brief TASK_ID
+node poggle.mjs receipt WRITE_KEY
+node poggle.mjs check RUN_ID
+node poggle.mjs read VIEW < input.json
+node poggle.mjs expect RUN_ID < conditions.json
+node poggle.mjs write work.plan|work.claim|work.step|verify < request.json
+
+Read input contains the fields for one view.
+Write input is {"key":"unique-key","input":{...}}.
+Check verifies a record and prints its status. Expect verifies required claims and fails on mismatches.
+See https://poggle.admetos.si/skills/poggle/references/work.md`
+
+async function jsonInput(input) {
+  const chunks = []
+  let size = 0
+  for await (const part of input) {
+    const buf = Buffer.from(part)
+    size += buf.byteLength
+    if (size > 480000) throw new PoggleError('body_too_large')
+    chunks.push(buf)
+  }
+  try {
+    const result = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)))
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error()
+    return result
+  } catch {
+    throw new PoggleError('invalid_json')
+  }
+}
+export async function runCommand(client, argv, stdin, options = {}) {
+  const [verb, arg, ...rest] = argv
+  if (rest.length || (!arg && verb !== 'focus')) throw new PoggleError('usage')
+  switch (verb) {
+    case 'focus':
+      if (arg && !/^\d{1,15}$/.test(arg)) throw new PoggleError('invalid_cursor')
+      return client.focus(arg ? { after: Number(arg) } : { limit: 2 })
+    case 'brief':
+      return client.read('brief', { id: arg })
+    case 'receipt':
+      return client.receipt(arg)
+    case 'read':
+      return client.read(arg, await jsonInput(stdin))
+    case 'write': {
+      const request = await jsonInput(stdin)
+      if (!request.key || !Object.hasOwn(request, 'input') || Object.keys(request).length !== 2)
+        throw new PoggleError('key_and_input_required')
+      return client.write(arg, request.input, { key: request.key })
+    }
+    case 'check':
+    case 'expect': {
+      const expect = verb === 'expect' ? await jsonInput(stdin) : {}
+      if (verb === 'expect' && !Object.keys(expect).length) throw new PoggleError('conditions_required')
+      const { claims, fingerprint, expires } = await client.evidence(arg, { pin: options.pin, expect })
+      const {
+        org,
+        project,
+        task,
+        run,
+        source,
+        revision,
+        grade,
+        basis,
+        output_digest,
+        suite,
+        suite_revision,
+        current,
+        accepted,
+        independent,
+        decision,
+      } = claims
+      return {
+        signature: 'verified',
+        fingerprint,
+        expires,
+        org,
+        project,
+        task,
+        run,
+        source,
+        revision,
+        grade,
+        basis,
+        output_digest,
+        suite,
+        suite_revision,
+        current,
+        accepted,
+        independent,
+        decision,
+      }
+    }
+    default:
+      throw new PoggleError('usage')
+  }
+}
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
+  const argv = process.argv.slice(2)
+  if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) console.log(help)
+  else {
+    try {
+      const c = fromEnvironment()
+      console.log(
+        JSON.stringify(await runCommand(c, argv, process.stdin, { pin: process.env.POGGLE_KEY_PIN })),
+      )
+    } catch (e) {
+      const { code, status, key, request, afterSeconds } =
+        e instanceof PoggleError ? e : new PoggleError('client_failed')
+      console.error(JSON.stringify({ error: code, status, key, request, afterSeconds }))
+      process.exitCode = 1
+    }
+  }
+}

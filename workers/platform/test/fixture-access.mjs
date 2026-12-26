@@ -159,9 +159,32 @@ export class Fixture extends WorkerEntrypoint {
   async logout() {
     return ok({ signedOut: true })
   }
+  async ready() {
+    return ok(true)
+  }
   async metrics(frame) {
     frames.push(frame)
-    return ok({ id: frame.id, digest: 'fixture-receipt' })
+    const hash = async (v) =>
+      btoa(
+        String.fromCharCode(
+          ...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))),
+        ),
+      )
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replaceAll('=', '')
+    const key = await hash('poggle/workspace/v1/' + frame.org)
+    const payload = JSON.stringify({
+      service: 'poggle',
+      version: 1,
+      window: frame.id,
+      start: frame.start,
+      interval: 60000,
+      unit: 'ms',
+      bounds: [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000],
+      bins: frame.bins,
+    })
+    return ok({ id: frame.id, digest: await hash(key + '\n' + payload) })
   }
   async monitor(auth, minutes) {
     const org = (await this.resolve(auth)).value?.org

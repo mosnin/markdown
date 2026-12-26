@@ -1,9 +1,40 @@
 import type { AccessBinding, Bin, Observation } from './interfaces'
 import type { Sql } from './model'
 import { json } from './model'
+import { createHash } from 'node:crypto'
 
 const bounds = [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000]
 export const minute = 60000
+const checksum = (v: string) => createHash('sha256').update(v).digest('base64url')
+// The Admetos receiver independently normalizes data before acknowledging it.
+// Verify its digest over the entire window before dropping a local outbox row.
+export function receiptDigest(org: string, id: string, start: number, bins: Bin[]) {
+  const key = checksum('poggle/workspace/v1/' + org)
+  const payload = JSON.stringify({
+    service: 'poggle',
+    version: 1,
+    window: id,
+    start,
+    interval: minute,
+    unit: 'ms',
+    bounds,
+    bins: bins.map(
+      ({ channel, operation, calls, denied, conflicts, errors, replays, elapsed, peak, histogram }) => ({
+        channel,
+        operation,
+        calls,
+        denied,
+        conflicts,
+        errors,
+        replays,
+        elapsed,
+        peak,
+        histogram,
+      }),
+    ),
+  })
+  return checksum(key + '\n' + payload)
+}
 export class Telemetry {
   constructor(
     private db: Sql,
@@ -87,7 +118,8 @@ export class Telemetry {
       let receipt: string | null = null
       try {
         const r = await access.metrics({ id, org: this.org, start, bins })
-        if (r.ok && r.value.id === id && r.value.digest) receipt = r.value.digest
+        if (r.ok && r.value.id === id && r.value.digest === receiptDigest(this.org, id, start, bins))
+          receipt = r.value.digest
       } catch {
         /* The rows remain durable if the receiver is offline. */
       }

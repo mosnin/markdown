@@ -2,7 +2,7 @@ import { build } from 'esbuild'
 import { createHash } from 'node:crypto'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rm, mkdir, cp, readFile, writeFile } from 'node:fs/promises'
+import { rm, mkdir, cp, readFile, writeFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -38,10 +38,43 @@ if (hasMedia) {
 await cp('ui/login.css', join(staging, 'login.css'))
 await writeFile(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
 if (existsSync('../../skills')) {
-  await cp('../../skills', join(staging, 'skills'), {
-    recursive: true,
-    filter: (path) => !path.includes('.DS_Store'),
+  const skills = join(staging, 'skills')
+  // Only reviewed public skills and the standalone SDK are downloadable.
+  for (const name of ['poggle', 'poggle-verify', 'poggle-spaces']) {
+    await cp(join('../../skills', name), join(skills, name), {
+      recursive: true,
+      filter: (path) =>
+        !path.split('/').at(-1).startsWith('.') &&
+        (!path.split('/').at(-1).includes('.') || path.endsWith('.md')),
+    })
+  }
+  const cli = join(skills, 'poggle/scripts/poggle.mjs')
+  await build({
+    entryPoints: ['sdk/poggle.mjs'],
+    bundle: true,
+    platform: 'node',
+    target: 'node24',
+    format: 'esm',
+    outfile: cli,
+    legalComments: 'eof',
   })
+  const license = await readFile('node_modules/jose/LICENSE.md', 'utf8')
+  await writeFile(join(skills, 'poggle/scripts/third-party.txt'), license)
+  const files = (await readdir(skills, { recursive: true, withFileTypes: true }))
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name).slice(skills.length + 1))
+    .sort()
+  const lines = await Promise.all(
+    files.map(
+      async (file) =>
+        createHash('sha256')
+          .update(await readFile(join(skills, file)))
+          .digest('hex') +
+        '  ' +
+        file,
+    ),
+  )
+  await writeFile(join(skills, 'SHA256SUMS.txt'), lines.join('\n') + '\n')
 }
 const result = await build({
   entryPoints: ['ui/main.tsx'],

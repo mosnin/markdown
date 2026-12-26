@@ -52,3 +52,13 @@ The examples show tool arguments. In the gateway put them under `arguments` with
 - On `lease_lost`, `inputs_changed` or revoked access stop the old work. Never paste its output into a new lease without rechecking every input.
 - On `budget`, `capacity` or `dispatch_paused` stop requesting work until the reported delay or a relevant change. Limits apply across concurrent workers.
 - A record can be superseded. For authorization decisions verify the current version, exact output digest, suite, review requirements and the receiving system's own current permission.
+
+## Node client
+
+Use Node 24 or newer. The [single-file client](https://poggle.admetos.si/skills/poggle/scripts/poggle.mjs) includes the Poggle proof verifier. Pin the trusted release and compare its [SHA-256 checksums](https://poggle.admetos.si/skills/SHA256SUMS.txt) before running it. The source lives in `workers/platform/sdk` in the Markdown repository.
+
+Save `POGGLE_TOKEN` through the executor's secret store. Use the non-secret scope values from the grant screen to set `POGGLE_ORG`, `POGGLE_PROJECT` and `POGGLE_ACTOR`. An optional `POGGLE_KEY_PIN` must come from a trusted out-of-band record of the workspace public key fingerprint.
+
+Run `node poggle.mjs focus` for a read-only scope check. Use `node poggle.mjs check RUN_ID` to validate a record, including a negative one. For a decision, `node poggle.mjs expect RUN_ID < conditions.json` also rejects a mismatch. Conditions might require `{"current":true,"accepted":true,"independent":true,"grade":"pass"}` plus the actual task ID, suite fingerprint and expected digest of the exact output. The CLI writes one JSON reply. Protect the returned data like the project.
+
+Library users can import `fromEnvironment` and `runWave` from the same file. Supply a trusted function instead of commands from a task. Call `ctx.checkpoint(progress,next,totals)`, `ctx.usage(totals)`, `ctx.note(id)` or `ctx.prerequisite(taskId)` for pinned inputs. Pass `ctx.signal` into every external operation. Aborting a lease cannot reverse an external effect. Handle `unconfirmed` by checking the receipt and task. A returned job may be blocked or still need human review. A short-lived token can authorize a shorter lease than the workspace maximum.
