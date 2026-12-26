@@ -17,6 +17,7 @@ export const libraryTables = [
   id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),parent TEXT NOT NULL REFERENCES library_folders(id),target TEXT NOT NULL,
   version INTEGER NOT NULL,author TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,
   UNIQUE(project,parent,target))`,
+  `CREATE INDEX IF NOT EXISTS library_parent ON library_refs(parent)`,
   `CREATE INDEX IF NOT EXISTS library_targets ON library_refs(project,target,parent)`,
   `CREATE INDEX IF NOT EXISTS library_browse ON library_refs(project,parent,updated DESC,id)`,
   `CREATE TABLE IF NOT EXISTS library_clock(project TEXT PRIMARY KEY, tick INTEGER NOT NULL)`,

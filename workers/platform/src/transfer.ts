@@ -231,16 +231,16 @@ export function packagePage(c: Context, input: unknown) {
   const get = (kind: string, keys: string[]) => {
     const select =
       kind === 'folder'
-        ? 'SELECT id,parent,name,description FROM library_folders WHERE project=? AND id IN (SELECT value FROM json_each(?))'
+        ? 'SELECT f.id,f.parent,f.name,f.description FROM json_each(?) j CROSS JOIN library_folders f ON f.id=j.value WHERE f.project=?'
         : kind === 'link'
-          ? 'SELECT id,parent,target FROM library_refs WHERE project=? AND id IN (SELECT value FROM json_each(?))'
+          ? 'SELECT l.id,l.parent,l.target FROM json_each(?) j CROSS JOIN library_refs l ON l.id=j.value WHERE l.project=?'
           : kind === 'relation'
-            ? 'SELECT id,source,target,relation,comment FROM library_relations WHERE project=? AND id IN (SELECT value FROM json_each(?))'
+            ? 'SELECT r.id,r.source,r.target,r.relation,r.comment FROM json_each(?) j CROSS JOIN library_relations r ON r.id=j.value WHERE r.project=?'
             : `SELECT n.id,n.title,n.body,n.source,n.version,n.digest,a.details,t.kind category,t.format,t.filename,t.agent_type
-    FROM notes n LEFT JOIN library_types t ON n.id=t.note LEFT JOIN library_attributes a ON a.note=n.id
-    WHERE n.project=? AND n.id IN (SELECT value FROM json_each(?)) AND
-     n.version=(SELECT max(version) FROM notes WHERE id=n.id)`
-    return new Map(c.query(select, t.project, json(keys)).map((r) => [r.id, r]))
+    FROM json_each(?) j CROSS JOIN notes n ON n.id=j.value AND n.version=(SELECT max(version) FROM notes WHERE id=j.value)
+    LEFT JOIN library_types t ON n.id=t.note LEFT JOIN library_attributes a ON a.note=n.id
+    WHERE n.project=?`
+    return new Map(c.query(select, json(keys), t.project).map((r) => [r.id, r]))
   }
   read: for (let start = 0; start < Math.min(rows.length, chunkRows);) {
     const kind = rows[start]!.kind,

@@ -518,7 +518,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
           notes: Object.fromEntries(
             c
               .query(
-                'SELECT n.id,n.title FROM inputs i JOIN notes n ON i.note=n.id WHERE i.task=? AND n.project=? AND n.version=(SELECT max(version) FROM notes WHERE id=n.id)',
+                'SELECT n.id,n.title FROM inputs i CROSS JOIN notes n ON i.note=n.id AND n.version=(SELECT max(version) FROM notes WHERE id=i.note) WHERE i.task=? AND n.project=?',
                 t.id,
                 t.project,
               )

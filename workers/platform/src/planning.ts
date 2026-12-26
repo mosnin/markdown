@@ -199,9 +199,9 @@ export function materialize(
     const notes = [...new Set(t.notes)]
     if (notes.length) {
       const found = c.must(
-        'SELECT count(DISTINCT id) n FROM notes WHERE project=? AND id IN (SELECT value FROM json_each(?))',
-        project,
+        'SELECT count(*) n FROM json_each(?) j WHERE EXISTS (SELECT 1 FROM notes n WHERE n.id=j.value AND n.project=?)',
         JSON.stringify(notes),
+        project,
       )
       check(found.n === notes.length, 400, 'unknown_input', 'Link shared notes from this project only.')
     }

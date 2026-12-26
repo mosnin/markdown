@@ -149,12 +149,15 @@ export class Context {
   }
   inputs(t: Row) {
     const prerequisites = this.query(
-      `SELECT t.id,t.version,t.result,t.state FROM edges e JOIN tasks t ON t.id=e.requires WHERE e.task=? ORDER BY t.id`,
+      `SELECT t.id,t.version,t.result,t.state FROM edges e CROSS JOIN tasks t ON t.id=e.requires WHERE e.task=? ORDER BY e.requires`,
       t.id,
     )
+    // Drive both joins from the bounded dependency set. SQLite can
+    // otherwise enumerate every revision in a large project per claim.
     const notes = this.query(
-      `SELECT n.id,n.version,n.digest FROM inputs i JOIN notes n ON n.id=i.note
-   WHERE i.task=? AND n.project=? AND n.version=(SELECT max(version) FROM notes WHERE id=n.id) ORDER BY n.id`,
+      `SELECT n.id,n.version,n.digest FROM inputs i CROSS JOIN notes n ON n.id=i.note
+   AND n.version=(SELECT max(version) FROM notes WHERE id=i.note)
+   WHERE i.task=? AND n.project=? ORDER BY i.note`,
       t.id,
       t.project,
     )

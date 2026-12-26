@@ -322,6 +322,7 @@ export const tables = [
     END`,
   `CREATE TABLE IF NOT EXISTS checkpoints(id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id),
  task TEXT NOT NULL, progress TEXT NOT NULL, next_step TEXT NOT NULL, created INTEGER NOT NULL, kind TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS checkpoints_session ON checkpoints(session)`,
   `CREATE INDEX IF NOT EXISTS checkpoints_task ON checkpoints(task,created DESC)`,
   `CREATE TABLE IF NOT EXISTS notes(id TEXT NOT NULL, version INTEGER NOT NULL, project TEXT, owner TEXT NOT NULL, title TEXT NOT NULL,
  body TEXT NOT NULL, digest TEXT NOT NULL, source TEXT, author TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(id,version))`,
@@ -356,6 +357,7 @@ export const tables = [
     submitted INTEGER NOT NULL, session TEXT, attempts INTEGER NOT NULL DEFAULT 0,
     outcome TEXT, observed TEXT, method TEXT, finished INTEGER,
     CHECK(outcome IN ('matched','mismatch','unresolved') OR outcome IS NULL))`,
+  `CREATE INDEX IF NOT EXISTS reproduction_task ON reproductions(task)`,
   `CREATE INDEX IF NOT EXISTS pending_reproduction ON reproductions(project,submitted) WHERE outcome IS NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS checking_session ON reproductions(session) WHERE session IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS reproduction_attempts(session TEXT PRIMARY KEY REFERENCES sessions(id),run TEXT NOT NULL REFERENCES runs(id))`,
@@ -420,6 +422,9 @@ export const tables = [
     grant_version INTEGER, actor TEXT NOT NULL,request TEXT NOT NULL,
     checkpoint TEXT NOT NULL UNIQUE REFERENCES checkpoints(id),expense TEXT UNIQUE REFERENCES expenses(id),
     FOREIGN KEY(actor,request) REFERENCES requests(actor,key) DEFERRABLE INITIALLY DEFERRED)`,
+  // Resolving the deferred delivery reference must seek one (actor, key)
+  // when the receipt is inserted, even with millions of old deliveries.
+  `CREATE INDEX IF NOT EXISTS request_delivery ON deliveries(actor,request)`,
   `CREATE TABLE IF NOT EXISTS activity_bins(day TEXT NOT NULL, project TEXT NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL,
  PRIMARY KEY(day,project,event))`,
   ...metricTables,

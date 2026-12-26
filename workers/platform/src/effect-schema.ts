@@ -13,6 +13,7 @@ export const effectTables = [
     number INTEGER NOT NULL,session TEXT REFERENCES sessions(id),task TEXT REFERENCES tasks(id),
     actor TEXT NOT NULL,result TEXT NOT NULL,at INTEGER NOT NULL,until_at INTEGER NOT NULL,digest TEXT NOT NULL,record TEXT NOT NULL,
     UNIQUE(rule,number))`,
+  `CREATE INDEX IF NOT EXISTS effect_task ON effect_checks(task) WHERE task IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS effect_history ON effect_checks(project,at DESC)`,
   `CREATE INDEX IF NOT EXISTS effect_assignments ON effect_checks(session,rule) WHERE session IS NOT NULL`,
 ]
