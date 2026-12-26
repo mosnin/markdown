@@ -79,7 +79,7 @@ export default async function EvalsPage() {
                       <span className="ml-auto shrink-0">
                         {run ? <Verdict verdict={run.verdict} /> : (
                           <span className="t-body text-ink-4">
-                            {runs === null ? "Result unavailable" : "No recent result"}
+                            {runs === null ? "Result unavailable" : native ? "Not run on this revision" : "No recent result"}
                           </span>
                         )}
                       </span>
