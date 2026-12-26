@@ -113,6 +113,41 @@ async function fit(p, at) {
     'Horizontal overflow at ' + at + ' ' + size.join(' '),
   )
 }
+async function checkRunnerConfig(p, project, small = false) {
+  await go(p, 'settings/agents')
+  const snippet = p.locator('pre.code-block').first()
+  await expect(snippet).toContainText('POGGLE_TOKEN')
+  await click(p, 'Node')
+  await field(p, 'Runner project').selectOption('')
+  await expect(snippet).toHaveCount(0)
+  await field(p, 'Runner project').selectOption(project)
+  await expect(snippet).toContainText('POGGLE_TRANSPORT=mcp')
+  await expect(snippet).toContainText('POGGLE_PROJECT=' + project)
+  await expect(snippet).not.toContainText('TOKEN=')
+  await click(p, 'Admetos team')
+  await expect(snippet).toContainText('POGGLE_TEAM=admetos')
+  await expect(snippet).toContainText('POGGLE_ORG=org_acme')
+  await expect(p.getByText(/no confirmed team connection/)).toBeVisible()
+  await expect(p.getByText(/node --env-file=runner.env/)).toBeVisible()
+  await snippet.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await fit(p, 'team configuration')
+  await shot(p, small ? 'mobile-team-runner' : 'team-runner')
+  await click(p, 'HTTP body')
+  const data = JSON.parse(await snippet.innerText())
+  assert.equal(data.params.name, 'admetos_call')
+  assert.equal(data.params.arguments.name, 'poggle_view')
+  assert.equal(data.params.arguments.arguments.scope.project, project)
+  await click(p, 'Codex')
+  await expect(snippet).toContainText('https://admetos.si/mcp/admetos')
+  await expect(snippet).toContainText('ADMETOS_MCP_TOKEN')
+  await expect(snippet).not.toContainText('POGGLE_TOKEN')
+  await click(p, 'Direct')
+  await expect(snippet).toContainText('mcp/apps/poggle')
+  await expect(snippet).not.toContainText('ADMETOS_MCP_TOKEN')
+  await click(p, 'MCP')
+  await expect(snippet).toContainText('POGGLE_TOKEN')
+  await fit(p, 'project configuration')
+}
 async function exercise() {
   const ready = new Promise((ok, fail) => {
     const timer = setTimeout(() => fail(new Error('Test origin did not start')), 30000)
@@ -141,6 +176,13 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'gateway') {
+    await checkRunnerConfig(await newPage('owner'), seeded.project)
+    await checkRunnerConfig(await newPage('owner', 390, 844), seeded.project, true)
+    stage('project and team connection templates')
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'processors') {
     await checkProcessors(seeded)
     assert.deepEqual(errors, [])
@@ -513,7 +555,7 @@ async function exercise() {
   await expect(field(owner, 'Sessions per worker')).toHaveValue('16')
   await expect(owner.getByRole('switch', { name: 'Require independent review' })).toBeChecked()
   stage('persistent themes, sound files, start page and fleet policy')
-  await go(owner, 'settings/agents')
+  await checkRunnerConfig(owner, seeded.project)
   await expect(owner.getByText('https://admetos.si/mcp/apps/poggle', { exact: true })).toBeVisible()
   const download = owner.waitForEvent('download')
   await owner.getByRole('link', { name: 'Download Node client' }).click()

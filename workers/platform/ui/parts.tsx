@@ -282,8 +282,14 @@ export function Copy({
       <IconButton icon={done ? Check : CopyIcon} size={14} label={done ? 'Copied' : label} onClick={run} />
     )
   return (
-    <Button small onClick={run} icon={done ? Check : CopyIcon}>
-      {done ? 'Copied' : label}
+    <Button
+      small
+      onClick={run}
+      icon={done ? Check : CopyIcon}
+      aria-label={done ? 'Copied' : label}
+      title={done ? 'Copied' : label}
+    >
+      <span>{done ? 'Copied' : label}</span>
     </Button>
   )
 }

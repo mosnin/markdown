@@ -20,8 +20,11 @@ export {
 const help = `Poggle project client • Node 24+
 Configure POGGLE_TOKEN, POGGLE_ORG and POGGLE_PROJECT using the host secret store.
 Use POGGLE_ACTOR and POGGLE_KEY_PIN to pin a grant and workspace signing key.
+For direct MCP set POGGLE_TRANSPORT=mcp. For a team gateway use POGGLE_TRANSPORT=admetos,
+POGGLE_TEAM and a separate ADMETOS_MCP_TOKEN. There is no fallback to a project token.
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
+node poggle.mjs doctor [witness]
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
@@ -29,6 +32,7 @@ node poggle.mjs check-stream SUBSCRIPTION_ID
 node poggle.mjs replay RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
 node poggle.mjs receipt WRITE_KEY
+node poggle.mjs approval HANDLE
 node poggle.mjs check RUN_ID
 node poggle.mjs history ROLLOUT_ID
 node poggle.mjs workflow WORKFLOW_RUN_ID < expectations.json
@@ -60,8 +64,14 @@ async function jsonInput(input) {
 }
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
-  if (rest.length || (!arg && !['focus', 'witness-focus'].includes(verb))) throw new PoggleError('usage')
+  if (rest.length || (!arg && !['focus', 'witness-focus', 'doctor'].includes(verb)))
+    throw new PoggleError('usage')
   switch (verb) {
+    case 'doctor':
+      if (arg !== undefined && arg !== 'witness') throw new PoggleError('usage')
+      return client.doctor({ witness: arg === 'witness' })
+    case 'approval':
+      return client.approvalStatus(arg)
     case 'witness-focus':
       if (arg) throw new PoggleError('usage')
       return client.focus({}, { witness: true })
@@ -175,9 +185,11 @@ if (
         JSON.stringify(await runCommand(c, argv, process.stdin, { pin: process.env.POGGLE_KEY_PIN })),
       )
     } catch (e) {
-      const { code, status, key, request, afterSeconds } =
+      const { code, status, key, request, afterSeconds, approval, trace, expiresAt } =
         e instanceof PoggleError ? e : new PoggleError('client_failed')
-      console.error(JSON.stringify({ error: code, status, key, request, afterSeconds }))
+      console.error(
+        JSON.stringify({ error: code, status, key, request, afterSeconds, approval, trace, expiresAt }),
+      )
       process.exitCode = 1
     }
   }

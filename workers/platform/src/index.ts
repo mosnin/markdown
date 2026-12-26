@@ -289,7 +289,7 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   }
   const one = async (item: unknown) => (await many([item]))[0]!
   if (mcp) {
-    return rpc(await readBody(r), actor, one)
+    return rpc(await readBody(r), actor, one, many)
   }
   if (p === '/api/v1/dictate') {
     t.name = 'dictation'

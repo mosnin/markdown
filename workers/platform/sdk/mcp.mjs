@@ -1,0 +1,384 @@
+import { PoggleError } from './errors.mjs'
+// Both endpoints speak JSON-RPC over Streamable HTTP, without session IDs.
+// The host selects the route. No command may change routes or supply a URL.
+const direct = 'https://admetos.si/mcp/apps/poggle'
+const gateway = 'https://admetos.si/mcp'
+const protocol = '2025-11-25'
+const tools = Object.freeze({
+  'work.plan': 'plan',
+  'workflow.start': 'plan',
+  'work.claim': 'claim',
+  'work.step': 'report',
+  verify: 'verify',
+  witness: 'witness',
+  'witness.read': 'witness_read',
+  'effect.check': 'observe_effect',
+  'stream.dispatch': 'deliver',
+  'session.record': 'record',
+  'change.propose': 'propose',
+  'rollout.sample': 'sample',
+  'tool.call': 'tool_call',
+})
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
+const valid = (ok, code) => {
+  if (!ok) throw new PoggleError(code)
+}
+const validTeam = (slug) =>
+  typeof slug === 'string' && slug !== 'apps' && /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(slug)
+const known = (s) => typeof s === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(s)
+async function read(response) {
+  const limit = 4 * 1024 * 1024
+  valid(response.body && Number(response.headers.get('content-length') || 0) <= limit, 'mcp_response')
+  const chunks = []
+  let n = 0
+  for await (const data of response.body) {
+    n += data.byteLength
+    valid(n <= limit, 'mcp_response')
+    chunks.push(data)
+  }
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+  } catch {
+    throw new PoggleError('mcp_response')
+  }
+}
+function message(result, tool) {
+  valid(isObject(result), 'mcp_response')
+  const info = result.structuredContent
+  if (!result.isError) return result
+  if (
+    result._meta?.['com.admetos/pending'] === true &&
+    info?.status === 'pending_approval' &&
+    info.tool === tool
+  ) {
+    throw new PoggleError('pending_approval', 409, {
+      approval: info.approval?.id,
+      expiresAt: info.approval?.expiresAt,
+      trace: info.traceId,
+    })
+  }
+  if (
+    result._meta?.['com.admetos/indeterminate'] === true &&
+    info?.status === 'indeterminate' &&
+    info.tool === tool
+  ) {
+    throw new PoggleError('gateway_indeterminate', 0, { trace: info.traceId })
+  }
+  let reason
+  try {
+    reason = JSON.parse(result.content[0].text)
+  } catch {}
+  throw new PoggleError(known(reason?.code) ? reason.code : 'mcp_refused', 403)
+}
+function resultOf(result, name) {
+  const { content } = message(result, name)
+  valid(
+    content?.length === 1 && content[0]?.type === 'text' && typeof content[0].text === 'string',
+    'mcp_response',
+  )
+  let parsed
+  try {
+    parsed = JSON.parse(content[0].text)
+  } catch {
+    throw new PoggleError('mcp_response')
+  }
+  valid(isObject(parsed), 'mcp_response')
+  return parsed
+}
+const entries = (commands, scope) =>
+  commands.map(({ op, key, input }) => {
+    const name = Object.hasOwn(tools, op) ? tools[op] : 'view'
+    const args =
+      op === 'workflow.start' ? { workflow: input } : name === 'view' ? { view: op, input } : { ...input }
+    valid(!Object.hasOwn(args, 'scope') && (!key || !Object.hasOwn(args, 'key')), 'invalid_input')
+    return { name, args: { ...args, scope, ...(key ? { key } : {}) }, key }
+  })
+
+export class ProjectTransport {
+  #url
+  #gateway
+  #send
+  #credential
+  #timeout
+  #cache
+  #scope
+  constructor({ transport, team, org, project, send, credential, timeout }) {
+    this.#gateway = transport === 'admetos'
+    valid(this.#gateway ? validTeam(team) : transport === 'mcp' && team === undefined, 'invalid_transport')
+    this.#url = this.#gateway ? gateway + '/' + team : direct
+    this.#send = send
+    this.#credential = credential
+    this.#scope = { org, project }
+    this.#timeout = timeout
+  }
+  async #token() {
+    let value
+    try {
+      value = await this.#credential()
+    } catch {
+      throw new PoggleError('token_required')
+    }
+    valid(typeof value === 'string' && /^[A-Za-z0-9._~-]{20,16000}$/.test(value), 'invalid_token')
+    valid(!this.#gateway || !value.startsWith('pga_'), 'wrong_credential')
+    return value
+  }
+  async #fetch(token, opts, signal, path = '') {
+    signal?.throwIfAborted()
+    const deadline = AbortSignal.timeout(this.#timeout)
+    const r = await this.#send(this.#url + path, {
+      ...opts,
+      redirect: 'error',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
+      headers: {
+        authorization: 'Bearer ' + token,
+        accept: 'application/json, text/event-stream',
+        ...(opts.body ? { 'content-type': 'application/json' } : {}),
+        'mcp-protocol-version': protocol,
+      },
+    })
+    if (!r.ok) {
+      await r.body?.cancel().catch(() => {})
+      const code =
+        { 401: 'reauthorize', 403: 'scope_required', 404: 'mcp_unavailable', 429: 'rate_limited' }[
+          r.status
+        ] || 'http_' + r.status
+      throw new PoggleError(code, r.status, {
+        afterSeconds: Number(r.headers.get('retry-after')) || undefined,
+      })
+    }
+    return r
+  }
+  async #rpc(token, method, params, signal) {
+    const notice = method === 'notifications/initialized'
+    const id = notice ? undefined : crypto.randomUUID()
+    const response = await this.#fetch(
+      token,
+      { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) },
+      signal,
+    )
+    if (notice) {
+      await response.body?.cancel().catch(() => {})
+      valid(response.status === 202 || response.status === 204, 'mcp_initialization')
+      return
+    }
+    const rpc = await read(response)
+    valid(rpc?.id === id && rpc.jsonrpc === '2.0', 'mcp_response')
+    if (rpc.error) throw new PoggleError('mcp_refused', 403, { trace: rpc.error.data?.traceId })
+    valid(isObject(rpc.result), 'mcp_response')
+    return rpc.result
+  }
+  #call(token, name, args, signal) {
+    return this.#rpc(token, 'tools/call', { name, arguments: args }, signal)
+  }
+  async #discover(token, signal) {
+    const hello = await this.#rpc(
+      token,
+      'initialize',
+      {
+        protocolVersion: protocol,
+        capabilities: {},
+        clientInfo: { name: 'poggle-project-runner', version: '1.0.0' },
+      },
+      signal,
+    )
+    valid(
+      hello.serverInfo?.name === (this.#gateway ? 'admetos' : 'poggle') &&
+        hello.protocolVersion === protocol,
+      'mcp_initialization',
+    )
+    await this.#rpc(token, 'notifications/initialized', {}, signal)
+    const { tools } = await this.#rpc(token, 'tools/list', {}, signal)
+    valid(Array.isArray(tools), 'mcp_unavailable')
+    if (!this.#gateway) return new Map(tools.map((t) => [t.name, t]))
+    valid(
+      ['admetos_search', 'admetos_describe', 'admetos_call'].every((n) => tools.some((t) => t.name === n)),
+      'mcp_unavailable',
+    )
+    const r = message(
+      await this.#call(token, 'admetos_search', { app: 'poggle', limit: 25 }, signal),
+      'admetos_search',
+    )
+    const installed = r.structuredContent?.tools
+    valid(
+      Array.isArray(installed) && installed.length && !r.structuredContent.unavailable?.includes('poggle'),
+      'app_unavailable',
+    )
+    return new Map(
+      installed
+        .filter((t) => t.app === 'poggle' && t.name?.startsWith('poggle_'))
+        .map((t) => [t.name.slice(7), t]),
+    )
+  }
+  // A credential rotation drops all host-side discovery state. Descriptions
+  // authorize nothing. The gateway rechecks policy and the Worker resolves
+  // the grant independently for every command.
+  async #catalog(token, signal) {
+    const now = Date.now()
+    const tag = Buffer.from(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)),
+    ).toString('hex')
+    if (!this.#cache || this.#cache.tag !== tag || this.#cache.until <= now) {
+      this.#cache = {
+        tag,
+        until: now + 60000,
+        listing: this.#discover(token, signal),
+        descriptions: new Map(),
+      }
+    }
+    const current = this.#cache
+    try {
+      return { tools: await current.listing, descriptions: current.descriptions }
+    } catch (err) {
+      if (this.#cache === current) this.#cache = null
+      throw err
+    }
+  }
+  async #describe(token, item, catalog, signal) {
+    const { name, key } = item
+    const descriptor = catalog.tools.get(name)
+    valid(descriptor, 'scope_required')
+    const qualified = this.#gateway ? 'poggle_' + name : name
+    const describe = async () => {
+      const d = this.#gateway
+        ? message(
+            await this.#call(token, 'admetos_describe', { name: qualified }, signal),
+            'admetos_describe',
+          ).structuredContent
+        : descriptor
+      valid(
+        d?.name === qualified &&
+          (!this.#gateway || d.app === 'poggle') &&
+          d.annotations?.readOnlyHint === !key &&
+          (!key || d.inputSchema?.required?.includes('key')) &&
+          d.inputSchema?.properties?.scope?.required?.includes('org') &&
+          d.inputSchema.properties.scope.required.includes('project'),
+        'mcp_contract',
+      )
+      if (item.args.view === 'batch')
+        valid(d.inputSchema.properties.view?.enum?.includes('batch'), 'mcp_contract')
+      return qualified
+    }
+    const keyName = qualified + (item.args.view === 'batch' ? ':batch' : '')
+    if (!catalog.descriptions.has(keyName)) catalog.descriptions.set(keyName, describe())
+    try {
+      return await catalog.descriptions.get(keyName)
+    } catch (e) {
+      catalog.descriptions.delete(keyName)
+      throw e
+    }
+  }
+  async #one(item, ctx) {
+    const { token, catalog, signal } = ctx
+    let sent = false
+    try {
+      if (
+        item.name === 'view' &&
+        item.args.view === 'receipt' &&
+        !catalog.tools.has('view') &&
+        catalog.tools.has('witness_read')
+      ) {
+        item = {
+          name: 'witness_read',
+          args: { scope: item.args.scope, view: 'receipt', key: item.args.input.key },
+        }
+      }
+      const name = await this.#describe(token, item, catalog, signal)
+      signal?.throwIfAborted()
+      sent = true
+      const result = this.#gateway
+        ? await this.#call(token, 'admetos_call', { name, arguments: item.args }, signal)
+        : await this.#call(token, name, item.args, signal)
+      return resultOf(result, name)
+    } catch (err) {
+      const code = err instanceof PoggleError ? err.code : 'mcp_unavailable'
+      const unknown =
+        item.key &&
+        sent &&
+        (code === 'mcp_response' ||
+          code === 'mcp_unavailable' ||
+          !(err instanceof PoggleError) ||
+          err.status >= 500)
+      throw new PoggleError(
+        unknown ? 'transport_uncertain' : code,
+        err instanceof PoggleError ? err.status : 0,
+        { ...(err instanceof PoggleError ? err : {}), key: item.key },
+      )
+    }
+  }
+  async request(payload, { signal, actor, key } = {}) {
+    let token, catalog
+    try {
+      token = await this.#token()
+      catalog = await this.#catalog(token, signal)
+    } catch (e) {
+      throw new PoggleError(
+        e instanceof PoggleError ? e.code : 'mcp_unavailable',
+        e instanceof PoggleError ? e.status : 0,
+        { ...(e instanceof PoggleError ? e : {}), key },
+      )
+    }
+    const ctx = { token, catalog, signal }
+    const scope = { ...this.#scope, ...(actor ? { actor } : {}) }
+    const batch = !!payload.commands
+    const commands = entries(payload.commands ?? [payload], scope)
+    if (!batch) return this.#one(commands[0], ctx)
+    if (catalog.tools.has('view') && commands.every((c) => c.name === 'view')) {
+      const queries = commands.map(({ args: { view, input } }) => ({ view, input }))
+      const result = await this.#one(
+        { name: 'view', args: { view: 'batch', input: { queries }, scope } },
+        ctx,
+      )
+      valid(Array.isArray(result.results) && result.results.length === queries.length, 'mcp_response')
+      return result
+    }
+    // MCP has no multi-write envelope. Preserve individual decisions, keys
+    // and refusals. Never replay on missing replies or switch transports.
+    const results = new Array(commands.length)
+    let cursor = 0
+    const lane = async () => {
+      while (cursor < commands.length) {
+        const i = cursor++
+        try {
+          results[i] = { status: 200, data: await this.#one(commands[i], ctx) }
+        } catch (e) {
+          results[i] = { status: e.status || 0, error: e }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, commands.length) }, lane))
+    return { results }
+  }
+  // GET only. admetos_approval can execute the held call and is purposely
+  // absent here. To continue, use the separately authorized gateway client.
+  async approvalStatus(handle, { signal } = {}) {
+    valid(
+      this.#gateway && typeof handle === 'string' && /^[a-zA-Z0-9_-]{1,180}$/.test(handle),
+      'invalid_approval',
+    )
+    try {
+      const res = await this.#fetch(await this.#token(), { method: 'GET' }, signal, '/approvals/' + handle)
+      const row = await read(res)
+      valid(
+        row.id === handle &&
+          known(row.status) &&
+          /^poggle_[a-z_]+$/.test(row.tool) &&
+          typeof row.argumentsHash === 'string' &&
+          /^sha256:[0-9a-f]{64}$/.test(row.argumentsHash) &&
+          Number.isFinite(Date.parse(row.expiresAt)),
+        'approval_unconfirmed',
+      )
+      return {
+        approval: handle,
+        status: row.status,
+        tool: row.tool,
+        argumentsHash: row.argumentsHash,
+        expiresAt: new Date(row.expiresAt).toISOString(),
+      }
+    } catch (e) {
+      if (e instanceof PoggleError) throw e
+      throw new PoggleError('approval_unconfirmed')
+    }
+  }
+}

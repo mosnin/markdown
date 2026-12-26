@@ -944,22 +944,172 @@ function Policy() {
   )
 }
 const endpoint = 'https://admetos.si/mcp/apps/poggle'
+function RunnerConfig() {
+  const { ws, project, go } = useApp()
+  const [mode, set] = useState('mcp')
+  const [via, choose] = useState('direct')
+  const [selection, pick] = useState<string>()
+  const projects = ws.projects.filter((p) => p.status === 'active')
+  const current = projects.find((p) => p.id === (selection ?? project?.id))
+  const gateway = ws.actor.gateway
+  const team = via === 'team'
+  const slug = gateway?.slug
+  const available = !!(slug && slug !== 'apps' && /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(slug))
+  const teamReady = available && gateway?.registeredEndpoint && gateway.listed && gateway.read
+  const url = team ? 'https://admetos.si/mcp/' + slug : endpoint
+  const token = team ? 'ADMETOS_MCP_TOKEN' : 'POGGLE_TOKEN'
+  const key = team ? 'admetos' : 'poggle'
+  const needsProject = mode === 'node' || (mode === 'api' && team)
+  const canShow = (!team || available) && (!needsProject || !!current)
+  const payload = team
+    ? {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'admetos_call',
+          arguments: {
+            name: 'poggle_view',
+            arguments: {
+              view: 'focus',
+              input: { limit: 1 },
+              scope: { org: ws.actor.org, project: current?.id },
+            },
+          },
+        },
+      }
+    : { op: 'focus', input: { limit: 1 } }
+  const procedures: Record<string, string> = {
+    mcp: JSON.stringify(
+      {
+        mcpServers: {
+          [key]: { type: 'http', url, headers: { Authorization: 'Bearer $' + '{' + token + '}' } },
+        },
+      },
+      null,
+      2,
+    ),
+    codex: '[mcp_servers.' + key + ']\nurl = "' + url + '"\nbearer_token_env_var = "' + token + '"',
+    node: [
+      'POGGLE_TRANSPORT=' + (team ? 'admetos' : 'mcp'),
+      ...(team ? ['POGGLE_TEAM=' + slug] : []),
+      'POGGLE_ORG=' + ws.actor.org,
+      'POGGLE_PROJECT=' + current?.id,
+    ].join('\n'),
+    api: JSON.stringify(payload, null, 2),
+  }
+  const procedure = procedures[mode]!
+  const check = 'node --env-file=runner.env poggle/scripts/poggle.mjs doctor'
+  return (
+    <Block title="Client configuration">
+      <div className="setting-list runner-controls">
+        <Setting title="Connection" detail={team ? 'Grant for an Admetos identity' : 'One project grant'}>
+          <Segments
+            label="Runner connection"
+            value={via}
+            change={choose}
+            options={[
+              ['direct', 'Direct'],
+              ['team', 'Admetos team'],
+            ]}
+          />
+        </Setting>
+        {needsProject && projects.length > 0 && (
+          <Setting title="Project">
+            <Select
+              label="Runner project"
+              value={current?.id ?? ''}
+              change={pick}
+              options={[['', 'Choose project'], ...projects.map((p): [string, string] => [p.id, p.name])]}
+            />
+          </Setting>
+        )}
+      </div>
+      <div className="flex wrap between runner-options">
+        <Segments
+          label="Connection method"
+          value={mode}
+          change={set}
+          options={[
+            ['mcp', 'MCP'],
+            ['codex', 'Codex'],
+            ['node', 'Node'],
+            ['api', 'HTTP body'],
+          ]}
+        />
+        {canShow && <Copy key={procedure} value={procedure} label="Copy configuration" />}
+      </div>
+      {team && !teamReady && (
+        <div className="runner-warning" role="status">
+          <span>
+            {!available
+              ? 'This workspace has no supported team address.'
+              : 'This sign-in has no confirmed team connection. Check the installation and grant before starting.'}
+          </span>
+          <Button small onClick={() => go('settings', 'connections')}>
+            Review connections
+          </Button>
+        </div>
+      )}
+      {canShow ? (
+        <>
+          <pre className="code-block">{procedure}</pre>
+          <p className="muted">
+            {mode === 'node' ? (
+              <>
+                Save as <code>runner.env</code>. Inject <code>{token}</code> separately and set{' '}
+                <code>POGGLE_ACTOR</code> to the grant actor. Run the check from the kit folder. Append{' '}
+                <code>witness</code> for a blind grant.
+              </>
+            ) : mode === 'codex' ? (
+              <>
+                Merge this into your Codex configuration. Inject <code>{token}</code> from the host’s secret
+                store.
+              </>
+            ) : mode === 'mcp' ? (
+              <>
+                Use a client that expands environment variables in request headers. Keep{' '}
+                <code>{token}</code> in its secret store.
+              </>
+            ) : team ? (
+              <>
+                After discovery, send this to <code>{url}</code> with a team token. Confirm the schema of{' '}
+                <code>poggle_view</code> first.
+              </>
+            ) : (
+              <>
+                Send this to the command API using the project token. Check the workspace, project and actor
+                before claiming work.
+              </>
+            )}
+          </p>
+          {mode === 'node' && (
+            <div className="runner-check">
+              <code>{check}</code>
+              <Copy compact value={check} label="Copy connection check" />
+            </div>
+          )}
+          {team && mode !== 'node' && (
+            <p className="muted meta-note">
+              Use a token issued for Admetos MCP. Stop while a decision is pending.
+            </p>
+          )}
+        </>
+      ) : (
+        (!team || available) && (
+          <p className="muted meta-note">
+            {projects.length
+              ? 'Choose an active project.'
+              : 'Create or reopen a project to generate this configuration.'}
+          </p>
+        )
+      )}
+    </Block>
+  )
+}
 function AgentSetup() {
   const { ws, go, open } = useApp()
   const admin = admins(ws.actor)
-  const [mode, set] = useState('mcp')
-  const snippet = JSON.stringify(
-    {
-      mcpServers: {
-        poggle: { type: 'http', url: endpoint, headers: { Authorization: 'Bearer $' + '{POGGLE_TOKEN}' } },
-      },
-    },
-    null,
-    2,
-  )
-  const read = JSON.stringify({ op: 'focus', input: { limit: 4 } }, null, 2)
-  const codex = '[mcp_servers.poggle]\nurl = "' + endpoint + '"\nbearer_token_env_var = "POGGLE_TOKEN"'
-  const procedure = mode === 'mcp' ? snippet : mode === 'codex' ? codex : read
   const gateway = ws.actor.gateway
   return (
     <div className="settings-sections">
@@ -1009,6 +1159,7 @@ function AgentSetup() {
           ]}
         />
       </Block>
+      <RunnerConfig key={ws.actor.org} />
       {gateway && (
         <Block
           title="Admetos MCP catalog"
@@ -1050,29 +1201,6 @@ function AgentSetup() {
           </div>
         </Block>
       )}
-      <Block title="Client configuration">
-        <div className="flex wrap between">
-          <Segments
-            label="Connection method"
-            value={mode}
-            change={set}
-            options={[
-              ['mcp', 'MCP'],
-              ['codex', 'Codex'],
-              ['api', 'HTTP body'],
-            ]}
-          />
-          <Copy value={procedure} label="Copy configuration" />
-        </div>
-        <pre className="code-block">{procedure}</pre>
-        <p className="muted">
-          {mode === 'codex'
-            ? 'Use this in the Codex configuration. Inject POGGLE_TOKEN through your environment without putting it in config.toml.'
-            : mode === 'mcp'
-              ? 'Use a client that expands environment variables in request headers. Keep POGGLE_TOKEN in its secret store.'
-              : 'POST this JSON to the command API with your Bearer credential. Follow the returned cursor to request only new events.'}
-        </p>
-      </Block>
       <Block title="Working loop">
         <ol className="instructions">
           <li>
@@ -1089,12 +1217,15 @@ function AgentSetup() {
           </li>
         </ol>
         <p className="muted">
-          Reuse the same operation key after a transport error. A new key creates a new request. Stop if the
-          lease expires.
+          After a lost reply, check the receipt with the original key before retrying. Stop on a hold, an
+          uncertain external effect or an expired lease.
         </p>
         <div className="link-stack">
           <a href="/skills/poggle/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Poggle agent skill <ArrowUpRight size={14} />
+          </a>
+          <a href="/skills/poggle-gateway/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Connect through Admetos MCP <ArrowUpRight size={14} />
           </a>
           <a href="/skills/poggle-verify/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Evidence checks <ArrowUpRight size={14} />

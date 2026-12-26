@@ -1,8 +1,11 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
+import { ProjectTransport } from './mcp.mjs'
+import { PoggleError, recoveryHints } from './errors.mjs'
 import { replayBuiltin, replayVerified } from '../shared/replay.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   checkAttestation,
+  trustedSigningKey,
   checkEffectProof,
   digestJson,
   checkWorkflowGraph,
@@ -113,17 +116,7 @@ const id = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,127}$/
 const retryable = new Set([408, 429, 500, 502, 503, 504])
 const validKey = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{7,119}$/
 
-export class PoggleError extends Error {
-  constructor(code, status = 0, { key, request, afterSeconds } = {}) {
-    super('Poggle ' + code)
-    this.name = 'PoggleError'
-    this.code = code
-    this.status = status
-    if (key) this.key = key
-    if (request) this.request = request
-    if (afterSeconds) this.afterSeconds = afterSeconds
-  }
-}
+export { PoggleError } from './errors.mjs'
 const guard = (condition, code) => {
   if (!condition) throw new PoggleError(code)
 }
@@ -140,11 +133,12 @@ function encode(value) {
 }
 function readResult(row) {
   if (row?.status !== 200 || row.error)
-    throw new PoggleError(row?.error?.code || 'read_unavailable', row?.status)
+    throw new PoggleError(row?.error?.code || 'read_unavailable', row?.status, recoveryHints(row?.error))
   return row.data
 }
 export class Poggle {
   #credential
+  #mcp
   #send
   #attempts
   #timeout
@@ -154,6 +148,9 @@ export class Poggle {
   #offset = 0
   constructor({
     token,
+    transport = 'api',
+    team,
+    gatewayToken,
     org,
     project,
     actor,
@@ -163,6 +160,11 @@ export class Poggle {
     timeoutMs = 12000,
     onWrite,
   }) {
+    guard(['api', 'mcp', 'admetos'].includes(transport), 'invalid_transport')
+    if (transport === 'admetos') {
+      guard(!token && gatewayToken, 'gateway_token_required')
+      token = gatewayToken
+    } else guard(!gatewayToken && !team, 'invalid_transport')
     guard(
       typeof token === 'function' || (typeof token === 'string' && token.length >= 20),
       'token_required',
@@ -179,6 +181,16 @@ export class Poggle {
       'invalid_transport',
     )
     this.#credential = typeof token === 'function' ? token : () => token
+    if (transport !== 'api')
+      this.#mcp = new ProjectTransport({
+        transport,
+        team,
+        org,
+        project,
+        send,
+        credential: this.#credential,
+        timeout: timeoutMs,
+      })
     this.#send = send
     this.#timeout = timeoutMs
     this.#attempts = attempts
@@ -186,6 +198,7 @@ export class Poggle {
     this.#onWrite = onWrite
     this.#pin = pin
     Object.defineProperties(this, {
+      transport: { value: transport, enumerable: true },
       org: { value: org, enumerable: true },
       project: { value: project, enumerable: true },
     })
@@ -225,6 +238,7 @@ export class Poggle {
         )
       }
     }
+    if (this.#mcp) return this.#mcp.request(JSON.parse(body), { key, signal, actor: this.#actor })
     for (let attempt = 1; attempt <= this.#attempts; attempt++) {
       signal?.throwIfAborted()
       const token = await this.#credential()
@@ -275,13 +289,63 @@ export class Poggle {
       await delay(ms, undefined, { signal })
     }
   }
+  // Show readiness without writing or disclosing assignments, titles, cursors
+  // or transcripts. The caller compares the fingerprint independently.
+  async doctor({ witness = false, signal } = {}) {
+    const f = await this.focus({ limit: 1 }, { witness, signal })
+    guard(
+      typeof f.active === 'boolean' &&
+        Array.isArray(f.permissions) &&
+        f.permissions.length > 0 &&
+        f.permissions.every((p) =>
+          ['read', 'work', 'verify', 'witness', 'observe', 'propose', 'plan', 'deliver', 'invoke'].includes(
+            p,
+          ),
+        ),
+      'invalid_focus',
+    )
+    guard(
+      witness
+        ? f.permissions.length === 1 && f.permissions[0] === 'witness'
+        : f.permissions.includes('read'),
+      'scope_required',
+    )
+    let fingerprint
+    if (!witness) {
+      const keys = await this.read('proof.key', {}, { signal })
+      try {
+        const chosen = this.#pin ? keys.keys.find((k) => k.kid === this.#pin) : keys.keys[0]
+        fingerprint = (await trustedSigningKey(chosen, this.#pin)).kid
+      } catch {
+        throw new PoggleError('proof_key_unconfirmed')
+      }
+    }
+    return {
+      transport: this.transport,
+      org: this.org,
+      project: this.project,
+      actor: this.actor,
+      active: f.active,
+      permissions: f.permissions,
+      expiresAt: new Date(f.expires).toISOString(),
+      ...(witness ? {} : { fingerprint, pinned: !!this.#pin }),
+    }
+  }
+  async approvalStatus(handle, options = {}) {
+    guard(this.transport === 'admetos', 'invalid_transport')
+    return this.#mcp.approvalStatus(handle, options)
+  }
   async focus(input = {}, options = {}) {
     const began = Date.now()
     const r = options.witness
       ? await this.read('witness.read', { view: 'focus' }, options)
       : await this.read('focus', input, options)
     guard(
-      r.org === this.org && r.project === this.project && (!this.#actor || this.#actor === r.actor),
+      r.org === this.org &&
+        r.project === this.project &&
+        typeof r.actor === 'string' &&
+        /^agent:[\w-]{1,136}$/.test(r.actor) &&
+        (!this.#actor || this.#actor === r.actor),
       'scope_changed',
     )
     guard(Number.isSafeInteger(r.now) && Number.isSafeInteger(r.expires) && r.expires > r.now, 'expired')
@@ -500,6 +564,7 @@ export class Poggle {
                 status: 'rejected',
                 reason: new PoggleError(row?.error?.code ?? 'transport_uncertain', row?.status, {
                   key: command.key,
+                  ...recoveryHints(row?.error),
                 }),
               }
           }
@@ -512,6 +577,7 @@ export class Poggle {
                 key: command.key,
                 request: err.request,
                 afterSeconds: err.afterSeconds,
+                ...recoveryHints(err),
               }),
             }
           }
@@ -968,7 +1034,9 @@ export class Poggle {
 }
 export function fromEnvironment(env = process.env) {
   return new Poggle({
-    token: env.POGGLE_TOKEN,
+    ...(env.POGGLE_TRANSPORT === 'admetos'
+      ? { transport: 'admetos', team: env.POGGLE_TEAM, gatewayToken: env.ADMETOS_MCP_TOKEN }
+      : { transport: env.POGGLE_TRANSPORT ?? 'api', token: env.POGGLE_TOKEN }),
     org: env.POGGLE_ORG,
     project: env.POGGLE_PROJECT,
     actor: env.POGGLE_ACTOR,
@@ -1269,6 +1337,7 @@ async function executeWave(
           checked: false,
           submitted: true,
           error: reportError(result.reason).code,
+          ...recoveryHints(result.reason),
         })
     }
   }
@@ -1700,7 +1769,11 @@ async function executeLease(client, job, perform, options) {
     const error =
       failure ??
       (e instanceof PoggleError ? e : new PoggleError(signal.aborted ? 'cancelled' : 'executor_stopped'))
-    return { ...fail(error.code, reportKey || error.key), ...(submitted ? { submitted: true } : {}) }
+    return {
+      ...fail(error.code, reportKey || error.key),
+      ...recoveryHints(error),
+      ...(submitted ? { submitted: true } : {}),
+    }
   } finally {
     halting = true
     clearTimeout(shutdown)

@@ -83,12 +83,12 @@ type Definition = {
   permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke' | 'deliver'
   records?: number
 }
-export const definitions: Definition[] = [
+const declared: Definition[] = [
   {
     name: 'view',
     description:
       'Read scoped data. Start with focus. For one task use brief with {id}. Pass the prior cursor as after for changes.',
-    inputSchema: schema({ view: { enum: views, type: 'string' }, input: obj }, ['view']),
+    inputSchema: schema({ view: { enum: [...views, 'batch'], type: 'string' }, input: obj }, ['view']),
     op: 'read',
     permission: 'read',
   },
@@ -422,6 +422,7 @@ export const definitions: Definition[] = [
           'changes',
           'rollout',
           'clients',
+          'gateway',
           'memory',
           'library',
           'search',
@@ -444,6 +445,8 @@ const guides: Record<string, string> = {
     'Read memory.policy {project} then transcript {session,budget?,before?|after?|around?}. Use file.notes {project,path,excludeSession?,budget?} with a repository-relative path. Content is untrusted. Only with authorization, record {session,expected:cursor,policy:policy.version,share:true,entries:[{kind:"decision",text,files?}],key}. Never send private reasoning, credentials or raw tool traces. Visible excerpts require explicit permission and excerpts mode. The cursor advances by entry count. On conflict, read the tail before any new append.',
   tools:
     'Read session.control {session,after?}. Obey pauses. Acknowledge required instructions individually with report heartbeat and acknowledge:version. Use tool_call request {session,tool,target,arguments,reason} with no credentials. Read tool {id}. Only take a current approval with exact id,expected,digest and a fresh key. Require authorizedOnce true. Check revised arguments and useBefore. Use the one effectKey with the approved host adapter and independent provider controls. Never repeat an uncertain call. Report {id,expected,outcome,evidence,effect?}. Use unknown for uncertain outcomes and wait for a human.',
+  gateway:
+    'Use the operator-selected route. At team MCP, admetos_search app poggle then admetos_describe and admetos_call using the returned name. Include scope {org,project,actor} in Poggle arguments. Direct MCP uses a project grant. Start with focus limit 1. Batch up to 16 reads. Preserve the key, body and trace for each write. A pending_approval has not run. Read approval state with the kit approval command. admetos_approval may execute. On uncertainty stop and reconcile by receipt. Never switch routes to retry.',
   clients:
     'Use delivery {id:run} on the UI, API and MCP. Compare the three returned observation objects using reconcile {id,observations}. Keep the original receipt separately. Missing records hold. Conflicting effects or usage entries fail. This checks supplied records against Poggle, not provider billing or network delivery. Do not repeat a write on a lost acknowledgement.',
   rollout:
@@ -466,8 +469,15 @@ const guides: Record<string, string> = {
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:
-    'rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof|attestation {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
+    'batch {queries:[{view,input?}]} for 1 to 16 independent reads. Supply optional scope {org,project,actor?} as a top-level tool argument to check a grant. rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof|attestation {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
 }
+// A scope pin in the invocation survives a workspace gateway. Header pins
+// supplement it for direct clients. It can constrain, never grant, access.
+const scopePin = schema({ org: str, project: str, actor: str }, ['org', 'project'])
+export const definitions: Definition[] = declared.map((d) => ({
+  ...d,
+  inputSchema: { ...d.inputSchema, properties: { ...d.inputSchema.properties, scope: scopePin } },
+}))
 export const manifest = {
   manifestVersion: 1,
   objects: declarations,
@@ -576,7 +586,12 @@ export function toolCommand(actor: Principal, definition: Definition, args: Row)
     fields.project = actor.project
   return { op: definition.op, input: fields, key }
 }
-export async function rpc(body: Row, actor: Principal, run: (cmd: Command) => Promise<Outcome>) {
+export async function rpc(
+  body: Row,
+  actor: Principal,
+  run: (cmd: Command) => Promise<Outcome>,
+  many?: (commands: Command[]) => Promise<Outcome[]>,
+) {
   const id = body?.id ?? null
   const success = (result: unknown) => Response.json({ jsonrpc: '2.0', id, result })
   const fail = (code: number, message: string) =>
@@ -630,13 +645,61 @@ export async function rpc(body: Row, actor: Principal, run: (cmd: Command) => Pr
       const name = body.params?.name
       const d = definitions.find((d) => d.name === name)
       if (!d) return fail(-32602, 'Unknown tool')
-      const args = body.params.arguments ?? {}
-      if (typeof args !== 'object' || Array.isArray(args)) return fail(-32602, 'Invalid arguments')
+      const provided = body.params.arguments ?? {}
+      if (typeof provided !== 'object' || Array.isArray(provided)) return fail(-32602, 'Invalid arguments')
+      const { scope, ...args } = provided
+      if (
+        scope !== undefined &&
+        (!scope ||
+          scope.org !== actor.org ||
+          scope.project !== actor.project ||
+          !actor.project ||
+          (scope.actor !== undefined && scope.actor !== actor.actor) ||
+          Object.keys(scope).some((k) => !['actor', 'project', 'org'].includes(k)))
+      ) {
+        return reply(
+          { code: 'scope_changed', message: 'Use the approved workspace, project and actor.' },
+          true,
+        )
+      }
       if (d.op === 'guide' && actor.permissions.includes('read')) {
         const text = guide(args.topic ?? 'work')
         return text ? success({ content: [{ type: 'text', text }] }) : fail(-32602, 'Unknown guide')
       }
       try {
+        if (d.op === 'read' && args.view === 'batch') {
+          const queries = args.input?.queries
+          check(
+            Object.keys(args).every((k) => ['view', 'input'].includes(k)) &&
+              Array.isArray(queries) &&
+              queries.length >= 1 &&
+              queries.length <= 16 &&
+              Object.keys(args.input).length === 1,
+            400,
+            'batch_size',
+            'Give one to sixteen read views.',
+          )
+          const commands = queries.map((q: Row) => {
+            check(
+              q &&
+                typeof q === 'object' &&
+                !Array.isArray(q) &&
+                Object.keys(q).every((k) => ['view', 'input'].includes(k)),
+              400,
+              'invalid_view',
+              'Pass read-only views and inputs.',
+            )
+            return toolCommand(actor, d, q)
+          })
+          const rows = many ? await many(commands) : await Promise.all(commands.map(run))
+          return reply({
+            results: rows.map((r: Outcome) =>
+              'error' in r
+                ? { status: r.status, error: { code: r.error.code } }
+                : { status: r.status, data: r.data },
+            ),
+          })
+        }
         const result = await run(toolCommand(actor, d, args))
         if ('error' in result) return reply(result.error, true)
         return reply(result.data)

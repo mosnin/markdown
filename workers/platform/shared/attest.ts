@@ -25,7 +25,12 @@ export async function digestJson(value: unknown) {
 }
 async function signingKey(receipt: string, trustedKeys: JWK[], pin?: string) {
   const header = decodeProtectedHeader(receipt)
-  const key = trustedKeys.find((k) => k.kid === header.kid)
+  return trustedSigningKey(
+    trustedKeys.find((k) => k.kid === header.kid),
+    pin,
+  )
+}
+export async function trustedSigningKey(key?: JWK, pin?: string) {
   if (
     !key ||
     key.use !== 'sig' ||

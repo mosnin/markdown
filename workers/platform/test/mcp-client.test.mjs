@@ -1,0 +1,389 @@
+import { strict as assert } from 'node:assert'
+import { test, before, after } from 'node:test'
+import { runtime, http, org } from './runtime.mjs'
+import { Poggle, PoggleError, fromEnvironment, runReproduction, runWave } from '../sdk/client.mjs'
+import { runCommand } from '../sdk/poggle.mjs'
+const direct = 'https://admetos.si/mcp/apps/poggle',
+  team = 'study-group',
+  address = 'https://admetos.si/mcp/' + team
+const gatewayToken = 'gateway.temporary.for-local-testing'
+const key = () => crypto.randomUUID()
+let m, api, project, one, other
+const usage = { tokens: 0, cents: 0 }
+const task = { title: 'Report count', acceptance: 'Check the count', suite: 'total' }
+const answer = { action: 'submit', artifact: { output: 42 }, progress: 'Checked rows', usage }
+before(async () => {
+  m = await runtime({ artifact: process.env.EDGE_BUNDLE })
+  api = http(m)
+  ;({ id: project } = await api.send('project.create', {
+    name: 'MCP teams',
+    goal: 'Verify the scoped work.',
+  }))
+  await api.send('policy.save', {
+    expected: 0,
+    values: { allowPlanning: true, humanReview: false, maxPerActor: 16 },
+  })
+  await api.send('suite.publish', {
+    project,
+    slug: 'total',
+    name: 'Exact total',
+    expected: 0,
+    cases: [{ key: 'sum', expected: 42 }],
+  })
+  one = await api.grant(project, 'Reader and writer', ['read', 'work', 'plan', 'verify'])
+  other = await api.grant(project, 'Peer', ['read', 'work', 'plan', 'verify'])
+})
+after(async () => m?.dispose())
+const send = (url, opts) => m.dispatchFetch(url, { ...opts, redirect: 'manual' })
+const client = (opts) =>
+  new Poggle({ token: one.secret, org, project, transport: 'mcp', fetch: send, ...opts })
+const planned = async () => (await api.send('work.plan', { project, tasks: [task] })).tasks[0].id
+test('direct MCP shares one handshake, independent reports and a single batched signature read', async () => {
+  const calls = [],
+    journal = []
+  const c = client({
+    onWrite: (w) => journal.push(w),
+    fetch: (u, o) => {
+      assert.equal(u, direct)
+      assert.equal(o.redirect, 'error')
+      const r = JSON.parse(o.body)
+      calls.push(r)
+      return send(u, o)
+    },
+  })
+  const n = 8
+  const plan = await c.plan(
+    Array.from({ length: n }, () => task),
+    { key: key() },
+  )
+  const done = await runWave(c, {
+    slots: Array.from({ length: n }, () => ({})),
+    perform: async () => answer,
+    confirm: true,
+  })
+  assert.equal(done.jobs.length, n)
+  assert.ok(
+    done.jobs.every((r) => r.state === 'review' && r.checked && r.run),
+    JSON.stringify(done.jobs[0]),
+  )
+  assert.deepEqual(done.jobs.map((j) => j.task).sort(), plan.tasks.map((t) => t.id).sort())
+  assert.equal(journal.length, n + 2)
+  assert.equal(new Set(journal.map((e) => e.key)).size, n + 2)
+  assert.equal(calls.filter((c) => c.method === 'initialize').length, 1)
+  assert.equal(calls.filter((c) => c.method === 'tools/list').length, 1)
+  const batch = calls.filter((r) => r.params?.arguments?.view === 'batch')
+  assert.equal(batch.length, 1)
+  assert.equal(batch[0].params.arguments.input.queries.length, n + 1)
+  for (const r of calls.filter((r) => r.method === 'tools/call')) {
+    const p = r.params.arguments.scope
+    assert.equal(p.org, org)
+    assert.equal(p.project, project)
+    if (r.params.name !== 'view') assert.equal(p.actor, one.grant.actor)
+  }
+  const row = done.jobs[0]
+  const [check, missing] = await c.settleReads([
+    { op: 'receipt', input: { key: row.key } },
+    { op: 'task', input: { id: 'absent_task' } },
+  ])
+  assert.equal(check.value.result.run, row.run)
+  assert.equal(missing.status, 'rejected')
+  assert.equal((await c.evidence(row.run)).claims.grade, 'pass')
+})
+test('the Worker checks each pin before mutation and rejects a nested batch or a write in a read', async () => {
+  let current = one.secret
+  const c = client({ token: () => current })
+  await c.focus()
+  const id = await planned()
+  current = other.secret
+  await assert.rejects(c.claim({ task: id }, { key: key() }), { code: 'scope_changed' })
+  for (const bad of [{ org: 'org_somewhere' }, { project: 'prj_nope' }, { actor: other.grant.actor }]) {
+    const pin = client(bad)
+    await assert.rejects(pin.read('task', { id }), { code: 'scope_changed' })
+  }
+  const rpc = async (input) => {
+    const r = await send(direct, {
+      method: 'POST',
+      headers: api.headers(one.secret),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'case',
+        method: 'tools/call',
+        params: { name: 'view', arguments: { view: 'batch', input } },
+      }),
+    })
+    assert.equal((await r.json()).result.isError, true)
+  }
+  for (const q of [
+    { view: 'batch' },
+    { view: 'work.claim', input: { project, task: id } },
+    { view: 'focus', key: key() },
+    { view: 'witness.read' },
+    null,
+  ])
+    await rpc({ queries: [q] })
+  await rpc({ queries: Array.from({ length: 17 }, () => ({ view: 'focus' })) })
+  assert.equal((await api.send('task', { id })).state, 'queued')
+  const recovery = await runWave(client(), { task: id, perform: async () => answer })
+  assert.equal(recovery.jobs[0].state, 'review')
+})
+test('a dropped MCP reply leaves one write and a recoverable key, with no REST fallback', async () => {
+  const id = await planned(),
+    k = key()
+  let attempts = 0
+  const c = client({
+    fetch: async (url, opts) => {
+      assert.equal(url, direct)
+      const r = await send(url, opts)
+      if (JSON.parse(opts.body).params?.name === 'claim') {
+        attempts++
+        await r.arrayBuffer()
+        throw Error('Lost reply with private data')
+      }
+      return r
+    },
+  })
+  await assert.rejects(
+    c.claim({ task: id }, { key: k }),
+    (e) => e.code === 'transport_uncertain' && e.key === k && !e.message.includes('private'),
+  )
+  assert.equal(attempts, 1)
+  const { result } = await c.receipt(k)
+  assert.equal(result.leases[0].task, id)
+})
+test('route and credential selection must be explicit', async () => {
+  for (const transport of ['bad', 'http', 'ADMETOS'])
+    assert.throws(() => client({ transport }), PoggleError)
+  assert.throws(
+    () =>
+      fromEnvironment({
+        POGGLE_ORG: org,
+        POGGLE_PROJECT: project,
+        POGGLE_TRANSPORT: 'admetos',
+        POGGLE_TEAM: team,
+        POGGLE_TOKEN: one.secret,
+      }),
+    { code: 'gateway_token_required' },
+  )
+  const make = (team) => new Poggle({ transport: 'admetos', org, project, team, gatewayToken })
+  for (const slug of ['apps', 'https://example.invalid', '/other', 'a', 'a/b', '..', 'ORG'])
+    assert.throws(() => make(slug))
+  await assert.rejects(client().approvalStatus('handle'), { code: 'invalid_transport' })
+  assert.equal(
+    fromEnvironment({
+      POGGLE_TOKEN: one.secret,
+      POGGLE_TRANSPORT: 'mcp',
+      POGGLE_ORG: org,
+      POGGLE_PROJECT: project,
+    }).transport,
+    'mcp',
+  )
+})
+
+test('the witness transport cannot be promoted through batching or receipt recovery', async () => {
+  const { secret } = (
+    await api.post(
+      '/api/v1/grants',
+      { action: 'create', project, name: 'Blind check', permissions: ['witness'], hours: 2, key: key() },
+      'demo.verifier',
+    )
+  ).body.data
+  const w = client({ token: secret })
+  const status = await runCommand(w, ['doctor', 'witness'])
+  assert.equal(status.actor, w.actor)
+  assert.equal(status.fingerprint, undefined)
+  assert.deepEqual((await w.focus({}, { witness: true })).permissions, ['witness'])
+  const note = await api.send('note.save', { project, title: 'Rows', body: '[12,30]', expected: 0 })
+  const id = (
+    await api.send('work.plan', { project, tasks: [{ ...task, notes: [note.id], reproduce: true }] })
+  ).tasks[0].id
+  const producer = client()
+  const {
+    leases: [{ session }],
+  } = await producer.claim({ task: id }, { key: key() })
+  const submitted = await producer.report({ ...answer, task: id, session }, { key: key() })
+  const job = await runReproduction(w, {
+    task: id,
+    method: 'independent sum',
+    perform: async (job, ctx) => {
+      const { body } = await ctx.note(job.notes[0][0])
+      return { artifact: { output: JSON.parse(body).reduce((a, b) => a + b, 0) }, usage }
+    },
+  })
+  assert.equal(job.outcome, 'matched')
+  assert.equal((await w.receipt(job.key)).result.outcome, 'matched')
+  const read = await w.settleReads([
+    { op: 'task', input: { id } },
+    { op: 'receipt', input: { key: job.key } },
+    { op: 'note', input: { id: note.id } },
+  ])
+  assert.deepEqual(
+    read.map((r) => r.status),
+    ['rejected', 'fulfilled', 'rejected'],
+  )
+  assert.equal(read[1].value.result.state, 'review')
+  await producer.evidence(submitted.run, { expect: { reproduced: true, accepted: false } })
+})
+
+const held = 'apr_' + crypto.randomUUID().replaceAll('-', '')
+const argsHash = 'sha256:' + '1'.repeat(64)
+const trace = 'b'.repeat(32)
+const expiresAt = new Date(Date.now() + 60000).toISOString()
+// Fixture controls only the gateway decision. The downstream project,
+// grants, stamps and every accepted write use the actual Worker.
+function teamClient({ decide, change, token = gatewayToken, handle = held, reply } = {}) {
+  const events = []
+  const fetch = async (url, opts) => {
+    assert.equal(opts.headers.authorization, 'Bearer ' + token)
+    if (opts.method === 'GET') {
+      assert.equal(url, address + '/approvals/' + handle)
+      events.push('GET')
+      return Response.json({
+        id: handle,
+        status: 'approved',
+        tool: 'poggle_report',
+        argumentsHash: argsHash,
+        expiresAt,
+        traceId: trace,
+        opaque: 'private',
+        ...reply,
+      })
+    }
+    assert.equal(url, address)
+    const { method, id, params: p } = JSON.parse(opts.body)
+    const wrap = (result) => Response.json({ jsonrpc: '2.0', id, result })
+    const forward = async (method, params = {}) => {
+      const r = await send(direct, {
+        method: 'POST',
+        headers: api.headers(one.secret),
+        body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+      })
+      return (await r.json()).result
+    }
+    if (method === 'initialize')
+      return wrap({ protocolVersion: '2025-11-25', serverInfo: { name: 'admetos' } })
+    if (method === 'notifications/initialized') return new Response(null, { status: 202 })
+    if (method === 'tools/list')
+      return wrap({
+        tools: ['admetos_search', 'admetos_describe', 'admetos_call', 'admetos_approval'].map((name) => ({
+          name,
+        })),
+      })
+    assert.equal(method, 'tools/call')
+    const args = p.arguments
+    events.push(p.name + ':' + (args.name ?? args.app))
+    if (p.name === 'admetos_search' || p.name === 'admetos_describe') {
+      const tools = (await forward('tools/list')).tools.map((t) => ({
+        ...t,
+        app: 'poggle',
+        name: 'poggle_' + t.name,
+      }))
+      const tool = tools.find((t) => t.name === args.name)
+      const content = p.name === 'admetos_search' ? { tools } : change ? change(tool) : tool
+      return wrap({ structuredContent: content, content: [] })
+    }
+    assert.equal(p.name, 'admetos_call')
+    assert.ok(args.name.startsWith('poggle_'))
+    assert.equal(args.arguments.scope.project, project)
+    const r = decide?.(args)
+    if (r) return wrap(r)
+    return wrap(await forward('tools/call', { name: args.name.slice(7), arguments: args.arguments }))
+  }
+  return { c: new Poggle({ team, org, project, transport: 'admetos', gatewayToken: token, fetch }), events }
+}
+test('team reports preserve separate held, uncertain and confirmed results and never execute an approval', async () => {
+  let n = 0
+  const { c, events } = teamClient({
+    decide: ({ name: tool }) => {
+      if (tool !== 'poggle_report') return
+      n++
+      if (n === 3) return
+      const pending = n === 1
+      return {
+        isError: true,
+        _meta: { [pending ? 'com.admetos/pending' : 'com.admetos/indeterminate']: true },
+        content: [{ type: 'text', text: 'private details' }],
+        structuredContent: {
+          status: pending ? 'pending_approval' : 'indeterminate',
+          traceId: trace,
+          tool,
+          argumentsHash: argsHash,
+          ...(pending ? { approval: { id: held, expiresAt, url: 'https://invalid.example/private' } } : {}),
+        },
+      }
+    },
+  })
+  const ids = await Promise.all(Array.from({ length: 3 }, () => planned()))
+  const wave = await runWave(c, { slots: [{}, {}, {}], perform: async () => answer, confirm: true })
+  assert.equal(n, 3)
+  const job = wave.jobs.find((j) => j.error === 'pending_approval')
+  const unknown = wave.jobs.find((j) => j.error === 'gateway_indeterminate')
+  assert.equal(job?.approval, held, JSON.stringify(wave.jobs))
+  assert.equal(job.trace, trace)
+  assert.equal(job.expiresAt, expiresAt)
+  assert.equal(unknown?.trace, trace)
+  assert.ok(job.key && unknown.key && job.key !== unknown.key)
+  assert.equal(wave.jobs.filter((j) => j.checked).length, 1)
+  assert.equal(JSON.stringify(wave.jobs).includes('private'), false)
+  assert.equal(events.filter((e) => e.startsWith('admetos_search')).length, 1)
+  assert.equal(events.filter((e) => e === 'admetos_describe:poggle_report').length, 1)
+  const status = await runCommand(c, ['approval', held])
+  assert.deepEqual(status, {
+    approval: held,
+    status: 'approved',
+    argumentsHash: argsHash,
+    tool: 'poggle_report',
+    expiresAt,
+  })
+  assert.equal(events.at(-1), 'GET')
+  assert.ok(!events.some((e) => e.startsWith('admetos_approval')))
+  for (const j of [job, unknown]) assert.equal((await api.send('task', { id: j.task })).state, 'active')
+  assert.ok(wave.jobs.every((j) => ids.includes(j.task)))
+})
+test('the runner refuses an incompatible contract, malformed approval or project token at a team endpoint', async () => {
+  const { c, events } = teamClient({ change: (t) => ({ ...t, annotations: { readOnlyHint: false } }) })
+  await assert.rejects(c.focus(), { code: 'mcp_contract' })
+  assert.ok(!events.some((e) => e.startsWith('admetos_call')))
+  const revoke = teamClient({ token: 'pga_' + 'x'.repeat(43) })
+  await assert.rejects(revoke.c.focus(), { code: 'wrong_credential' })
+  assert.equal(revoke.events.length, 0)
+  for (const reply of [
+    { id: 'bad' },
+    { argumentsHash: '1'.repeat(64) },
+    { tool: 'foreign_call' },
+    { expiresAt: null },
+  ]) {
+    const { c } = teamClient({ reply })
+    await assert.rejects(c.approvalStatus(held), { code: 'approval_unconfirmed' })
+    await assert.rejects(c.approvalStatus('../bad'), { code: 'invalid_approval' })
+  }
+})
+
+test('doctor reports the grant and validates a separately pinned public key without any work content', async () => {
+  for (const c of [client({ transport: 'api' }), client(), teamClient().c]) {
+    const before = await c.focus()
+    const status = await runCommand(c, ['doctor'])
+    assert.deepEqual(
+      Object.keys(status).sort(),
+      [
+        'transport',
+        'org',
+        'project',
+        'actor',
+        'active',
+        'permissions',
+        'expiresAt',
+        'fingerprint',
+        'pinned',
+      ].sort(),
+    )
+    assert.equal(status.transport, c.transport)
+    assert.equal(status.actor, one.grant.actor)
+    assert.equal(status.pinned, false)
+    assert.match(status.fingerprint, /^[\w-]{43}$/)
+    assert.ok((await client({ pin: status.fingerprint }).doctor()).pinned)
+    assert.equal((await c.focus()).cursor, before.cursor)
+    await assert.rejects(c.doctor({ witness: true }), { code: 'scope_required' })
+  }
+  await assert.rejects(runCommand(client(), ['doctor', 'bad']), { code: 'usage' })
+  await assert.rejects(client({ pin: 'x'.repeat(43) }).doctor(), { code: 'proof_key_unconfirmed' })
+})

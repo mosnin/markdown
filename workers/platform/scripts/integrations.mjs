@@ -5,7 +5,8 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
-import { http, runtime, origin } from '../test/runtime.mjs'
+import { Poggle, digestJson } from '../sdk/client.mjs'
+import { http, runtime, origin, org } from '../test/runtime.mjs'
 const root = resolve(process.env.PRODUCT_SOURCES ?? '../../../sources')
 const platform = resolve(process.env.ADMETOS_PLATFORM ?? '../../../Admetos/platform')
 const commits = {}
@@ -31,6 +32,7 @@ async function bundle(name, entry, alias = {}) {
 sha('Admetos', platform)
 sha('symbolic', resolve(root, 'symbolic'))
 sha('Pipes', resolve(root, 'Pipes'))
+sha('fabric1', resolve(root, 'fabric1'))
 const contracts = await import(pathToFileURL(resolve(platform, 'packages/contracts/dist/index.js')).href)
 const { httpPoggleClient, factoryRunUrn } = await bundle(
   'symbolic',
@@ -38,6 +40,9 @@ const { httpPoggleClient, factoryRunUrn } = await bundle(
 )
 const { poggleGrader } = await bundle('pipes', resolve(root, 'Pipes/src/lib/poggle.ts'), {
   '@': resolve(root, 'Pipes/src'),
+})
+const fabric1 = await bundle('fabric1', resolve(root, 'fabric1/src/lib/poggle.ts'), {
+  '@': resolve(root, 'fabric1/src'),
 })
 const m = await runtime({ artifact: process.env.EDGE_BUNDLE })
 try {
@@ -67,6 +72,15 @@ try {
     })
   const symbolic = httpPoggleClient({ baseUrl: origin, token, fetch: send })
   const pipes = poggleGrader({ url: origin, token, suite }, send)
+  const fabricConfig = fabric1.poggleConfig({
+    POGGLE_URL: origin,
+    POGGLE_API_TOKEN: token,
+    POGGLE_REPLAY_SUITE: suite,
+  })
+  assert.ok(fabricConfig)
+  const fabric = fabric1.poggleGrader(fabricConfig, send)
+  const reader = new Poggle({ token, org, project, transport: 'mcp', fetch: send })
+  const { fingerprint } = await reader.doctor()
   const tested = []
   for (const [verdict, gate, outputs] of [
     ['pass', 'go', { a: 'ok' }],
@@ -87,8 +101,33 @@ try {
     assert.equal(grade.verdict, verdict)
     const retrieval = await api.send('run', { id: grade.verificationId })
     assert.equal(retrieval.verdict, verdict)
-    tested.push({ verdict, gate, producers: ['symbolic', 'pipes'] })
+    const subject = 'urn:admetos:pipes:replay:active'
+    const active = await fabric.grade({ subject, outputs })
+    assert.equal(active.state, 'graded')
+    assert.equal(active.gate, gate)
+    assert.equal(active.verdict, verdict)
+    const ids = [
+      [s.verification.runId, urn],
+      [grade.verificationId, 'urn:admetos:pipes:replay:sample'],
+      [active.verificationId, subject],
+    ]
+    const output_digest = await digestJson({ outputs })
+    const records = await reader.evidenceMany(
+      ids.map(([run, source]) => ({
+        run,
+        expect: { source, output_digest, grade: verdict, current: true, accepted: false },
+      })),
+      { pin: fingerprint },
+    )
+    for (const r of records) assert.equal(r.status, 'fulfilled', r.reason?.code)
+    tested.push({ verdict, gate, signed: records.length, producers: ['symbolic', 'pipes', 'fabric1'] })
   }
+  const readonly = await api.grant(project, 'Read back only', ['read'])
+  const declined = await fabric1.poggleGrader({ ...fabricConfig, token: readonly.secret }, send).grade({
+    subject: 'urn:admetos:pipes:replay:readonly',
+    outputs: { a: 'ok' },
+  })
+  assert.equal(declined.state, 'ungraded')
   const forbidden = await api.command('work.claim', { project }, token)
   assert.equal(forbidden.status, 403)
   console.log(

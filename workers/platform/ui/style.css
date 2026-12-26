@@ -3237,6 +3237,33 @@ dialog::backdrop {
 .link-stack .text-link {
   margin: 0;
 }
+.runner-controls { margin: 0 0 14px; }
+.runner-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px) {
+  .runner-options .btn span { display: none; }
+  .runner-options .btn { width: 32px; height: 32px; padding: 0; }
+}
+.runner-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.runner-warning span { flex: 1 1 240px; }
 .code-block {
   white-space: pre-wrap;
   display: block;

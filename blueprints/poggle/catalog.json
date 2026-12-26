@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 9,
+  "revision": 10,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -883,6 +883,20 @@
       "commands": [
         "attestation",
         "proof.key"
+      ]
+    },
+    {
+      "id": "62",
+      "group": "agents",
+      "title": "Run through Admetos MCP",
+      "state": "approval",
+      "description": "Pin a workspace, project and runner. Use the team gateway where installed. Check a held decision without executing it.",
+      "route": "settings/agents",
+      "guide": "gateway",
+      "source": "workers/platform/sdk/mcp.mjs",
+      "commands": [
+        "focus",
+        "receipt"
       ]
     }
   ]
