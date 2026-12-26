@@ -12,6 +12,7 @@ const str = { type: 'string' },
 const views = [
   'focus',
   'object',
+  'catalog',
   'projects',
   'work',
   'brief',
@@ -245,11 +246,11 @@ const guides: Record<string, string> = {
   planning:
     'List prerequisites first. Use ref on tasks and requires for those references. Supply acceptance and token and cent ceilings. review is always required for agent plans. Use resources for up to 12 exact project resource names that must be reserved exclusively during the lease. Keep shared inputs in notes by ID. Never attach private notes.',
   changes:
-    'Read change.policy {} and note {id}. Only authorized proposers may stage up to 12 exact edits to project notes. Use base version, unique ordered find/replace pairs, title and reason. Check change {id,note?} for pinned checks, decision, conflicts and proposed text. Approval, promotion and undo are human actions.',
+    'Read change.policy {} and note {id}. Only authorized proposers may stage changes to up to 12 project notes with at most 32 replacements per note. Use base version, unique ordered find/replace pairs, title and reason. Check change {id,note?} for pinned checks, decision, conflicts and proposed text. Approval, promotion and undo are human actions.',
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:
-    'focus {after?,limit?}. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
+    'focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
 }
 export const manifest = {
   manifestVersion: 1,

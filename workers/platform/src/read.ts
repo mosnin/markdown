@@ -1,3 +1,4 @@
+import { catalog, findCapabilities } from '../shared/catalog'
 import { object } from './objects'
 import { changes, change, readRules, rules } from './changes'
 import { reproduction } from './witness'
@@ -259,6 +260,30 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'catalog': {
+      const a = parse(
+        z.strictObject({
+          q: z.string().trim().max(96).optional(),
+          group: slug.optional(),
+          state: slug.optional(),
+          id: z
+            .string()
+            .regex(/^[0-9]{2}$/)
+            .optional(),
+          limit: z.number().int().min(1).max(12).default(5),
+          offset: after,
+        }),
+        input,
+      )
+      const list = findCapabilities(a)
+      const rows = list.slice(a.offset, a.offset + a.limit)
+      return {
+        revision: catalog.revision,
+        total: list.length,
+        items: a.id ? rows : rows.map(({ id, title, state, guide }) => ({ id, title, state, guide })),
+        next: a.offset + rows.length < list.length ? a.offset + rows.length : null,
+      }
+    }
     case 'object':
       return object(c, input)
     case 'workspace':

@@ -5,6 +5,7 @@ import { checkAttestation, digestJson } from '../shared/attest.ts'
 export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'catalog',
   'focus',
   'object',
   'projects',

@@ -1,4 +1,5 @@
 import { check, digest, Problem, type Principal, type Row } from './model'
+import { catalog } from '../shared/catalog'
 import { manifest, rpc } from './mcp'
 import { authPage } from './login'
 import {
@@ -160,6 +161,10 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     t.name = 'maintenance'
     await rate(env, r, false)
     return readiness(env)
+  }
+  if (p === '/.well-known/poggle-map.json') {
+    verb(r, 'GET')
+    return Response.json(catalog)
   }
   if (p === '/.well-known/admetos-app.json') {
     verb(r, 'GET')

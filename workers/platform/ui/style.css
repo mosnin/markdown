@@ -3541,3 +3541,96 @@ dialog::backdrop {
     max-width: 100%;
   }
 }
+
+.map-groups {
+  max-width: 1080px;
+  display: grid;
+  gap: 32px;
+}
+.map-groups .subhead {
+  margin: 0 0 6px;
+}
+.map-entry {
+  border-bottom: 1px solid var(--line);
+}
+.map-toggle {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 14px 24px 1fr auto;
+  gap: 12px;
+  text-align: left;
+  width: 100%;
+  min-height: calc(var(--row) + 5px);
+  padding: 7px 6px;
+  color: var(--text);
+  line-height: 1.4;
+}
+.map-toggle:hover {
+  background: var(--hover);
+}
+.map-toggle svg,
+.map-number,
+.map-state {
+  color: var(--muted);
+}
+.map-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.map-number {
+  font: 12px var(--mono);
+}
+.map-state {
+  font-size: 12px;
+}
+.map-body {
+  padding: 0 8px 16px 68px;
+  font-size: 13px;
+}
+.map-body p {
+  max-width: 74ch;
+  line-height: 1.55;
+  margin: 0 0 6px;
+}
+.map-commands {
+  margin: 6px 0 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.map-actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 12px;
+}
+.map-actions a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 680px) {
+  .map-groups {
+    gap: 22px;
+  }
+  .map-toolbar .select-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+  .map-toolbar .select-wrap select {
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .map-toggle {
+    grid-template-columns: 14px 1fr;
+    gap: 2px 8px;
+    padding: 10px 0;
+  }
+  .map-number {
+    display: none;
+  }
+  .map-state {
+    grid-column: 2;
+  }
+  .map-body {
+    padding: 0 0 15px 22px;
+  }
+  .map-actions {
+    gap: 10px;
+  }
+}

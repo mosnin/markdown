@@ -69,6 +69,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const ProductMap = lazy(() => import('./catalog'))
 const Changes = lazy(() => import('./changes'))
 const Spaces = lazy(() => import('./spaces'))
 const Lists = lazy(() => import('./lists'))
@@ -79,6 +80,7 @@ const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
+  if (view === 'map') return <ProductMap />
   if (view === 'change' || view === 'changes') return <Changes />
   if (view === 'overview' || view === 'analytics') return <Overview analytics={view === 'analytics'} />
   if (view === 'settings' || view === 'monitor') return <Settings />
@@ -248,7 +250,7 @@ function Shell({ initial }: { initial: Workspace }) {
     if (!allowNavigation()) return
     const detail = ['task', 'note', 'run', 'suite', 'change'].includes(view)
     const filter =
-      !['settings', 'monitor'].includes(view) && params.project === undefined
+      !['settings', 'monitor', 'map'].includes(view) && params.project === undefined
         ? projectRef.current
         : params.project
     const next = href(view, id, { ...params, project: filter })

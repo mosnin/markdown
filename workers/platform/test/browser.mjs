@@ -133,6 +133,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'map') {
+    await checkMap()
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'changes') {
     await reviewChanges(seeded)
     assert.deepEqual(errors, [])
@@ -511,8 +516,37 @@ async function exercise() {
   await show(mobile, 'New task')
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
+  await checkMap()
   await reviewChanges(seeded)
   assert.deepEqual(errors, [])
+}
+async function checkMap() {
+  for (let width of [1280, 375]) {
+    const p = await newPage('reviewer', width, 875)
+    await go(p, 'overview')
+    await p.keyboard.press('?')
+    await show(p, 'Help & shortcuts')
+    await click(dialog(p), 'Product map')
+    await show(p, 'Product map')
+    const first = p.locator('.map-toggle').first()
+    await first.click()
+    await fit(p, 'map')
+    await shot(p, width === 1280 ? 'map' : 'mobile-map')
+    await field(p, 'Availability').selectOption('source')
+    assert.ok((await p.locator('.map-entry').count()) > 0)
+    await field(p, 'Availability').selectOption('')
+    await p.getByPlaceholder('Find a capability or command').fill('witness.read')
+    await expect(p.locator('.map-entry')).toHaveCount(1)
+    await first.click()
+    await click(p, 'Open Review queue')
+    await show(p, 'Review queue')
+    await go(p, 'map/52')
+    await expect(p.locator('.map-body')).toContainText('administrator can open Monitoring')
+    await expect(button(p, 'Open Monitoring')).toHaveCount(0)
+    await click(p, 'All capabilities')
+    await p.context().close()
+  }
+  stage('mobile and desktop product map, permission-aware links and focused command search')
 }
 async function reviewChanges({ project, shared }) {
   const owner = await newPage('owner'),

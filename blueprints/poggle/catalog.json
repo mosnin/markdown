@@ -1,0 +1,732 @@
+{
+  "format": "poggle-platform/1",
+  "revision": 4,
+  "date": "2026-12-26",
+  "home": "https://poggle.admetos.si",
+  "docs": "https://docs.admetos.si/poggle",
+  "code": "https://github.com/mosnin/markdown/blob/codex/poggle-verified-platform/",
+  "blueprint": "https://github.com/mosnin/markdown/blob/codex/poggle-verified-platform/blueprints/poggle/ACTIVE.md",
+  "states": {
+    "project": "Workspace",
+    "personal": "Personal Spaces",
+    "connector": "External setup",
+    "approval": "Approval required",
+    "source": "Source only"
+  },
+  "groups": {
+    "work": "Projects and sessions",
+    "sources": "Notes and context",
+    "changes": "Change review",
+    "assurance": "Evidence and decisions",
+    "agents": "Agents and integrations",
+    "access": "Access and operations"
+  },
+  "records": [
+    {
+      "id": "01",
+      "group": "sources",
+      "title": "Find the original",
+      "state": "personal",
+      "description": "Read the selected archive page and its revision under separate Admetos consent. Share an excerpt deliberately.",
+      "route": "spaces",
+      "guide": "spaces",
+      "source": "workers/platform/ui/spaces.tsx"
+    },
+    {
+      "id": "02",
+      "group": "sources",
+      "title": "Compare revisions",
+      "state": "project",
+      "description": "Compare Markdown versions, inspect the author and restore with an expected head version.",
+      "route": "notes",
+      "guide": "notes",
+      "source": "workers/platform/ui/note.tsx",
+      "commands": [
+        "note"
+      ]
+    },
+    {
+      "id": "03",
+      "group": "work",
+      "title": "Hand off an assignment",
+      "state": "project",
+      "description": "Release a task with progress, an explicit next step and cumulative usage. A successor gets a new lease.",
+      "route": "handoffs",
+      "guide": "sessions",
+      "source": "workers/platform/src/work.ts",
+      "commands": [
+        "handoffs",
+        "work.step"
+      ]
+    },
+    {
+      "id": "04",
+      "group": "work",
+      "title": "Follow a session",
+      "state": "project",
+      "description": "Inspect a running assignment, remaining time and checkpoints. Recover missed events after reconnecting.",
+      "route": "sessions",
+      "guide": "sessions",
+      "source": "workers/platform/src/workspace.ts",
+      "commands": [
+        "sessions",
+        "events"
+      ]
+    },
+    {
+      "id": "05",
+      "group": "work",
+      "title": "Coordinate a fleet",
+      "state": "project",
+      "description": "Match skills, prerequisite results, budgets and exclusive resources across parallel slots.",
+      "route": "work",
+      "guide": "resources",
+      "source": "workers/platform/src/work.ts",
+      "commands": [
+        "focus",
+        "work.plan",
+        "work.claim",
+        "work.step"
+      ]
+    },
+    {
+      "id": "06",
+      "group": "assurance",
+      "title": "Version a standard",
+      "state": "project",
+      "description": "Publish named cases, required outcomes, thresholds and a baseline. Revisions retain earlier definitions.",
+      "route": "standards",
+      "guide": "standards",
+      "source": "workers/platform/src/verification.ts",
+      "commands": [
+        "suite",
+        "suite.publish"
+      ]
+    },
+    {
+      "id": "07",
+      "group": "assurance",
+      "title": "Evaluate a revision",
+      "state": "project",
+      "description": "Record an assessment of a specific object, revision, output and suite version. This does not complete an assignment.",
+      "route": "runs",
+      "guide": "verify",
+      "source": "workers/platform/src/verification.ts",
+      "commands": [
+        "verify",
+        "run"
+      ]
+    },
+    {
+      "id": "08",
+      "group": "assurance",
+      "title": "Check an assumption",
+      "state": "source",
+      "description": "The native drift engine compares beliefs and observations at decision time. Project tasks currently pin input revisions.",
+      "guide": "notes",
+      "source": "src/lib/ledger/drift.ts"
+    },
+    {
+      "id": "09",
+      "group": "assurance",
+      "title": "Verify an external effect",
+      "state": "source",
+      "description": "The native evaluator checks observed fields, deletions and messages. The receiving product must confirm its own effects.",
+      "guide": "proof",
+      "source": "src/lib/verifier/effects.ts"
+    },
+    {
+      "id": "10",
+      "group": "assurance",
+      "title": "Review a result",
+      "state": "project",
+      "description": "A different person accepts or returns work after checking the artifact and every required gate.",
+      "route": "review",
+      "guide": "submit",
+      "source": "workers/platform/src/work.ts",
+      "commands": [
+        "work.review",
+        "task"
+      ]
+    },
+    {
+      "id": "11",
+      "group": "assurance",
+      "title": "Watch a rollout",
+      "state": "source",
+      "description": "The native assurance process models staged exposure, limits, suspension and recovery.",
+      "guide": "monitor",
+      "source": "src/lib/assurance/process.ts"
+    },
+    {
+      "id": "12",
+      "group": "assurance",
+      "title": "Recover a write",
+      "state": "project",
+      "description": "Read the receipt for the exact actor and key before retrying. Reconcile external effects at their origin.",
+      "route": "activity",
+      "guide": "recovery",
+      "source": "workers/platform/src/engine.ts",
+      "commands": [
+        "receipt"
+      ]
+    },
+    {
+      "id": "13",
+      "group": "assurance",
+      "title": "Compare multiple clients",
+      "state": "source",
+      "description": "The native evidence reconciler compares expected operations with observed client records.",
+      "guide": "recovery",
+      "source": "src/lib/evals/eng01-evidence.ts"
+    },
+    {
+      "id": "14",
+      "group": "assurance",
+      "title": "Carry a decision",
+      "state": "project",
+      "description": "Verify the signed decision against live state, required inputs, approved suite, output digest and expected identity.",
+      "route": "runs",
+      "guide": "proof",
+      "source": "workers/platform/shared/attest.ts",
+      "commands": [
+        "proof",
+        "proof.key",
+        "run"
+      ]
+    },
+    {
+      "id": "15",
+      "group": "sources",
+      "title": "Create and link notes",
+      "state": "project",
+      "description": "Keep drafts private or share a revision with a project. Link Admetos sources and attach notes to tasks.",
+      "route": "notes",
+      "guide": "notes",
+      "source": "workers/platform/src/planning.ts",
+      "commands": [
+        "notes",
+        "note",
+        "note.save"
+      ]
+    },
+    {
+      "id": "16",
+      "group": "sources",
+      "title": "Organize reusable work",
+      "state": "source",
+      "description": "The native library groups objects in boxes and folders. Projects group shared notes and work separately.",
+      "guide": "notes",
+      "source": "src/server/services/box_service.ts"
+    },
+    {
+      "id": "17",
+      "group": "sources",
+      "title": "Store files and skills",
+      "state": "source",
+      "description": "The native file library requires a configured storage backend. Public runner skills are in the agent kit.",
+      "guide": "skills",
+      "source": "src/server/services/file_service.ts"
+    },
+    {
+      "id": "18",
+      "group": "sources",
+      "title": "Find by meaning",
+      "state": "source",
+      "description": "The native search path uses an embedding service and vector storage. Text search is available in the workspace.",
+      "guide": "focus",
+      "source": "src/server/services/embedding_service.ts"
+    },
+    {
+      "id": "19",
+      "group": "sources",
+      "title": "Explore relationships",
+      "state": "project",
+      "description": "Inspect prerequisites, affected work, current state and the Admetos references for a record.",
+      "route": "graph",
+      "guide": "graph",
+      "source": "workers/platform/ui/graph.tsx",
+      "commands": [
+        "graph",
+        "object"
+      ]
+    },
+    {
+      "id": "20",
+      "group": "sources",
+      "title": "Assemble context",
+      "state": "project",
+      "description": "Start with one focus page, then request a task brief and only the pinned inputs needed for the next action.",
+      "route": "work",
+      "guide": "focus",
+      "source": "workers/platform/src/read.ts",
+      "commands": [
+        "focus",
+        "brief",
+        "note"
+      ]
+    },
+    {
+      "id": "21",
+      "group": "sources",
+      "title": "Collaborate on a note",
+      "state": "project",
+      "description": "Compare proposed changes, discuss a revision and receive live events. Edits use explicit versions and conflict checks.",
+      "route": "changes",
+      "guide": "changes",
+      "source": "workers/platform/src/changes.ts",
+      "commands": [
+        "change",
+        "changes"
+      ]
+    },
+    {
+      "id": "22",
+      "group": "work",
+      "title": "Record a project session",
+      "state": "project",
+      "description": "Tie reported usage, checkpoints and an output to one expiring assignment and identity.",
+      "route": "sessions",
+      "guide": "sessions",
+      "source": "workers/platform/src/work.ts",
+      "commands": [
+        "sessions",
+        "work.step"
+      ]
+    },
+    {
+      "id": "23",
+      "group": "work",
+      "title": "Retrieve a transcript",
+      "state": "source",
+      "description": "The native relay stores incremental segments and opens a bounded window. Project checkpoints hold explicit progress.",
+      "guide": "sessions",
+      "source": "src/server/services/transcript_service.ts"
+    },
+    {
+      "id": "24",
+      "group": "work",
+      "title": "Recall decisions by file",
+      "state": "source",
+      "description": "The native service relates notes to file paths. Named resources already coordinate exclusive work.",
+      "guide": "resources",
+      "source": "src/server/services/file_notes_service.ts"
+    },
+    {
+      "id": "25",
+      "group": "work",
+      "title": "Capture terminal progress",
+      "state": "project",
+      "description": "Use the standalone CLI to read a pinned brief, submit a checkpoint or reconcile a session. Native automatic hooks use a separate relay.",
+      "route": "settings/agents",
+      "guide": "sdk",
+      "source": "workers/platform/sdk/poggle.mjs",
+      "commands": [
+        "brief",
+        "work.step",
+        "receipt"
+      ]
+    },
+    {
+      "id": "26",
+      "group": "changes",
+      "title": "Compare a branch",
+      "state": "project",
+      "description": "Inspect a base revision and the proposed Markdown alongside its checks and changed inputs.",
+      "route": "changes",
+      "guide": "changes",
+      "source": "workers/platform/ui/changes.tsx",
+      "commands": [
+        "change"
+      ]
+    },
+    {
+      "id": "27",
+      "group": "changes",
+      "title": "Propose a write",
+      "state": "project",
+      "description": "Stage exact edits across shared notes. A runner needs a proposal grant and project permission.",
+      "route": "changes",
+      "guide": "changes",
+      "source": "workers/platform/src/changes.ts",
+      "commands": [
+        "change.policy",
+        "change.propose"
+      ]
+    },
+    {
+      "id": "28",
+      "group": "changes",
+      "title": "Gate publication",
+      "state": "project",
+      "description": "Bind independent approvals to one proposal digest. Check bases, rules, goals and standards again before publishing.",
+      "route": "changes",
+      "guide": "changes",
+      "source": "workers/platform/src/changes.ts",
+      "commands": [
+        "change.rules",
+        "change.decide"
+      ]
+    },
+    {
+      "id": "29",
+      "group": "changes",
+      "title": "Undo a publication",
+      "state": "project",
+      "description": "Prepare a reviewed inverse if all published heads still match. An intervening change requires a new comparison.",
+      "route": "changes",
+      "guide": "changes",
+      "source": "workers/platform/src/changes.ts",
+      "commands": [
+        "change.decide"
+      ]
+    },
+    {
+      "id": "30",
+      "group": "changes",
+      "title": "Restore content",
+      "state": "project",
+      "description": "Restore an earlier revision as new history. Follow current protection rules for shared content.",
+      "route": "notes",
+      "guide": "notes",
+      "source": "workers/platform/ui/note.tsx",
+      "commands": [
+        "note",
+        "note.save"
+      ]
+    },
+    {
+      "id": "31",
+      "group": "sources",
+      "title": "Move the library",
+      "state": "source",
+      "description": "The native library supports scoped exports. The current project graph exports a metadata projection only.",
+      "guide": "graph",
+      "source": "src/server/services/workspace_export_service.ts"
+    },
+    {
+      "id": "32",
+      "group": "agents",
+      "title": "Run an operator",
+      "state": "connector",
+      "description": "The Node client coordinates work, heartbeats, cancellation and evidence. Supply your own approved executor on a trusted host.",
+      "route": "settings/agents",
+      "guide": "sdk",
+      "source": "workers/platform/sdk/client.mjs",
+      "commands": [
+        "work.claim",
+        "work.step"
+      ]
+    },
+    {
+      "id": "33",
+      "group": "agents",
+      "title": "Delegate subtasks",
+      "state": "project",
+      "description": "Break work into a bounded dependency plan and let separate workers claim ready tasks. An agent plan needs explicit permission.",
+      "route": "work",
+      "guide": "plan",
+      "source": "workers/platform/src/planning.ts",
+      "commands": [
+        "work.plan",
+        "work.claim"
+      ]
+    },
+    {
+      "id": "34",
+      "group": "agents",
+      "title": "Review tool use",
+      "state": "source",
+      "description": "The native approval service stores tool permission requests. Admetos gateway policy is evaluated separately.",
+      "guide": "mcp",
+      "source": "src/server/services/tool_call_approvals_service.ts"
+    },
+    {
+      "id": "35",
+      "group": "agents",
+      "title": "Guide an agent",
+      "state": "source",
+      "description": "The native operator handles steering and personas. Project workers receive a brief and pinned inputs.",
+      "guide": "focus",
+      "source": "agent/src/workspace_operator/steering.py"
+    },
+    {
+      "id": "36",
+      "group": "agents",
+      "title": "Use external tools",
+      "state": "connector",
+      "description": "Supply a trusted execution method and credentials on the host. Restrict its targets, honor cancellation and verify the receiving record.",
+      "route": "settings/agents",
+      "guide": "sdk",
+      "source": "workers/platform/sdk/client.mjs",
+      "commands": [
+        "work.step"
+      ]
+    },
+    {
+      "id": "37",
+      "group": "agents",
+      "title": "Repeat a workflow",
+      "state": "source",
+      "description": "The native workflow engine requires its own trigger and task runtime. Project plans can be submitted explicitly.",
+      "guide": "plan",
+      "source": "src/lib/inngest/functions/execute_workflow.ts"
+    },
+    {
+      "id": "38",
+      "group": "assurance",
+      "title": "Apply a grader",
+      "state": "project",
+      "description": "Evaluate JSON equality, text, schema, numeric tolerance or patterns. Missing model graders produce a hold.",
+      "route": "standards",
+      "guide": "standards",
+      "source": "workers/platform/src/verification.ts",
+      "commands": [
+        "suite",
+        "verify"
+      ]
+    },
+    {
+      "id": "39",
+      "group": "assurance",
+      "title": "Recover a verdict",
+      "state": "project",
+      "description": "Open the recorded case results, find the failed condition and compare the current task and input versions.",
+      "route": "runs",
+      "guide": "recovery",
+      "source": "workers/platform/src/read.ts",
+      "commands": [
+        "run",
+        "task",
+        "receipt"
+      ]
+    },
+    {
+      "id": "40",
+      "group": "access",
+      "title": "Inspect authority",
+      "state": "project",
+      "description": "Inspect the project, actor, role and approved actions. Only administrators can change project grants.",
+      "route": "settings/agents",
+      "guide": "access",
+      "source": "workers/platform/ui/settings.tsx",
+      "commands": [
+        "focus"
+      ]
+    },
+    {
+      "id": "41",
+      "group": "assurance",
+      "title": "Retain delivery proof",
+      "state": "project",
+      "description": "Persist the run, output digest, grade and review. Export a short-lived signed statement and recheck it before use.",
+      "route": "runs",
+      "guide": "proof",
+      "source": "workers/platform/src/proof.ts",
+      "commands": [
+        "run",
+        "proof"
+      ]
+    },
+    {
+      "id": "42",
+      "group": "work",
+      "title": "Observe a change",
+      "state": "project",
+      "description": "Read workspace activity by cursor or follow a connected browser. Recover missed changes without reloading the full history.",
+      "route": "activity",
+      "guide": "notifications",
+      "source": "workers/platform/src/workspace.ts",
+      "commands": [
+        "events",
+        "events.seen"
+      ]
+    },
+    {
+      "id": "43",
+      "group": "agents",
+      "title": "Connect agent clients",
+      "state": "project",
+      "description": "Configure a scoped project connector, download the kit and check the available tools. Personal Spaces uses its own consent.",
+      "route": "settings/agents",
+      "guide": "setup",
+      "source": "workers/platform/src/mcp.ts",
+      "commands": [
+        "focus"
+      ]
+    },
+    {
+      "id": "44",
+      "group": "agents",
+      "title": "Notify connected work",
+      "state": "source",
+      "description": "The native webhook service has its own delivery and retry store. The project API provides a cursor for authorized consumers.",
+      "guide": "notifications",
+      "source": "src/server/services/content_webhook_service.ts"
+    },
+    {
+      "id": "45",
+      "group": "access",
+      "title": "Manage access",
+      "state": "project",
+      "description": "Sign in through Admetos. Owners and administrators can issue, expire and revoke scoped agent grants.",
+      "route": "settings/account",
+      "guide": "access",
+      "source": "workers/platform/src/index.ts",
+      "commands": [
+        "workspace"
+      ]
+    },
+    {
+      "id": "46",
+      "group": "access",
+      "title": "Inspect usage",
+      "state": "project",
+      "description": "Compare active capacity, completed work and reported usage. Reconcile it with the providers that billed the work.",
+      "route": "analytics",
+      "guide": "capacity",
+      "source": "workers/platform/ui/assurance.tsx",
+      "commands": [
+        "analytics"
+      ]
+    },
+    {
+      "id": "47",
+      "group": "access",
+      "title": "Audit changes",
+      "state": "project",
+      "description": "Follow activity and review decisions. Administrators can also inspect grant and sign-in records in Access history.",
+      "route": "activity",
+      "guide": "monitor",
+      "source": "workers/platform/src/context.ts",
+      "commands": [
+        "events"
+      ]
+    },
+    {
+      "id": "48",
+      "group": "access",
+      "title": "Administer usage limits",
+      "state": "project",
+      "description": "Set concurrency, renewal intervals, daily limits, retention and decision requirements for this workspace.",
+      "route": "settings/workspace",
+      "guide": "capacity",
+      "source": "workers/platform/src/engine.ts",
+      "commands": [
+        "policy.save"
+      ]
+    },
+    {
+      "id": "49",
+      "group": "sources",
+      "title": "Dictate a note",
+      "state": "source",
+      "description": "The native voice recorder calls a configured transcription service. Audio is separate from notification sounds.",
+      "guide": "notes",
+      "source": "src/app/api/voice/transcribe/route.ts"
+    },
+    {
+      "id": "50",
+      "group": "access",
+      "title": "Inspect activity charts",
+      "state": "project",
+      "description": "Explore work and usage trends and choose reduced motion. The original Personal Spaces charts remain in their own reader.",
+      "route": "analytics",
+      "guide": "workspaces",
+      "source": "workers/platform/ui/overview.tsx",
+      "commands": [
+        "analytics"
+      ]
+    },
+    {
+      "id": "51",
+      "group": "assurance",
+      "title": "Reproduce a result",
+      "state": "project",
+      "description": "A separately sponsored, isolated witness recomputes the result without seeing the candidate. Missing or differing evidence blocks acceptance.",
+      "route": "review",
+      "guide": "witness",
+      "source": "workers/platform/src/witness.ts",
+      "commands": [
+        "witness.read",
+        "witness"
+      ]
+    },
+    {
+      "id": "52",
+      "group": "access",
+      "title": "Monitor platform health",
+      "state": "project",
+      "description": "Workspace administrators inspect service windows and acknowledgements from Admetos. Delivery gaps remain visible.",
+      "route": "monitor",
+      "guide": "monitor",
+      "source": "workers/platform/src/telemetry.ts"
+    },
+    {
+      "id": "53",
+      "group": "agents",
+      "title": "Use the shared Admetos gateway",
+      "state": "approval",
+      "description": "Requires operator registration, enabled delegation, installation, user consent, approved tools and a project assignment. Check the Accounts catalog for this sign-in.",
+      "route": "settings/agents",
+      "guide": "mcp",
+      "source": "workers/platform/src/mcp.ts",
+      "commands": [
+        "focus"
+      ]
+    },
+    {
+      "id": "54",
+      "group": "sources",
+      "title": "Project the graph into Neo4j",
+      "state": "connector",
+      "description": "Run the metadata exporter against an approved Neo4j database. Project state stays authoritative. No shared database is provisioned by the exporter.",
+      "route": "graph",
+      "guide": "graph",
+      "source": "workers/platform/scripts/graph.mjs",
+      "commands": [
+        "graph"
+      ]
+    },
+    {
+      "id": "55",
+      "group": "access",
+      "title": "Customize your workspace",
+      "state": "project",
+      "description": "Choose a workspace, appearance, start page, motion, sound palette, notification events and time zone.",
+      "route": "settings/appearance",
+      "guide": "workspaces",
+      "source": "workers/platform/ui/settings.tsx",
+      "commands": [
+        "preferences.save"
+      ]
+    },
+    {
+      "id": "56",
+      "group": "agents",
+      "title": "Follow Admetos references",
+      "state": "project",
+      "description": "Resolve a project, task, shared note, proposal or run to its revision and related records under the current permission.",
+      "route": "graph",
+      "guide": "records",
+      "source": "workers/platform/src/objects.ts",
+      "commands": [
+        "object"
+      ]
+    },
+    {
+      "id": "57",
+      "group": "work",
+      "title": "Protect a shared target",
+      "state": "project",
+      "description": "Reserve exact resource names across workers. Enforce external permissions and conditional writes at the target as well.",
+      "route": "work",
+      "guide": "resources",
+      "source": "workers/platform/src/model.ts",
+      "commands": [
+        "work.plan",
+        "work.claim"
+      ]
+    }
+  ]
+}

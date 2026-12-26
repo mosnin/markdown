@@ -182,6 +182,8 @@ function Finder() {
     'runs',
     'activity',
     'analytics',
+    'changes',
+    'map',
     'settings',
   ]
   if (ws.actor.personal) routes.push('spaces')
@@ -326,6 +328,7 @@ function Shortcuts() {
           Poggle docs
           <ArrowUpRight size={13} />
         </a>
+        <Button onClick={() => go('map')}>Product map</Button>
         <Button onClick={() => go('settings', 'agents')} icon={Terminal}>
           Agent setup
         </Button>

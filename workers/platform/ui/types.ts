@@ -50,6 +50,7 @@ export interface Feed {
   request: string
 }
 export type View =
+  | 'map'
   | 'spaces'
   | 'overview'
   | 'projects'
@@ -111,6 +112,7 @@ export const admins = (actor: Principal) => ['owner', 'admin'].includes(actor.ro
 export const managed = (project: Project | undefined, actor: Principal) =>
   !!project && (admins(actor) || project.author === actor.actor)
 export const sections: Record<View, string> = {
+  map: 'Product map',
   spaces: 'Personal Spaces',
   overview: 'Overview',
   projects: 'Projects',
