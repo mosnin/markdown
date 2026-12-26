@@ -6,6 +6,7 @@ export {
   Poggle,
   PoggleError,
   checkAttestation,
+  assignmentBrief,
   digestJson,
   endpoint,
   fromEnvironment,

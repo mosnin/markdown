@@ -120,6 +120,14 @@ export async function checkAttestation(
         reproduction.input_digest === p.inputs_digest
       ) === !!p.reproduced &&
       task === p.task &&
+      (p.agent === undefined || author === p.agent) &&
+      (p.assignment === undefined || session === p.assignment) &&
+      (p.latest_suite_revision === undefined || latest_suite_revision === p.latest_suite_revision) &&
+      (!body.requirement ||
+        (body.requirement.id === task &&
+          body.requirement.agent === author &&
+          body.requirement.assignment === session &&
+          (await digestJson(body.requirement)) === p.requirement_digest)) &&
       body.run_id === p.run &&
       record_digest === p.record_digest &&
       (await digestJson(body)) === p.record_digest &&

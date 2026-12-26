@@ -3,7 +3,7 @@
 import { strict as assert } from 'node:assert'
 import { createRequire } from 'node:module'
 import { performance } from 'node:perf_hooks'
-import { Poggle, runWave, digestJson } from '../sdk/client.mjs'
+import { Poggle, runWave, digestJson, assignmentBrief } from '../sdk/client.mjs'
 import { http, org, runtime } from '../test/runtime.mjs'
 
 const [total = 256, runners = 16, width = 4] = process.argv.slice(2).map(Number)
@@ -86,7 +86,9 @@ try {
     const fetch = async (url, options) => {
       const { body, signal } = options
       const item = JSON.parse(body)
-      const op = item.op || 'evidence'
+      const op =
+        item.op ||
+        ({ note: 'note.batch', 'work.step': 'report.batch' }[item.commands?.[0]?.op] ?? 'evidence')
       const start = performance.now()
       inflight++
       peak = Math.max(peak, inflight)
@@ -94,14 +96,15 @@ try {
         const result = await server.dispatchFetch(url, { ...options, signal, redirect: 'manual' })
         const reply = await result.text()
         count(op, performance.now() - start, body, reply)
-        if (
-          result.ok &&
-          item.input?.action === 'submit' &&
-          truth.get(item.input.task)?.i % 73 === 0 &&
-          !drop.has(item.input.task)
-        ) {
-          drop.add(item.input.task)
-          dropped++
+        const missing = (item.commands ?? [item]).filter(
+          (x) =>
+            x.input?.action === 'submit' &&
+            truth.get(x.input.task)?.i % 73 === 0 &&
+            !drop.has(x.input.task),
+        )
+        if (result.ok && missing.length) {
+          for (const x of missing) drop.add(x.input.task)
+          dropped += missing.length
           throw Error('Dropped test reply after commit')
         }
         return new Response(reply, { status: result.status, headers: result.headers })
@@ -236,7 +239,7 @@ try {
       { op: 'brief', input: { id: lease.task } },
       { op: 'task', input: { id: lease.task } },
     ])
-    for (const [name, record] of Object.entries({ lease, brief, task })) {
+    for (const [name, record] of Object.entries({ model: assignmentBrief(lease), lease, brief, task })) {
       const str = JSON.stringify(record)
       const stat = (context[name] ??= { sizes: [], counts: [] })
       stat.sizes.push(Buffer.byteLength(str))

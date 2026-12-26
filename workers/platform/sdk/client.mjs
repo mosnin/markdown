@@ -38,6 +38,7 @@ const reads = new Set([
   'receipt',
   'proof',
   'proof.key',
+  'attestation',
   'witness.read',
 ])
 const writes = new Set([
@@ -96,12 +97,24 @@ const unique = () => crypto.randomUUID()
 const checkScope = (v) => typeof v === 'string' && id.test(v)
 const reportError = (e, key) =>
   e instanceof PoggleError ? e : new PoggleError('transport_uncertain', 0, { key })
+function encode(value) {
+  return JSON.stringify(value, (_, v) => {
+    if (typeof v === 'number' && !Number.isFinite(v)) throw new PoggleError('invalid_number')
+    return v
+  })
+}
+function readResult(row) {
+  if (row?.status !== 200 || row.error)
+    throw new PoggleError(row?.error?.code || 'read_unavailable', row?.status)
+  return row.data
+}
 export class Poggle {
   #credential
   #send
   #attempts
   #timeout
   #actor
+  #pin
   #onWrite
   #offset = 0
   constructor({
@@ -109,6 +122,7 @@ export class Poggle {
     org,
     project,
     actor,
+    pin,
     fetch: send = globalThis.fetch,
     attempts = 3,
     timeoutMs = 12000,
@@ -135,6 +149,7 @@ export class Poggle {
     this.#attempts = attempts
     this.#actor = actor
     this.#onWrite = onWrite
+    this.#pin = pin
     Object.defineProperties(this, {
       org: { value: org, enumerable: true },
       project: { value: project, enumerable: true },
@@ -156,21 +171,25 @@ export class Poggle {
   }
   async #request(path, payload, { key, signal } = {}) {
     signal?.throwIfAborted()
-    const body = JSON.stringify(payload, (_, v) => {
-      if (typeof v === 'number' && !Number.isFinite(v)) throw new PoggleError('invalid_number')
-      return v
-    })
-    if (key && this.#onWrite)
-      await this.#onWrite(
-        Object.freeze({
-          key,
-          op: payload.op,
-          project: this.project,
-          org: this.org,
-          actor: this.#actor,
-          hash: await digestJson(JSON.parse(body)),
-        }),
-      )
+    const body = encode(payload)
+    if (this.#onWrite && (key || payload.commands?.some((x) => x.key))) {
+      // Journal each command once before its first transport attempt, with
+      // exactly the same fingerprint as a standalone retry of that command.
+      const frozen = JSON.parse(body)
+      for (const command of frozen.commands ?? [frozen]) {
+        if (!command.key) continue
+        await this.#onWrite(
+          Object.freeze({
+            key: command.key,
+            op: command.op,
+            project: this.project,
+            org: this.org,
+            actor: this.#actor,
+            hash: await digestJson(command),
+          }),
+        )
+      }
+    }
     for (let attempt = 1; attempt <= this.#attempts; attempt++) {
       signal?.throwIfAborted()
       const token = await this.#credential()
@@ -357,7 +376,7 @@ export class Poggle {
       history: 'consistent',
     }
   }
-  async readMany(commands, { signal } = {}) {
+  async #readBatch(commands, { signal } = {}) {
     guard(Array.isArray(commands) && commands.length >= 1 && commands.length <= 16, 'invalid_batch')
     const batch = commands.map(({ op, input }) => {
       guard(reads.has(op), 'unknown_view')
@@ -365,10 +384,14 @@ export class Poggle {
     })
     const result = await this.#request('/batch', { commands: batch }, { signal })
     guard(result.results?.length === commands.length, 'invalid_batch')
-    return result.results.map((r) => {
-      if (r.status !== 200 || r.error) throw new PoggleError(r.error?.code || 'read_unavailable', r.status)
-      return r.data
-    })
+    return result.results
+  }
+  async readMany(commands, options = {}) {
+    return (await this.#readBatch(commands, options)).map(readResult)
+  }
+  async settleReads(commands, options = {}) {
+    const results = await this.#readBatch(commands, options)
+    return Promise.allSettled(results.map(async (r) => readResult(r)))
   }
   async write(op, input, { key, signal } = {}) {
     guard(writes.has(op), 'unknown_write')
@@ -384,6 +407,83 @@ export class Poggle {
   }
   report(input, options) {
     return this.write('work.step', input, options)
+  }
+  // A transport envelope only. Every item has its own transaction, replay
+  // key, status and receipt. Never combine approval takes or tool dispatches.
+  async reportMany(reports, { signal } = {}) {
+    guard(Array.isArray(reports) && reports.length >= 1 && reports.length <= 16, 'invalid_batch')
+    guard(new Set(reports.map((r) => r?.key)).size === reports.length, 'duplicate_key')
+    const groups = []
+    const results = []
+    let current = [],
+      bytes = 20
+    for (const [i, r] of reports.entries()) {
+      try {
+        guard(['handoff', 'block', 'submit'].includes(r?.input?.action), 'invalid_report')
+        const encoded = encode(this.#envelope('work.step', r?.input, r?.key))
+        const command = JSON.parse(encoded)
+        const n = Buffer.byteLength(encoded) + 1
+        guard(n <= 512 * 1024, 'output_too_large')
+        if (current.length && bytes + n > 500 * 1024) {
+          groups.push(current)
+          current = []
+          bytes = 20
+        }
+        current.push({ i, command })
+        bytes += n
+      } catch (e) {
+        results[i] = {
+          status: 'rejected',
+          reason: e instanceof PoggleError ? e : new PoggleError('invalid_report'),
+        }
+      }
+    }
+    if (current.length) groups.push(current)
+    if (groups.length && !this.#actor) await this.focus({ limit: 1 }, { signal })
+    await Promise.all(
+      groups.map(async (group) => {
+        try {
+          if (group.length === 1) {
+            const [{ i, command }] = group
+            const value = await this.report(command.input, { key: command.key, signal })
+            results[i] = { status: 'fulfilled', value }
+            return
+          }
+          const reply = await this.#request('/batch', { commands: group.map((r) => r.command) }, { signal })
+          guard(reply?.results?.length === group.length, 'invalid_batch')
+          for (const [j, { i, command }] of group.entries()) {
+            const row = reply.results[j]
+            if (
+              row?.status === 200 &&
+              row.data?.session === command.input.session &&
+              row.data?.task === command.input.task &&
+              !row.error
+            )
+              results[i] = { status: 'fulfilled', value: row.data }
+            else
+              results[i] = {
+                status: 'rejected',
+                reason: new PoggleError(row?.error?.code ?? 'transport_uncertain', row?.status, {
+                  key: command.key,
+                }),
+              }
+          }
+        } catch (e) {
+          for (const { i, command } of group) {
+            const err = reportError(e, command.key)
+            results[i] = {
+              status: 'rejected',
+              reason: new PoggleError(err.code, err.status, {
+                key: command.key,
+                request: err.request,
+                afterSeconds: err.afterSeconds,
+              }),
+            }
+          }
+        }
+      }),
+    )
+    return results
   }
   propose(input, options) {
     return this.write('change.propose', input, options)
@@ -486,16 +586,48 @@ export class Poggle {
   }
   async evidence(run, { pin, signal, expect = {} } = {}) {
     guard(checkScope(run), 'invalid_run')
-    const [record, proof, keys] = await this.readMany(
-      [{ op: 'run', input: { id: run } }, { op: 'proof', input: { id: run } }, { op: 'proof.key' }],
+    const [bundle, keys] = await this.readMany(
+      [{ op: 'attestation', input: { id: run } }, { op: 'proof.key' }],
       { signal },
     )
+    return this.#verifyBundle(run, bundle, keys, pin, expect)
+  }
+  // Each group shares one authorized transport and public key lookup. A bad
+  // record, expectation or signature affects only that item in the result.
+  async evidenceMany(checks, { pin, signal } = {}) {
+    guard(
+      Array.isArray(checks) &&
+        checks.length >= 1 &&
+        checks.length <= 16 &&
+        checks.every((x) => checkScope(x?.run)),
+      'invalid_batch',
+    )
+    const batches = []
+    for (let i = 0; i < checks.length; i += 8) {
+      const group = checks.slice(i, i + 8)
+      const items = group.map(({ run }) => ({ op: 'attestation', input: { id: run } }))
+      batches.push(
+        this.#readBatch([...items, { op: 'proof.key' }], { signal }).then(
+          (rows) =>
+            Promise.allSettled(
+              group.map(async ({ run, expect = {} }, j) =>
+                this.#verifyBundle(run, readResult(rows[j]), readResult(rows.at(-1)), pin, expect),
+              ),
+            ),
+          (reason) => group.map(() => ({ status: 'rejected', reason })),
+        ),
+      )
+    }
+    return (await Promise.all(batches)).flat()
+  }
+  async #verifyBundle(run, { record, proof }, keys, pin, expect) {
     let claims
     try {
+      guard(asObject(record) && (!this.#pin || !pin || this.#pin === pin), 'invalid_attestation')
       claims = await checkAttestation(
         proof.receipt,
         keys.keys,
-        { org: this.org, project: this.project, run, pin },
+        { org: this.org, project: this.project, run, pin: this.#pin || pin },
         record,
       )
     } catch {
@@ -516,6 +648,9 @@ export class Poggle {
           'inputs_digest',
           'requirement_digest',
           'task',
+          'assignment',
+          'agent',
+          'latest_suite_revision',
           'current',
           'accepted',
           'independent',
@@ -553,7 +688,38 @@ export function fromEnvironment(env = process.env) {
     org: env.POGGLE_ORG,
     project: env.POGGLE_PROJECT,
     actor: env.POGGLE_ACTOR,
+    pin: env.POGGLE_KEY_PIN,
   })
+}
+
+// Optional model-facing projection. The host still owns the lease, keys,
+// signature checks, timers, budgets and zero-based input resolution. No
+// truncation of the task's actual brief, acceptance or handoff.
+export function assignmentBrief(job) {
+  guard(
+    asObject(job) &&
+      typeof job.title === 'string' &&
+      typeof job.acceptance === 'string' &&
+      Array.isArray(job.notes) &&
+      Array.isArray(job.prerequisites),
+    'invalid_assignment',
+  )
+  const lines = {
+    title: job.title,
+    ...(job.brief ? { brief: job.brief } : {}),
+    acceptance: job.acceptance,
+    ...(job.source ? { source: job.source } : {}),
+    ...(job.deadline ? { due: new Date(job.deadline).toISOString() } : {}),
+    ...(job.resources?.length ? { exclusive: [...job.resources] } : {}),
+    ...(job.standard ? { standard: [job.standard.slug, job.standard.version] } : {}),
+    ...(job.review ? { review: true } : {}),
+    ...(job.reproduction ? { reproduction: true } : {}),
+    ...(job.notes.length ? { notes: job.notes.length } : {}),
+    ...(job.prerequisites.length ? { prerequisites: job.prerequisites.length } : {}),
+    ...(job.limits ? { limits: { tokens: job.limits.tokens, cents: job.limits.cents } } : {}),
+    ...(job.handoff ? { handoff: { progress: job.handoff.progress, next: job.handoff.next_step } } : {}),
+  }
+  return structuredClone(lines)
 }
 
 // One bounded wave, with explicit concurrency and a caller-owned implementation.
@@ -591,13 +757,117 @@ export async function runWave(
       afterSeconds: response.afterSeconds,
       cursor: focus.cursor,
     }
-  const inputs = new Map()
+  const inputs = new Map(),
+    proofs = new Map()
+  const readInput = waveReader(client, signal),
+    publish = waveReporter(client, signal, response.leases.length)
   const jobs = await Promise.all(
     response.leases.map((lease) =>
-      executeLease(client, lease, perform, { signal, heartbeatMs, maxRunMs, confirm, inputs }),
+      executeLease(client, lease, perform, {
+        signal,
+        heartbeatMs,
+        maxRunMs,
+        confirm,
+        inputs,
+        readInput,
+        proofs,
+        publish,
+      }),
     ),
   )
+  if (confirm && proofs.size) {
+    const selected = jobs.filter((j) => proofs.has(j.session))
+    const checked = await client.evidenceMany(
+      selected.map((job) => proofs.get(job.session)),
+      { signal },
+    )
+    for (const [i, result] of checked.entries()) {
+      const job = selected[i]
+      if (result.status === 'fulfilled') {
+        const { current, accepted, independent } = result.value.claims
+        Object.assign(job, { checked: true, current, accepted, independent })
+      } else
+        Object.assign(job, {
+          state: 'unconfirmed',
+          checked: false,
+          submitted: true,
+          error: reportError(result.reason).code,
+        })
+    }
+  }
   return { key, jobs, cursor: focus.cursor }
+}
+// Coalesce only requests made by this runner in the same event loop turn.
+// No prefetch of unrequested documents and no state across waves.
+function waveReader(client, signal) {
+  let pending = []
+  const flush = async () => {
+    const group = pending.splice(0, 16)
+    if (pending.length) queueMicrotask(flush)
+    if (!group.length) return
+    try {
+      if (group.length === 1) {
+        const [{ args, resolve }] = group
+        resolve(await client.read('note', args, { signal }))
+        return
+      }
+      const results = await client.settleReads(
+        group.map(({ args }) => ({ op: 'note', input: args })),
+        { signal },
+      )
+      for (const [i, result] of results.entries()) {
+        if (result.status === 'fulfilled') group[i].resolve(result.value)
+        else group[i].reject(result.reason)
+      }
+    } catch (error) {
+      for (const item of group) item.reject(error)
+    }
+  }
+  return (args) =>
+    new Promise((resolve, reject) => {
+      pending.push({ args, resolve, reject })
+      if (pending.length === 1) queueMicrotask(flush)
+    })
+}
+function waveReporter(client, signal, remaining) {
+  let pending = [],
+    timer
+  const flush = async () => {
+    clearTimeout(timer)
+    const group = pending
+    pending = []
+    const entries = group.filter((x) => {
+      if (!x.signal.aborted) return true
+      x.reject(x.signal.reason)
+      return false
+    })
+    if (!entries.length) return
+    try {
+      if (entries.length === 1) {
+        const [x] = entries
+        x.resolve(await client.report(x.input, { key: x.key, signal: x.signal }))
+        return
+      }
+      const results = await client.reportMany(
+        entries.map(({ input, key }) => ({ input, key })),
+        { signal },
+      )
+      for (const [i, result] of results.entries()) {
+        if (result.status === 'fulfilled') entries[i].resolve(result.value)
+        else entries[i].reject(result.reason)
+      }
+    } catch (error) {
+      for (const x of entries) x.reject(error)
+    }
+  }
+  return (input, { key, signal }) =>
+    new Promise((resolve, reject) => {
+      pending.push({ input, key, signal, resolve, reject })
+      // Allow local digest completions to arrive together. Never hold a
+      // finished job for the duration of another job's model or tool call.
+      if (--remaining === 0) queueMicrotask(flush)
+      else if (pending.length === 1) timer = setTimeout(flush, 2)
+    })
 }
 async function executeLease(client, job, perform, options) {
   const identity = { task: job.task, session: job.session }
@@ -705,6 +975,22 @@ async function executeLease(client, job, perform, options) {
           },
         }
       : {}),
+    ...(!options.witness
+      ? {
+          brief: () => assignmentBrief(job),
+          noteAt: (index) => {
+            guard(Number.isInteger(index) && index >= 0 && index < job.notes.length, 'unknown_input')
+            return maintain.note(job.notes[index][0])
+          },
+          prerequisiteAt: (index) => {
+            guard(
+              Number.isInteger(index) && index >= 0 && index < job.prerequisites.length,
+              'unknown_input',
+            )
+            return maintain.prerequisite(job.prerequisites[index][0])
+          },
+        }
+      : {}),
     // Read only pinned references. No token, arbitrary fetch or write handle is
     // passed to the executor. Delegate network authority separately if needed.
     note: async (id) => {
@@ -719,19 +1005,17 @@ async function executeLease(client, job, perform, options) {
       const key = JSON.stringify(match)
       let pending = options.inputs?.get(key)
       if (!pending) {
-        pending = client
-          .read('note', { id, version: match[1] }, { signal: options.signal })
-          .then(async (n) => {
-            guard(
-              n.id === id &&
-                n.version === match[1] &&
-                n.project === client.project &&
-                (!match[2] || match[2] === n.digest) &&
-                (await digestJson({ title: n.title, body: n.body, source: n.source ?? null })) === n.digest,
-              'inputs_changed',
-            )
-            return n
-          })
+        pending = options.readInput({ id, version: match[1] }).then(async (n) => {
+          guard(
+            n.id === id &&
+              n.version === match[1] &&
+              n.project === client.project &&
+              (!match[2] || match[2] === n.digest) &&
+              (await digestJson({ title: n.title, body: n.body, source: n.source ?? null })) === n.digest,
+            'inputs_changed',
+          )
+          return n
+        })
         if (options.inputs && options.inputs.size < 64) options.inputs.set(key, pending)
         pending.catch(() => options.inputs?.delete(key))
       }
@@ -819,28 +1103,31 @@ async function executeLease(client, job, perform, options) {
           },
           { key: reportKey, signal },
         )
-      : await client.report(data, { key: reportKey, signal })
+      : await options.publish(data, { key: reportKey, signal })
+    if (!options.witness)
+      guard(
+        r?.session === job.session &&
+          r?.task === job.task &&
+          (result.action !== 'submit' || checkScope(r.run)),
+        'invalid_reply',
+      )
     submitted = true
     disarm()
     if (options.confirm && r.run) {
-      const checked = await client.evidence(r.run, {
-        signal: options.signal,
+      options.proofs.set(job.session, {
+        run: r.run,
         expect: {
           task: job.task,
+          assignment: job.session,
+          agent: client.actor,
+          suite: job.standard?.slug ?? null,
+          suite_revision: job.standard?.version ?? null,
+          suite_digest: job.standard?.digest ?? null,
           current: true,
           grade: r.verdict,
           output_digest: await digestJson(result.artifact),
         },
       })
-      return {
-        ...outcome,
-        ...r,
-        key: reportKey,
-        checked: true,
-        current: checked.claims.current,
-        accepted: checked.claims.accepted,
-        independent: checked.claims.independent,
-      }
     }
     return { ...outcome, ...r, key: reportKey }
   } catch (e) {

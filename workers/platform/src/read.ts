@@ -521,6 +521,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       parse(z.strictObject({}), input)
       return { org: c.actor.org }
     }
+    case 'attestation':
     case 'proof':
     case 'run': {
       const a = parse(z.strictObject({ id }), input)
@@ -545,12 +546,16 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
             reproduction_digest: replication ? digest(canonical(replication)) : null,
           }
         : {}
-      if (op === 'proof') {
-        return {
+      let claims: Row | undefined
+      if (op !== 'run') {
+        claims = {
           org: c.actor.org,
           project: r.project,
           run: r.id,
           task: r.task,
+          assignment: r.session,
+          agent: r.actor,
+          latest_suite_revision: edition,
           source: r.subject,
           revision: r.revision,
           output_digest: record.output_digest,
@@ -571,8 +576,9 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           checked_at: r.created,
           as_of: c.now,
         }
+        if (op === 'proof') return claims
       }
-      return {
+      const full = {
         ...record,
         project: r.project,
         task: r.task,
@@ -587,6 +593,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         current,
         latest_suite_revision: edition,
       }
+      return claims ? { claims, record: full } : full
     }
     case 'graph': {
       const a = parse(

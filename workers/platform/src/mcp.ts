@@ -43,6 +43,7 @@ const views = [
   'receipt',
   'proof',
   'proof.key',
+  'attestation',
 ] as const
 const schema = (properties: Row, required: string[] = []) => ({
   type: 'object',
@@ -339,7 +340,7 @@ const guides: Record<string, string> = {
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:
-    'rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
+    'rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof|attestation {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
 }
 export const manifest = {
   manifestVersion: 1,

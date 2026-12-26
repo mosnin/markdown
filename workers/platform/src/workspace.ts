@@ -132,11 +132,16 @@ export class Workspace extends DurableObject<Env> {
       result.map(async (r, i): Promise<Outcome> => {
         if ('error' in r) return r
         const op = (items[i] as Row)?.op
-        if (op !== 'proof' && op !== 'proof.key') return r
+        if (op !== 'proof' && op !== 'proof.key' && op !== 'attestation') return r
         try {
           return {
             ...r,
-            data: op === 'proof' ? await this.signer.attest(r.data) : { keys: [await this.signer.jwk()] },
+            data:
+              op === 'attestation'
+                ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
+                : op === 'proof'
+                  ? await this.signer.attest(r.data)
+                  : { keys: [await this.signer.jwk()] },
           }
         } catch {
           return failure(
