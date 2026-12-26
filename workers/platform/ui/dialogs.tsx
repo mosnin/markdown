@@ -20,6 +20,7 @@ import {
 import { api, useApp, useDebounce, useRemote, interested } from './use'
 import { admins, managed, sections, type View, type Row, type Modal } from './types'
 import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from './parts'
+import { HistoryPolicy, RecallDialog, EntryDialog, EraseDialog } from './memory-dialogs'
 import { ToolDialog, SteerDialog } from './controls'
 import { OpenRollout, RolloutAction } from './rollout-dialogs'
 import { ProposalDialog, RulesDialog, VoteDialog } from './change-dialogs'
@@ -40,6 +41,14 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'historyPolicy':
+      return <HistoryPolicy project={d.project} />
+    case 'recall':
+      return <RecallDialog current={d} />
+    case 'record':
+      return <EntryDialog r={d.r} />
+    case 'eraseHistory':
+      return <EraseDialog r={d.r} />
     case 'steer':
       return <SteerDialog r={d.r} kind={d.kind} />
     case 'toolDecision':

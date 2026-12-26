@@ -168,7 +168,7 @@ test('Cloudflare · Admetos MCP route, scopes, compact focus, cursor recovery an
   const tools = (await invoke('tools/list', {})).tools
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['view', 'claim', 'report', 'verify', 'guide'],
+    ['view', 'claim', 'report', 'verify', 'record', 'guide'],
   )
   assert.deepEqual(tools.find((t) => t.name === 'claim')._meta['com.admetos/scopes'], [
     'context:read',

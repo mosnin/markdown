@@ -23,6 +23,12 @@ import {
 } from "@/server/services/session_event_redaction";
 
 describe("redactString", () => {
+  it("hides delegated project tokens and leaves shorter public grant ids intact", () => {
+    const id = "pga_" + "a".repeat(32);
+    const key = "pga_" + "b".repeat(42) + "-";
+    expect(redactString(id + " " + key)).toBe(id + " pga_<redacted>");
+  });
+
   it("redacts bearer tokens", () => {
     expect(redactString("Authorization: Bearer abc123.def-456")).toBe(
       "Authorization: Bearer <redacted>"

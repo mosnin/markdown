@@ -72,6 +72,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const History = lazy(() => import('./memory'))
 const Tools = lazy(() => import('./tools'))
 const Rollouts = lazy(() => import('./rollouts'))
 const ProductMap = lazy(() => import('./catalog'))
@@ -85,6 +86,7 @@ const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
+  if (view === 'transcript') return <History />
   if (view === 'tools' || view === 'tool') return <Tools />
   if (view === 'rollout' || view === 'rollouts') return <Rollouts />
   if (view === 'map') return <ProductMap />
@@ -247,7 +249,9 @@ function Shell({ initial }: { initial: Workspace }) {
   )
   const go = useCallback<Go>((view, id, params = {}, replace = false) => {
     if (!allowNavigation()) return
-    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout', 'tool'].includes(view)
+    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout', 'tool', 'transcript'].includes(
+      view,
+    )
     const filter =
       !['settings', 'monitor', 'map'].includes(view) && params.project === undefined
         ? projectRef.current
@@ -821,6 +825,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
               'settings',
               'monitor',
               'tool',
+              'transcript',
               'rollout',
               'map',
               'project',
@@ -843,6 +848,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
           'settings',
           'monitor',
           'tool',
+          'transcript',
           'rollout',
           'map',
           'project',

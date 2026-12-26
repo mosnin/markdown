@@ -157,6 +157,9 @@ export const eventName: Record<string, string> = {
   'tool.no_effect': 'No tool effect',
   'tool.expired': 'Tool approval expired',
   'tool.cancelled': 'Tool request cancelled',
+  'history.appended': 'Session entry shared',
+  'history.erased': 'Session history erased',
+  'history.policy': 'History settings updated',
   'session.advise': 'Session guidance sent',
   'session.confirm': 'Acknowledgement requested',
   'session.acknowledged': 'Guidance acknowledged',
@@ -178,6 +181,8 @@ export const eventName: Record<string, string> = {
 }
 export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
 export function destination(e: Feed, go: Go) {
+  if (e.kind.startsWith('history.') && e.detail.session)
+    return go('transcript', e.detail.session, { project: e.project || undefined })
   if (e.kind.startsWith('tool.') && e.detail.call)
     return go('tool', e.detail.call, { project: e.project || undefined })
   if (e.ref.startsWith('rol_')) return go('rollout', e.ref, { project: e.project || undefined })

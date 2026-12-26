@@ -1,3 +1,4 @@
+import { record as recordMemory, erase, setMemoryRules, expireMemory } from './memory'
 import { handleTool, decideTool, expireTools } from './tool-calls'
 import { steer } from './control'
 import { ObservationKey } from './observation-key'
@@ -87,6 +88,9 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'session.record': recordMemory,
+  'session.erase': erase,
+  'memory.rules': setMemoryRules,
   'tool.call': handleTool,
   'tool.decide': decideTool,
   'session.steer': steer,
@@ -203,7 +207,7 @@ export class Engine {
     else if (op === 'change.propose' && !c.human) c.permit('propose')
     else if (op === 'work.plan') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
-    else if (op === 'work.step' || op === 'work.claim') c.permit('work')
+    else if (op === 'session.record' || op === 'work.step' || op === 'work.claim') c.permit('work')
     else {
       c.requireHuman()
       c.permit('work')
@@ -285,7 +289,7 @@ export class Engine {
   }
   nextExpiry() {
     return this.db.query(
-      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL UNION ALL SELECT min(expires) t FROM tool_calls WHERE state IN ('pending','approved') UNION ALL SELECT 1 WHERE EXISTS(SELECT 1 FROM tool_alerts))",
+      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL UNION ALL SELECT min(expires) t FROM tool_calls WHERE state IN ('pending','approved') UNION ALL SELECT min(expires) t FROM log_segments UNION ALL SELECT 1 WHERE EXISTS(SELECT 1 FROM tool_alerts))",
     )[0]!.due as number | null
   }
   maintain(now = Date.now()) {
@@ -305,6 +309,7 @@ export class Engine {
       c.expire(100)
       sweepRollouts(c)
       expireTools(c)
+      expireMemory(c)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.

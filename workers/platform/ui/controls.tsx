@@ -27,7 +27,7 @@ export function SessionControl({ session }: { session: string }) {
       {(r) => {
         const visible = expanded ?? Boolean(r.pending || r.paused)
         const guide = (kind: string) => open('steer', { r, kind })
-        if (!r.manage && !r.version && !r.tool) return null
+        if (!r.manage && !r.version && !r.tool && !r.mine) return null
         return (
           <div className="session-guidance">
             <div className="flex between wrap">
@@ -39,6 +39,13 @@ export function SessionControl({ session }: { session: string }) {
                 ) : (
                   <b>Session controls</b>
                 )}
+                <Button
+                  small
+                  variant="ghost"
+                  onClick={() => go('transcript', r.session, { project: r.project })}
+                >
+                  Session history
+                </Button>
                 {r.paused && r.active && <Status state="paused" label="Paused by lead" />}
                 {!!r.pending && <Status state="review" label={r.pending + ' to acknowledge'} />}
                 {r.tool && (

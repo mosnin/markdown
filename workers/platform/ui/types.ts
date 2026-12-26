@@ -51,6 +51,7 @@ export interface Feed {
   request: string
 }
 export type View =
+  | 'transcript'
   | 'tools'
   | 'tool'
   | 'rollouts'
@@ -81,6 +82,10 @@ export type View =
   | 'suite'
 export type Route = { view: View; id?: string; params: Record<string, string> }
 export type Modal =
+  | 'historyPolicy'
+  | 'recall'
+  | 'record'
+  | 'eraseHistory'
   | 'libraryCheckpoint'
   | 'search'
   | 'new'
@@ -122,6 +127,7 @@ export const managed = (project: Project | undefined, actor: Principal) =>
   !!project && (admins(actor) || project.author === actor.actor)
 export const sections: Record<View, string> = {
   tools: 'Tool calls',
+  transcript: 'Session history',
   tool: 'Tool calls',
   rollouts: 'Rollouts',
   rollout: 'Rollouts',
@@ -155,6 +161,7 @@ export const listOf: Partial<Record<View, View>> = {
   project: 'projects',
   note: 'notes',
   change: 'changes',
+  transcript: 'sessions',
   tool: 'tools',
   rollout: 'rollouts',
   run: 'runs',

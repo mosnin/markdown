@@ -168,7 +168,20 @@ export function SessionTable({ items, handoffs = false }: { items: Row[]; handof
                 </span>
               </td>
               <td className="desktop" title={(handoffs ? s.next_step : s.last_note) || ''}>
-                {(handoffs ? s.next_step : s.last_note) || '—'}
+                {s.has_history && !handoffs ? (
+                  <button
+                    className="inline-link"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      go('transcript', s.id, { project: s.project })
+                    }}
+                  >
+                    Session history
+                  </button>
+                ) : (
+                  (handoffs ? s.next_step : s.last_note) || '—'
+                )}
               </td>
               <td>
                 <Status state={s.state} />

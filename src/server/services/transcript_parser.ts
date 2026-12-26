@@ -1,4 +1,4 @@
-import { redactString, redactFilePaths } from "@/server/services/session_event_redaction";
+import { redactString, redactFilePaths } from "./session_event_redaction";
 
 /**
  * Transcript parsing and segmentation.

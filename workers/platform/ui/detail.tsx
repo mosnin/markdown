@@ -187,6 +187,16 @@ function ProjectDetails({ project: p }: { project: Project & Row }) {
               New project note
             </Button>
           )}
+          {tab === 'sessions' && (
+            <Button small variant="ghost" onClick={() => open('recall', { project })}>
+              Find by file
+            </Button>
+          )}
+          {tab === 'sessions' && manager && (
+            <Button small variant="ghost" onClick={() => open('historyPolicy', { project })}>
+              History settings
+            </Button>
+          )}
           {available && tab === 'sessions' && admins(ws.actor) && (
             <Button variant="ghost" small icon={Plus} onClick={() => open('access', { project })}>
               Connect agent
@@ -440,7 +450,7 @@ function TaskView({ t }: { t: Row }) {
           )}
         </div>
       )}
-      {s && <SessionControl key={s.id} session={s.id} />}
+      {s && !s.witness && <SessionControl key={s.id} session={s.id} />}
       <div className="split-detail">
         <div className="sections">
           {t.brief && (
@@ -765,6 +775,15 @@ function TaskHistory({ t, selected }: { t: Row; selected?: Row }) {
                         ['Last active', <When at={x.updated} full />],
                       ]}
                     />
+                    {!x.witness && (
+                      <Button
+                        small
+                        icon={ArrowUpRight}
+                        onClick={() => go('transcript', x.id, { project: t.project })}
+                      >
+                        Session history
+                      </Button>
+                    )}
                     {t.checkpoints
                       .filter((cp: Row) => cp.session === x.id)
                       .map((cp: Row) => (

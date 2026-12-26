@@ -3778,3 +3778,74 @@ dialog::backdrop {
   white-space: normal;
   text-align: left;
 }
+
+.history-document .log-link {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.log-link svg {
+  flex-shrink: 0;
+}
+.log-entry {
+  display: grid;
+  grid-template-columns: 4.25em minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+.log-position {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.log-entry[data-focus] .log-position .inline-link {
+  box-shadow: inset 2px 0 var(--accent);
+  color: var(--accent);
+  padding-left: 8px;
+}
+.log-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.log-body b {
+  color: var(--text);
+  font-weight: 550;
+}
+.log-body .prose {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+}
+.log-file {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  margin-top: 9px;
+  font: 12px/1.5 var(--mono);
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.log-file:hover {
+  text-decoration: underline;
+}
+.log-footer {
+  padding: 16px 0;
+}
+.log-expiry {
+  color: var(--faint);
+}
+@media (max-width: 640px) {
+  .log-entry {
+    grid-template-columns: 3.25em minmax(0, 1fr);
+    gap: 8px;
+  }
+  .log-expiry {
+    grid-column: 2;
+  }
+}

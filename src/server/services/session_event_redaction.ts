@@ -43,6 +43,7 @@ const VALUE_PATTERNS: readonly { re: RegExp; replacement: string }[] = [
   { re: /\bBearer\s+[A-Za-z0-9_\-.=]+/gi, replacement: "Bearer <redacted>" },
   // This product's own credentials come first: a relay key logged by a hook
   // that dumped its own config is the most likely secret in this whole corpus.
+  { re: /\bpga_[A-Za-z0-9_-]{43,}(?![A-Za-z0-9_-])/g, replacement: "pga_<redacted>" },
   { re: /\bpgr_v1_[0-9a-f]{64}\b/g, replacement: "pgr_v1_<redacted>" },
   { re: /\bcsk_v1_[A-Za-z0-9_-]+/g, replacement: "csk_v1_<redacted>" },
   { re: /\bcso_[ar]_[A-Za-z0-9_-]+/g, replacement: "cso_<redacted>" },

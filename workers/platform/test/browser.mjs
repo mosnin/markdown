@@ -133,6 +133,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'memory') {
+    await checkMemory(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'tools') {
     await checkTools(seeded)
     assert.deepEqual(errors, [])
@@ -532,6 +537,7 @@ async function exercise() {
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
   await checkMap()
+  await checkMemory(seeded)
   await checkTools(seeded)
   await checkClients(seeded)
   await checkRollout(seeded)
@@ -788,6 +794,75 @@ async function checkClients({ tasks, project }) {
   stage('web, API and MCP records through HTTPS, missing readbacks, duplicate charge and full agreement')
 }
 
+async function checkMemory({ tasks, project }) {
+  const p = await newPage('owner', 1350, 830),
+    phone = await newPage('reviewer', 390, 850)
+  const path = 'src/checkout/recovery.ts'
+  await go(p, 'task/' + tasks[10].id)
+  await click(p, 'Start task')
+  await click(p, 'Session history')
+  await show(p, 'Session history')
+  await waitLive(p)
+  await show(p, 'Session history is off')
+  await click(p, 'History settings')
+  const dlg = dialog(p)
+  await field(dlg, 'What workers may share').selectOption('decisions')
+  await field(dlg, 'Keep new entries for (days)').fill('7')
+  await formSubmit(p, 'Save settings')
+  await expect(button(p, 'Add entry')).toBeVisible()
+  await go(phone, p.url().split('/app/').at(-1))
+  await waitLive(phone)
+  await expect(button(phone, 'Add entry')).toHaveCount(0)
+  await expect(button(phone, 'History settings')).toHaveCount(0)
+  focused = p
+  const share = async (kind, text, file) => {
+    await click(p, 'Add entry')
+    await field(dlg, 'Entry type').selectOption(kind)
+    await field(dlg, 'Summary').fill(text)
+    if (file) await field(dlg, 'Files or folders').fill(file)
+    await dlg.getByRole('checkbox').check()
+    await formSubmit(p, 'Share entry')
+    await expect(p.getByText(text, { exact: true })).toBeVisible()
+  }
+  await share('summary', 'Compared recovery behavior in the web and mobile clients.')
+  await share('decision', 'Keep the same receipt when checkout resumes.', path)
+  await share(
+    'question',
+    'Does the translated confirmation fit on the smallest supported screen?',
+    'src/messages/en.json',
+  )
+  await share('blocker', 'The retry fixture is waiting for a second review.', 'src/checkout')
+  await expect(phone.getByText('The retry fixture is waiting for a second review.')).toBeVisible()
+  await fit(p, 'session history')
+  await shot(p, 'history')
+  await fit(phone, 'mobile history')
+  await shot(phone, 'mobile-history')
+  focused = phone
+  await click(phone, path)
+  await expect(dialog(phone).getByText('Keep the same receipt when checkout resumes.')).toBeVisible()
+  await expect(dialog(phone).getByText('The retry fixture is waiting for a second review.')).toBeVisible()
+  await expect(button(dialog(phone), 'Open entry')).toHaveCount(2)
+  await shot(phone, 'mobile-recall')
+  await button(dialog(phone), 'Open entry').nth(1).click()
+  await expect(phone.locator('article[data-focus]')).toContainText('Keep the same receipt')
+  await expect(button(phone, 'Erase history')).toHaveCount(0)
+  await go(p, 'sessions?project=' + project)
+  await click(p, 'Find by file')
+  await field(dlg, 'Repository path').fill(path)
+  await click(dlg, 'Find entries')
+  await expect(button(dlg, 'Open entry')).toHaveCount(2)
+  await shot(p, 'file-recall')
+  await click(dlg, 'Open entry')
+  await click(p, 'Erase history')
+  await dlg.getByRole('checkbox').check()
+  await formSubmit(p, 'Erase history')
+  await show(p, 'History erased')
+  await show(phone, 'History erased')
+  await expect(phone.getByText('Keep the same receipt when checkout resumes.')).toHaveCount(0)
+  await p.context().close()
+  await phone.context().close()
+  stage('selected history, live file recall, member controls and erasure')
+}
 async function checkTools({ tasks, project }) {
   const p = await newPage('owner'),
     admin = await newPage('verifier')

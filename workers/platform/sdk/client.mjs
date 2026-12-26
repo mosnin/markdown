@@ -11,6 +11,9 @@ const reads = new Set([
   'assumptions',
   'delivery',
   'session.control',
+  'memory.policy',
+  'transcript',
+  'file.notes',
   'tools',
   'tool',
   'reconcile',
@@ -50,8 +53,11 @@ const writes = new Set([
   'change.propose',
   'rollout.sample',
   'tool.call',
+  'session.record',
 ])
 const withProject = new Set([
+  'memory.policy',
+  'file.notes',
   'rollouts',
   'assumptions',
   'focus',
@@ -957,6 +963,18 @@ async function executeLease(client, job, perform, options) {
     },
     ...(!options.witness
       ? {
+          transcript: (window = {}) =>
+            client.read('transcript', { ...window, session: job.session }, { signal }),
+          recall: (path, budget) =>
+            client.read(
+              'file.notes',
+              { path, excludeSession: job.session, ...(budget ? { budget } : {}) },
+              { signal },
+            ),
+          record: (fields, { key } = {}) => {
+            guard(!halting && !signal.aborted, 'closed')
+            return client.write('session.record', { ...fields, session: job.session }, { key, signal })
+          },
           guidance: (after = 0) =>
             client.read('session.control', { session: job.session, after }, { signal }),
           acknowledge: (version) => {

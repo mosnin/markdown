@@ -1,3 +1,4 @@
+import { readMemoryRules, transcript, recall } from './memory'
 import { toolCalls, toolCall } from './tool-calls'
 import { sessionControl } from './control'
 import { delivery, reconcile } from './delivery'
@@ -154,10 +155,12 @@ export function lists(c: Context, type: string, input: unknown) {
         : ''
     return page(
       c.query(
-        `SELECT s.id,s.project,s.task,s.actor,s.agent_name,s.state,s.expires,s.created,s.updated,s.tokens,s.cents,s.attempt,s.last_note,s.next_step,t.title,t.state task_state
+        `SELECT s.id,s.project,s.task,s.actor,s.agent_name,s.state,s.expires,s.created,s.updated,s.tokens,s.cents,s.attempt,s.last_note,s.next_step,t.title,t.state task_state,
+    EXISTS(SELECT 1 FROM log_segments l WHERE l.session=s.id AND l.expires>?) has_history
    FROM sessions s JOIN tasks t ON s.task=t.id WHERE (? IS NULL OR s.project=?) AND (? IS NULL OR s.state=?)
    AND (?=0 OR s.actor=?) AND (? IS NULL OR s.actor=?) AND instr(lower(t.title||' '||s.agent_name||' '||s.id),?)>0 ${filter}
    ORDER BY s.updated DESC,s.rowid DESC LIMIT ? OFFSET ?`,
+        c.now,
         p,
         p,
         a.state ?? null,
@@ -270,6 +273,12 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'memory.policy':
+      return readMemoryRules(c, input)
+    case 'transcript':
+      return transcript(c, input)
+    case 'file.notes':
+      return recall(c, input)
     case 'session.control':
       return sessionControl(c, input)
     case 'tool':
@@ -423,7 +432,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         }
       const checkResult = t.result ? reproduction(c, t.result) : null
       const sessions = c.query(
-        'SELECT id,actor,agent_name,state,expires,updated,tokens,cents FROM sessions WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
+        'SELECT id,actor,agent_name,state,expires,updated,tokens,cents,EXISTS(SELECT 1 FROM reproduction_attempts x WHERE x.session=sessions.id) witness FROM sessions WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
         a.id,
       )
       const proofs = c.query(

@@ -368,6 +368,19 @@ export const tables = [
  kind TEXT NOT NULL, ref TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL, request TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS feed ON events(project,seq DESC)`,
   `CREATE INDEX IF NOT EXISTS event_time ON events(created)`,
+  // Keep the high-water mark even after content expires. A stale sender
+  // cannot silently replace an erased page or reopen a sealed conversation.
+  `CREATE TABLE IF NOT EXISTS session_logs(session TEXT PRIMARY KEY REFERENCES sessions(id),
+    project TEXT NOT NULL, cursor INTEGER NOT NULL, sealed INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS log_segments(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES session_logs(session),
+    project TEXT NOT NULL,seq INTEGER NOT NULL,kind TEXT NOT NULL,content TEXT NOT NULL,importance INTEGER NOT NULL,
+    paths TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,UNIQUE(session,seq))`,
+  `CREATE INDEX IF NOT EXISTS log_time ON log_segments(expires)`,
+  `CREATE INDEX IF NOT EXISTS project_log ON log_segments(project,id DESC)`,
+  `CREATE TABLE IF NOT EXISTS log_files(project TEXT NOT NULL,path TEXT NOT NULL,
+    segment INTEGER NOT NULL REFERENCES log_segments(id) ON DELETE CASCADE,PRIMARY KEY(project,path,segment))`,
+  `CREATE INDEX IF NOT EXISTS log_parent ON log_files(segment)`,
   `CREATE TABLE IF NOT EXISTS requests(actor TEXT NOT NULL, key TEXT NOT NULL, authority TEXT NOT NULL, fingerprint TEXT NOT NULL, response TEXT NOT NULL,
  created INTEGER NOT NULL, PRIMARY KEY(actor,key))`,
   `CREATE INDEX IF NOT EXISTS request_time ON requests(created)`,

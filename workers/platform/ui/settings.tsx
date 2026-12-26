@@ -1010,6 +1010,9 @@ function AgentSetup() {
           <a href="/skills/poggle-tools/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Review tool calls
           </a>
+          <a href="/skills/poggle-memory/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Recall file decisions
+          </a>
           <a href="/skills/poggle-observe/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Observe a rollout
           </a>

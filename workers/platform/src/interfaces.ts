@@ -89,6 +89,7 @@ export function operation(name: string): Operation {
     case 'work.claim':
       return 'dispatch'
     case 'tool.call':
+    case 'session.record':
     case 'session.steer':
     case 'work.step':
       return 'progress'
@@ -110,6 +111,8 @@ export function operation(name: string): Operation {
     case 'change.propose':
     case 'note.save':
       return 'plan'
+    case 'session.erase':
+    case 'memory.rules':
     case 'change.rules':
     case 'preferences.save':
     case 'policy.save':

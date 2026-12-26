@@ -280,6 +280,14 @@ function Collection({ view }: { view: Catalog }) {
   return (
     <>
       <PageTitle title={sections[view]} meta={subtitle[view]}>
+        {view === 'sessions' && ws.projects.length > 0 && (
+          <Button icon={Search} onClick={() => open('recall', { project: project?.id })}>
+            Find by file
+          </Button>
+        )}
+        {view === 'sessions' && project && managed(project, ws.actor) && (
+          <Button onClick={() => open('historyPolicy', { project: project.id })}>History settings</Button>
+        )}
         {view === 'work' && available && (!project || project.status === 'active') && (
           <Button icon={ListPlus} onClick={() => open('batch')}>
             Plan tasks
