@@ -21,6 +21,7 @@ const slot = z.strictObject({ name: title.optional(), skills: z.array(slug).max(
 export const claimSchema = z.strictObject({
   project: id,
   task: id.optional(),
+  workflow: z.strictObject({ id, digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
   slots: z
     .array(slot)
     .min(1)
@@ -78,10 +79,31 @@ export function claim(c: Context, input: unknown) {
   const a = parse(claimSchema, input)
   const p = c.project(a.project, true),
     caps = c.policy
+  let run: Row | undefined
+  if (a.workflow) {
+    check(!a.task, 400, 'invalid_input', 'Choose a task or one workflow run.')
+    run = c.must(
+      `SELECT i.id,i.workflow,i.revision,i.state,v.digest FROM workflow_runs i JOIN workflow_versions v ON i.workflow=v.workflow AND i.revision=v.revision WHERE i.id=? AND i.project=?`,
+      a.workflow.id,
+      p.id,
+    )
+    check(
+      run.digest === a.workflow.digest,
+      409,
+      'workflow_changed',
+      'Read and verify this definition first.',
+    )
+    if (run.state !== 'running') return { leases: [], reason: run.state, afterSeconds: 0 }
+  }
   const { budget, cents, count } = c.capacity(p, a.slots.length)
   if (count <= 0) return { leases: [], reason: 'capacity', afterSeconds: 15 }
   const skills = [...new Set(a.slots.flatMap((s) => s.skills))]
-  const filter = a.task ? 'AND t.id=?' : ''
+  const filter = a.task
+    ? 'AND t.id=?'
+    : run
+      ? 'AND t.id IN (SELECT task FROM workflow_steps WHERE instance=?)'
+      : ''
+  const binds = a.task ? [a.task] : run ? [run.id] : []
   const exclusive = !!c.one('SELECT 1 FROM task_resources WHERE project=? LIMIT 1', a.project)
   const reserved = c.one(
     "SELECT 1 FROM tool_calls WHERE project=? AND state IN ('started','unknown') LIMIT 1",
@@ -97,7 +119,7 @@ export function claim(c: Context, input: unknown) {
   ) => {
     const jobs = c.query(
       `SELECT t.id,t.skill,t.cents,t.tokens${exclusive ? ',r.resources' : ''}
-   FROM tasks t ${a.task ? '' : 'INDEXED BY ready'} ${exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''}
+   FROM tasks t ${a.task || run ? '' : 'INDEXED BY ready'} ${exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''}
    WHERE t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
     AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} AND ${allowed}
     AND t.cents<=? AND t.tokens<=?
@@ -106,7 +128,7 @@ export function claim(c: Context, input: unknown) {
       a.project,
       c.now,
       json(skills),
-      ...(a.task ? [a.task] : []),
+      ...binds,
       remainingCents ?? Number.MAX_SAFE_INTEGER,
       remainingTokens ?? Number.MAX_SAFE_INTEGER,
       ...(omit.length ? [json(omit)] : []),
@@ -154,7 +176,7 @@ export function claim(c: Context, input: unknown) {
       a.project,
       c.now,
       json(skills),
-      ...(a.task ? [a.task] : []),
+      ...binds,
     )
     return { leases: [], reason: constrained ? 'budget' : 'no_match', afterSeconds: constrained ? 60 : 10 }
   }
@@ -193,6 +215,16 @@ export function claim(c: Context, input: unknown) {
       slot: idx,
       session,
       task: t.id,
+      ...(run
+        ? {
+            workflow: {
+              id: run.id,
+              digest: run.digest,
+              step: c.must('SELECT step FROM workflow_steps WHERE instance=? AND task=?', run.id, t.id)
+                .step,
+            },
+          }
+        : {}),
       version: t.version + 1,
       expires,
       title: t.title,

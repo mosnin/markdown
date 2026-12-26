@@ -101,7 +101,7 @@ export function projectEdit(c: Context, body: unknown) {
   c.event('project.changed', a.id, a.id, { status: a.status, version: a.expected + 1 })
   return c.project(a.id)
 }
-const taskDef = z.strictObject({
+export const taskDef = z.strictObject({
   ref: slug.optional(),
   title,
   brief: field.default(''),
@@ -137,7 +137,15 @@ export function plan(c: Context, body: unknown) {
     'planning_off',
     'Agent planning is disabled in this workspace.',
   )
-  const { project, tasks } = parse(planSchema, body)
+  return materialize(c, parse(planSchema, body))
+}
+// Only a versioned workflow with unmodified pins and a finite activation
+// can materialize its approved definition from the workspace alarm.
+export function materialize(
+  c: Context,
+  { project, tasks }: z.infer<typeof planSchema>,
+  fromWorkflow = false,
+) {
   const owner = c.project(project, true).author
   const refs = new Map<string, string>(),
     result: Row[] = []
@@ -157,9 +165,14 @@ export function plan(c: Context, body: unknown) {
       'verification_required',
       'Automatic acceptance requires a published suite.',
     )
-    check(t.review || c.human, 403, 'human_required', 'Only a person may request automatic acceptance.')
     check(
-      t.review || c.manager || owner === c.actor.actor,
+      t.review || fromWorkflow || c.human,
+      403,
+      'human_required',
+      'Only a person may request automatic acceptance.',
+    )
+    check(
+      t.review || fromWorkflow || c.manager || owner === c.actor.actor,
       403,
       'forbidden',
       'Project owners and workspace administrators control automatic acceptance.',
@@ -242,6 +255,24 @@ export function revise(c: Context, body: unknown) {
   const task = c.task(a.id)
   c.project(task.project, true)
   c.expected(task.version, a.expected)
+  const linked = c.one(
+    'SELECT r.state FROM workflow_steps s JOIN workflow_runs r ON s.instance=r.id WHERE s.task=?',
+    task.id,
+  )
+  if (linked) {
+    check(
+      linked.state === 'running' && a.action === 'reopen' && task.state === 'blocked',
+      409,
+      'workflow_locked',
+      'Retry a blocked step, cancel this workflow run or publish a new revision.',
+    )
+    check(
+      c.manager || c.project(task.project).author === c.actor.actor,
+      403,
+      'owner_required',
+      'A project owner or administrator can authorize another attempt.',
+    )
+  }
   check(
     c.manager || task.author === c.actor.actor || c.project(task.project).author === c.actor.actor,
     403,
@@ -321,7 +352,9 @@ export function revise(c: Context, body: unknown) {
       changes.attempts ?? task.max_attempts,
       task.id,
     )
-  const affected = c.invalidate({ project: task.project, task: a.id }, 'Prerequisite changed')
+  // A blocked step has no accepted result for dependents to consume.
+  // This explicit retry changes no input. Keep the rest of the run intact.
+  const affected = linked ? 0 : c.invalidate({ project: task.project, task: a.id }, 'Prerequisite changed')
   c.query(
     "UPDATE sessions SET state='superseded',updated=? WHERE task=? AND state='active'",
     c.now,

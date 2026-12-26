@@ -32,6 +32,7 @@ import {
   Settings2,
   ShieldCheck,
   Users,
+  Workflow,
   Waypoints,
   X,
   Activity,
@@ -77,6 +78,7 @@ const Library = lazy(() => import('./library'))
 const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))
 const Tools = lazy(() => import('./tools'))
+const Workflows = lazy(() => import('./workflows'))
 const Rollouts = lazy(() => import('./rollouts'))
 const ProductMap = lazy(() => import('./catalog'))
 const Changes = lazy(() => import('./changes'))
@@ -93,6 +95,7 @@ const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
   if (view === 'transcript') return <History />
   if (view === 'tools' || view === 'tool') return <Tools />
+  if (['workflows', 'workflow', 'builder', 'instance'].includes(view)) return <Workflows />
   if (view === 'rollout' || view === 'rollouts') return <Rollouts />
   if (view === 'map') return <ProductMap />
   if (view === 'change' || view === 'changes') return <Changes />
@@ -255,9 +258,19 @@ function Shell({ initial }: { initial: Workspace }) {
   )
   const go = useCallback<Go>((view, id, params = {}, replace = false) => {
     if (!allowNavigation()) return
-    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout', 'tool', 'transcript'].includes(
-      view,
-    )
+    const detail = [
+      'task',
+      'note',
+      'run',
+      'suite',
+      'change',
+      'rollout',
+      'tool',
+      'transcript',
+      'workflow',
+      'instance',
+      'builder',
+    ].includes(view)
     const filter =
       !['settings', 'monitor', 'map'].includes(view) && params.project === undefined
         ? projectRef.current
@@ -397,7 +410,11 @@ function Shell({ initial }: { initial: Workspace }) {
     return () => window.removeEventListener('popstate', fn)
   }, [])
   useEffect(() => {
-    document.title = sections[route.view] + ' · ' + ws.actor.workspace + ' · Poggle'
+    document.title =
+      (route.view === 'builder' && !route.id ? 'New workflow' : sections[route.view]) +
+      ' · ' +
+      ws.actor.workspace +
+      ' · Poggle'
   }, [route.view, ws.actor.workspace])
   useEffect(() => {
     refresh()
@@ -573,6 +590,7 @@ const topItems: NavItem[] = [
 const groupItems: NavItem[] = [
   ['projects', FolderKanban],
   ['work', ListChecks],
+  ['workflows', Workflow],
   ['notes', FileText],
   ['library', LibraryBig],
   ['graph', Waypoints],
@@ -606,6 +624,11 @@ function Sidebar({ toggle, compact, drawer }: { toggle: () => void; compact: boo
   useEffect(() => {
     if (drawer) nav.current?.querySelector('button')?.focus()
   }, [drawer])
+  useEffect(() => {
+    nav.current
+      ?.querySelector<HTMLElement>('.nav-menu [aria-current="page"]')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [selected, wide, proof, work])
   const item = ([view, Icon]: NavItem) => {
     if (view === 'monitor' && !role) return null
     const n =
@@ -835,6 +858,9 @@ function Topbar({ toggle }: { toggle: () => void }) {
               'monitor',
               'tool',
               'transcript',
+              'builder',
+              'workflow',
+              'instance',
               'rollout',
               'map',
               'project',
@@ -852,12 +878,17 @@ function Topbar({ toggle }: { toggle: () => void }) {
         >
           /
         </i>
-        <span className="route-crumb">{sections[route.view]}</span>
+        <span className="route-crumb">
+          {route.view === 'builder' && !route.id ? 'New workflow' : sections[route.view]}
+        </span>
         {![
           'settings',
           'monitor',
           'tool',
           'transcript',
+          'builder',
+          'workflow',
+          'instance',
           'rollout',
           'map',
           'project',

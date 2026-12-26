@@ -138,6 +138,13 @@ export class Context {
         project,
         kind,
       )
+    if (kind === 'work.accepted' || kind === 'review.accept') {
+      const done = this.one(
+        "SELECT r.id,r.workflow,r.revision,r.number,r.total FROM workflow_steps n JOIN workflow_runs r ON r.id=n.instance WHERE n.task=? AND r.state='complete'",
+        ref,
+      )
+      if (done) this.event('workflow.complete', done.id, project, done)
+    }
     return row.seq
   }
   inputs(t: Row) {
@@ -173,24 +180,50 @@ export class Context {
   // Descendants are named by immutable dependency edges. An invalidation, assignment
   // cancellation, and receipt are committed in the same transaction as the source.
   invalidate(
-    source: { project: string; task?: string; note?: string; notes?: string[]; suite?: string },
+    source: {
+      project: string
+      task?: string
+      note?: string
+      notes?: string[]
+      suite?: string
+      workflowRun?: string
+    },
     reason: string,
   ) {
     // Keep the entire fan-out in SQLite. Materializing tens of thousands of
     // ids as two JSON bindings can exceed the per-value size for a DO.
-    const { project, task, note, notes, suite } = source
-    const from = task
-      ? 'SELECT task FROM edges WHERE requires=?'
-      : note
-        ? 'SELECT task FROM inputs WHERE note=?'
-        : notes
-          ? 'SELECT task FROM inputs WHERE note IN (SELECT value FROM json_each(?))'
-          : suite
-            ? 'SELECT id FROM tasks WHERE project=? AND suite=?'
-            : null
-    const values = task ? [task] : note ? [note] : notes ? [json(notes)] : suite ? [project, suite] : []
+    const { project, task, note, notes, suite, workflowRun } = source
+    const from = workflowRun
+      ? 'SELECT task FROM workflow_steps WHERE instance=?'
+      : task
+        ? 'SELECT task FROM edges WHERE requires=?'
+        : note
+          ? 'SELECT task FROM inputs WHERE note=?'
+          : notes
+            ? 'SELECT task FROM inputs WHERE note IN (SELECT value FROM json_each(?))'
+            : suite
+              ? 'SELECT id FROM tasks WHERE project=? AND suite=?'
+              : null
+    const values = workflowRun
+      ? [workflowRun]
+      : task
+        ? [task]
+        : note
+          ? [note]
+          : notes
+            ? [json(notes)]
+            : suite
+              ? [project, suite]
+              : []
+    // An issued workflow is a single approved set of pinned inputs. Stop
+    // the entire affected instance, including parallel branches. Never
+    // enqueue its old tasks again against an unapproved revision.
+    const hasFlows = !!this.one('SELECT 1 FROM workflow_steps LIMIT 1')
+    const siblings = hasFlows
+      ? ' UNION SELECT s.task FROM impact a JOIN workflow_steps n ON n.task=a.id JOIN workflow_steps s ON s.instance=n.instance'
+      : ''
     const scope = from
-      ? `WITH RECURSIVE impact(id) AS (${from} UNION SELECT e.task FROM edges e JOIN impact a ON a.id=e.requires) `
+      ? `WITH RECURSIVE impact(id) AS (${from} UNION SELECT e.task FROM edges e JOIN impact a ON a.id=e.requires${siblings}) `
       : ''
     const filter = from ? 'id IN (SELECT id FROM impact) AND ' : ''
     // Keep equality scoping, but leave SQLite free to drive a small dependency
@@ -198,7 +231,7 @@ export class Context {
     const target = `${filter} ${from ? '+' : ''}project=? AND state<>'cancelled'`
     if (task && !this.one('SELECT 1 FROM edges WHERE requires=? LIMIT 1', task)) return 0
     const stats = this.must(
-      `${scope}SELECT count(*) n,min(id) first FROM tasks WHERE ${target}`,
+      `${scope}SELECT count(*) n,min(id) first ${hasFlows ? ',count(ws.instance) stopped,min(ws.instance) instance,count(distinct ws.instance) runs' : ''} FROM tasks ${hasFlows ? 'LEFT JOIN workflow_steps ws ON ws.task=tasks.id' : ''} WHERE ${target}`,
       ...values,
       project,
     )
@@ -213,8 +246,11 @@ export class Context {
         project,
       )
     }
+    const state = hasFlows
+      ? "CASE WHEN id IN (SELECT task FROM workflow_steps) THEN 'cancelled' ELSE 'queued' END"
+      : "'queued'"
     this.query(
-      `${scope}UPDATE tasks SET state='queued',session=NULL,assignee=NULL,result=NULL,attempts=0,
+      `${scope}UPDATE tasks SET state=${state},session=NULL,assignee=NULL,result=NULL,attempts=0,
       version=version+1,updated=?,ready_at=?,reason=? WHERE ${target}`,
       ...values,
       this.now,
@@ -222,7 +258,14 @@ export class Context {
       reason,
       project,
     )
-    this.event('work.reopened', task || stats.first, project, { count: stats.n, reason })
+    if (stats.stopped && !workflowRun)
+      this.event('workflow.invalidated', stats.instance, project, {
+        runs: stats.runs,
+        tasks: stats.stopped,
+        reason,
+      })
+    const reopened = stats.n - (stats.stopped || 0)
+    if (reopened) this.event('work.reopened', task || stats.first, project, { count: reopened, reason })
     return stats.n as number
   }
   lease(t: Row, session: string) {

@@ -291,7 +291,7 @@ function TaskView({ t }: { t: Row }) {
   const { ws, route, go, catalog, open, run, refresh } = useApp()
   const [busy, toggle] = useState(false)
   const p = ws.projects.find((x) => x.id === t.project)
-  const edit = managed(p, ws.actor) || t.author === ws.actor.actor
+  const edit = !t.workflow && (managed(p, ws.actor) || t.author === ws.actor.actor)
   const active = p?.status === 'active'
   const mine = t.state === 'active' && t.assignee === ws.actor.actor
   const s = t.sessions.find((x: Row) => x.id === t.session)
@@ -381,12 +381,26 @@ function TaskView({ t }: { t: Row }) {
             Start task
           </Button>
         )}
-        {active && edit && ['blocked', 'cancelled'].includes(t.state) && (
-          <Button icon={RotateCcw} variant="primary" onClick={() => revise('reopen')}>
-            Reopen
-          </Button>
-        )}
+        {active &&
+          ((edit && ['blocked', 'cancelled'].includes(t.state)) ||
+            (t.workflow && manager && t.state === 'blocked')) && (
+            <Button icon={RotateCcw} variant="primary" onClick={() => revise('reopen')}>
+              Reopen
+            </Button>
+          )}
       </PageTitle>
+      {t.workflow && (
+        <p className="workflow-origin">
+          <GitBranch size={14} />
+          <button
+            className="inline-link"
+            onClick={() => go('instance', t.workflow.instance, { project: t.project })}
+          >
+            {t.workflow.name} · Revision {t.workflow.revision} · Run {t.workflow.number}
+          </button>
+          <code>{t.workflow.step}</code>
+        </p>
+      )}
       {t.tool?.state === 'unknown' && (
         <div className="banner warning">
           Check the outstanding tool result before continuing.{' '}

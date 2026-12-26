@@ -1,3 +1,4 @@
+import { saveWorkflow, updateWorkflow, startWorkflow, stopWorkflow, advanceWorkflows } from './workflows'
 import { transfer, expireTransfers } from './transfer'
 import { organize, place, createSource, relate } from './library'
 import { configureSearch, type Meaning } from './semantic'
@@ -92,6 +93,10 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'workflow.save': saveWorkflow,
+  'workflow.state': updateWorkflow,
+  'workflow.start': startWorkflow,
+  'workflow.cancel': stopWorkflow,
   'library.folder': organize,
   'library.relate': relate,
   'library.transfer': transfer,
@@ -215,7 +220,7 @@ export class Engine {
       c.permit('work')
     } else if (op === 'rollout.sample' && !c.human) c.permit('observe')
     else if (op === 'change.propose' && !c.human) c.permit('propose')
-    else if (op === 'work.plan') c.permit('plan')
+    else if (op === 'work.plan' || op === 'workflow.start') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
     else if (op === 'session.record' || op === 'work.step' || op === 'work.claim') c.permit('work')
     else {
@@ -302,6 +307,7 @@ export class Engine {
     // queue also makes adding a queue independent of that limit.
     const times = this.db.query(`SELECT
      (SELECT min(expires) FROM sessions WHERE state='active') lease,
+     (SELECT min(due) FROM workflows WHERE due IS NOT NULL) workflow,
      (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
      (SELECT min(expires) FROM log_segments) history,
@@ -345,6 +351,7 @@ export class Engine {
         cutoff,
       )
     })
+    advanceWorkflows(c)
     return c.changes
   }
 }

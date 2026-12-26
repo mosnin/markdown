@@ -1,3 +1,4 @@
+import { workflowTables } from './workflow-schema'
 import { startLibrary } from './library-schema'
 import { searchTables, startSearch } from './search-schema'
 import { createHash } from 'node:crypto'
@@ -112,7 +113,18 @@ export const preferences = z.strictObject({
   theme: z.enum(['dark', 'light', 'system']).default('dark'),
   density: z.enum(['compact', 'regular', 'roomy']).default('regular'),
   start: z
-    .enum(['overview', 'projects', 'work', 'sessions', 'handoffs', 'review', 'notes', 'activity'])
+    .enum([
+      'overview',
+      'projects',
+      'work',
+      'workflows',
+      'library',
+      'sessions',
+      'handoffs',
+      'review',
+      'notes',
+      'activity',
+    ])
     .default('overview'),
   accent: z.enum(['blue', 'green', 'violet', 'amber', 'graphite']).default('blue'),
   sounds: z.boolean().default(true),
@@ -226,6 +238,7 @@ export const tables = [
    task TEXT PRIMARY KEY REFERENCES tasks(id), project TEXT NOT NULL, resources TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS project_resources ON task_resources(project)`,
   ...availability,
+  ...workflowTables,
   `CREATE TABLE IF NOT EXISTS inputs(task TEXT REFERENCES tasks(id), note TEXT NOT NULL, PRIMARY KEY(task,note))`,
   `CREATE INDEX IF NOT EXISTS consumers ON inputs(note,task)`,
   `CREATE TABLE IF NOT EXISTS sessions(

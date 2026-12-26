@@ -56,6 +56,10 @@ export type View =
   | 'transcript'
   | 'tools'
   | 'tool'
+  | 'workflows'
+  | 'workflow'
+  | 'builder'
+  | 'instance'
   | 'rollouts'
   | 'rollout'
   | 'map'
@@ -115,6 +119,7 @@ export type Modal =
   | 'startRollout'
   | 'steer'
   | 'toolDecision'
+  | 'flowAction'
   | 'rolloutAction'
   | 'proposal'
   | 'rules'
@@ -139,6 +144,10 @@ export const sections: Record<View, string> = {
   tools: 'Tool calls',
   transcript: 'Session history',
   tool: 'Tool calls',
+  workflows: 'Workflows',
+  workflow: 'Workflows',
+  builder: 'Edit workflow',
+  instance: 'Workflow run',
   rollouts: 'Rollouts',
   rollout: 'Rollouts',
   map: 'Product map',
@@ -173,6 +182,9 @@ export const listOf: Partial<Record<View, View>> = {
   change: 'changes',
   transcript: 'sessions',
   tool: 'tools',
+  builder: 'workflows',
+  workflow: 'workflows',
+  instance: 'workflows',
   rollout: 'rollouts',
   run: 'runs',
   suite: 'standards',

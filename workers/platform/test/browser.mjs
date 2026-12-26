@@ -141,6 +141,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'workflow') {
+    await checkWorkflow(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'voice') {
     await checkDictation()
     assert.deepEqual(errors, [])
@@ -567,6 +572,7 @@ async function exercise() {
   await checkClients(seeded)
   await checkRollout(seeded)
   await reviewChanges(seeded)
+  await checkWorkflow(seeded)
   await checkDictation()
   assert.deepEqual(errors, [])
 }
@@ -1257,5 +1263,140 @@ async function checkDictation() {
   await p.context().close()
   stage(
     'dictation opt-in, cancel, local preview, one reviewed upload, edit before inserting, mobile and daily use',
+  )
+}
+async function checkWorkflow({ third }) {
+  const project = third.id
+  const p = await newPage('owner'),
+    phone = await newPage('reviewer', 375, 820)
+  const command = async (page, op, input, key = true) => {
+    const res = await page.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, ...(key ? { key: crypto.randomUUID() } : {}) },
+    })
+    const body = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  await go(p, 'workflows?project=' + project)
+  await click(p, 'New workflow')
+  await show(p, 'Setup')
+  await field(p, 'Starting point').selectOption('release')
+  await field(p, 'Run limit').fill('3')
+  await click(p, 'Edit first step')
+  await field(p, 'Exclusive resources').fill('staging/scope, qa/inspections')
+  await field(p, 'Step identifier').fill('baseline')
+  await click(p, 'Next step')
+  await expect(p.getByLabel('Confirm the change · baseline')).toBeChecked()
+  await click(p, 'Move earlier')
+  await expect(p.getByText('Keep prerequisites before the steps that use them.')).toBeVisible()
+  await click(p, 'Next step')
+  await show(p, 'Step 3')
+  await fit(p, 'workflow editor')
+  await shot(p, 'workflow-builder')
+  await click(p, 'Next step')
+  await click(p, 'Review steps')
+  await expect(p.locator('.flow-outline li')).toHaveCount(4)
+  await shot(p, 'workflow-review')
+  await click(p, 'Save draft')
+  await show(p, 'Release readiness')
+  await click(p, 'Activate')
+  await expect(dialog(p)).toContainText('3 · 1 at once')
+  await dialog(p).getByRole('checkbox').check()
+  await formSubmit(p, 'Activate')
+  await expect(button(p, 'Start run')).toBeVisible()
+  await p.locator('.flow-outline summary').first().click()
+  await fit(p, 'workflow definition')
+  await shot(p, 'workflow')
+  const start = async (n) => {
+    await click(p, 'Start run')
+    await field(dialog(p), 'Run input').fill('orders-rc.' + n)
+    await formSubmit(p, 'Start run')
+    await show(p, 'Release readiness · Run ' + n)
+    await expect(p.locator('.timeline li')).toHaveCount(4)
+    await waitLive(p)
+    return p.url().split('/app/')[1]
+  }
+  const path = await start(1)
+  await go(phone, path)
+  await waitLive(phone)
+  await expect(button(phone, 'Cancel run')).toHaveCount(0)
+  const id = path.split('/')[1].split('?')[0]
+  const run = await command(p, 'workflow.run', { id }, false)
+  const one = async (i) => {
+    const task = run.items[i].id
+    const { leases } = await command(p, 'work.claim', { project, task })
+    assert.equal(leases.length, 1)
+    const r = await command(p, 'work.step', {
+      task,
+      session: leases[0].session,
+      action: 'submit',
+      progress: 'Compared the revision to the approved branch.',
+      usage: { tokens: 320 + i, cents: 2 },
+      artifact: { output: 'Release record ' + (i + 1) },
+    })
+    assert.equal(r.state, 'review')
+    const result = await command(phone, 'work.review', {
+      task,
+      run: r.run,
+      decision: 'accept',
+      expected: r.version,
+      reason: 'Checked the reference, revision and evidence.',
+    })
+    assert.equal(result.state, 'accepted')
+  }
+  await one(0)
+  await one(1)
+  await expect(phone.locator('.timeline .state-accepted')).toHaveCount(2, { timeout: 10000 })
+  await fit(phone, 'mobile workflow')
+  await shot(phone, 'mobile-workflow')
+  await fit(p, 'workflow instance')
+  await shot(p, 'workflow-run')
+  await phone.locator('.timeline button').first().click()
+  await show(phone, 'Confirm the change')
+  await expect(phone.locator('.workflow-origin')).toContainText('Run 1')
+  await expect(button(phone, 'Edit task')).toHaveCount(0)
+  await phone.locator('.workflow-origin button').click()
+  await show(phone, 'Release readiness · Run 1')
+  focused = p
+  await one(2)
+  await one(3)
+  await click(p, 'Verify all steps')
+  await expect(p.locator('.attestation')).toContainText(
+    'Verified 4 signed results and their prerequisites.',
+  )
+  await expect(p.locator('.attestation')).toContainText('0 passed')
+  await expect(p.locator('.attestation')).toContainText('4 independent decisions')
+  await shot(p, 'workflow-verified')
+  await click(p, 'View workflow')
+  await start(2)
+  await click(p, 'Cancel run')
+  await field(dialog(p), 'Reason').fill('Release is no longer scheduled.')
+  await formSubmit(p, 'Cancel run')
+  await expect(p.locator('.timeline .state-cancelled')).toHaveCount(4)
+  await click(p, 'View workflow')
+  await click(p, 'Pause')
+  await formSubmit(p, 'Pause')
+  await click(p, 'Edit draft')
+  await show(p, 'Edit workflow')
+  await click(p, 'Edit first step')
+  await expect(field(p, 'Exclusive resources')).toHaveValue('staging/scope, qa/inspections')
+  await field(p, 'Brief').fill('Check the pinned release on {{date}}.')
+  await click(p, 'Setup')
+  await field(p, 'Start when').selectOption('interval')
+  await field(p, 'Interval in minutes').fill('60')
+  await click(p, 'Save draft')
+  await show(p, 'Release readiness')
+  await expect(p.locator('.flow-facts')).toContainText('Every hour')
+  await click(p, 'Earlier')
+  await expect(p.locator('.flow-facts')).toContainText('Manual')
+  await expect(button(p, 'Activate')).toHaveCount(0)
+  await click(p, 'Latest revision')
+  await click(p, 'Archive')
+  await formSubmit(p, 'Archive')
+  await expect(p.locator('.title-row .state-archived')).toBeVisible()
+  await Promise.all([p, phone].map((page) => page.context().close()))
+  stage(
+    'workflow authoring, immutable revisions, mobile live progress, four reviewed results, graph signatures and cancellation',
   )
 }

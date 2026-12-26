@@ -172,6 +172,14 @@ export function grade(
     baselinePassRate: suite?.definition.baseline,
   })
   const run_id = newId('run')
+  const flow = task
+    ? c.one(
+        `SELECT r.workflow,r.revision,r.id AS instance,r.number,r.occurrence,r.origin_run AS origin,r.total,v.digest,s.step,s.position
+ FROM workflow_steps s JOIN workflow_runs r ON s.instance=r.id
+ JOIN workflow_versions v ON v.workflow=r.workflow AND v.revision=r.revision WHERE s.task=?`,
+        task.id,
+      )
+    : null
   const requirement = task
     ? {
         id: task.id,
@@ -181,6 +189,7 @@ export function grade(
         acceptance: task.acceptance,
         source: task.source,
         project_goal: c.project(project).goal,
+        ...(flow ? { workflow: flow } : {}),
         review: !!(task.needs_review || c.policy.humanReview),
         ...(task.reproduce || c.policy.reproduction ? { reproduction: true } : {}),
         policy_version: c.setting('policy').version,

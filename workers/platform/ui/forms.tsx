@@ -249,7 +249,9 @@ export function LinkPicker({
   project,
   kind,
   initial = [],
+  change,
 }: {
+  change?: (selection: Row[]) => void
   project: string
   kind: 'work' | 'notes'
   initial?: Row[]
@@ -261,14 +263,15 @@ export function LinkPicker({
   const debounced = useDebounce(filter)
   const key = kind === 'notes' ? 'notes' : 'requires'
   const pending = kind === 'work'
-  const toggle = (next: Row) =>
-    setSelected((entries) =>
-      entries.some((x) => x.id === next.id)
-        ? entries.filter((x) => x.id !== next.id)
-        : entries.length < 24
-          ? [...entries, next]
-          : entries,
-    )
+  const toggle = (next: Row) => {
+    const result = selected.some((x) => x.id === next.id)
+      ? selected.filter((x) => x.id !== next.id)
+      : selected.length < 24
+        ? [...selected, next]
+        : selected
+    setSelected(result)
+    change?.(result)
+  }
   return (
     <div className="full flex-column picker">
       <div className="flex wrap between">

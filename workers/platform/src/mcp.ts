@@ -10,6 +10,9 @@ const str = { type: 'string' },
   obj = { type: 'object' },
   num = { type: 'integer', minimum: 0 }
 const views = [
+  'workflows',
+  'workflow',
+  'workflow.run',
   'library',
   'source',
   'related',
@@ -87,7 +90,10 @@ export const definitions: Definition[] = [
     name: 'claim',
     description:
       'Reserve eligible tasks. Slots match available skills. Keep session and task. A lease is temporary.',
-    inputSchema: schema({ key, project: str, task: str, slots }, ['key']),
+    inputSchema: schema(
+      { key, project: str, task: str, workflow: schema({ id: str, digest: str }, ['id', 'digest']), slots },
+      ['key'],
+    ),
     op: 'work.claim',
     permission: 'work',
     records: 16,
@@ -117,11 +123,16 @@ export const definitions: Definition[] = [
   {
     name: 'plan',
     description:
-      'Create up to 100 ordered tasks atomically. Link prerequisites by earlier local ref or task ID. Human review stays on.',
+      'Create up to 100 ordered tasks or start one authorized manual workflow. Send tasks or workflow, never both. See guide workflows. Human review stays on.',
     inputSchema: schema(
       {
         key,
         project: str,
+        workflow: schema({ id: str, revision: num, occurrence: key, input: str }, [
+          'id',
+          'revision',
+          'occurrence',
+        ]),
         tasks: {
           type: 'array',
           minItems: 1,
@@ -149,7 +160,7 @@ export const definitions: Definition[] = [
           ),
         },
       },
-      ['key', 'tasks'],
+      ['key'],
     ),
     op: 'work.plan',
     permission: 'plan',
@@ -360,6 +371,7 @@ export const definitions: Definition[] = [
           'recovery',
           'views',
           'planning',
+          'workflows',
           'limits',
           'changes',
           'rollout',
@@ -393,6 +405,8 @@ const guides: Record<string, string> = {
     'A suite revision and prerequisite runs are pinned at claim time. Read view suite {slug} and view run {id}. A hold is unresolved. Manual reviews have no automated pass. A stale proof cannot authorize current work.',
   recovery:
     'Retry the same operation and key after transport failure. Or view receipt {key}. On lease_lost stop. Never reuse that assignment. Take another claim and read handoff. Use view events {after:cursor} until more is false.',
+  workflows:
+    'Read workflows {state:"active",limit:3} then workflow {id,limit:1}. Only if can.start, call plan {key,workflow:{id,revision,occurrence,input?}}. Keep occurrence stable across callers and the key stable per caller. Supply approved, public text only if requiresInput. Read workflow.run {id,limit?}. To scope claim to this run, provide workflow:{id,digest}. Check brief and attestation for actual evidence. Pausing prevents new starts only. Agents cannot change a definition or activate automation.',
   planning:
     'List prerequisites first. Use ref on tasks and requires for those references. Supply acceptance and token and cent ceilings. review is always required for agent plans. Use resources for up to 12 exact project resource names that must be reserved exclusively during the lease. Keep shared inputs in notes by ID. Never attach private notes.',
   changes:
@@ -447,6 +461,16 @@ export function toolCommand(actor: Principal, definition: Definition, args: Row)
     return { op: 'witness.read', input: args }
   }
   const { key, ...fields } = args
+  if (definition.op === 'work.plan' && Object.hasOwn(fields, 'workflow')) {
+    check(
+      Object.keys(fields).every((k) => ['workflow', 'project'].includes(k)) &&
+        (!fields.project || fields.project === actor.project),
+      400,
+      'invalid_input',
+      'Supply only workflow under the current grant.',
+    )
+    return { op: 'workflow.start', input: fields.workflow, key }
+  }
   if (definition.op === 'read') {
     check(
       !key && Object.keys(fields).every((k) => ['view', 'input'].includes(k)) && views.includes(args.view),

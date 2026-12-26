@@ -1,3 +1,4 @@
+import { WorkflowDialog } from './workflow-dialog'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -15,6 +16,7 @@ import {
   Settings2,
   ShieldCheck,
   Terminal,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import { api, useApp, useDebounce, useRemote, interested } from './use'
@@ -44,6 +46,8 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'flowAction':
+      return <WorkflowDialog data={d} />
     case 'libraryTransfer':
       return <TransferDialog d={d} />
     case 'relation':
@@ -174,6 +178,7 @@ function Finder() {
       if (!q) return [] as Choice[]
       const specs: [string, View, LucideIcon][] = [
         ['work', 'task', ListChecks],
+        ['workflows', 'workflow', Workflow],
         ['projects', 'project', Folder],
         ['notes', 'note', FileText],
         ['suites', 'suite', ShieldCheck],
@@ -216,6 +221,7 @@ function Finder() {
     'runs',
     'tools',
     'rollouts',
+    'workflows',
     'activity',
     'analytics',
     'changes',

@@ -1,3 +1,4 @@
+import { workflows, workflow, workflowRun, taskWorkflow } from './workflows'
 import { voiceStatus } from './voice'
 import { packagePage } from './transfer'
 import { library, locations, sourceWindow, relationships } from './library'
@@ -339,6 +340,12 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
     }
     case 'object':
       return object(c, input)
+    case 'workflows':
+      return workflows(c, input)
+    case 'workflow':
+      return workflow(c, input)
+    case 'workflow.run':
+      return workflowRun(c, input)
     case 'voice.status':
       parse(z.strictObject({}), input)
       return voiceStatus(c)
@@ -472,6 +479,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       )
       return {
         ...t,
+        workflow: taskWorkflow(c, t.id),
         labels: {
           tasks: Object.fromEntries(
             c

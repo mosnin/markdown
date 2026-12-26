@@ -11,6 +11,7 @@ export {
   endpoint,
   fromEnvironment,
   runWave,
+  runWorkflow,
   runReproduction,
 } from './client.mjs'
 
@@ -25,9 +26,10 @@ node poggle.mjs brief TASK_ID
 node poggle.mjs receipt WRITE_KEY
 node poggle.mjs check RUN_ID
 node poggle.mjs history ROLLOUT_ID
+node poggle.mjs workflow WORKFLOW_RUN_ID < expectations.json
 node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
-node poggle.mjs write work.plan|work.claim|work.step|verify|witness|change.propose|rollout.sample|tool.call|session.record < request.json
+node poggle.mjs write work.plan|workflow.start|work.claim|work.step|verify|witness|change.propose|rollout.sample|tool.call|session.record < request.json
 
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.
@@ -72,6 +74,22 @@ export async function runCommand(client, argv, stdin, options = {}) {
       if (!request.key || !Object.hasOwn(request, 'input') || Object.keys(request).length !== 2)
         throw new PoggleError('key_and_input_required')
       return client.write(arg, request.input, { key: request.key })
+    }
+    case 'workflow': {
+      const { digest, requireChecks = false, ...extra } = await jsonInput(stdin)
+      if (
+        typeof digest !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(digest) ||
+        typeof requireChecks !== 'boolean' ||
+        Object.keys(extra).length
+      )
+        throw new PoggleError('workflow_expectations_required')
+      const { results, ...summary } = await client.checkWorkflow(arg, {
+        digest,
+        requireChecks,
+        pin: options.pin,
+      })
+      return { ...summary, signatures: results.length }
     }
     case 'history':
       return client.checkRollout(arg)

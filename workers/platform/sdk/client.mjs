@@ -1,10 +1,13 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
 import { setTimeout as delay } from 'node:timers/promises'
-import { checkAttestation, digestJson } from '../shared/attest.ts'
+import { checkAttestation, digestJson, checkWorkflowGraph, reviewWorkflowPlan } from '../shared/attest.ts'
 
 export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'workflows',
+  'workflow',
+  'workflow.run',
   'library',
   'source',
   'related',
@@ -50,6 +53,7 @@ const reads = new Set([
   'witness.read',
 ])
 const writes = new Set([
+  'workflow.start',
   'work.plan',
   'work.claim',
   'work.step',
@@ -61,6 +65,7 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'workflows',
   'library',
   'search',
   'search.status',
@@ -502,6 +507,30 @@ export class Poggle {
   propose(input, options) {
     return this.write('change.propose', input, options)
   }
+  startWorkflow(workflow, options) {
+    return this.write('workflow.start', workflow, options)
+  }
+  // Verify each signed requirement against a single immutable workflow
+  // revision. Confirm that the graph still points at those decisions after
+  // fetching evidence. A changed run must be checked afresh.
+  async checkWorkflow(id, { digest, requireChecks = false, signal, pin } = {}) {
+    return checkWorkflowGraph(
+      { id, project: this.project, digest, requireChecks },
+      () => this.read('workflow.run', { id, limit: 48 }, { signal }),
+      (batch) =>
+        this.evidenceMany(
+          batch.map((t) => ({ run: t.result, expect: { task: t.id, current: true, accepted: true } })),
+          { pin, signal },
+        ),
+      (run) =>
+        this.read(
+          'workflow',
+          { id: run.workflow, revision: run.revision, full: true, limit: 1 },
+          { signal },
+        ),
+      guard,
+    )
+  }
   plan(tasks, options) {
     return this.write('work.plan', { tasks }, options)
   }
@@ -736,12 +765,191 @@ export function assignmentBrief(job) {
   return structuredClone(lines)
 }
 
+// This memo exists for one call of runWorkflow. Only exact accepted
+// results verified in this invocation can be reused. New leases and a
+// second live run read must still reference those exact result IDs.
+function workflowMemo(client, { id, digest, pin, signal }) {
+  const verified = new Map()
+  function remember(bundle) {
+    const { claims: c, record } = bundle
+    const w = record.requirement?.workflow
+    if (c.current && c.accepted && w?.instance === id && w.digest === digest && verified.size < 48)
+      verified.set(c.run, bundle)
+  }
+  function find(task, run) {
+    const r = verified.get(run)
+    if (
+      !r ||
+      r.claims.task !== task ||
+      Math.min(r.expires, r.claims.exp * 1000) <= Math.max(client.now(), Date.now()) + 30_000
+    )
+      return
+    return r
+  }
+  async function evidence(batch) {
+    const missing = [],
+      indices = []
+    const ordered = batch.map(({ id: task, result: run }, i) => {
+      const value = find(task, run)
+      if (value) return { status: 'fulfilled', value }
+      missing.push({ run, expect: { task, current: true, accepted: true } })
+      indices.push(i)
+      return undefined
+    })
+    if (missing.length) {
+      const fresh = await client.evidenceMany(missing, { signal, pin })
+      for (const [i, item] of fresh.entries()) ordered[indices[i]] = item
+    }
+    return ordered
+  }
+  return { remember, find, evidence, pin }
+}
+// Drive an approved run while dependencies become ready. Zero polling
+// between waves. Stop at the first missing review, hold or loss of evidence.
+// Handlers are explicitly supplied by the caller and selected by step ref.
+export async function runWorkflow(
+  client,
+  {
+    id,
+    digest,
+    steps,
+    slots = [{}],
+    maxWaves = 48,
+    maxRunMs = 900000,
+    heartbeatMs = 60000,
+    requireChecks = false,
+    pin,
+    signal,
+  } = {},
+) {
+  guard(
+    client instanceof Poggle && checkScope(id) && /^[0-9a-f]{64}$/.test(digest) && asObject(steps),
+    'workflow_required',
+  )
+  guard(
+    Number.isSafeInteger(maxWaves) &&
+      maxWaves > 0 &&
+      maxWaves <= 48 &&
+      Number.isSafeInteger(maxRunMs) &&
+      maxRunMs >= 1000 &&
+      maxRunMs <= 86400000,
+    'invalid_deadline',
+  )
+  const deadline = Date.now() + maxRunMs
+  const scope = { id, digest }
+  const memo = workflowMemo(client, { id, digest, pin, signal })
+  const load = () => client.read('workflow.run', { id, limit: 48 }, { signal })
+  let run = await load()
+  guard(
+    run.id === id &&
+      run.project === client.project &&
+      run.digest === digest &&
+      run.items.length === run.total &&
+      run.total <= 48,
+    'workflow_mismatch',
+  )
+  const approved = await client.read(
+    'workflow',
+    { id: run.workflow, revision: run.revision, full: true, limit: 1 },
+    { signal },
+  )
+  const inspect = await reviewWorkflowPlan(run, approved, guard)
+  if (pin) {
+    const keys = await client.read('proof.key', {}, { signal })
+    guard(
+      keys.keys.some((k) => k.kid === pin),
+      'invalid_attestation',
+    )
+  }
+  const jobs = new Map(run.items.map((t) => [t.id, t.step]))
+  guard(
+    [...jobs.values()].every((ref) => Object.hasOwn(steps, ref) && typeof steps[ref] === 'function'),
+    'executor_required',
+  )
+  const waves = []
+  const summary = (reason, afterSeconds = 0) => ({
+    id,
+    state: run.state,
+    accepted: run.accepted,
+    total: run.total,
+    reason,
+    afterSeconds,
+    waves,
+  })
+  while (run.state === 'running' && waves.length < maxWaves) {
+    signal?.throwIfAborted()
+    const remaining = deadline - Date.now()
+    if (remaining < 1000) return summary('deadline')
+    const wave = await executeWave(
+      client,
+      {
+        slots,
+        workflow: scope,
+        signal,
+        heartbeatMs,
+        maxRunMs: remaining,
+        confirm: true,
+        perform: async (job, ctx) => {
+          const step = jobs.get(job.task)
+          guard(
+            step && job.workflow?.id === id && job.workflow.digest === digest && job.workflow.step === step,
+            'workflow_mismatch',
+          )
+          inspect(job.task, job)
+          return steps[step](job, ctx)
+        },
+      },
+      memo,
+    )
+    waves.push(wave)
+    run = await load()
+    guard(run.id === id && run.digest === digest, 'workflow_changed')
+    if (wave.jobs.some((j) => j.state === 'unconfirmed' || j.checked === false))
+      return summary('unconfirmed')
+    if (run.state !== 'running') break
+    if (run.counts.blocked) return summary('blocked')
+    if (wave.jobs.some((j) => !['accepted', 'review'].includes(j.state))) return summary('interrupted')
+    if (run.counts.review && !run.items.some((t) => t.state === 'queued' && !t.unmet))
+      return summary('review', 15)
+    if (!wave.jobs.length) return summary(run.counts.review ? 'review' : wave.reason, wave.afterSeconds)
+  }
+  if (run.state !== 'complete') return summary(run.state === 'running' ? 'wave_limit' : run.state)
+  let first = true
+  const proof = await checkWorkflowGraph(
+    { id, project: client.project, digest, requireChecks },
+    () => {
+      if (first) {
+        first = false
+        return Promise.resolve(run)
+      }
+      return load()
+    },
+    memo.evidence,
+    () => Promise.resolve(approved),
+    guard,
+  )
+  return { ...summary('complete'), proof }
+}
+
 // One bounded wave, with explicit concurrency and a caller-owned implementation.
 // The host owns all tools, model choices and side effects. The service never
 // supplies executable code or credentials to the host callback.
-export async function runWave(
+export async function runWave(client, options = {}) {
+  return executeWave(client, options)
+}
+async function executeWave(
   client,
-  { slots = [{}], task, perform, signal, heartbeatMs = 60000, maxRunMs = 900000, confirm = false } = {},
+  {
+    slots = [{}],
+    task,
+    workflow,
+    perform,
+    signal,
+    heartbeatMs = 60000,
+    maxRunMs = 900000,
+    confirm = false,
+  } = {},
+  memo,
 ) {
   guard(client instanceof Poggle && typeof perform === 'function', 'executor_required')
   guard(
@@ -759,10 +967,13 @@ export async function runWave(
   const focus = await client.focus({ limit: 1 }, { signal })
   guard(focus.permissions.includes('work'), 'scope_required')
   if (!focus.active) return { jobs: [], reason: 'paused', afterSeconds: 60, cursor: focus.cursor }
-  if (!focus.ready && !task && !focus.assigned.length)
+  if (!focus.ready && !workflow && !task && !focus.assigned.length)
     return { jobs: [], reason: 'idle', afterSeconds: 10, cursor: focus.cursor }
   const key = unique()
-  const response = await client.claim({ slots, ...(task ? { task } : {}) }, { key, signal })
+  const response = await client.claim(
+    { slots, ...(workflow ? { workflow } : {}), ...(task ? { task } : {}) },
+    { key, signal },
+  )
   if (!response.leases?.length)
     return {
       jobs: [],
@@ -774,6 +985,7 @@ export async function runWave(
   const inputs = new Map(),
     proofs = new Map()
   const readInput = waveReader(client, signal),
+    readEvidence = waveEvidence(client, signal, memo),
     publish = waveReporter(client, signal, response.leases.length)
   const jobs = await Promise.all(
     response.leases.map((lease) =>
@@ -784,6 +996,7 @@ export async function runWave(
         confirm,
         inputs,
         readInput,
+        readEvidence,
         proofs,
         publish,
       }),
@@ -793,12 +1006,13 @@ export async function runWave(
     const selected = jobs.filter((j) => proofs.has(j.session))
     const checked = await client.evidenceMany(
       selected.map((job) => proofs.get(job.session)),
-      { signal },
+      { signal, pin: memo?.pin },
     )
     for (const [i, result] of checked.entries()) {
       const job = selected[i]
       if (result.status === 'fulfilled') {
         const { current, accepted, independent } = result.value.claims
+        memo?.remember(result.value)
         Object.assign(job, { checked: true, current, accepted, independent })
       } else
         Object.assign(job, {
@@ -842,6 +1056,54 @@ function waveReader(client, signal) {
       pending.push({ args, resolve, reject })
       if (pending.length === 1) queueMicrotask(flush)
     })
+}
+// Deduplicate simultaneous requests for the same signed parent. Retain
+// only inflight checks: another call after settlement observes any drift.
+function waveEvidence(client, signal, memo) {
+  const active = new Map(),
+    pending = []
+  const flush = async () => {
+    const group = pending.splice(0, 16)
+    if (pending.length) queueMicrotask(flush)
+    if (!group.length) return
+    try {
+      const replies = await client.evidenceMany(
+        group.map(({ check }) => check),
+        { signal, pin: memo?.pin },
+      )
+      for (const [i, result] of replies.entries()) {
+        if (result.status === 'fulfilled') group[i].resolve(result.value)
+        else group[i].reject(result.reason)
+      }
+    } catch (e) {
+      for (const row of group) row.reject(e)
+    } finally {
+      for (const row of group) active.delete(row.key)
+    }
+  }
+  return async (task, run, local) => {
+    local.throwIfAborted()
+    const prior = memo?.find(task, run)
+    if (prior) return structuredClone(prior)
+    const key = JSON.stringify([task, run])
+    let inflight = active.get(key)
+    if (!inflight) {
+      inflight = new Promise((resolve, reject) => {
+        pending.push({
+          key,
+          check: { run, expect: { task, current: true, accepted: true } },
+          resolve,
+          reject,
+        })
+        if (pending.length === 1) queueMicrotask(flush)
+      })
+      active.set(key, inflight)
+    }
+    const result = await inflight
+    local.throwIfAborted()
+    memo?.remember(result)
+    return structuredClone(result)
+  }
 }
 function waveReporter(client, signal, remaining) {
   let pending = [],
@@ -1078,7 +1340,7 @@ async function executeLease(client, job, perform, options) {
         guard(r.task === id && r.version === match[1], 'inputs_changed')
         return r
       }
-      return client.evidence(match[1], { signal, expect: { task: id, current: true, accepted: true } })
+      return options.readEvidence(id, match[1], signal)
     },
   }
   const shutdown = setTimeout(() => cancel(new PoggleError('execution_timeout')), options.maxRunMs)

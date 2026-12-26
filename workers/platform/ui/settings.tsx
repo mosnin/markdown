@@ -485,6 +485,8 @@ function Personal({ panel }: { panel: string }) {
                   [
                     'overview',
                     'work',
+                    'workflows',
+                    'library',
                     'sessions',
                     'projects',
                     'review',
@@ -1043,6 +1045,14 @@ function AgentSetup() {
           </a>
           <a href="/skills/poggle-tools/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Review tool calls
+          </a>
+          <a
+            href="/skills/poggle-workflows/SKILL.md"
+            target="_blank"
+            rel="noreferrer"
+            className="text-link"
+          >
+            Run and verify a workflow
           </a>
           <a href="/skills/poggle-library/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Work with pinned sources

@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 6,
+  "revision": 7,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -539,10 +539,20 @@
       "id": "37",
       "group": "agents",
       "title": "Repeat a workflow",
-      "state": "source",
-      "description": "The native workflow engine requires its own trigger and task runtime. Project plans can be submitted explicitly.",
-      "guide": "plan",
-      "source": "src/lib/inngest/functions/execute_workflow.ts"
+      "state": "project",
+      "description": "Approve a finite schedule, manual run or accepted-result trigger. Execute up to 48 pinned steps, then verify their signed decisions and dependencies.",
+      "route": "workflows",
+      "guide": "workflows",
+      "source": "workers/platform/src/workflows.ts",
+      "commands": [
+        "workflows",
+        "workflow",
+        "workflow.run",
+        "workflow.start",
+        "workflow.state",
+        "workflow.save",
+        "workflow.cancel"
+      ]
     },
     {
       "id": "38",

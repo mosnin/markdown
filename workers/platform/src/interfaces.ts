@@ -106,6 +106,10 @@ export function operation(name: string): Operation {
     case 'work.review':
       return 'review'
     case 'rollout.open':
+    case 'workflow.start':
+    case 'workflow.save':
+    case 'workflow.cancel':
+    case 'workflow.state':
     case 'work.plan':
     case 'work.revise':
     case 'project.create':

@@ -152,3 +152,222 @@ export async function checkAttestation(
   }
   return p
 }
+
+type Check = (condition: any, code: string) => void
+const requireValid: Check = (condition, code) => {
+  if (!condition) throw new Error(code)
+}
+// Derive each assignment from the human-approved, canonical revision. A
+// matching identifier or step count alone does not establish this binding.
+export async function reviewWorkflowPlan(
+  run: RecordData,
+  version: RecordData,
+  guard: Check = requireValid,
+) {
+  const { definition: d, pins } = version
+  guard(
+    version.id === run.workflow &&
+      version.selected === run.revision &&
+      version.project === run.project &&
+      version.digest === run.digest &&
+      d &&
+      pins &&
+      (await digestJson({ definition: d, pins })) === run.digest &&
+      d.steps.length === run.total &&
+      run.number >= 1 &&
+      run.number <= d.limit &&
+      (d.trigger.kind === 'accepted') === !!(run.origin_task && run.origin_run),
+    'workflow_revision_mismatch',
+  )
+  const expand = (s: string) =>
+    s
+      .replaceAll('{{date}}', new Date(run.nominal).toISOString().slice(0, 10))
+      .replaceAll('{{run}}', String(run.number))
+      .replaceAll('{{input}}', () => run.input)
+      .trim()
+  const byId = new Map<string, RecordData>(),
+    byRef = new Map<string, string>()
+  for (const [i, t] of run.items.entries()) {
+    const s = d.steps[i]
+    guard(
+      t.position === i &&
+        t.step === s.ref &&
+        t.title === expand(s.title) &&
+        !byId.has(t.id) &&
+        canonical(t.requires) === canonical(s.requires),
+      'workflow_step_mismatch',
+    )
+    const dependencies = s.requires.length
+      ? s.requires.map((ref: string) => byRef.get(ref))
+      : run.origin_task
+        ? [run.origin_task]
+        : []
+    guard(dependencies.every(Boolean), 'workflow_dependency_mismatch')
+    const notes = pins.notes
+      .filter((v: RecordData) => s.notes.includes(v.id))
+      .map((x: RecordData) => [x.id, x.version, x.digest])
+    const suite = s.suite ? pins.suites.find((v: RecordData) => v.slug === s.suite) : null
+    guard((!s.suite || suite) && s.notes.length === notes.length, 'workflow_input_mismatch')
+    byId.set(t.id, { s, dependencies: dependencies.sort(), notes, suite })
+    byRef.set(s.ref, t.id)
+  }
+  return (task: string, job: RecordData) => {
+    const slot = byId.get(task)
+    guard(slot, 'workflow_task_mismatch')
+    const { s, dependencies, notes, suite } = slot!
+    const standard = job.standard
+    guard(
+      job.title === expand(s.title) &&
+        job.brief === expand(s.brief) &&
+        job.acceptance === s.acceptance &&
+        job.source === (s.source ?? null) &&
+        (!(s.review || pins.policy.humanReview) || job.review) &&
+        (!(s.reproduce || pins.policy.reproduction) || job.reproduce) &&
+        (!job.limits || (s.tokens === job.limits.tokens && s.cents === job.limits.cents)) &&
+        canonical([...new Set(s.resources)].sort()) === canonical(job.resources ?? []) &&
+        canonical(dependencies) === canonical(job.prerequisites.map((p: any[]) => p[0]).sort()) &&
+        canonical(notes) === canonical(job.notes) &&
+        (suite
+          ? standard &&
+            standard.slug === suite.slug &&
+            standard.version === suite.version &&
+            standard.digest === suite.digest
+          : !standard),
+      'workflow_assignment_mismatch',
+    )
+  }
+}
+// The host supplies a transport and checks each attestation. Match each
+// signed requirement to the precise run and to its accepted input graph.
+// Refetch once to detect invalidation while a large run is being checked.
+export async function checkWorkflowGraph(
+  {
+    id,
+    project,
+    digest,
+    requireChecks = false,
+  }: { id: string; project: string; digest?: string; requireChecks?: boolean },
+  load: () => Promise<RecordData>,
+  evidence: (rows: RecordData[]) => Promise<PromiseSettledResult<RecordData>[]>,
+  revision: (run: RecordData) => Promise<RecordData>,
+  guard: Check = requireValid,
+) {
+  const run = await load()
+  guard(
+    run.id === id &&
+      run.project === project &&
+      run.state === 'complete' &&
+      run.total > 0 &&
+      run.total <= 48 &&
+      run.total === run.accepted &&
+      !run.next &&
+      run.items.length === run.total &&
+      (!digest || digest === run.digest),
+    'workflow_unconfirmed',
+  )
+  const inspect = await reviewWorkflowPlan(run, await revision(run), guard)
+  const results: RecordData[] = [],
+    graph = new Map<string, string>(),
+    seen = new Set<string>()
+  for (let i = 0; i < run.items.length; i += 16) {
+    const batch = run.items.slice(i, i + 16)
+    const records = await evidence(batch)
+    guard(records.length === batch.length, 'workflow_mismatch')
+    for (const [j, r] of records.entries()) {
+      if (r.status !== 'fulfilled') throw r.reason
+      const t = batch[j],
+        { record, claims, receipt, expires, fingerprint } = r.value
+      const w = record.requirement?.workflow
+      guard(
+        w &&
+          w.instance === run.id &&
+          w.workflow === run.workflow &&
+          w.digest === run.digest &&
+          w.total === run.total &&
+          w.revision === run.revision &&
+          w.step === t.step &&
+          w.occurrence === run.occurrence &&
+          w.number === run.number &&
+          w.position === i + j &&
+          t.position === i + j &&
+          w.origin === run.origin_run &&
+          t.state === 'accepted' &&
+          !graph.has(t.step) &&
+          claims.run === t.result &&
+          claims.task === t.id &&
+          claims.accepted &&
+          claims.current &&
+          !seen.has(t.id) &&
+          claims.project === project,
+        'workflow_mismatch',
+      )
+      inspect(t.id, {
+        ...record.requirement,
+        reproduce: record.requirement.reproduction,
+        resources: record.inputs.resources,
+        standard: record.inputs.standard,
+        notes: record.inputs.notes.map((n: RecordData) => [n.id, n.version, n.digest]),
+        prerequisites: record.inputs.prerequisites.map((v: RecordData) => [v.id, v.result]),
+      })
+      const prior = record.inputs.prerequisites.map((p: RecordData) => p.result).sort()
+      const needed = (
+        t.requires.length
+          ? t.requires.map((k: string) => graph.get(k))
+          : run.origin_run
+            ? [run.origin_run]
+            : []
+      ).sort()
+      guard(needed.every(Boolean) && JSON.stringify(prior) === JSON.stringify(needed), 'workflow_mismatch')
+      if (record.requirement.review || claims.basis === 'manual_review')
+        guard(claims.independent, 'review_missing')
+      if (requireChecks || claims.basis !== 'manual_review')
+        guard(claims.grade === 'pass' && claims.basis === 'submitted_output', 'verification_missing')
+      graph.set(t.step, t.result)
+      seen.add(t.id)
+      results.push({
+        step: t.step,
+        task: t.id,
+        run: t.result,
+        output: claims.output_digest,
+        grade: claims.grade,
+        basis: claims.basis,
+        independent: claims.independent,
+        receipt,
+        expires: Math.min(Number(claims.exp) * 1000, expires),
+        fingerprint,
+      })
+    }
+  }
+  const end = await load()
+  guard(
+    end.id === run.id &&
+      end.project === project &&
+      end.revision === run.revision &&
+      end.workflow === run.workflow &&
+      end.state === 'complete' &&
+      end.digest === run.digest &&
+      end.items.length === results.length &&
+      end.accepted === results.length &&
+      !end.next &&
+      end.items.every(
+        (x: RecordData, i: number) =>
+          x.id === results[i].task && x.result === results[i].run && x.state === 'accepted',
+      ),
+    'workflow_changed',
+  )
+  const expires = Math.min(...results.map((r) => r.expires))
+  guard(Number.isFinite(expires) && expires > Date.now(), 'workflow_proof_expired')
+  return {
+    id,
+    workflow: run.workflow,
+    revision: run.revision,
+    number: run.number,
+    occurrence: run.occurrence,
+    digest: run.digest,
+    accepted: run.total,
+    checked: results.filter((r) => r.basis === 'submitted_output').length,
+    independent: results.filter((r) => r.independent).length,
+    expires,
+    results,
+  }
+}

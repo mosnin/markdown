@@ -97,7 +97,7 @@ export function useNow(ms = 1000) {
   return now
 }
 let edits = 0
-export const allowNavigation = () => !edits || confirm('Discard unsaved settings?')
+export const allowNavigation = () => !edits || confirm('Discard unsaved changes?')
 export function useUnsaved(dirty: boolean, guardNavigation = false) {
   useEffect(() => {
     if (!dirty) return
@@ -139,6 +139,16 @@ export const eventName: Record<string, string> = {
   'library.link.add': 'Source linked',
   'library.link.move': 'Source link moved',
   'library.link.remove': 'Source unlinked',
+  'workflow.draft': 'Workflow draft saved',
+  'workflow.held': 'Workflow needs attention',
+  'workflow.paused': 'Workflow paused',
+  'workflow.archived': 'Workflow archived',
+  'workflow.active': 'Workflow activated',
+  'workflow.started': 'Workflow run started',
+  'workflow.skipped': 'Workflow start skipped',
+  'workflow.complete': 'Workflow completed',
+  'workflow.cancelled': 'Workflow run cancelled',
+  'workflow.invalidated': 'Changed inputs cancelled workflow runs',
   'library.source': 'Source added',
   'library.relation.added': 'Related source added',
   'library.relation.removed': 'Related source removed',
@@ -203,6 +213,8 @@ export function destination(e: Feed, go: Go) {
     return go('transcript', e.detail.session, { project: e.project || undefined })
   if (e.kind.startsWith('tool.') && e.detail.call)
     return go('tool', e.detail.call, { project: e.project || undefined })
+  if (e.ref.startsWith('flw_')) return go('workflow', e.ref, { project: e.project || undefined })
+  if (e.ref.startsWith('wfr_')) return go('instance', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('rol_')) return go('rollout', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('chg_')) return go('change', e.ref, { project: e.project || undefined })
   if (e.kind === 'change.rules') return go('changes', undefined, { project: e.project || undefined })
@@ -229,6 +241,9 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'work.review':
     case 'review.return':
       return 'review'
+    case 'workflow.held':
+    case 'workflow.cancelled':
+    case 'workflow.invalidated':
     case 'tool.unknown':
     case 'tool.rejected':
     case 'session.stop':
@@ -241,6 +256,7 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'verification.fail':
       return 'blocked'
     case 'change.promote':
+    case 'workflow.complete':
     case 'work.accepted':
     case 'review.accept':
       return 'accepted'
