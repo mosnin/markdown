@@ -227,7 +227,7 @@ export function step(c: Context, body: unknown) {
   const t = c.task(a.task)
   c.project(t.project, true)
   const s = c.lease(t, a.session)
-  c.account(t, s, a.usage)
+  const expense = c.account(t, s, a.usage, a.action === 'submit')
   check(
     !a.artifact || a.action === 'submit',
     400,
@@ -297,6 +297,17 @@ export function step(c: Context, body: unknown) {
     state = a.action === 'block' || t.attempts >= t.max_attempts ? 'blocked' : 'queued'
     reason = a.next!
   }
+  if (run)
+    c.query(
+      'INSERT INTO deliveries VALUES(?,?,?,?,?,?,?)',
+      run.run_id,
+      s.id,
+      c.actor.grantVersion ?? null,
+      c.actor.actor,
+      c.request,
+      cp,
+      expense ?? null,
+    )
   const sessionState = run ? (state === 'blocked' ? 'failed' : 'submitted') : 'interrupted'
   c.query('UPDATE sessions SET state=?,updated=? WHERE id=?', sessionState, c.now, s.id)
   c.query(

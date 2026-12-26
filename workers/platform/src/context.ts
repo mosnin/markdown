@@ -1,3 +1,4 @@
+import type { ObservationKey } from './observation-key'
 import {
   check,
   digest,
@@ -22,6 +23,7 @@ export class Context {
     readonly actor: Principal,
     readonly now: number,
     readonly request: string,
+    readonly observer?: ObservationKey,
   ) {
     this.day = new Date(now).toISOString().slice(0, 10)
     this.policy = policy.parse(this.setting('policy').data)
@@ -329,7 +331,7 @@ export class Context {
     }
   }
   // Usage reports are cumulative for a lease. Replays cannot double charge.
-  account(t: Row, s: Row, usage?: { tokens: number; cents: number }) {
+  account(t: Row, s: Row, usage?: { tokens: number; cents: number }, final = false) {
     if (!usage) return
     check(
       usage.tokens >= s.tokens && usage.cents >= s.cents,
@@ -345,7 +347,9 @@ export class Context {
     )
     const tokens = usage.tokens - s.tokens,
       cents = usage.cents - s.cents
-    if (!tokens && !cents) return
+    // A final, explicitly reported zero delta is a valid settlement. An
+    // absent usage input remains unknown, including at submission.
+    if (!tokens && !cents && !final) return
     this.query('UPDATE sessions SET tokens=?,cents=? WHERE id=?', usage.tokens, usage.cents, s.id)
     this.query('UPDATE projects SET spent=spent+? WHERE id=?', cents, t.project)
     this.query(
@@ -354,14 +358,16 @@ export class Context {
       tokens,
       cents,
     )
+    const expense = crypto.randomUUID()
     this.query(
       'INSERT INTO expenses VALUES(?,?,?,?,?,?)',
-      crypto.randomUUID(),
+      expense,
       this.now,
       t.project,
       t.id,
       tokens,
       cents,
     )
+    return expense
   }
 }

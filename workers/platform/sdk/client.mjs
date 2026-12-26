@@ -9,6 +9,8 @@ const reads = new Set([
   'rollouts',
   'rollout',
   'assumptions',
+  'delivery',
+  'reconcile',
   'focus',
   'object',
   'projects',

@@ -13,4 +13,6 @@ Use project access. Keep the producing system, object URN and immutable revision
 4. For a consequential decision use `proof` with the run ID and `proof.key` from a trusted connection. Verify the ES256 receipt, issuer, audience, lifetime, workspace, project, run and record digests with the Poggle verifier. Require the expected source, revision and output digest. Require acceptance and independent review when applicable. Fetch a fresh record after any input change. A five-minute signature describes a point in time.
 5. Return the run link, verification basis, failed or unresolved checks, current status, decision and next owner. A downstream product must enforce its own authorization and exact occurrence. If a receipt cannot be checked, say so and hold the dependent action.
 
+For three-client reconciliation, collect the real `delivery {id}` observation from each authorized UI, API and MCP client. Use `reconcile {id,observations}` against Poggle, or a pinned `client_evidence` standard with `output:{observations}`. Never relabel a record to fill a gap. Missing evidence holds. Conflict fails. Lost acknowledgements alone are diagnostic. Poggle usage covers the local ledger. Confirm provider charges separately.
+
 Guide and verifier source are in [Poggle](https://poggle.admetos.si) and its [documentation](https://docs.admetos.si/#product/poggle).

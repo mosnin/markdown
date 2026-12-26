@@ -13,6 +13,8 @@ export type Principal = {
   permissions: Capability[]
   // Only a browser signed in through Admetos can change grants and policy or approve.
   browser: boolean
+  grantVersion?: number
+  surface?: 'ui' | 'api' | 'mcp'
   project?: string
   expires: number
   personal?: boolean
@@ -342,6 +344,12 @@ export const tables = [
   `CREATE TABLE IF NOT EXISTS usage(day TEXT PRIMARY KEY, tokens INTEGER NOT NULL, cents INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS expenses(id TEXT PRIMARY KEY, at INTEGER, project TEXT NOT NULL, task TEXT NOT NULL, tokens INTEGER, cents INTEGER)`,
   `CREATE INDEX IF NOT EXISTS expense_time ON expenses(at)`,
+  `CREATE INDEX IF NOT EXISTS submitted_runs ON runs(session) WHERE session IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS deliveries(
+    run TEXT PRIMARY KEY REFERENCES runs(id),session TEXT NOT NULL UNIQUE REFERENCES sessions(id),
+    grant_version INTEGER, actor TEXT NOT NULL,request TEXT NOT NULL,
+    checkpoint TEXT NOT NULL UNIQUE REFERENCES checkpoints(id),expense TEXT UNIQUE REFERENCES expenses(id),
+    FOREIGN KEY(actor,request) REFERENCES requests(actor,key) DEFERRABLE INITIALLY DEFERRED)`,
   `CREATE TABLE IF NOT EXISTS activity_bins(day TEXT NOT NULL, project TEXT NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL,
  PRIMARY KEY(day,project,event))`,
 ]

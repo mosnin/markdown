@@ -30,6 +30,7 @@ function person(name, workspace = old) {
     actor: 'user:' + name,
     name: name === 'owner' ? 'Daniel Moore' : 'Riley Summers',
     kind: 'person',
+    grantVersion: 1,
     browser: true,
     expires: Date.now() + 1800000,
     org: workspace.id,
@@ -61,6 +62,7 @@ export class Fixture extends WorkerEntrypoint {
     return ok({
       ...person('owner'),
       kind: 'agent',
+      grantVersion: 1,
       role: 'agent',
       actor: g.actor,
       name: g.name,

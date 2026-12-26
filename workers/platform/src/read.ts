@@ -1,3 +1,4 @@
+import { delivery, reconcile } from './delivery'
 import { assumptions } from './observations'
 import { listRollouts, readRollout } from './rollouts'
 import { catalog, findCapabilities } from '../shared/catalog'
@@ -262,6 +263,10 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'delivery':
+      return delivery(c, input)
+    case 'reconcile':
+      return reconcile(c, input)
     case 'assumptions':
       return assumptions(c, input)
     case 'rollout':

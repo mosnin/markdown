@@ -1,3 +1,4 @@
+import { Delivery } from './delivery'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -40,6 +41,7 @@ const names: Record<string, string> = {
   json_schema: 'JSON Schema',
   regex: 'Regular expression',
   model: 'Model rubric',
+  client_evidence: 'UI, API and MCP records',
   equals: 'Exact match',
   contains: 'Contains text',
 }
@@ -469,6 +471,7 @@ function RunView({ record: r }: { record: Row }) {
             )}
           </Block>
           <Reproduction record={r} />
+          {r.task && <Delivery id={r.run_id} key={r.run_id} />}
           {r.requirement && (
             <Block title="Requirements at submission">
               <p className="prose">{r.requirement.acceptance}</p>

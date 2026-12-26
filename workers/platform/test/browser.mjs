@@ -133,7 +133,16 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
-  if(process.env.POGGLE_FLOW==='rollout'){await checkRollout(seeded);assert.deepEqual(errors,[]);return}
+  if (process.env.POGGLE_FLOW === 'clients') {
+    await checkClients(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
+  if (process.env.POGGLE_FLOW === 'rollout') {
+    await checkRollout(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'map') {
     await checkMap()
     assert.deepEqual(errors, [])
@@ -518,62 +527,76 @@ async function exercise() {
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
   await checkMap()
+  await checkClients(seeded)
   await checkRollout(seeded)
   await reviewChanges(seeded)
   assert.deepEqual(errors, [])
 }
-async function checkRollout({tasks}){
- const p=await newPage('owner'), peer=await newPage('reviewer')
- await go(p,'task/'+tasks[0].id)
- await waitLive(p)
- await click(p,'New rollout')
- const put=async (name,value,page=p)=>dialog(page).locator('[name="'+name+'"]').fill(value)
- const ready=async label=>expect(button(p,label)).toBeVisible({timeout:6500})
- await put('title','Checkout rehearsal')
- await put('build','checkout-41')
- await put('steps','Compare the approved output\nConfirm the rollback rehearsal')
- await put('done','The independent reviewer checks the rollout record and a measured interval meets every limit.')
- await put('budgetCents','200')
- await shot(p,'rollout-create')
- await formSubmit(p,'Open rollout')
- await show(p,'Checkout rehearsal')
- const url=p.url().split('/app/')[1]
- await go(peer,url)
- await waitLive(peer)
- const step=async(name,text,page=p,extra={})=>{
-   focused=page
-   await click(page,name)
-   await put('evidence',text,page)
-   for(const k of Object.keys(extra))await put(k,String(extra[k]),page)
-   await formSubmit(page,name)
- }
- await step('Record step','The candidate matches the approved output.')
- await expect(p.locator('.rollout-steps li .met')).toHaveCount(1)
- await step('Record step','Rollback rehearsal confirmed on staging.')
- await step('Request review','Ready for independent comparison.')
- await expect(button(peer,'Approve rollout')).toBeVisible()
- await expect(button(p,'Approve rollout')).toHaveCount(0)
- await step('Approve rollout','Checked source, result and rollback evidence.',peer)
- await ready('Start canary')
- await step('Start canary','Watching the first staging interval.')
- await step('Record measurement','Reported by the staging canary.',p,{samples:300,errors:1,latencyMs:380,spentCents:125,exposure:3})
- await ready('Complete rollout')
- await fit(p,'rollout')
- await shot(p,'rollout')
- const mobile=await newPage('reviewer',390,844)
- await go(mobile,url)
- await fit(mobile,'rollout')
- await expect(mobile.locator('.run-guidance')).toContainText('meets all limits')
- await shot(mobile,'mobile-rollout')
- await step('Complete rollout','All readings are within the approved limits.')
- await expect(peer.locator('.decision-events').getByText('Checks complete')).toBeVisible({timeout:7000})
- await go(p,'rollouts')
- await expect(p.getByText('Checkout rehearsal',{exact:true}).first()).toBeVisible()
- await click(p,'New rollout')
- await expect(dialog(p).getByPlaceholder('Find an accepted task')).toBeVisible()
- await click(dialog(p),'Cancel')
- await Promise.all([p,peer,mobile].map(x=>x.context().close()))
- stage('two-person rollout, canary, observed recording, live decision and mobile evidence')
+async function checkRollout({ tasks }) {
+  const p = await newPage('owner'),
+    peer = await newPage('reviewer')
+  await go(p, 'task/' + tasks[0].id)
+  await waitLive(p)
+  await click(p, 'New rollout')
+  const put = async (name, value, page = p) =>
+    dialog(page)
+      .locator('[name="' + name + '"]')
+      .fill(value)
+  const ready = async (label) => expect(button(p, label)).toBeVisible({ timeout: 6500 })
+  await put('title', 'Checkout rehearsal')
+  await put('build', 'checkout-41')
+  await put('steps', 'Compare the approved output\nConfirm the rollback rehearsal')
+  await put(
+    'done',
+    'The independent reviewer checks the rollout record and a measured interval meets every limit.',
+  )
+  await put('budgetCents', '200')
+  await shot(p, 'rollout-create')
+  await formSubmit(p, 'Open rollout')
+  await show(p, 'Checkout rehearsal')
+  const url = p.url().split('/app/')[1]
+  await go(peer, url)
+  await waitLive(peer)
+  const step = async (name, text, page = p, extra = {}) => {
+    focused = page
+    await click(page, name)
+    await put('evidence', text, page)
+    for (const k of Object.keys(extra)) await put(k, String(extra[k]), page)
+    await formSubmit(page, name)
+  }
+  await step('Record step', 'The candidate matches the approved output.')
+  await expect(p.locator('.rollout-steps li .met')).toHaveCount(1)
+  await step('Record step', 'Rollback rehearsal confirmed on staging.')
+  await step('Request review', 'Ready for independent comparison.')
+  await expect(button(peer, 'Approve rollout')).toBeVisible()
+  await expect(button(p, 'Approve rollout')).toHaveCount(0)
+  await step('Approve rollout', 'Checked source, result and rollback evidence.', peer)
+  await ready('Start canary')
+  await step('Start canary', 'Watching the first staging interval.')
+  await step('Record measurement', 'Reported by the staging canary.', p, {
+    samples: 300,
+    errors: 1,
+    latencyMs: 380,
+    spentCents: 125,
+    exposure: 3,
+  })
+  await ready('Complete rollout')
+  await fit(p, 'rollout')
+  await shot(p, 'rollout')
+  const mobile = await newPage('reviewer', 390, 844)
+  await go(mobile, url)
+  await fit(mobile, 'rollout')
+  await expect(mobile.locator('.run-guidance')).toContainText('meets all limits')
+  await shot(mobile, 'mobile-rollout')
+  await step('Complete rollout', 'All readings are within the approved limits.')
+  await expect(peer.locator('.decision-events').getByText('Checks complete')).toBeVisible({ timeout: 7000 })
+  await go(p, 'rollouts')
+  await expect(p.getByText('Checkout rehearsal', { exact: true }).first()).toBeVisible()
+  await click(p, 'New rollout')
+  await expect(dialog(p).getByPlaceholder('Find an accepted task')).toBeVisible()
+  await click(dialog(p), 'Cancel')
+  await Promise.all([p, peer, mobile].map((x) => x.context().close()))
+  stage('two-person rollout, canary, observed recording, live decision and mobile evidence')
 }
 async function checkMap() {
   for (let width of [1280, 375]) {
@@ -700,4 +723,61 @@ try {
 } finally {
   await browser?.close()
   child.kill('SIGINT')
+}
+
+async function checkClients({ tasks, project }) {
+  const p = await newPage('owner')
+  focused = p
+  await go(p, 'settings/access')
+  await click(p, 'Connect agent')
+  await field(dialog(p), 'Agent name').fill('Client observation')
+  await field(dialog(p), 'Project').selectOption(project)
+  await click(dialog(p), 'Project token')
+  const secret = await formSubmitGrant(p)
+  await go(p, 'task/' + tasks[0].id)
+  await click(p, 'Full record')
+  await click(p, 'Compare clients')
+  await click(p, 'Check records')
+  await expect(p.getByText('1 of 3 graded')).toBeVisible()
+  const id = new URL(p.url()).pathname.split('/').at(-1)
+  const rpc = async (path, data) => {
+    const r = await p.request.post(origin + path, { headers: { authorization: 'Bearer ' + secret }, data })
+    assert.equal(r.status(), 200)
+    return r.json()
+  }
+  const op = 'delivery',
+    input = { id }
+  const record = (await rpc('/api/v1/command', { op, input })).data
+  const mcp = JSON.parse(
+    (
+      await rpc('/api/mcp', {
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        id: 1,
+        params: { name: 'view', arguments: { view: op, input } },
+      })
+    ).result.content[0].text,
+  )
+  assert.equal(record.observation.surface, 'api')
+  assert.equal(mcp.observation.surface, 'mcp')
+  assert.deepEqual(record.expected, mcp.expected)
+  const api = field(p, 'API observation'),
+    mc = field(p, 'MCP observation')
+  await api.fill(JSON.stringify(record.observation))
+  await mc.fill(JSON.stringify({ ...mcp.observation, chargeCount: 2 }))
+  await click(p, 'Check records')
+  await expect(p.getByText('mcp · chargeCount=2')).toBeVisible()
+  await mc.fill(JSON.stringify(mcp.observation))
+  await expect(p.getByText('mcp · chargeCount=2')).toHaveCount(0)
+  await click(p, 'Check records')
+  await expect(p.getByText('All three readbacks agree with this submission.')).toBeVisible()
+  await fit(p, 'delivery')
+  await p.locator('.compare-clients').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await shot(p, 'client-evidence')
+  await p.setViewportSize({ width: 375, height: 800 })
+  await fit(p, 'delivery')
+  await p.locator('.compare-clients').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await shot(p, 'mobile-client-evidence')
+  await p.context().close()
+  stage('web, API and MCP records through HTTPS, missing readbacks, duplicate charge and full agreement')
 }

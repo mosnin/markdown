@@ -36,6 +36,7 @@ export function person(name = 'owner', org = 'org_sample'): Principal {
     actor: 'user:' + name,
     name,
     kind: 'person',
+    grantVersion: 1,
     role: name === 'owner' ? 'owner' : 'member',
     permissions: ['read', 'work', 'plan', 'verify'],
     browser: true,

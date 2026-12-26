@@ -1,3 +1,4 @@
+import { ObservationKey } from './observation-key'
 import { openRollout, updateRollout, sampleRollout, sweepRollouts } from './rollouts'
 import { propose, setRules, decide } from './changes'
 import { witness, witnessRead } from './witness'
@@ -112,6 +113,7 @@ export class Engine {
   constructor(
     private db: Sql,
     private org: string,
+    private observer = new ObservationKey(org),
   ) {
     migrate(db, org)
   }
@@ -131,7 +133,7 @@ export class Engine {
         'key_required',
         'Provide a unique request key of 8 to 120 letters, digits, underscores, colons, dots or hyphens.',
       )
-    const c = new Context(this.db, actor, now, key ?? 'read')
+    const c = new Context(this.db, actor, now, key ?? 'read', this.observer)
     if (actor.kind === 'agent') {
       check(
         !c.one('SELECT 1 FROM meta WHERE id=?', 'revoked:' + actor.actor),

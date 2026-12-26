@@ -1,3 +1,4 @@
+import { clientEvidence, type ClientEvidence, gradeClients } from './delivery'
 import { z } from 'zod'
 import { parseGrader, gradeDeterministic, type Grader } from '../../../src/lib/evals/graders'
 import { decideVerdict, OPERATE_VERDICT } from '../../../src/lib/evals/verdict'
@@ -40,7 +41,7 @@ export const hasOutput = (a: Artifact) =>
 type Definition = {
   threshold: number
   baseline: number | null
-  cases: Array<{ key: string; must: boolean; grader: Grader }>
+  cases: Array<{ key: string; must: boolean; grader: Grader | ClientEvidence }>
 }
 
 export function publish(c: Context, body: unknown) {
@@ -65,7 +66,12 @@ export function publish(c: Context, body: unknown) {
     'duplicate_case',
     'Each case needs a unique key.',
   )
+  let comparisons = 0
   const cases = a.cases.map((x) => {
+    if ((x.grader as Row)?.kind === 'client_evidence') {
+      check(++comparisons <= 8, 400, 'comparison_limit', 'Use up to eight client comparisons per standard.')
+      return { key: x.key, must: x.must, grader: parse(clientEvidence, x.grader) }
+    }
     const result = parseGrader(x.grader, x.expected)
     check(result.ok, 400, 'invalid_grader', 'Check the grader for ' + x.key + '.')
     const g = result.grader
@@ -147,7 +153,10 @@ export function grade(
   const evidence = (suite?.definition.cases ?? []).map(({ key, must, grader }) => {
     const value =
       artifact.outputs && Object.hasOwn(artifact.outputs, key) ? artifact.outputs[key] : artifact.output
-    const checked = gradeDeterministic(grader, value)
+    const checked =
+      grader.kind === 'client_evidence'
+        ? gradeClients(c, project, grader, value)
+        : gradeDeterministic(grader, value)
     return {
       key,
       case: key,

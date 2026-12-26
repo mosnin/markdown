@@ -237,6 +237,7 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
         : 'agent'
   t.name = 'identity'
   const actor = unwrap(await env.ACCESS.resolve(auth))
+  actor.surface = mcp ? 'mcp' : auth.type === 'browser' ? 'ui' : 'api'
   t.org = actor.org
   const hint =
     r.headers.get('x-poggle-workspace') || (p === '/live' ? url.searchParams.get('workspace') : null)

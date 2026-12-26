@@ -188,10 +188,17 @@
       "id": "13",
       "group": "assurance",
       "title": "Compare multiple clients",
-      "state": "source",
-      "description": "The native evidence reconciler compares expected operations with observed client records.",
+      "state": "project",
+      "description": "Reconcile supplied web, API and MCP readbacks with a committed submission and its final usage entry. Missing records stay on hold. Confirm external billing separately.",
+      "route": "runs",
       "guide": "recovery",
-      "source": "src/lib/evals/eng01-evidence.ts"
+      "source": "workers/platform/src/delivery.ts",
+      "commands": [
+        "delivery",
+        "reconcile",
+        "suite.publish",
+        "verify"
+      ]
     },
     {
       "id": "14",

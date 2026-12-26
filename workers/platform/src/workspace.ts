@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { ObservationKey } from './observation-key'
 import { ProofSigner } from './proof'
 import { Engine, type Notice } from './engine'
 import { Problem, type Principal, type Sql, type Atom, type Row } from './model'
@@ -48,7 +49,14 @@ export class Workspace extends DurableObject<Env> {
   }
   private open(org: string) {
     if (!this.engine) {
-      this.engine = new Engine(this.db, org)
+      this.engine = new Engine(
+        this.db,
+        org,
+        new ObservationKey(org, [
+          this.env.PROOF_WRAPPER,
+          ...(this.env.PROOF_WRAPPER_PREVIOUS ? [this.env.PROOF_WRAPPER_PREVIOUS] : []),
+        ]),
+      )
       this.org = org
       this.telemetry = new Telemetry(this.db, org)
     }

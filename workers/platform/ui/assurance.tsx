@@ -48,8 +48,8 @@ function testCase(c?: Row): Test {
     value:
       g.kind === 'regex'
         ? g.pattern
-        : type === 'json'
-          ? JSON.stringify(g.expected)
+        : type === 'json' || type === 'client_evidence'
+          ? JSON.stringify(g.expected, null, 2)
           : g.kind === 'json_schema'
             ? JSON.stringify(g.schema, null, 2)
             : g.kind === 'model'
@@ -68,8 +68,8 @@ function serialize(c: Test) {
         ? { kind, pattern: value, flags: extra || undefined }
         : kind === 'json_schema'
           ? { kind, schema: jsonValue(value, c.key) }
-          : kind === 'json'
-            ? { kind: 'equals', expected: jsonValue(value, c.key) }
+          : kind === 'json' || kind === 'client_evidence'
+            ? { kind: kind === 'json' ? 'equals' : kind, expected: jsonValue(value, c.key) }
             : kind === 'model'
               ? { kind, rubric: value }
               : { kind, expected: value, ignoreCase: modifier }
@@ -82,6 +82,7 @@ const kinds = [
   ['numeric', 'Numeric tolerance'],
   ['regex', 'Regular expression'],
   ['json_schema', 'JSON Schema'],
+  ['client_evidence', 'UI, API and MCP records'],
   ['model', 'Model rubric (hold)'],
 ]
 export function SuiteDialog({ data }: { data: Row }) {
@@ -250,20 +251,30 @@ export function SuiteDialog({ data }: { data: Row }) {
           ) : (
             <Field
               wide
-              label={c.kind === 'model' ? 'Rubric' : c.kind === 'json_schema' ? 'Schema' : 'Expected value'}
+              label={
+                c.kind === 'client_evidence'
+                  ? 'Expected records (JSON array)'
+                  : c.kind === 'model'
+                    ? 'Rubric'
+                    : c.kind === 'json_schema'
+                      ? 'Schema'
+                      : 'Expected value'
+              }
               hint={
-                c.kind === 'model'
-                  ? 'No model judge is configured here. An unevaluated test stays on hold.'
-                  : c.kind === 'json_schema'
-                    ? 'Use a bounded schema without patterns or references.'
-                    : undefined
+                c.kind === 'client_evidence'
+                  ? 'Use one to sixteen independent records. Copy the expected records from a submitted result. Supply three observations per operation when checking it.'
+                  : c.kind === 'model'
+                    ? 'No model judge is configured here. An unevaluated test stays on hold.'
+                    : c.kind === 'json_schema'
+                      ? 'Use a bounded schema without patterns or references.'
+                      : undefined
               }
             >
               <textarea
-                className={c.kind.includes('json') ? 'mono' : ''}
+                className={c.kind.includes('json') || c.kind === 'client_evidence' ? 'mono' : ''}
                 value={c.value}
                 maxLength={c.kind === 'model' ? 4000 : c.kind === 'contains' ? 2000 : 50000}
-                rows={c.kind.includes('json') ? 5 : 2}
+                rows={c.kind.includes('json') || c.kind === 'client_evidence' ? 5 : 2}
                 onChange={(e) => change(c, { value: e.target.value })}
                 required
               />

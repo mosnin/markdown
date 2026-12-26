@@ -73,7 +73,8 @@ function pct(n: number): string {
 }
 
 export function decideVerdict(input: {
-  evidence: readonly CaseEvidence[];
+  // Suite hosts may supply other deterministic graders with the same result semantics.
+  evidence: readonly (Omit<CaseEvidence, "grader"> & { grader: string })[];
   threshold: number;
   baselinePassRate?: number | null;
 }): VerdictSummary {
