@@ -456,19 +456,32 @@
       "id": "34",
       "group": "agents",
       "title": "Review tool use",
-      "state": "source",
-      "description": "The native approval service stores tool permission requests. Admetos gateway policy is evaluated separately.",
+      "state": "project",
+      "description": "Review the exact target and arguments, issue a single-use approval and reconcile missing replies. Runners need explicit work and tool grants and a provider adapter.",
+      "route": "tools",
       "guide": "mcp",
-      "source": "src/server/services/tool_call_approvals_service.ts"
+      "source": "workers/platform/src/tool-calls.ts",
+      "commands": [
+        "tools",
+        "tool",
+        "tool.call",
+        "tool.decide"
+      ]
     },
     {
       "id": "35",
       "group": "agents",
       "title": "Guide an agent",
-      "state": "source",
-      "description": "The native operator handles steering and personas. Project workers receive a brief and pinned inputs.",
-      "guide": "focus",
-      "source": "agent/src/workspace_operator/steering.py"
+      "state": "project",
+      "description": "Give guidance on a live task. Require acknowledgement, pause, resume or stop its assignment. A host must stop its own external activity.",
+      "route": "sessions",
+      "guide": "sessions",
+      "source": "workers/platform/src/control.ts",
+      "commands": [
+        "session.control",
+        "session.steer",
+        "work.step"
+      ]
     },
     {
       "id": "36",

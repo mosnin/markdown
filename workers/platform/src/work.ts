@@ -1,3 +1,5 @@
+import { progress } from './control'
+import { held } from './tool-calls'
 import { z } from 'zod'
 import {
   check,
@@ -70,7 +72,7 @@ export function match(
 
 export const unlocked = `NOT EXISTS(SELECT 1 FROM task_resources tr CROSS JOIN json_each(tr.resources) e
  CROSS JOIN active_resources l ON l.project=tr.project AND l.resource=e.value WHERE tr.task=t.id)`
-export const unblocked = `t.unmet=0 AND ${unlocked}`
+export const unblocked = `t.unmet=0 AND ${unlocked} AND NOT ${held}`
 export function claim(c: Context, input: unknown) {
   c.permit('work')
   const a = parse(claimSchema, input)
@@ -81,7 +83,11 @@ export function claim(c: Context, input: unknown) {
   const skills = [...new Set(a.slots.flatMap((s) => s.skills))]
   const filter = a.task ? 'AND t.id=?' : ''
   const exclusive = !!c.one('SELECT 1 FROM task_resources WHERE project=? LIMIT 1', a.project)
-  const allowed = exclusive ? unblocked : 't.unmet=0'
+  const reserved = c.one(
+    "SELECT 1 FROM tool_calls WHERE project=? AND state IN ('started','unknown') LIMIT 1",
+    a.project,
+  )
+  const allowed = exclusive ? unblocked : reserved ? 't.unmet=0 AND NOT ' + held : 't.unmet=0'
   const window = count === 1 ? 1 : Math.min(128, 16 * count)
   const find = (
     skills: string[],
@@ -200,7 +206,7 @@ export function claim(c: Context, input: unknown) {
       ...(t.reproduce || caps.reproduction ? { reproduction: true } : {}),
       limits: { tokens: t.tokens, cents: t.cents },
       prerequisites: pinned.prerequisites.map((row) => [row.id, row.result]),
-      notes: pinned.notes.map((row) => [row.id, row.version]),
+      notes: pinned.notes.map((row) => [row.id, row.version, row.digest]),
       handoff: handoff ?? null,
     })
     c.event('session.started', t.id, a.project, { session, slot: idx, expires })
@@ -216,6 +222,7 @@ const stepSchema = z.strictObject({
   task: id,
   session: id,
   usage: usage.optional(),
+  acknowledge: version.optional(),
   action: z.enum(['heartbeat', 'checkpoint', 'handoff', 'block', 'submit']),
   progress: description.optional(),
   next: description.optional(),
@@ -227,6 +234,7 @@ export function step(c: Context, body: unknown) {
   const t = c.task(a.task)
   c.project(t.project, true)
   const s = c.lease(t, a.session)
+  const flags = progress(c, s.id, a.action, a.acknowledge)
   const expense = c.account(t, s, a.usage, a.action === 'submit')
   check(
     !a.artifact || a.action === 'submit',
@@ -237,7 +245,7 @@ export function step(c: Context, body: unknown) {
   if (a.action === 'heartbeat') {
     const expires = Math.min(c.now + c.policy.leaseSeconds * 1000, c.actor.expires)
     c.query('UPDATE sessions SET expires=?,updated=? WHERE id=?', expires, c.now, s.id)
-    return { session: s.id, expires }
+    return { session: s.id, expires, ...flags }
   }
   check(a.progress, 400, 'progress_required', 'Describe the outcome or progress.')
   if (a.action !== 'submit')
@@ -264,7 +272,7 @@ export function step(c: Context, body: unknown) {
     const expires = Math.min(c.now + c.policy.leaseSeconds * 1000, c.actor.expires)
     c.query('UPDATE sessions SET expires=? WHERE id=?', expires, s.id)
     c.event('session.checkpoint', t.id, t.project, { session: s.id, checkpoint: cp })
-    return { session: s.id, checkpoint: cp, expires }
+    return { session: s.id, checkpoint: cp, expires, ...flags }
   }
   let state: string,
     reason: string | null = null,

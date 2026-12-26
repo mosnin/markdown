@@ -15,6 +15,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Independently reproduce a submission | [poggle-witness](poggle-witness/SKILL.md) |
 | Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |
 | Report a canary interval or check decision history | [poggle-observe](poggle-observe/SKILL.md) |
+| Follow guidance and request a tool action | [poggle-tools](poggle-tools/SKILL.md) |
 | Open a private archive | [poggle-spaces](poggle-spaces/SKILL.md) |
 
 Verify files with `sha256sum -c SHA256SUMS.txt` inside the extracted directory. Compare the archive digest against the trusted [published list](https://poggle.admetos.si/skills/SHA256SUMS.txt). Use the [operator guide](https://docs.admetos.si/poggle) for limits and recovery.

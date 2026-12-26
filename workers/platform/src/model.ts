@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
 
-export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe'
+export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke'
 export type Principal = {
   org: string
   workspace: string
@@ -266,9 +266,39 @@ export const tables = [
       project TEXT NOT NULL, resource TEXT NOT NULL,task TEXT NOT NULL,session TEXT NOT NULL REFERENCES sessions(id),
       PRIMARY KEY(project,resource))`,
   `CREATE INDEX IF NOT EXISTS owned_resources ON active_resources(session)`,
-  `CREATE TRIGGER IF NOT EXISTS release_resources AFTER UPDATE OF state ON sessions
+  `CREATE TABLE IF NOT EXISTS guidance(
+    session TEXT NOT NULL REFERENCES sessions(id), version INTEGER NOT NULL,kind TEXT NOT NULL,
+    actor TEXT NOT NULL, name TEXT NOT NULL,message TEXT NOT NULL,created INTEGER NOT NULL,acknowledged INTEGER,
+    PRIMARY KEY(session,version))`,
+  `CREATE TABLE IF NOT EXISTS tool_calls(
+    id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),task TEXT NOT NULL REFERENCES tasks(id),
+    session TEXT NOT NULL REFERENCES sessions(id),requester TEXT NOT NULL,tool TEXT NOT NULL,target TEXT NOT NULL,
+    args TEXT NOT NULL,reason TEXT NOT NULL,initial_hash TEXT NOT NULL,
+    decision TEXT,reviewer TEXT,reviewed INTEGER,resolved_args TEXT,hash TEXT,
+    state TEXT NOT NULL,version INTEGER NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,expires INTEGER NOT NULL,
+    started INTEGER,effect TEXT,evidence TEXT,resolver TEXT,resolution TEXT,resolved INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS tool_pending ON tool_calls(expires) WHERE state IN ('pending','approved')`,
+  `CREATE INDEX IF NOT EXISTS tool_task ON tool_calls(task,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS tool_session ON tool_calls(session,created DESC)`,
+  `CREATE INDEX IF NOT EXISTS tool_project ON tool_calls(project,state,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS tool_recent ON tool_calls(state,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS held_targets ON tool_calls(project,task) WHERE state IN ('started','unknown')`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS one_tool_per_session ON tool_calls(session)
+    WHERE state IN ('pending','approved','started','unknown')`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS one_use_per_target ON tool_calls(project,tool,target)
+    WHERE state IN ('started','unknown')`,
+  `CREATE TABLE IF NOT EXISTS tool_alerts(id TEXT PRIMARY KEY REFERENCES tool_calls(id))`,
+  `CREATE TRIGGER IF NOT EXISTS interrupted_tool_alert AFTER UPDATE OF state ON tool_calls
+    WHEN OLD.state='started' AND NEW.state='unknown' AND NEW.evidence IS NULL
+    BEGIN INSERT OR IGNORE INTO tool_alerts VALUES(NEW.id); END`,
+  `CREATE TRIGGER IF NOT EXISTS close_session_tools AFTER UPDATE OF state ON sessions
     WHEN OLD.state='active' AND NEW.state<>'active'
-    BEGIN DELETE FROM active_resources WHERE session=OLD.id; END`,
+    BEGIN
+      UPDATE tool_calls SET state=CASE state WHEN 'started' THEN 'unknown' ELSE 'cancelled' END,
+        version=version+1,updated=NEW.updated WHERE session=OLD.id AND state IN ('pending','approved','started');
+      DELETE FROM active_resources WHERE session=OLD.id AND NOT EXISTS (
+        SELECT 1 FROM tool_calls WHERE session=OLD.id AND state='unknown');
+    END`,
   `CREATE TABLE IF NOT EXISTS checkpoints(id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id),
  task TEXT NOT NULL, progress TEXT NOT NULL, next_step TEXT NOT NULL, created INTEGER NOT NULL, kind TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS checkpoints_task ON checkpoints(task,created DESC)`,
@@ -356,6 +386,9 @@ export const tables = [
 export function migrate(db: Sql, org: string) {
   db.transaction(() => {
     for (const stmt of tables) db.query(stmt)
+    // Older workspaces always released resources at lease loss. Preserve
+    // reservations until any in-flight tool has been reconciled instead.
+    db.query('DROP TRIGGER IF EXISTS release_resources')
     db.query("INSERT OR IGNORE INTO meta(id,value) VALUES('org',?)", org)
     check(
       db.query("SELECT value FROM meta WHERE id='org'")[0]?.value === org,

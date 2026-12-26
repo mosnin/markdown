@@ -17,6 +17,9 @@ const views = [
   'rollout',
   'assumptions',
   'delivery',
+  'session.control',
+  'tool',
+  'tools',
   'reconcile',
   'projects',
   'work',
@@ -59,7 +62,7 @@ type Definition = {
   description: string
   inputSchema: Row
   op: string
-  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe'
+  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke'
   records?: number
 }
 export const definitions: Definition[] = [
@@ -91,6 +94,7 @@ export const definitions: Definition[] = [
         session: str,
         action: { type: 'string', enum: ['heartbeat', 'checkpoint', 'handoff', 'block', 'submit'] },
         progress: str,
+        acknowledge: num,
         next: str,
         usage: schema({ tokens: num, cents: num }, ['tokens', 'cents']),
         artifact: schema({ output: {}, outputs: obj }),
@@ -230,6 +234,33 @@ export const definitions: Definition[] = [
     records: 1,
   },
   {
+    name: 'tool_call',
+    description:
+      'Request, take once, report or cancel a human-approved tool invocation on your assignment. Poggle never executes the tool. Read guide tools before use.',
+    inputSchema: schema(
+      {
+        key,
+        action: { type: 'string', enum: ['request', 'take', 'report', 'cancel'] },
+        session: str,
+        tool: str,
+        target: str,
+        arguments: obj,
+        reason: str,
+        timeoutSeconds: num,
+        id: str,
+        expected: num,
+        digest: str,
+        outcome: { type: 'string', enum: ['reported', 'unknown', 'no_effect'] },
+        effect: str,
+        evidence: str,
+      },
+      ['key', 'action'],
+    ),
+    op: 'tool.call',
+    permission: 'invoke',
+    records: 1,
+  },
+  {
     name: 'sample',
     description:
       'Report one measured canary interval for a rollout that names this observer. Human approval and completion remain separate.',
@@ -281,6 +312,7 @@ export const definitions: Definition[] = [
           'changes',
           'rollout',
           'clients',
+          'tools',
         ],
       },
     }),
@@ -289,6 +321,8 @@ export const definitions: Definition[] = [
   },
 ]
 const guides: Record<string, string> = {
+  tools:
+    'Read session.control {session,after?}. Obey pauses. Acknowledge required instructions individually with report heartbeat and acknowledge:version. Use tool_call request {session,tool,target,arguments,reason} with no credentials. Read tool {id}. Only take a current approval with exact id,expected,digest and a fresh key. Require authorizedOnce true. Check revised arguments and useBefore. Use the one effectKey with the approved host adapter and independent provider controls. Never repeat an uncertain call. Report {id,expected,outcome,evidence,effect?}. Use unknown for uncertain outcomes and wait for a human.',
   clients:
     'Use delivery {id:run} on the UI, API and MCP. Compare the three returned observation objects using reconcile {id,observations}. Keep the original receipt separately. Missing records hold. Conflicting effects or usage entries fail. This checks supplied records against Poggle, not provider billing or network delivery. Do not repeat a write on a lost acknowledgement.',
   rollout:

@@ -28,6 +28,7 @@ export interface Workspace {
   cursor: number
   read: number
   now: number
+  toolsWaiting?: number
   counts: Record<string, number>
   activity: { active: number | null; sessions: number; actors: number }
   budget?: {
@@ -50,6 +51,8 @@ export interface Feed {
   request: string
 }
 export type View =
+  | 'tools'
+  | 'tool'
   | 'rollouts'
   | 'rollout'
   | 'map'
@@ -97,6 +100,8 @@ export type Modal =
   | 'step'
   | 'share'
   | 'startRollout'
+  | 'steer'
+  | 'toolDecision'
   | 'rolloutAction'
   | 'proposal'
   | 'rules'
@@ -116,6 +121,8 @@ export const admins = (actor: Principal) => ['owner', 'admin'].includes(actor.ro
 export const managed = (project: Project | undefined, actor: Principal) =>
   !!project && (admins(actor) || project.author === actor.actor)
 export const sections: Record<View, string> = {
+  tools: 'Tool calls',
+  tool: 'Tool calls',
   rollouts: 'Rollouts',
   rollout: 'Rollouts',
   map: 'Product map',
@@ -148,6 +155,7 @@ export const listOf: Partial<Record<View, View>> = {
   project: 'projects',
   note: 'notes',
   change: 'changes',
+  tool: 'tools',
   rollout: 'rollouts',
   run: 'runs',
   suite: 'standards',

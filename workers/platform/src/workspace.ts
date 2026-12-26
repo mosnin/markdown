@@ -111,7 +111,13 @@ export class Workspace extends DurableObject<Env> {
     const updates: Notice[] = []
     const result = items.map((item): Outcome => {
       try {
+        const take = (item as Row)?.op === 'tool.call' && (item as Row)?.input?.action === 'take'
+        if (take && items.length !== 1)
+          throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
         const reply = engine.execute(actor, item)
+        // The durable receipt describes what already happened. A replay or
+        // receipt lookup can never issue another dispatch instruction.
+        if (take) reply.data.authorizedOnce = !reply.replayed
         updates.push(...reply.changes)
         return { status: 200, data: reply.data, replayed: reply.replayed }
       } catch (e) {

@@ -3756,3 +3756,25 @@ dialog::backdrop {
 .compare-launch {
   margin-top: 10px;
 }
+
+.session-guidance {
+  display: grid;
+  gap: 12px;
+  padding: 12px 0;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.session-message {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.session-message p {
+  margin: 0;
+}
+.tool-target {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}

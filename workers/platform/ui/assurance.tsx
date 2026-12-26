@@ -514,6 +514,8 @@ export function AccessDialog({ data }: { data: Row }) {
       description="Authorize one project for a limited time. Agents can never review submissions or manage workspace policy."
       submit={async (f) => {
         const permissions = witness ? ['witness'] : ['read', ...f.getAll('permissions').map(String)]
+        if (permissions.includes('invoke') && !permissions.includes('work'))
+          throw Error('Allow work to enable approved tool calls.')
         try {
           const issued = await api.grants('create', {
             key,
@@ -605,6 +607,10 @@ export function AccessDialog({ data }: { data: Row }) {
             <label className="check-line">
               <input type="checkbox" name="permissions" value="verify" />
               Verify product outputs
+            </label>
+            <label className="check-line">
+              <input type="checkbox" name="permissions" value="invoke" />
+              Request and report approved tool calls
             </label>
             <label className="check-line">
               <input type="checkbox" name="permissions" value="observe" />

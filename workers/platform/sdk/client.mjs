@@ -10,6 +10,9 @@ const reads = new Set([
   'rollout',
   'assumptions',
   'delivery',
+  'session.control',
+  'tools',
+  'tool',
   'reconcile',
   'focus',
   'object',
@@ -45,6 +48,7 @@ const writes = new Set([
   'witness',
   'change.propose',
   'rollout.sample',
+  'tool.call',
 ])
 const withProject = new Set([
   'rollouts',
@@ -387,6 +391,93 @@ export class Poggle {
   plan(tasks, options) {
     return this.write('work.plan', { tasks }, options)
   }
+  tool(input, options) {
+    return this.write('tool.call', input, options)
+  }
+  async dispatch(
+    { id, expected, digest, tool, target, arguments: reviewed },
+    perform,
+    { key, signal } = {},
+  ) {
+    guard(
+      typeof perform === 'function' &&
+        asObject(reviewed) &&
+        typeof tool === 'string' &&
+        typeof target === 'string',
+      'adapter_required',
+    )
+    const intended = await digestJson(reviewed)
+    const approval = await this.tool({ action: 'take', id, expected, digest }, { key, signal })
+    guard(
+      approval.id === id &&
+        approval.authorizedOnce === true &&
+        approval.effectKey === id &&
+        approval.tool === tool &&
+        approval.target === target &&
+        approval.digest === digest &&
+        (await digestJson(approval.arguments)) === intended,
+      'tool_reconcile',
+    )
+    guard(approval.useBefore > this.now() + 500, 'tool_reconcile')
+    // Delegate only to a caller-supplied, allowlisted adapter. Never replay
+    // an uncertain provider call. Its own authorization remains mandatory.
+    const deadline = AbortSignal.timeout(Math.max(1, Math.floor(approval.useBefore - this.now() - 250)))
+    const live = signal ? AbortSignal.any([signal, deadline]) : deadline
+    const done = async (result) => {
+      guard(
+        asObject(result) &&
+          ['reported', 'unknown', 'no_effect'].includes(result.outcome) &&
+          typeof result.evidence === 'string' &&
+          result.evidence.trim().length > 0 &&
+          result.evidence.length <= 1200 &&
+          (result.outcome !== 'reported' ||
+            (typeof result.effect === 'string' &&
+              result.effect.trim().length > 0 &&
+              result.effect.length <= 256)),
+        'invalid_effect_report',
+      )
+      return {
+        outcome: result.outcome,
+        evidence: result.evidence,
+        ...(result.effect ? { effect: result.effect } : {}),
+      }
+    }
+    let report, stop
+    const expired = new Promise((_, reject) => {
+      stop = () => reject(new PoggleError('tool_expired'))
+      if (live.aborted) stop()
+      else live.addEventListener('abort', stop, { once: true })
+    })
+    try {
+      report = await Promise.race([
+        expired,
+        Promise.resolve()
+          .then(() => {
+            live.throwIfAborted()
+            return perform({ tool, target, arguments: approval.arguments, effectKey: id, signal: live })
+          })
+          .then(done),
+      ])
+    } catch {
+      report = {
+        outcome: 'unknown',
+        evidence:
+          'The provider outcome is uncertain. Reconcile the original effect key before taking further action.',
+      }
+    } finally {
+      live.removeEventListener('abort', stop)
+    }
+    const reportKey = unique()
+    try {
+      const result = await this.tool(
+        { action: 'report', id, expected: approval.version, ...report },
+        { key: reportKey, signal },
+      )
+      return { ...result, key: reportKey }
+    } catch {
+      throw new PoggleError('tool_reconcile', 0, { key: reportKey })
+    }
+  }
   sample(input, options) {
     return this.write('rollout.sample', input, options)
   }
@@ -500,9 +591,10 @@ export async function runWave(
       afterSeconds: response.afterSeconds,
       cursor: focus.cursor,
     }
+  const inputs = new Map()
   const jobs = await Promise.all(
     response.leases.map((lease) =>
-      executeLease(client, lease, perform, { signal, heartbeatMs, maxRunMs, confirm }),
+      executeLease(client, lease, perform, { signal, heartbeatMs, maxRunMs, confirm, inputs }),
     ),
   )
   return { key, jobs, cursor: focus.cursor }
@@ -593,6 +685,26 @@ async function executeLease(client, job, perform, options) {
       if (totals) setTotals(totals)
       return enqueue({ action: 'checkpoint', progress, next })
     },
+    ...(!options.witness
+      ? {
+          guidance: (after = 0) =>
+            client.read('session.control', { session: job.session, after }, { signal }),
+          acknowledge: (version) => {
+            guard(!halting && !signal.aborted, 'closed')
+            return enqueue({ action: 'heartbeat', acknowledge: version })
+          },
+          requestTool: (request, { key } = {}) => {
+            guard(!halting && !signal.aborted, 'closed')
+            return client.tool({ ...request, session: job.session, action: 'request' }, { key, signal })
+          },
+          toolState: async (id) => {
+            guard(!halting && !signal.aborted, 'closed')
+            const r = await client.read('tool', { id }, { signal })
+            guard(r.session === job.session, 'wrong_assignment')
+            return r
+          },
+        }
+      : {}),
     // Read only pinned references. No token, arbitrary fetch or write handle is
     // passed to the executor. Delegate network authority separately if needed.
     note: async (id) => {
@@ -603,7 +715,29 @@ async function executeLease(client, job, perform, options) {
         guard(n.version === match[1] && n.digest === match[2], 'inputs_changed')
         return n
       }
-      return client.read('note', { id, version: match[1] }, { signal })
+      signal.throwIfAborted()
+      const key = JSON.stringify(match)
+      let pending = options.inputs?.get(key)
+      if (!pending) {
+        pending = client
+          .read('note', { id, version: match[1] }, { signal: options.signal })
+          .then(async (n) => {
+            guard(
+              n.id === id &&
+                n.version === match[1] &&
+                n.project === client.project &&
+                (!match[2] || match[2] === n.digest) &&
+                (await digestJson({ title: n.title, body: n.body, source: n.source ?? null })) === n.digest,
+              'inputs_changed',
+            )
+            return n
+          })
+        if (options.inputs && options.inputs.size < 64) options.inputs.set(key, pending)
+        pending.catch(() => options.inputs?.delete(key))
+      }
+      const result = await pending
+      signal.throwIfAborted()
+      return structuredClone(result)
     },
     prerequisite: async (id) => {
       const match = job.prerequisites.find(([key]) => key === id)

@@ -1,3 +1,5 @@
+import { handleTool, decideTool, expireTools } from './tool-calls'
+import { steer } from './control'
 import { ObservationKey } from './observation-key'
 import { openRollout, updateRollout, sampleRollout, sweepRollouts } from './rollouts'
 import { propose, setRules, decide } from './changes'
@@ -85,6 +87,9 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'tool.call': handleTool,
+  'tool.decide': decideTool,
+  'session.steer': steer,
   'rollout.open': openRollout,
   'rollout.update': updateRollout,
   'rollout.sample': sampleRollout,
@@ -191,7 +196,10 @@ export class Engine {
     // The authenticated capability, tenant, actor, request and result share a
     // transaction. Reading a receipt is subject to the same authority as writing.
     if (op === 'witness') c.permit('witness')
-    else if (op === 'rollout.sample' && !c.human) c.permit('observe')
+    else if (op === 'tool.call') {
+      c.permit('invoke')
+      c.permit('work')
+    } else if (op === 'rollout.sample' && !c.human) c.permit('observe')
     else if (op === 'change.propose' && !c.human) c.permit('propose')
     else if (op === 'work.plan') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
@@ -277,7 +285,7 @@ export class Engine {
   }
   nextExpiry() {
     return this.db.query(
-      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL)",
+      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL UNION ALL SELECT min(expires) t FROM tool_calls WHERE state IN ('pending','approved') UNION ALL SELECT 1 WHERE EXISTS(SELECT 1 FROM tool_alerts))",
     )[0]!.due as number | null
   }
   maintain(now = Date.now()) {
@@ -296,6 +304,7 @@ export class Engine {
     this.db.transaction(() => {
       c.expire(100)
       sweepRollouts(c)
+      expireTools(c)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.

@@ -147,6 +147,22 @@ export const eventName: Record<string, string> = {
   'suite.published': 'Standard published',
   'preferences.changed': 'Settings updated',
   'verification.pass': 'Checks passed',
+  'tool.pending': 'Tool approval requested',
+  'tool.approved': 'Tool approved',
+  'tool.started': 'Tool taken by runner',
+  'tool.rejected': 'Tool request rejected',
+  'tool.reported': 'Tool result reported',
+  'tool.unknown': 'Check tool outcome',
+  'tool.confirmed': 'Tool effect confirmed',
+  'tool.no_effect': 'No tool effect',
+  'tool.expired': 'Tool approval expired',
+  'tool.cancelled': 'Tool request cancelled',
+  'session.advise': 'Session guidance sent',
+  'session.confirm': 'Acknowledgement requested',
+  'session.acknowledged': 'Guidance acknowledged',
+  'session.pause': 'Session paused',
+  'session.resume': 'Session resumed',
+  'session.stop': 'Session stopped',
   'rollout.open': 'Rollout opened',
   'rollout.step': 'Rollout step recorded',
   'rollout.submit': 'Rollout ready for review',
@@ -162,6 +178,8 @@ export const eventName: Record<string, string> = {
 }
 export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
 export function destination(e: Feed, go: Go) {
+  if (e.kind.startsWith('tool.') && e.detail.call)
+    return go('tool', e.detail.call, { project: e.project || undefined })
   if (e.ref.startsWith('rol_')) return go('rollout', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('chg_')) return go('change', e.ref, { project: e.project || undefined })
   if (e.kind === 'change.rules') return go('changes', undefined, { project: e.project || undefined })
@@ -176,6 +194,8 @@ export function destination(e: Feed, go: Go) {
 }
 export function category(e: Feed): Prefs['notify'][number] | null {
   switch (e.kind) {
+    case 'tool.pending':
+    case 'session.confirm':
     case 'rollout.submit':
     case 'rollout.approve':
     case 'change.requested':
@@ -186,6 +206,10 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'work.review':
     case 'review.return':
       return 'review'
+    case 'tool.unknown':
+    case 'tool.rejected':
+    case 'session.stop':
+    case 'session.pause':
     case 'rollout.halted':
     case 'reproduction.mismatch':
     case 'reproduction.unresolved':

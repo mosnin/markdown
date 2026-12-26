@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
+  Wrench,
   AlertCircle,
   Bell,
   Box,
@@ -47,6 +48,7 @@ import {
   useRemote,
   interested,
   announce,
+  eventTitle,
   type Context,
   type Go,
 } from './use'
@@ -70,6 +72,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const Tools = lazy(() => import('./tools'))
 const Rollouts = lazy(() => import('./rollouts'))
 const ProductMap = lazy(() => import('./catalog'))
 const Changes = lazy(() => import('./changes'))
@@ -82,6 +85,7 @@ const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
+  if (view === 'tools' || view === 'tool') return <Tools />
   if (view === 'rollout' || view === 'rollouts') return <Rollouts />
   if (view === 'map') return <ProductMap />
   if (view === 'change' || view === 'changes') return <Changes />
@@ -198,15 +202,7 @@ function Shell({ initial }: { initial: Workspace }) {
           announce(next, first)
           if (!document.hidden)
             notify({
-              title:
-                (
-                  {
-                    blocked: 'Work needs attention',
-                    accepted: 'Work accepted',
-                    review: 'Review requested',
-                    handoff: 'Handoff ready',
-                  } as Row
-                )[first.kind.split('.')[1]!] || 'Workspace update',
+              title: eventTitle(first),
               message: first.name,
               action: { label: 'View', run: () => setPopup({ type: 'alerts' }) },
             })
@@ -251,7 +247,7 @@ function Shell({ initial }: { initial: Workspace }) {
   )
   const go = useCallback<Go>((view, id, params = {}, replace = false) => {
     if (!allowNavigation()) return
-    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout'].includes(view)
+    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout', 'tool'].includes(view)
     const filter =
       !['settings', 'monitor', 'map'].includes(view) && params.project === undefined
         ? projectRef.current
@@ -574,6 +570,7 @@ const assuranceItems: NavItem[] = [
   ['changes', GitPullRequest],
   ['standards', ShieldCheck],
   ['runs', CircleCheck],
+  ['tools', Wrench],
   ['rollouts', ListStart],
   ['monitor', Activity],
 ]
@@ -599,13 +596,15 @@ function Sidebar({ toggle, compact, drawer }: { toggle: () => void; compact: boo
   const item = ([view, Icon]: NavItem) => {
     if (view === 'monitor' && !role) return null
     const n =
-      view === 'review'
-        ? ws.counts.review
-        : view === 'activity'
-          ? unread.length
-          : view === 'handoffs'
-            ? handoff.data?.items?.length
-            : 0
+      view === 'tools'
+        ? ws.toolsWaiting
+        : view === 'review'
+          ? ws.counts.review
+          : view === 'activity'
+            ? unread.length
+            : view === 'handoffs'
+              ? handoff.data?.items?.length
+              : 0
     return (
       <button
         key={view}
@@ -821,6 +820,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
             [
               'settings',
               'monitor',
+              'tool',
               'rollout',
               'map',
               'project',
@@ -842,6 +842,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
         {![
           'settings',
           'monitor',
+          'tool',
           'rollout',
           'map',
           'project',

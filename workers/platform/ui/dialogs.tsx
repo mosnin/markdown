@@ -20,6 +20,7 @@ import {
 import { api, useApp, useDebounce, useRemote, interested } from './use'
 import { admins, managed, sections, type View, type Row, type Modal } from './types'
 import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from './parts'
+import { ToolDialog, SteerDialog } from './controls'
 import { OpenRollout, RolloutAction } from './rollout-dialogs'
 import { ProposalDialog, RulesDialog, VoteDialog } from './change-dialogs'
 import { LibraryCheckpoint } from './spaces'
@@ -39,6 +40,10 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'steer':
+      return <SteerDialog r={d.r} kind={d.kind} />
+    case 'toolDecision':
+      return <ToolDialog r={d.r} kind={d.kind} />
     case 'startRollout':
       return <OpenRollout task={d.task} />
     case 'rolloutAction':
@@ -185,6 +190,7 @@ function Finder() {
     'agents',
     'standards',
     'runs',
+    'tools',
     'rollouts',
     'activity',
     'analytics',

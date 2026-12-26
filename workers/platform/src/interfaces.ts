@@ -88,6 +88,8 @@ export function operation(name: string): Operation {
   switch (name) {
     case 'work.claim':
       return 'dispatch'
+    case 'tool.call':
+    case 'session.steer':
     case 'work.step':
       return 'progress'
     case 'rollout.sample':
@@ -97,6 +99,7 @@ export function operation(name: string): Operation {
       return 'verify'
     case 'rollout.update':
     case 'change.decide':
+    case 'tool.decide':
     case 'work.review':
       return 'review'
     case 'rollout.open':

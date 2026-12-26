@@ -133,6 +133,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'tools') {
+    await checkTools(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'clients') {
     await checkClients(seeded)
     assert.deepEqual(errors, [])
@@ -527,6 +532,7 @@ async function exercise() {
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
   await checkMap()
+  await checkTools(seeded)
   await checkClients(seeded)
   await checkRollout(seeded)
   await reviewChanges(seeded)
@@ -780,4 +786,105 @@ async function checkClients({ tasks, project }) {
   await shot(p, 'mobile-client-evidence')
   await p.context().close()
   stage('web, API and MCP records through HTTPS, missing readbacks, duplicate charge and full agreement')
+}
+
+async function checkTools({ tasks, project }) {
+  const p = await newPage('owner'),
+    admin = await newPage('verifier')
+  focused = p
+  await go(p, 'settings/access')
+  await click(p, 'Connect agent')
+  await field(dialog(p), 'Agent name').fill('Change runner')
+  await field(dialog(p), 'Project').selectOption(project)
+  await click(dialog(p), 'Project token')
+  await dialog(p).getByLabel('Request and report approved tool calls').check()
+  const token = await formSubmitGrant(p)
+  const send = async (op, input) => {
+    const r = await p.request.post(origin + '/api/v1/command', {
+      headers: { authorization: 'Bearer ' + token },
+      data: { op, input, key: crypto.randomUUID() },
+    })
+    const json = await r.json()
+    assert.equal(r.status(), 200, JSON.stringify(json.error))
+    return json.data
+  }
+  const task = tasks[9].id
+  const { session } = (await send('work.claim', { project, task })).leases[0]
+  const guide = async (kind, why) => {
+    await click(p, kind)
+    await dialog(p).locator('[name="message"]').fill(why)
+    if (kind === 'Guide') await dialog(p).getByLabel('Require acknowledgement').check()
+    await formSubmit(p, kind === 'Guide' ? 'Send guidance' : kind)
+  }
+  await go(p, 'task/' + task)
+  await waitLive(p)
+  await guide('Guide', 'Please compare against the pinned dependency manifest.')
+  await expect(p.getByText('1 to acknowledge')).toBeVisible()
+  await guide('Pause session', 'Wait for the staging owner.')
+  await expect(button(p, 'Resume session')).toBeVisible()
+  await fit(p, 'guidance')
+  await shot(p, 'guidance')
+  await send('work.step', { session, task, action: 'heartbeat', acknowledge: 1 })
+  await expect(p.getByText('1 to acknowledge')).toHaveCount(0)
+  await guide('Resume session', 'Proceed on the staging target.')
+  const req = await send('tool.call', {
+    session,
+    action: 'request',
+    tool: 'operate.record',
+    target: 'urn:admetos:operate:task:staging',
+    arguments: { message: 'Current dependency versions' },
+    reason: 'Save the verified staging versions.',
+  })
+  await expect(button(p, 'Tool · Pending')).toBeVisible()
+  await click(p, 'Tool · Pending')
+  await show(p, 'operate.record')
+  await expect(button(p, 'Approve once')).toHaveCount(0)
+  focused = admin
+  await go(admin, 'tools?project=' + project)
+  await waitLive(admin)
+  await admin.getByText('operate.record').first().click()
+  await show(admin, 'operate.record')
+  await click(admin, 'Approve once')
+  await field(dialog(admin), 'Edit approved arguments').check()
+  await dialog(admin).locator('[name=arguments]').fill('{"message":"Checked the pinned versions."}')
+  await dialog(admin).locator('[name=reason]').fill('Only the staging record is in scope.')
+  await shot(admin, 'tool-approve')
+  await formSubmit(admin, 'Approve once')
+  await expect(admin.getByText('Approved arguments', { exact: true })).toBeVisible()
+  await fit(admin, 'tool approval')
+  await shot(admin, 'tool')
+  const state = await send('tool', { id: req.id })
+  const taken = await send('tool.call', {
+    action: 'take',
+    id: req.id,
+    expected: state.version,
+    digest: state.digest,
+  })
+  assert.equal(taken.authorizedOnce, true)
+  assert.equal(taken.arguments.message, 'Checked the pinned versions.')
+  await send('tool.call', {
+    action: 'report',
+    id: req.id,
+    expected: taken.version,
+    outcome: 'unknown',
+    evidence: 'Provider reply interrupted.',
+  })
+  await expect(button(admin, 'Resolve outcome')).toBeVisible()
+  await admin.setViewportSize({ width: 375, height: 842 })
+  await fit(admin, 'uncertain call')
+  await shot(admin, 'mobile-tool')
+  await click(admin, 'Resolve outcome')
+  await field(dialog(admin), 'Provider outcome').selectOption('no_effect')
+  await dialog(admin).locator('[name=reason]').fill('Checked staging for the original effect key.')
+  await formSubmit(admin, 'Resolve outcome')
+  await expect(p.getByText('Checked staging for the original effect key.')).toBeVisible()
+  await send('work.step', {
+    task,
+    session,
+    action: 'handoff',
+    progress: 'Checked outcome.',
+    next: 'Verify the pinned versions.',
+  })
+  await Promise.all([p, admin].map((x) => x.context().close()))
+  stage('live session guidance, pause, acknowledgement, edited approval and reconciling an uncertain tool')
 }

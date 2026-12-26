@@ -1,3 +1,4 @@
+import { SessionControl } from './controls'
 import { lazy, useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownRight,
@@ -288,6 +289,7 @@ function TaskView({ t }: { t: Row }) {
   const canClaim =
     active &&
     t.state === 'queued' &&
+    !t.tool &&
     t.dependenciesReady &&
     !t.waiting?.length &&
     !ws.policy.pause &&
@@ -375,6 +377,14 @@ function TaskView({ t }: { t: Row }) {
           </Button>
         )}
       </PageTitle>
+      {t.tool?.state === 'unknown' && (
+        <div className="banner warning">
+          Check the outstanding tool result before continuing.{' '}
+          <button className="inline-link" onClick={() => go('tool', t.tool.id, { project: t.project })}>
+            Review outcome
+          </button>
+        </div>
+      )}
       {!active && <p className="banner">Resume the project to continue this work.</p>}
       {ws.policy.pause && t.state === 'queued' && (
         <p className="banner">Workspace administrators have paused new assignments.</p>
@@ -430,6 +440,7 @@ function TaskView({ t }: { t: Row }) {
           )}
         </div>
       )}
+      {s && <SessionControl key={s.id} session={s.id} />}
       <div className="split-detail">
         <div className="sections">
           {t.brief && (

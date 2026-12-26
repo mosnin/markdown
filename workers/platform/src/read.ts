@@ -1,3 +1,5 @@
+import { toolCalls, toolCall } from './tool-calls'
+import { sessionControl } from './control'
 import { delivery, reconcile } from './delivery'
 import { assumptions } from './observations'
 import { listRollouts, readRollout } from './rollouts'
@@ -66,6 +68,11 @@ export function workspace(c: Context, input: unknown) {
     policyVersion: c.setting('policy').version,
     projects: projects.slice(0, 100),
     moreProjects: projects.length > 100,
+    toolsWaiting: c.must(
+      "SELECT count(*) n FROM tool_calls WHERE state IN ('pending','unknown')" +
+        (filter ? ' AND project=?' : ''),
+      ...(filter ? [filter] : []),
+    ).n,
     counts: Object.fromEntries(counts.map((row) => [row.state, row.n])),
     activity,
     cursor,
@@ -263,6 +270,12 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'session.control':
+      return sessionControl(c, input)
+    case 'tool':
+      return toolCall(c, input)
+    case 'tools':
+      return toolCalls(c, input)
     case 'delivery':
       return delivery(c, input)
     case 'reconcile':
@@ -327,7 +340,10 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         project,
       )
       // A clock behind the last queue change must not count future work.
-      if (pending.latest > c.now)
+      if (
+        pending.latest > c.now ||
+        c.one("SELECT 1 FROM tool_calls WHERE project=? AND state='unknown' LIMIT 1", project)
+      )
         pending = c.must(
           `SELECT count(*) n FROM tasks t WHERE project=? AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
           project,
@@ -386,6 +402,10 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         a.id,
         op === 'brief' ? 1 : 30,
       )
+      const inFlight = c.one(
+        "SELECT id,state FROM tool_calls WHERE task=? AND state IN ('started','unknown') LIMIT 1",
+        t.id,
+      )
       if (op === 'brief')
         return {
           id: t.id,
@@ -396,6 +416,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           brief: t.brief,
           session: t.session,
           checkpoint: cp[0] ?? null,
+          ...(inFlight ? { tool: inFlight } : {}),
           proof: t.result,
           inputs: pinned,
           ...(waiting.length ? { waiting } : {}),
@@ -446,6 +467,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         ),
         inputs: pinned,
         dependenciesReady: ready,
+        ...(inFlight ? { tool: inFlight } : {}),
         waiting,
         sessions,
         checkpoints: cp,
