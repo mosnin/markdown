@@ -1,0 +1,116 @@
+{
+  "system": "Single-process SQLite with simulated workers and a controlled clock. No model runs, network or production latency.",
+  "count": 50000,
+  "fleet": 625,
+  "width": 8,
+  "pool": 0,
+  "cycle": 15,
+  "maxConcurrency": 5000,
+  "accepted": 50000,
+  "leases": 55974,
+  "checkpoint": 4546,
+  "expires": 1725,
+  "stale": 1725,
+  "interrupted": 1557,
+  "returns": 636,
+  "failing": 1086,
+  "holds": 970,
+  "duplicate": 3642,
+  "reviewed": 5636,
+  "idle": 2376,
+  "tokens": 5145404,
+  "cost": 52692,
+  "elapsedMs": 374410,
+  "planMs": 20594,
+  "acceptedPerSecond": 133.543,
+  "meanLeaseBytes": 567,
+  "briefToFullBytes": 0.408,
+  "statements": 2429834,
+  "rowsReturned": 1928426,
+  "latencyMs": {
+    "policy.save": {
+      "n": 1,
+      "p50": 12.764,
+      "p95": 12.764,
+      "p99": 12.764,
+      "max": 12.764
+    },
+    "project.create": {
+      "n": 1,
+      "p50": 3.196,
+      "p95": 3.196,
+      "p99": 3.196,
+      "max": 3.196
+    },
+    "suite.publish": {
+      "n": 1,
+      "p50": 4.334,
+      "p95": 4.334,
+      "p99": 4.334,
+      "max": 4.334
+    },
+    "work.plan": {
+      "n": 500,
+      "p50": 29.151,
+      "p95": 85.439,
+      "p99": 280.298,
+      "max": 476.063
+    },
+    "focus": {
+      "n": 30,
+      "p50": 2.217,
+      "p95": 5.333,
+      "p99": 21.132,
+      "max": 195.614
+    },
+    "work.claim": {
+      "n": 9914,
+      "p50": 9.004,
+      "p95": 19.401,
+      "p99": 42.252,
+      "max": 613.636
+    },
+    "work.step": {
+      "n": 61898,
+      "p50": 2.275,
+      "p95": 7.862,
+      "p99": 14.207,
+      "max": 680.643
+    },
+    "work.revise": {
+      "n": 2056,
+      "p50": 3.473,
+      "p95": 9.68,
+      "p99": 20.852,
+      "max": 368.893
+    },
+    "work.review": {
+      "n": 5636,
+      "p50": 1.655,
+      "p95": 6.353,
+      "p99": 10.633,
+      "max": 590.64
+    },
+    "brief": {
+      "n": 130,
+      "p50": 0.564,
+      "p95": 1.808,
+      "p99": 3.009,
+      "max": 26.811
+    },
+    "task": {
+      "n": 130,
+      "p50": 1.809,
+      "p95": 4.239,
+      "p99": 8.367,
+      "max": 208.161
+    },
+    "workspace": {
+      "n": 1,
+      "p50": 39.265,
+      "p95": 39.265,
+      "p99": 39.265,
+      "max": 39.265
+    }
+  }
+}

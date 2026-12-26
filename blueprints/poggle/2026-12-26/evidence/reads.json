@@ -1,0 +1,24 @@
+{
+  "system": "Median ms. Local SQLite with simulated agents. First claim timed once. No network.",
+  "size": 16000,
+  "all": [
+    {
+      "pool": 0,
+      "claim": 6.224,
+      "focus": 0.739,
+      "recent": 0.269,
+      "ready": 0.212,
+      "history": 0.415,
+      "dashboard": 2.096
+    },
+    {
+      "pool": 64,
+      "claim": 6.958,
+      "focus": 0.828,
+      "recent": 0.234,
+      "ready": 0.268,
+      "history": 0.464,
+      "dashboard": 2.14
+    }
+  ]
+}

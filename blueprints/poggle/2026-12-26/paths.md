@@ -1,4 +1,4 @@
-# poggle · blueprint 3
+# poggle · blueprint 4
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -266,6 +266,96 @@ flowchart TD
 
 **Admetos** · workspace hint, local destination and single-use authorization state → exit selection in the confirmed workspace. Keep the destination local and offer sign in again
 
+## Choose an authorized tool · Agent host
+
+**discover** · An unfamiliar operation
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Product map"]
+  n0 --> n1
+  n2["Poggle · Product handoff"]
+  n1 --> n2
+  n3["Poggle · Admetos object"]
+  n2 --> n3
+  n3 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Choose an authorized tool"]
+  q -->|"unconfirmed"| b1["Keep project content unavailable"]
+~~~
+
+**Interruption** · Only the Personal archive is connected Keep project content unavailable Request a scoped project connection
+
+**Proof** · A permitted project view resolves the original object
+
+**confirmed** · A permitted project view resolves the original object → Choose an authorized tool
+
+**unconfirmed** · Only the Personal archive is connected → Keep project content unavailable
+
+## Publish reviewed revisions together · Note reviewer
+
+**publish** · Proposed note changes
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Context"]
+  n1 --> n2
+  n3["Poggle · Proposal"]
+  n2 --> n3
+  n4["Poggle · Work graph"]
+  n3 --> n4
+  n5["Poggle · Activity"]
+  n4 --> n5
+  n5 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Publish reviewed revisions together"]
+  q -->|"unconfirmed"| b1["Publish none of the proposed edits"]
+~~~
+
+**Interruption** · Another writer changed one note Publish none of the proposed edits Compare all current revisions and re-propose
+
+**Proof** · Quorum and checks apply to exact revisions
+
+**confirmed** · Quorum and checks apply to exact revisions → Publish reviewed revisions together
+
+**unconfirmed** · Another writer changed one note → Publish none of the proposed edits
+
+## Release to the configured decision gate · Isolated executor
+
+**witness** · A candidate needs independent evidence
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Dispatch"]
+  n0 --> n1
+  n2["Poggle · Shared target"]
+  n1 --> n2
+  n3["Poggle · Session"]
+  n2 --> n3
+  n4["Poggle · Evaluation"]
+  n3 --> n4
+  n5["Poggle · Witness"]
+  n4 --> n5
+  n6["Poggle · Independent review"]
+  n5 --> n6
+  n7["Poggle · Decision"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Release to the configured decision gate"]
+  q -->|"unconfirmed"| b1["Block acceptance"]
+~~~
+
+**Interruption** · Evidence differs or cannot be obtained Block acceptance Inspect the disagreement before scheduling new work
+
+**Proof** · Independent digest matches and all required decisions hold
+
+**confirmed** · Independent digest matches and all required decisions hold → Release to the configured decision gate
+
+**unconfirmed** · Evidence differs or cannot be obtained → Block acceptance
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -338,5 +428,170 @@ flowchart TD
   b -->|"Confirmed"| c["Read back the exact revision"]
   b -->|"Interrupted"| d["Another writer saved"]
   d --> e["Reopen the current source, then compare revisions"]
+  e --> b
+~~~
+
+## A project needs multiple independent outputs · Coordinator
+
+**product.work** · delegate, respond, witness · 9 entries
+
+Locate projects and sessions by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["A project needs multiple independent outputs"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Current lease, exact input editions, passing checks and separate approval"]
+  b -->|"Interrupted"| d["The old executor returns after a handoff"]
+  d --> e["Compare the current lease and receipt, then continue only the affected branch"]
+  e --> b
+~~~
+
+## New information · Writer
+
+**product.sources** · write, resume, exit · 12 entries
+
+Locate notes and context by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["New information"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A second identity sees the shared excerpt only"]
+  b -->|"Interrupted"| d["A link is opened by a different person"]
+  d --> e["Ask the owner for a scoped copy of the needed passage"]
+  e --> b
+~~~
+
+## Proposed note changes · Note reviewer
+
+**product.changes** · publish · 5 entries
+
+Locate change review by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["Proposed note changes"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Quorum and checks apply to exact revisions"]
+  b -->|"Interrupted"| d["Another writer changed one note"]
+  d --> e["Compare all current revisions and re-propose"]
+  e --> b
+~~~
+
+## Submitted result · Reviewer
+
+**product.assurance** · review, witness, grade · 13 entries
+
+Locate evidence and decisions by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["Submitted result"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["All required cases and a separate review agree"]
+  b -->|"Interrupted"| d["The governing input changed"]
+  d --> e["Inspect the source and recheck that output"]
+  e --> b
+~~~
+
+## A project needs multiple independent outputs · Coordinator
+
+**product.agents** · delegate, discover, govern · 10 entries
+
+Locate agents and integrations by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["A project needs multiple independent outputs"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Current lease, exact input editions, passing checks and separate approval"]
+  b -->|"Interrupted"| d["The old executor returns after a handoff"]
+  d --> e["Compare the current lease and receipt, then continue only the affected branch"]
+  e --> b
+~~~
+
+## A new team or client joins · Workspace owner
+
+**product.access** · govern, respond · 8 entries
+
+Locate access and operations by capability ID and inspect the current delivery boundary.
+
+~~~mermaid
+flowchart TD
+  a["A new team or client joins"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Fresh read shows the intended scope"]
+  b -->|"Interrupted"| d["A former admin returns"]
+  d --> e["Ask the current owner"]
+  e --> b
+~~~
+
+## A new team or client joins · Workspace owner
+
+**edge.route** · govern, discover, respond · 27 entries
+
+Public, session and agent routes check different forms of authority.
+
+~~~mermaid
+flowchart TD
+  a["A new team or client joins"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Fresh read shows the intended scope"]
+  b -->|"Interrupted"| d["A former admin returns"]
+  d --> e["Ask the current owner"]
+  e --> b
+~~~
+
+## A project needs multiple independent outputs · Coordinator
+
+**edge.command** · delegate, publish, grade, respond, witness · 17 entries
+
+Mutations share one transactional idempotency and authority boundary.
+
+~~~mermaid
+flowchart TD
+  a["A project needs multiple independent outputs"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Current lease, exact input editions, passing checks and separate approval"]
+  b -->|"Interrupted"| d["The old executor returns after a handoff"]
+  d --> e["Compare the current lease and receipt, then continue only the affected branch"]
+  e --> b
+~~~
+
+## Submitted result · Reviewer
+
+**edge.view** · review, respond, delegate, discover · 27 entries
+
+Read bounded records and current evidence. Witness grants are isolated.
+
+~~~mermaid
+flowchart TD
+  a["Submitted result"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["All required cases and a separate review agree"]
+  b -->|"Interrupted"| d["The governing input changed"]
+  d --> e["Inspect the source and recheck that output"]
+  e --> b
+~~~
+
+## An unfamiliar operation · Agent host
+
+**edge.tool** · discover, delegate, grade, publish, witness · 9 entries
+
+MCP tools require the matching capability and project scope. Installed gateway approval is separate.
+
+~~~mermaid
+flowchart TD
+  a["An unfamiliar operation"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A permitted project view resolves the original object"]
+  b -->|"Interrupted"| d["Only the Personal archive is connected"]
+  d --> e["Request a scoped project connection"]
+  e --> b
+~~~
+
+## A new team or client joins · Workspace owner
+
+**edge.page** · govern, delegate, write, publish, review · 24 entries
+
+Workspace links open the current record after identity checks.
+
+~~~mermaid
+flowchart TD
+  a["A new team or client joins"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["Fresh read shows the intended scope"]
+  b -->|"Interrupted"| d["A former admin returns"]
+  d --> e["Ask the current owner"]
   e --> b
 ~~~

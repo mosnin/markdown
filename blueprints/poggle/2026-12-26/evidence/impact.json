@@ -1,0 +1,11 @@
+{
+  "system": "Local SQLite. Synthetic work graph. Wall time in milliseconds.",
+  "tasks": 100000,
+  "times": {
+    "plan": 66188,
+    "standard": 6109,
+    "source": 2760,
+    "project": 1632
+  },
+  "maxSQLArgumentBytes": 7001
+}

@@ -1,12 +1,32 @@
 # Poggle product map
 
-**26 December 2026 · Revision 3 · Active engineering plan · Owner design review open**
+**26 December 2026 · Revision 4 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
 [Decision paths](2026-12-26/paths.md) · [Editable blueprint](2026-12-26/map.json) · [Source and operation register](2026-12-26/research.json) · [Product Pro audit](2026-12-26/audit.json)
 
-## Starting point
+## Current release
+
+[Open Poggle](https://poggle.admetos.si) · [Product map](https://poggle.admetos.si/app/map) · [Machine catalog](https://poggle.admetos.si/.well-known/poggle-map.json) · [Operating guides](https://docs.admetos.si/poggle) · [Agent kit](https://poggle.admetos.si/skills/poggle-kit.zip)
+
+[The catalog](catalog.json) lists each customer action once by stable ID. Each entry names its implementation, guide and entry point. The first 50 items preserve the original capability areas. The remaining entries describe the additions. Filter by **Source only** for implementation paths which still require a separate runtime or product work. **External setup** needs a separately configured destination or host. **Approval required** must be checked in the target workspace. The count of inventory references below also includes routes and components used by several actions.
+
+| Layer | Source of truth | Evidence and limits |
+| --- | --- | --- |
+| Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
+| Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
+| Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
+| Assurance | [Standards](../../workers/platform/src/verification.ts), [blind reproduction](../../workers/platform/src/witness.ts), [change review](../../workers/platform/src/changes.ts), [signatures](../../workers/platform/src/proof.ts) | Require the exact input versions, current grading policy, independent approvals and any mandatory reproduction. External effects require a receiving record. |
+| Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
+| Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
+| Graph | Project ledger and [optional Neo4j exporter](../../workers/platform/scripts/graph.mjs) | Authorized edges are live in the project ledger. Neo4j tests use a local database. A managed remote graph needs an approved destination and separate configuration. |
+
+Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
+
+The Product Pro audit covers 25 nodes, 12 decision paths and 376 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+
+## Existing systems
 
 ~~~mermaid
 flowchart LR
@@ -23,7 +43,7 @@ flowchart LR
 
 The reader and the native source have different release histories. An active private archive does not establish availability of the editor or a write grant. The product register pins the merged source at c78058c. It includes HTTP routes, pages, operator files, CLI, Workers and manifest tools. Counts describe inspection coverage. Individual entries can depend on private services.
 
-## Target operating model
+## Operating model
 
 ~~~mermaid
 flowchart TD
@@ -34,11 +54,19 @@ flowchart TD
     J --> C["Ready work and expiring leases"]
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
     X --> C
-    C --> S["Sessions, checkpoints and handoffs"]
+    C --> D["Reserve project resources"]
+    D --> S["Sessions, checkpoints and handoffs"]
+    J --> N["Proposed note changes"]
+    N --> BQ["Pinned checks and peer approvals"]
+    BQ -->|Publish together| J
     S --> E["Evidence pinned to work and standard"]
     E --> V{"Required checks pass?"}
     V -->|No or unknown| R["Hold and explain the exact gap"]
-    V -->|Yes| I{"Needs independent review?"}
+    V -->|Yes| W{"Reproduction required?"}
+    W -->|Yes| XW["Isolated witness"]
+    XW -->|Unresolved or different| R
+    XW -->|Matched| I{"Needs independent review?"}
+    W -->|No| I
     I -->|Yes| Q["Different authorized reviewer"]
     Q -->|Return| R
     Q -->|Accept| K["Current decision and receipt"]
@@ -66,6 +94,8 @@ flowchart TD
 1. Map the current routes and jobs. Compare manual reconstruction, an alert queue and evidence attached to the work. The original archive is the control for direct retrieval.
 2. A Personal grant must not become a project publish permission. Split private notes from shared context and test with a second subject.
 3. An old lease, case result or acknowledgement can outlive a source. Fence the assignment, require a current revision and retain unrelated approvals. Test the returning former assignee and the lost reply separately.
+
+4. Distinguish deployed interfaces from an approved connection. Check each record shape against Admetos. Lead an isolated witness to a different result. Race two approved edits against the same base. Recheck the owner repository before relying on an external effect.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 
