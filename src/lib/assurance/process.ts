@@ -1,3 +1,5 @@
+import { advance, type Check, type Lifecycle } from "./lifecycle";
+export { blocked, type Check } from "./lifecycle";
 import { z } from "zod";
 const id = z.string().regex(/^[A-Za-z0-9._~-]{1,128}$/);
 const text = z.string().trim().min(1).max(500);
@@ -68,54 +70,8 @@ export const command = z.discriminatedUnion("action", [
   }),
 ]);
 export type Command = z.infer<typeof command>;
-export type Snapshot = {
-  contract: z.infer<typeof contract>;
-  stage: "running" | "review" | "approved" | "canary" | "halted" | "complete";
-  contributors: string[];
-  step: number;
-  spent: number;
-  opened: number;
-  since: number;
-  canaryAt?: number;
-  reason?: string;
-  reviewer?: string;
-  sample?: Extract<Command, { action: "sample" }>;
-};
-export type Check = {
-  id: string;
-  subject: string;
-  effect: string;
-  result: string;
-  created_at: string;
-};
-export function blocked(
-  s: Snapshot,
-  now: number,
-  check: Check | null,
-  drift: boolean,
-) {
-  if (s.stage === "complete") return;
-  if (drift) return "Context changed. Check the recorded assumptions.";
-  if (s.stage === "halted") return s.reason;
-  if (s.stage === "running") return;
-  if (
-    !check ||
-    check.subject !== s.contract.task ||
-    check.effect !== "record_exists" ||
-    check.result !== "verified" ||
-    Date.parse(check.created_at) < s.since ||
-    Date.parse(check.created_at) > now ||
-    now - Date.parse(check.created_at) > s.contract.freshnessSeconds * 1000 ||
-    !Number.isFinite(Date.parse(check.created_at))
-  )
-    return "Verify the linked Operate task for this run.";
-  if (
-    s.stage === "canary" &&
-    now - (s.sample ? Date.parse(s.sample.at) : (s.canaryAt ?? s.since)) >
-      s.contract.freshnessSeconds * 1000
-  )
-    return "Canary readings expired. Stop the rollout.";
-}
+export type Snapshot = Lifecycle<z.infer<typeof contract>>;
+
 export function apply(
   previous: Snapshot | null,
   c: Command,
@@ -124,96 +80,5 @@ export function apply(
   check: Check | null,
   drift = false,
 ): Snapshot {
-  if (c.action === "open" && !previous && c.expected === 0)
-    return {
-      contract: c.contract,
-      stage: "running",
-      contributors: [user],
-      step: 0,
-      spent: 0,
-      opened: now,
-      since: now,
-    };
-  if (!previous || c.action === "open" || previous.stage === "complete")
-    throw Error("Invalid transition");
-  const s = structuredClone(previous),
-    p = s.contract;
-  function halt(reason: string): Snapshot {
-    return { ...s, stage: "halted", reason, reviewer: undefined };
-  }
-  if (c.action === "stop") return halt(c.evidence);
-  if (c.action === "reject") {
-    if (s.stage !== "review" || s.contributors.includes(user))
-      throw Error("Independent reviewer required");
-    return halt(c.evidence);
-  }
-  if (s.stage === "halted") {
-    if (c.action !== "resume" || drift || s.spent > p.budgetCents)
-      throw Error("Resolve the hold first");
-    return {
-      contract: p,
-      stage: "running",
-      contributors: [...new Set([...s.contributors, user])],
-      step: 0,
-      spent: s.spent,
-      opened: s.opened,
-      since: now,
-    };
-  }
-  const hold = blocked(s, now, check, drift);
-  if (hold) return halt(hold);
-  if (c.action === "sample") {
-    const at = Date.parse(c.at);
-    if (
-      c.build !== p.build ||
-      c.errors > c.samples ||
-      at < (s.canaryAt ?? s.since) ||
-      at > now ||
-      now - at > p.freshnessSeconds * 1000 ||
-      (s.sample && at <= Date.parse(s.sample.at)) ||
-      c.spentCents < s.spent
-    )
-      throw Error("Invalid telemetry");
-    s.spent = c.spentCents;
-    s.sample = c;
-    if (s.spent > p.budgetCents) return halt("Budget exceeded");
-    if (c.errors * 10000 > p.maxErrorBps * c.samples)
-      return halt("Error limit exceeded");
-    if (c.latencyMs > p.maxLatencyMs) return halt("Latency limit exceeded");
-    if (c.exposureBps > (s.stage === "canary" ? p.maxExposureBps : 0))
-      return halt("Exposure limit exceeded");
-    return s;
-  }
-  if (s.stage === "running") {
-    if (!s.contributors.includes(user)) s.contributors.push(user);
-    if (c.action === "step" && s.step < p.steps.length) {
-      s.step++;
-      return s;
-    }
-    if (c.action === "submit" && s.step === p.steps.length) {
-      s.stage = "review";
-      const missing = blocked(s, now, check, drift);
-      if (missing) throw Error(missing);
-      return s;
-    }
-  }
-  if (
-    c.action === "approve" &&
-    s.stage === "review" &&
-    !s.contributors.includes(user)
-  )
-    return { ...s, stage: "approved", reviewer: user };
-  if (c.action === "canary" && s.stage === "approved")
-    return { ...s, stage: "canary", canaryAt: now, sample: undefined };
-  if (
-    c.action === "complete" &&
-    s.stage === "canary" &&
-    s.sample &&
-    s.sample.exposureBps > 0 &&
-    s.sample.samples >= p.minSamples
-  )
-    return { ...s, stage: "complete" };
-  throw Error(
-    "Transition blocked. Check the procedure, reviewer and sample size.",
-  );
+  return advance(previous, c, user, now, check, drift);
 }

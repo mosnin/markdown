@@ -1,3 +1,4 @@
+import { openRollout, updateRollout, sampleRollout, sweepRollouts } from './rollouts'
 import { propose, setRules, decide } from './changes'
 import { witness, witnessRead } from './witness'
 import { z } from 'zod'
@@ -47,6 +48,9 @@ function govern(c: Context, input: unknown) {
   const result = c.set('policy', a.values, a.expected)
   c.event('policy.changed', 'policy', null, { before: c.policy, after: a.values, version: result.version })
   if (!a.values.allowAgents && c.policy.allowAgents) {
+    const epoch = c.setting('observerEpoch')
+    c.set('observerEpoch', { at: c.now }, epoch.version)
+    c.query("UPDATE rollouts SET due=1 WHERE id IN (SELECT rollout FROM rollout_watch WHERE key='agents')")
     const affected = c.query(
       `SELECT task,id,project FROM sessions WHERE state='active' AND actor LIKE 'agent:%'`,
     )
@@ -80,6 +84,9 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'rollout.open': openRollout,
+  'rollout.update': updateRollout,
+  'rollout.sample': sampleRollout,
   'project.create': projectCreate,
   'project.edit': projectEdit,
   'work.plan': plan,
@@ -182,6 +189,7 @@ export class Engine {
     // The authenticated capability, tenant, actor, request and result share a
     // transaction. Reading a receipt is subject to the same authority as writing.
     if (op === 'witness') c.permit('witness')
+    else if (op === 'rollout.sample' && !c.human) c.permit('observe')
     else if (op === 'change.propose' && !c.human) c.permit('propose')
     else if (op === 'work.plan') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
@@ -238,6 +246,10 @@ export class Engine {
       const key = 'revoked:' + agent
       if (c.setting(key).version) return
       c.set(key, { at: now }, 0)
+      c.query(
+        'UPDATE rollouts SET due=1 WHERE id IN (SELECT rollout FROM rollout_watch WHERE key=?)',
+        agent,
+      )
       const active = c.query(
         "SELECT id FROM sessions WHERE actor=? AND project=? AND state='active'",
         agent,
@@ -262,8 +274,9 @@ export class Engine {
     return c.changes
   }
   nextExpiry() {
-    return this.db.query("SELECT min(expires) due FROM sessions WHERE state='active'")[0]!.due as
-      number | null
+    return this.db.query(
+      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL)",
+    )[0]!.due as number | null
   }
   maintain(now = Date.now()) {
     const system: Principal = {
@@ -280,6 +293,7 @@ export class Engine {
     const c = new Context(this.db, system, now, 'maintenance')
     this.db.transaction(() => {
       c.expire(100)
+      sweepRollouts(c)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.

@@ -6,6 +6,9 @@ export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
   'catalog',
+  'rollouts',
+  'rollout',
+  'assumptions',
   'focus',
   'object',
   'projects',
@@ -32,8 +35,18 @@ const reads = new Set([
   'proof.key',
   'witness.read',
 ])
-const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify', 'witness', 'change.propose'])
+const writes = new Set([
+  'work.plan',
+  'work.claim',
+  'work.step',
+  'verify',
+  'witness',
+  'change.propose',
+  'rollout.sample',
+])
 const withProject = new Set([
+  'rollouts',
+  'assumptions',
   'focus',
   'projects',
   'work',
@@ -221,6 +234,123 @@ export class Poggle {
     guard(reads.has(op), 'unknown_view')
     return this.#request('/command', this.#envelope(op, input), { signal: options.signal })
   }
+  // Verify a contiguous history without retaining measurement content. An
+  // independently retained receipt pins a specific version across later writes.
+  async checkRollout(id, { signal, receipt, pageSize = 50, maxEntries = 10000 } = {}) {
+    guard(
+      Number.isInteger(pageSize) &&
+        pageSize > 0 &&
+        pageSize <= 100 &&
+        Number.isSafeInteger(maxEntries) &&
+        maxEntries > 0,
+      'invalid_limit',
+    )
+    if (receipt)
+      guard(
+        receipt.id === id &&
+          Number.isSafeInteger(receipt.version) &&
+          receipt.version > 0 &&
+          typeof receipt.head === 'string',
+        'invalid_rollout_pin',
+      )
+    let first, before, expected, link
+    do {
+      const page = await this.read(
+        'rollout',
+        { id, limit: pageSize, ...(before ? { before } : {}) },
+        { signal },
+      )
+      guard(
+        page.id === id &&
+          page.project === this.project &&
+          page.contract.project === this.project &&
+          page.contract.taskId === page.task &&
+          page.contract.run === page.run &&
+          page.contract.task === 'urn:admetos:poggle:task:' + page.task,
+        'wrong_rollout',
+      )
+      if (!first) {
+        guard(
+          Number.isSafeInteger(page.version) && page.version > 0 && page.version <= maxEntries,
+          'history_limit',
+        )
+        guard(!receipt || receipt.version <= page.version, 'rollout_pin_unavailable')
+        first = page
+        expected = first.version
+        link = first.head
+        guard(first.contractDigest === (await digestJson(first.contract)), 'procedure_changed')
+        const snapshot = Object.fromEntries(
+          [
+            'contract',
+            'stage',
+            'contributors',
+            'step',
+            'spent',
+            'opened',
+            'since',
+            'canaryAt',
+            'reason',
+            'reviewer',
+            'sample',
+            'observerEpoch',
+            'observerUntil',
+          ]
+            .filter((k) => Object.hasOwn(first, k))
+            .map((k) => [k, first[k]]),
+        )
+        guard((await digestJson(snapshot)) === first.snapshotDigest, 'state_changed')
+      }
+      guard(
+        page.head === first.head &&
+          page.version === first.version &&
+          page.snapshotDigest === first.snapshotDigest &&
+          page.contractDigest === first.contractDigest,
+        'rollout_advanced',
+      )
+      guard(
+        Array.isArray(page.history) && page.history.length > 0 && page.history.length <= pageSize,
+        'history_gap',
+      )
+      for (const { digest, ...entry } of page.history) {
+        guard(
+          entry.version === expected &&
+            entry.rollout === id &&
+            link === digest &&
+            digest === (await digestJson({ ...entry, contractDigest: first.contractDigest })),
+          'history_gap',
+        )
+        if (expected === first.version)
+          guard(
+            entry.snapshotDigest === first.snapshotDigest && entry.stage === first.stage,
+            'state_changed',
+          )
+        if (expected === receipt?.version) guard(receipt.head === digest, 'rollout_pin_mismatch')
+        if (expected === 1) guard(entry.action === 'open' && entry.previous === null, 'history_gap')
+        link = entry.previous
+        expected--
+      }
+      before = page.next
+      guard(before === (expected > 0 ? expected + 1 : null), 'history_gap')
+    } while (before)
+    guard(link === null && expected === 0, 'history_gap')
+    const { project, task, run, stage, version, head, contractDigest, snapshotDigest, current, hold } =
+      first
+    return {
+      id,
+      project,
+      task,
+      run,
+      stage,
+      version,
+      head,
+      contractDigest,
+      snapshotDigest,
+      current,
+      hold,
+      pinnedVersion: receipt?.version ?? null,
+      history: 'consistent',
+    }
+  }
   async readMany(commands, { signal } = {}) {
     guard(Array.isArray(commands) && commands.length >= 1 && commands.length <= 16, 'invalid_batch')
     const batch = commands.map(({ op, input }) => {
@@ -254,6 +384,9 @@ export class Poggle {
   }
   plan(tasks, options) {
     return this.write('work.plan', { tasks }, options)
+  }
+  sample(input, options) {
+    return this.write('rollout.sample', input, options)
   }
   verify(input, options) {
     return this.write('verify', input, options)

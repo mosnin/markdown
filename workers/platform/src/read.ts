@@ -1,3 +1,5 @@
+import { assumptions } from './observations'
+import { listRollouts, readRollout } from './rollouts'
 import { catalog, findCapabilities } from '../shared/catalog'
 import { object } from './objects'
 import { changes, change, readRules, rules } from './changes'
@@ -260,6 +262,12 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'assumptions':
+      return assumptions(c, input)
+    case 'rollout':
+      return readRollout(c, input)
+    case 'rollouts':
+      return listRollouts(c, input)
     case 'catalog': {
       const a = parse(
         z.strictObject({

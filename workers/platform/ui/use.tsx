@@ -147,12 +147,22 @@ export const eventName: Record<string, string> = {
   'suite.published': 'Standard published',
   'preferences.changed': 'Settings updated',
   'verification.pass': 'Checks passed',
+  'rollout.open': 'Rollout opened',
+  'rollout.step': 'Rollout step recorded',
+  'rollout.submit': 'Rollout ready for review',
+  'rollout.approve': 'Rollout approved',
+  'rollout.canary': 'Canary started',
+  'rollout.resume': 'Rollout resumed',
+  'rollout.sample': 'Measurement recorded',
+  'rollout.complete': 'Rollout checks completed',
+  'rollout.halted': 'Rollout stopped',
   'verification.fail': 'Checks failed',
   'verification.hold': 'Checks on hold',
   'grant.revoked': 'Access revoked',
 }
 export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
 export function destination(e: Feed, go: Go) {
+  if (e.ref.startsWith('rol_')) return go('rollout', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('chg_')) return go('change', e.ref, { project: e.project || undefined })
   if (e.kind === 'change.rules') return go('changes', undefined, { project: e.project || undefined })
   if (e.ref.startsWith('tsk_')) return go('task', e.ref)
@@ -166,6 +176,8 @@ export function destination(e: Feed, go: Go) {
 }
 export function category(e: Feed): Prefs['notify'][number] | null {
   switch (e.kind) {
+    case 'rollout.submit':
+    case 'rollout.approve':
     case 'change.requested':
     case 'change.return':
     case 'change.approve':
@@ -174,6 +186,7 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'work.review':
     case 'review.return':
       return 'review'
+    case 'rollout.halted':
     case 'reproduction.mismatch':
     case 'reproduction.unresolved':
     case 'work.blocked':
@@ -186,6 +199,7 @@ export function category(e: Feed): Prefs['notify'][number] | null {
       return 'accepted'
     case 'work.handoff':
       return 'handoff'
+    case 'rollout.sample':
     case 'preferences.changed':
     case 'session.checkpoint':
       return null

@@ -3634,3 +3634,94 @@ dialog::backdrop {
     gap: 10px;
   }
 }
+
+.rollout-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr);
+  gap: clamp(28px, 5vw, 80px);
+  margin-top: var(--gap);
+}
+.run-guidance {
+  color: var(--body);
+  line-height: 1.55;
+  margin-block: -10px 12px;
+}
+.rollout-steps,
+.monitored,
+.decision-events {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.rollout-columns .requirement,
+.measurement-info {
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+.rollout-steps li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: baseline;
+  padding: 11px 0;
+  gap: 9px;
+  line-height: 1.45;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.rollout-steps li svg {
+  align-self: start;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.rollout-steps li .met,
+.state-complete svg {
+  color: var(--success);
+}
+.state-canary svg {
+  color: var(--accent);
+}
+.state-halted svg,
+.out-of-range {
+  color: var(--error);
+}
+.measurement-table tbody tr {
+  cursor: default;
+}
+.measurement-table th,
+.measurement-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.measurement-table :is(td, th):not(:first-child) {
+  text-align: right;
+}
+.monitored li,
+.decision-events li {
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+  line-height: 1.55;
+  border-bottom: 1px solid var(--line);
+}
+.decision-events li p {
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+.decision-events li code {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.decision-events small {
+  display: block;
+  margin-block: 5px;
+}
+.monitored li small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .rollout-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+}

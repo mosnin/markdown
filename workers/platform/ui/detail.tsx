@@ -356,6 +356,9 @@ function TaskView({ t }: { t: Row }) {
         }
       >
         <Copy label="Copy link" value={location.href} />
+        {active && manager && t.state === 'accepted' && t.suite && t.result && (
+          <Button onClick={() => open('startRollout', { task: t })}>New rollout</Button>
+        )}
         {active && edit && (manager || !!t.needs_review) && t.state !== 'cancelled' && (
           <Button variant="ghost" icon={Pencil} onClick={() => revise('revise')}>
             Revise

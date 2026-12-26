@@ -13,6 +13,7 @@ import {
   CircleCheck,
   CircleHelp,
   ClipboardCheck,
+  ListStart,
   GitPullRequest,
   Clock,
   ExternalLink,
@@ -69,6 +70,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const Rollouts = lazy(() => import('./rollouts'))
 const ProductMap = lazy(() => import('./catalog'))
 const Changes = lazy(() => import('./changes'))
 const Spaces = lazy(() => import('./spaces'))
@@ -80,6 +82,7 @@ const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
+  if (view === 'rollout' || view === 'rollouts') return <Rollouts />
   if (view === 'map') return <ProductMap />
   if (view === 'change' || view === 'changes') return <Changes />
   if (view === 'overview' || view === 'analytics') return <Overview analytics={view === 'analytics'} />
@@ -248,7 +251,7 @@ function Shell({ initial }: { initial: Workspace }) {
   )
   const go = useCallback<Go>((view, id, params = {}, replace = false) => {
     if (!allowNavigation()) return
-    const detail = ['task', 'note', 'run', 'suite', 'change'].includes(view)
+    const detail = ['task', 'note', 'run', 'suite', 'change', 'rollout'].includes(view)
     const filter =
       !['settings', 'monitor', 'map'].includes(view) && params.project === undefined
         ? projectRef.current
@@ -571,6 +574,7 @@ const assuranceItems: NavItem[] = [
   ['changes', GitPullRequest],
   ['standards', ShieldCheck],
   ['runs', CircleCheck],
+  ['rollouts', ListStart],
   ['monitor', Activity],
 ]
 function Sidebar({ toggle, compact, drawer }: { toggle: () => void; compact: boolean; drawer: boolean }) {
@@ -817,6 +821,8 @@ function Topbar({ toggle }: { toggle: () => void }) {
             [
               'settings',
               'monitor',
+              'rollout',
+              'map',
               'project',
               'task',
               'note',
@@ -836,6 +842,8 @@ function Topbar({ toggle }: { toggle: () => void }) {
         {![
           'settings',
           'monitor',
+          'rollout',
+          'map',
           'project',
           'task',
           'note',

@@ -1007,6 +1007,9 @@ function AgentSetup() {
           <a href="/skills/poggle-verify/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Evidence checks <ArrowUpRight size={14} />
           </a>
+          <a href="/skills/poggle-observe/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Observe a rollout
+          </a>
           <a href="/skills/poggle-changes/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Propose revisions <ArrowUpRight size={14} />
           </a>

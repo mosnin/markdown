@@ -133,6 +133,7 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if(process.env.POGGLE_FLOW==='rollout'){await checkRollout(seeded);assert.deepEqual(errors,[]);return}
   if (process.env.POGGLE_FLOW === 'map') {
     await checkMap()
     assert.deepEqual(errors, [])
@@ -517,8 +518,62 @@ async function exercise() {
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
   await checkMap()
+  await checkRollout(seeded)
   await reviewChanges(seeded)
   assert.deepEqual(errors, [])
+}
+async function checkRollout({tasks}){
+ const p=await newPage('owner'), peer=await newPage('reviewer')
+ await go(p,'task/'+tasks[0].id)
+ await waitLive(p)
+ await click(p,'New rollout')
+ const put=async (name,value,page=p)=>dialog(page).locator('[name="'+name+'"]').fill(value)
+ const ready=async label=>expect(button(p,label)).toBeVisible({timeout:6500})
+ await put('title','Checkout rehearsal')
+ await put('build','checkout-41')
+ await put('steps','Compare the approved output\nConfirm the rollback rehearsal')
+ await put('done','The independent reviewer checks the rollout record and a measured interval meets every limit.')
+ await put('budgetCents','200')
+ await shot(p,'rollout-create')
+ await formSubmit(p,'Open rollout')
+ await show(p,'Checkout rehearsal')
+ const url=p.url().split('/app/')[1]
+ await go(peer,url)
+ await waitLive(peer)
+ const step=async(name,text,page=p,extra={})=>{
+   focused=page
+   await click(page,name)
+   await put('evidence',text,page)
+   for(const k of Object.keys(extra))await put(k,String(extra[k]),page)
+   await formSubmit(page,name)
+ }
+ await step('Record step','The candidate matches the approved output.')
+ await expect(p.locator('.rollout-steps li .met')).toHaveCount(1)
+ await step('Record step','Rollback rehearsal confirmed on staging.')
+ await step('Request review','Ready for independent comparison.')
+ await expect(button(peer,'Approve rollout')).toBeVisible()
+ await expect(button(p,'Approve rollout')).toHaveCount(0)
+ await step('Approve rollout','Checked source, result and rollback evidence.',peer)
+ await ready('Start canary')
+ await step('Start canary','Watching the first staging interval.')
+ await step('Record measurement','Reported by the staging canary.',p,{samples:300,errors:1,latencyMs:380,spentCents:125,exposure:3})
+ await ready('Complete rollout')
+ await fit(p,'rollout')
+ await shot(p,'rollout')
+ const mobile=await newPage('reviewer',390,844)
+ await go(mobile,url)
+ await fit(mobile,'rollout')
+ await expect(mobile.locator('.run-guidance')).toContainText('meets all limits')
+ await shot(mobile,'mobile-rollout')
+ await step('Complete rollout','All readings are within the approved limits.')
+ await expect(peer.locator('.decision-events').getByText('Checks complete')).toBeVisible({timeout:7000})
+ await go(p,'rollouts')
+ await expect(p.getByText('Checkout rehearsal',{exact:true}).first()).toBeVisible()
+ await click(p,'New rollout')
+ await expect(dialog(p).getByPlaceholder('Find an accepted task')).toBeVisible()
+ await click(dialog(p),'Cancel')
+ await Promise.all([p,peer,mobile].map(x=>x.context().close()))
+ stage('two-person rollout, canary, observed recording, live decision and mobile evidence')
 }
 async function checkMap() {
   for (let width of [1280, 375]) {

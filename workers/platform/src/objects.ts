@@ -26,11 +26,13 @@ export function object(c: Context, body: unknown) {
     'This reference is not a Poggle record.',
   )
   let project: string, revision: string, card: Row | undefined, status: string, source: string | undefined
+  let changed: number
   const refs: Row[] = []
   const projectLink = (project: string) =>
     refs.push({ urn: ref('project', project), is: 'work', rel: 'part_of' })
   if (kind === 'project') {
     const p = c.project(key)
+    changed = p.updated
     project = p.id
     revision = String(p.version)
     status = p.status
@@ -38,6 +40,7 @@ export function object(c: Context, body: unknown) {
     source = p.source
   } else if (kind === 'task') {
     const t = c.task(key)
+    changed = t.updated
     project = t.project
     revision = String(t.version)
     status = t.state
@@ -64,6 +67,7 @@ export function object(c: Context, body: unknown) {
   } else if (kind === 'note') {
     const note = noteFor(c, key)
     check(note.project, 404, 'not_found', 'This record is not available to the project.')
+    changed = note.created
     project = note.project
     revision = String(note.version)
     status = 'published'
@@ -71,8 +75,9 @@ export function object(c: Context, body: unknown) {
     projectLink(project)
     source = note.source
   } else if (kind === 'proposal') {
-    const b = c.must('SELECT project,title,state,version FROM proposals WHERE id=?', key)
+    const b = c.must('SELECT project,title,state,version,updated FROM proposals WHERE id=?', key)
     c.projectFilter(b.project)
+    changed = b.updated
     project = b.project
     revision = String(b.version)
     status = b.state
@@ -89,8 +94,9 @@ export function object(c: Context, body: unknown) {
     for (const row of c.query('SELECT note FROM proposal_edits WHERE proposal=? ORDER BY note', key))
       refs.push({ urn: ref('note', row.note), rel: 'about', is: 'document' })
   } else {
-    const r = c.must('SELECT project,task,subject,suite,revision,verdict FROM runs WHERE id=?', key)
+    const r = c.must('SELECT project,task,subject,suite,revision,verdict,created FROM runs WHERE id=?', key)
     c.projectFilter(r.project)
+    changed = r.created
     project = r.project
     revision = r.revision
     status = r.verdict
@@ -112,6 +118,7 @@ export function object(c: Context, body: unknown) {
   )
   return {
     subject: a.urn,
+    changed,
     project,
     revision,
     status,

@@ -90,13 +90,16 @@ export function operation(name: string): Operation {
       return 'dispatch'
     case 'work.step':
       return 'progress'
+    case 'rollout.sample':
     case 'witness':
     case 'verify':
     case 'suite.publish':
       return 'verify'
+    case 'rollout.update':
     case 'change.decide':
     case 'work.review':
       return 'review'
+    case 'rollout.open':
     case 'work.plan':
     case 'work.revise':
     case 'project.create':

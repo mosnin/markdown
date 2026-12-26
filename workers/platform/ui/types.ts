@@ -50,6 +50,8 @@ export interface Feed {
   request: string
 }
 export type View =
+  | 'rollouts'
+  | 'rollout'
   | 'map'
   | 'spaces'
   | 'overview'
@@ -94,6 +96,8 @@ export type Modal =
   | 'decision'
   | 'step'
   | 'share'
+  | 'startRollout'
+  | 'rolloutAction'
   | 'proposal'
   | 'rules'
   | 'vote'
@@ -112,6 +116,8 @@ export const admins = (actor: Principal) => ['owner', 'admin'].includes(actor.ro
 export const managed = (project: Project | undefined, actor: Principal) =>
   !!project && (admins(actor) || project.author === actor.actor)
 export const sections: Record<View, string> = {
+  rollouts: 'Rollouts',
+  rollout: 'Rollouts',
   map: 'Product map',
   spaces: 'Personal Spaces',
   overview: 'Overview',
@@ -142,6 +148,7 @@ export const listOf: Partial<Record<View, View>> = {
   project: 'projects',
   note: 'notes',
   change: 'changes',
+  rollout: 'rollouts',
   run: 'runs',
   suite: 'standards',
 }

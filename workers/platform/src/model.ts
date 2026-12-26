@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
 
-export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose'
+export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe'
 export type Principal = {
   org: string
   workspace: string
@@ -308,6 +308,29 @@ export const tables = [
   `CREATE TABLE IF NOT EXISTS reproduction_attempts(session TEXT PRIMARY KEY REFERENCES sessions(id),run TEXT NOT NULL REFERENCES runs(id))`,
   `CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, task TEXT NOT NULL, run TEXT NOT NULL, decision TEXT NOT NULL,
  reason TEXT NOT NULL, actor TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(run))`,
+  `CREATE TABLE IF NOT EXISTS rollouts(
+    id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),task TEXT NOT NULL REFERENCES tasks(id),
+    run TEXT NOT NULL REFERENCES runs(id),build TEXT NOT NULL,title TEXT NOT NULL,stage TEXT NOT NULL,
+    version INTEGER NOT NULL,snapshot TEXT NOT NULL,contract_digest TEXT NOT NULL,head TEXT NOT NULL,
+    due INTEGER,created INTEGER NOT NULL,updated INTEGER NOT NULL)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS rollout_build ON rollouts(project,build) WHERE stage NOT IN ('halted','complete')`,
+  `CREATE INDEX IF NOT EXISTS rollout_deadline ON rollouts(due) WHERE due IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS rollout_project ON rollouts(project,updated DESC,id)`,
+  `CREATE INDEX IF NOT EXISTS rollout_task ON rollouts(task,updated DESC,id)`,
+  `CREATE TABLE IF NOT EXISTS rollout_log(
+    rollout TEXT REFERENCES rollouts(id),version INTEGER NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,name TEXT NOT NULL,
+    stage TEXT NOT NULL,evidence TEXT NOT NULL,measurement TEXT,previous TEXT,digest TEXT NOT NULL,created INTEGER NOT NULL,snapshotDigest TEXT NOT NULL,
+    PRIMARY KEY(rollout,version))`,
+  `CREATE TABLE IF NOT EXISTS rollout_watch(
+    key TEXT NOT NULL, rollout TEXT NOT NULL REFERENCES rollouts(id), PRIMARY KEY(key,rollout))`,
+  `CREATE INDEX IF NOT EXISTS rollout_watch_owner ON rollout_watch(rollout)`,
+  ...['tasks', 'projects', 'proposals', 'notes'].map(
+    (table) =>
+      `CREATE TRIGGER IF NOT EXISTS check_rollout_${table} AFTER ${table === 'notes' ? 'INSERT' : 'UPDATE OF version'} ON ${table}
+    WHEN EXISTS (SELECT 1 FROM rollout_watch WHERE key=NEW.id)
+    BEGIN UPDATE rollouts SET due=1 WHERE id IN (SELECT rollout FROM rollout_watch WHERE key=NEW.id)
+      AND stage NOT IN ('halted','complete'); END`,
+  ),
   `CREATE TABLE IF NOT EXISTS events(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, private_to TEXT, actor TEXT NOT NULL, name TEXT NOT NULL,
  kind TEXT NOT NULL, ref TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL, request TEXT NOT NULL)`,

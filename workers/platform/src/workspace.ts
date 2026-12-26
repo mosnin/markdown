@@ -147,7 +147,9 @@ export class Workspace extends DurableObject<Env> {
     this.schedule(due)
   }
   async fence(actor: Principal, project: string, agent: string) {
-    const changes = this.open(actor.org).revoke(actor, project, agent)
+    const engine = this.open(actor.org)
+    const changes = engine.revoke(actor, project, agent)
+    if (changes.length) this.schedule(engine.nextExpiry())
     this.signal(changes)
     for (const socket of this.ctx.getWebSockets()) {
       const s = socket.deserializeAttachment() as Subscriber

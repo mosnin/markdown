@@ -121,10 +121,15 @@
       "id": "08",
       "group": "assurance",
       "title": "Check an assumption",
-      "state": "source",
-      "description": "The native drift engine compares beliefs and observations at decision time. Project tasks currently pin input revisions.",
+      "state": "project",
+      "description": "Compare stored revisions and statuses with current project records. Missing or unsupported observations stay unknown.",
+      "route": "rollouts",
       "guide": "notes",
-      "source": "src/lib/ledger/drift.ts"
+      "source": "workers/platform/src/observations.ts",
+      "commands": [
+        "assumptions",
+        "object"
+      ]
     },
     {
       "id": "09",
@@ -153,10 +158,18 @@
       "id": "11",
       "group": "assurance",
       "title": "Watch a rollout",
-      "state": "source",
-      "description": "The native assurance process models staged exposure, limits, suspension and recovery.",
+      "state": "project",
+      "description": "Require a current passing result, independent approval and bounded measurements. Detect drift and missed intervals even with clients offline. The receiving product controls release.",
+      "route": "rollouts",
       "guide": "monitor",
-      "source": "src/lib/assurance/process.ts"
+      "source": "workers/platform/src/rollouts.ts",
+      "commands": [
+        "rollouts",
+        "rollout",
+        "rollout.open",
+        "rollout.update",
+        "rollout.sample"
+      ]
     },
     {
       "id": "12",
@@ -585,7 +598,7 @@
       "description": "Compare active capacity, completed work and reported usage. Reconcile it with the providers that billed the work.",
       "route": "analytics",
       "guide": "capacity",
-      "source": "workers/platform/ui/assurance.tsx",
+      "source": "workers/platform/ui/overview.tsx",
       "commands": [
         "analytics"
       ]
