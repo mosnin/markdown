@@ -3,6 +3,10 @@
     "target": "ES2023",
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "paths": {
+      "re2js": ["./node_modules/re2js/build/index"],
+      "zod": ["./node_modules/zod/index"]
+    },
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["@cloudflare/workers-types", "node"],
     "jsx": "react-jsx",

@@ -14,6 +14,7 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
           bundle: true,
           platform: 'node',
           target: 'es2023',
+          nodePaths: [resolve('node_modules')],
           external: ['cloudflare:workers', 'node:*'],
           format: 'esm',
           write: false,

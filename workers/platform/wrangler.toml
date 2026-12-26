@@ -6,6 +6,12 @@ workers_dev = false
 preview_urls = false
 minify = true
 
+# The shared native graders live above this package. Pin them to the
+# same dependency graph as the Worker even in an isolated checkout.
+[alias]
+re2js = "./node_modules/re2js/build/index.js"
+zod = "./node_modules/zod/index.js"
+
 [observability]
 enabled = true
 
