@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 7,
+  "revision": 8,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -135,10 +135,18 @@
       "id": "09",
       "group": "assurance",
       "title": "Verify an external effect",
-      "state": "source",
-      "description": "The native evaluator checks observed fields, deletions and messages. The receiving product must confirm its own effects.",
-      "guide": "proof",
-      "source": "src/lib/verifier/effects.ts"
+      "state": "connector",
+      "description": "Check a project record, approved page or graph assertion. An Admetos graph check needs installation. Operate must confirm its exact task occurrence.",
+      "route": "effects",
+      "guide": "effects",
+      "source": "workers/platform/src/effects.ts",
+      "commands": [
+        "effects",
+        "effect",
+        "effect.save",
+        "effect.check",
+        "effect.proof"
+      ]
     },
     {
       "id": "10",
@@ -640,11 +648,18 @@
     {
       "id": "44",
       "group": "agents",
-      "title": "Notify connected work",
-      "state": "source",
-      "description": "The native webhook service has its own delivery and retry store. The project API provides a cursor for authorized consumers.",
-      "guide": "notifications",
-      "source": "src/server/services/content_webhook_service.ts"
+      "title": "Deliver project events",
+      "state": "project",
+      "description": "Choose a project receiver, replay stable batches and check confirmations. Publishing task verdicts to Admetos also needs product approval and installation.",
+      "route": "settings/connections",
+      "guide": "subscriptions",
+      "source": "workers/platform/src/streams.ts",
+      "commands": [
+        "streams",
+        "stream",
+        "stream.configure",
+        "stream.dispatch"
+      ]
     },
     {
       "id": "45",
@@ -825,6 +840,20 @@
         "note",
         "attestation",
         "receipt"
+      ]
+    },
+    {
+      "id": "59",
+      "group": "agents",
+      "title": "Publish approved verification results",
+      "state": "approval",
+      "description": "Publish pass and fail outcomes from tasks with a suite. Requires event permissions, an approved installation and project opt-in.",
+      "route": "settings/connections",
+      "guide": "subscriptions",
+      "source": "workers/platform/src/streams.ts",
+      "commands": [
+        "streams",
+        "stream"
       ]
     }
   ]

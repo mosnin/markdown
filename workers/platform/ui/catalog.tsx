@@ -52,7 +52,12 @@ export default function ProductMap() {
             label="Availability"
             value={state}
             change={status}
-            options={options('All availability', states)}
+            options={options(
+              'All availability',
+              Object.fromEntries(
+                Object.entries(states).filter(([key]) => catalog.records.some((r) => r.state === key)),
+              ),
+            )}
           />
         </div>
       )}
@@ -92,11 +97,13 @@ function Entry({ record: r, focus }: { record: Capability; focus: boolean }) {
   const [open, set] = useState(focus)
   const [page, id] = r.route?.split('/') ?? []
   const blocked =
-    page === 'monitor' && !admins(ws.actor)
-      ? 'A workspace administrator can open Monitoring.'
-      : page === 'spaces' && !ws.actor.personal
-        ? 'Choose the Personal workspace to open your library.'
-        : undefined
+    page === 'settings' && id === 'connections' && !admins(ws.actor)
+      ? 'A workspace administrator can configure Connections.'
+      : page === 'monitor' && !admins(ws.actor)
+        ? 'A workspace administrator can open Monitoring.'
+        : page === 'spaces' && !ws.actor.personal
+          ? 'Choose the Personal workspace to open your library.'
+          : undefined
   return (
     <div className="map-entry" data-record={r.id}>
       <button

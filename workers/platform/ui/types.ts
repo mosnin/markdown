@@ -54,6 +54,8 @@ export type View =
   | 'library'
   | 'find'
   | 'transcript'
+  | 'effects'
+  | 'effect'
   | 'tools'
   | 'tool'
   | 'workflows'
@@ -93,6 +95,8 @@ export type Modal =
   | 'sourceLink'
   | 'libraryTransfer'
   | 'relation'
+  | 'effectAction'
+  | 'streamSettings'
   | 'meaningSettings'
   | 'historyPolicy'
   | 'recall'
@@ -141,6 +145,8 @@ export const managed = (project: Project | undefined, actor: Principal) =>
 export const sections: Record<View, string> = {
   library: 'Library',
   find: 'Project search',
+  effects: 'Effect checks',
+  effect: 'Effect checks',
   tools: 'Tool calls',
   transcript: 'Session history',
   tool: 'Tool calls',
@@ -181,6 +187,7 @@ export const listOf: Partial<Record<View, View>> = {
   note: 'notes',
   change: 'changes',
   transcript: 'sessions',
+  effect: 'effects',
   tool: 'tools',
   builder: 'workflows',
   workflow: 'workflows',

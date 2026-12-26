@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
   Wrench,
+  ScanSearch,
   AlertCircle,
   Bell,
   Box,
@@ -77,6 +78,7 @@ import './style.css'
 const Library = lazy(() => import('./library'))
 const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))
+const Effects = lazy(() => import('./effects'))
 const Tools = lazy(() => import('./tools'))
 const Workflows = lazy(() => import('./workflows'))
 const Rollouts = lazy(() => import('./rollouts'))
@@ -94,6 +96,7 @@ const Content = ({ view }: { view: View }) => {
   if (view === 'find') return <Discover />
   if (view === 'spaces') return <Spaces />
   if (view === 'transcript') return <History />
+  if (view === 'effects' || view === 'effect') return <Effects />
   if (view === 'tools' || view === 'tool') return <Tools />
   if (['workflows', 'workflow', 'builder', 'instance'].includes(view)) return <Workflows />
   if (view === 'rollout' || view === 'rollouts') return <Rollouts />
@@ -264,6 +267,7 @@ function Shell({ initial }: { initial: Workspace }) {
       'run',
       'suite',
       'change',
+      'effect',
       'rollout',
       'tool',
       'transcript',
@@ -601,6 +605,7 @@ const assuranceItems: NavItem[] = [
   ['changes', GitPullRequest],
   ['standards', ShieldCheck],
   ['runs', CircleCheck],
+  ['effects', ScanSearch],
   ['tools', Wrench],
   ['rollouts', ListStart],
   ['monitor', Activity],
@@ -861,6 +866,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
               'builder',
               'workflow',
               'instance',
+              'effect',
               'rollout',
               'map',
               'project',
@@ -889,6 +895,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
           'builder',
           'workflow',
           'instance',
+          'effect',
           'rollout',
           'map',
           'project',

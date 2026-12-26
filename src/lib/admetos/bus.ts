@@ -11,6 +11,7 @@
 // installation), so the bus only accepts `actortype: system` with
 // `actorid` = our app id.
 
+import { eventId } from "../contracts/event_id";
 import { POGGLE_APP_ID, type Link, type ObjectCard } from "./objects";
 
 /** `EVENTS_AUDIENCE` in @admetos/contracts. */
@@ -88,8 +89,6 @@ export type AdmetosEnvelope = {
   actorid: string;
 };
 
-const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
 /**
  * A ULID-layout id that is DETERMINISTIC in the record and the change: the
  * time part is when the change happened and the rest is drawn from a hash of
@@ -97,18 +96,10 @@ const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
  * change being recorded twice, can never publish twice.
  */
 export async function busEventId(at: number, event: PoggleEvent, recordId: string): Promise<string> {
-  let ts = "";
-  let t = Math.max(0, Math.floor(at));
-  for (let i = 0; i < 10; i++) {
-    ts = B32[t % 32] + ts;
-    t = Math.floor(t / 32);
-  }
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`poggle-event:${event}:${recordId}`)),
   );
-  let r = "";
-  for (let i = 0; i < 16; i++) r += B32[digest[i]! % 32];
-  return ts + r;
+  return eventId(at, digest);
 }
 
 /** One change to one record, as the snapshot reads it. */

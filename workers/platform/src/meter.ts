@@ -38,6 +38,10 @@ const eventNames = {
   'rollout.halted': 'rolloutHalted',
   'change.promote': 'promoted',
   'change.undone': 'undo',
+  'stream.held': 'deliveryHolds',
+  'effect.verified': 'effectsVerified',
+  'effect.refuted': 'effectsRefuted',
+  'effect.unknown': 'effectsUnknown',
 } as const
 // Keep write amplification constant per minute on the normal path.
 // Enroll the window once. The existing time indexes are the source of
@@ -67,8 +71,9 @@ const upsert = ' ON CONFLICT(start,name) DO UPDATE SET count=count+excluded.coun
 const account = (at: string, name: string, n = '1') =>
   `INSERT INTO metric_signals VALUES((${at}/60000)*60000,${name},${n})${upsert}`
 export const metricTriggers = [
+  'DROP TRIGGER IF EXISTS meter_enroll_events',
   enroll(
-    'events',
+    'events_v2',
     'events',
     'NEW.created',
     `NEW.project IS NOT NULL AND NEW.private_to IS NULL AND NEW.kind IN (${Object.keys(eventNames)
@@ -86,7 +91,13 @@ export const metricTriggers = [
 export function measure(
   db: Sql,
   now: number,
-  name: 'indexInputs' | 'queryInputs' | 'embeddingErrors',
+  name:
+    | 'indexInputs'
+    | 'queryInputs'
+    | 'embeddingErrors'
+    | 'receiverReports'
+    | 'busConfirmed'
+    | 'deliveryRetries',
   n = 1,
 ) {
   db.query('INSERT INTO metric_signals VALUES(?,?,?)' + upsert, Math.floor(now / 60000) * 60000, name, n)

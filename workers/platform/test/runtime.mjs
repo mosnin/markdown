@@ -66,7 +66,11 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
             },
           },
         },
-        { ...config, name: 'access', ...(access || { scriptPath: 'test/fixture-access.mjs' }) },
+        {
+          ...config,
+          name: 'access',
+          ...(access || { script: readFileSync(new URL('./fixture-access.mjs', import.meta.url), 'utf8') }),
+        },
         ...(model ? [{ ...config, name: 'test-embedding', script: model }] : []),
         ...extra,
       ],

@@ -259,6 +259,7 @@ const stepSchema = z.strictObject({
   progress: description.optional(),
   next: description.optional(),
   artifact: artifactSchema.optional(),
+  observations: z.record(z.string().min(1).max(100), id).optional(),
 })
 export function step(c: Context, body: unknown) {
   c.permit('work')
@@ -269,7 +270,7 @@ export function step(c: Context, body: unknown) {
   const flags = progress(c, s.id, a.action, a.acknowledge)
   const expense = c.account(t, s, a.usage, a.action === 'submit')
   check(
-    !a.artifact || a.action === 'submit',
+    (!a.artifact && !a.observations) || a.action === 'submit',
     400,
     'invalid_step',
     'Only a submission can include an artifact.',
@@ -318,7 +319,17 @@ export function step(c: Context, body: unknown) {
       'Task evidence is limited to 64 Ki characters.',
     )
     const standard = t.suite ? resolveSuite(c, t.project, t.suite) : null
-    run = grade(c, t.project, 'urn:admetos:poggle:task:' + t.id, a.artifact, standard, t, s)
+    run = grade(
+      c,
+      t.project,
+      'urn:admetos:poggle:task:' + t.id,
+      a.artifact,
+      standard,
+      t,
+      s,
+      undefined,
+      a.observations,
+    )
     if (standard && run.verdict !== 'pass') {
       state = 'blocked'
       reason = run.reasons.join(' ').slice(0, 1000)

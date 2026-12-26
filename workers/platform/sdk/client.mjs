@@ -1,10 +1,21 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
 import { setTimeout as delay } from 'node:timers/promises'
-import { checkAttestation, digestJson, checkWorkflowGraph, reviewWorkflowPlan } from '../shared/attest.ts'
+import {
+  checkAttestation,
+  checkEffectProof,
+  digestJson,
+  checkWorkflowGraph,
+  reviewWorkflowPlan,
+} from '../shared/attest.ts'
 
-export { checkAttestation, digestJson }
+export { checkAttestation, checkEffectProof, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'effects',
+  'effect',
+  'effect.proof',
+  'streams',
+  'stream',
   'workflows',
   'workflow',
   'workflow.run',
@@ -53,6 +64,8 @@ const reads = new Set([
   'witness.read',
 ])
 const writes = new Set([
+  'effect.check',
+  'stream.dispatch',
   'workflow.start',
   'work.plan',
   'work.claim',
@@ -65,6 +78,8 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'effects',
+  'streams',
   'workflows',
   'library',
   'search',
@@ -536,6 +551,222 @@ export class Poggle {
   }
   tool(input, options) {
     return this.write('tool.call', input, options)
+  }
+  async checkEffect(id, { rule, digest, session, pin = this.#pin, signal } = {}) {
+    guard(checkScope(id) && checkScope(rule) && /^[a-f0-9]{64}$/.test(digest), 'expectation_required')
+    const [result, trust] = await this.readMany(
+      [
+        { op: 'effect.proof', input: { id } },
+        { op: 'proof.key', input: {} },
+      ],
+      { signal },
+    )
+    try {
+      return await checkEffectProof(result, trust.keys, {
+        org: this.org,
+        project: this.project,
+        id,
+        rule,
+        digest,
+        session,
+        pin,
+      })
+    } catch {
+      throw new PoggleError('effect_proof_unverified')
+    }
+  }
+  async observeEffect({ id, digest, session }, { key, signal, pin } = {}) {
+    guard(checkScope(id) && /^[a-f0-9]{64}$/.test(digest), 'expectation_required')
+    const r = await this.write('effect.check', { id, digest, session }, { key, signal })
+    const status = await this.checkEffect(r.id, { rule: id, digest, session: session ?? null, pin, signal })
+    guard(r.digest === status.recordDigest && status.result === r.result, 'observation_changed')
+    return {
+      ...status,
+      ...(status.current ? (session ? { observation: r.id } : { output: { observation: r.id } }) : {}),
+    }
+  }
+  async consume(id, receive, { key = unique(), signal } = {}) {
+    guard(checkScope(id) && typeof receive === 'function', 'adapter_required')
+    const began = Date.now()
+    const [focus, state] = await this.readMany(
+      [
+        { op: 'focus', input: { limit: 1 } },
+        { op: 'stream', input: { id, limit: 1 } },
+      ],
+      { signal },
+    )
+    guard(
+      focus.org === this.org &&
+        focus.project === this.project &&
+        (!this.#actor || this.#actor === focus.actor) &&
+        focus.permissions.includes('deliver'),
+      'delivery_grant_required',
+    )
+    guard(
+      Number.isSafeInteger(focus.now) && Number.isSafeInteger(focus.expires) && focus.expires > focus.now,
+      'expired',
+    )
+    this.#actor = focus.actor
+    this.#offset = focus.now - began
+    guard(
+      state.id === id &&
+        state.project === this.project &&
+        state.agent === this.actor &&
+        state.destination === 'consumer',
+      'wrong_stream',
+    )
+    if (!state.ready)
+      return { state: state.state, delivered: 0, afterSeconds: state.afterSeconds, head: state.head }
+    const r = await this.write(
+      'stream.dispatch',
+      { id, action: 'take', cursor: state.cursor },
+      { key, signal },
+    )
+    const batch = r.batch
+    guard(
+      r.id === id &&
+        r.authorizedOnce === true &&
+        batch?.v === 1 &&
+        batch.stream === id &&
+        batch.project === this.project &&
+        Array.isArray(batch.events) &&
+        batch.events.length > 0 &&
+        batch.events.length <= 16 &&
+        checkScope(r.ticket) &&
+        r.digest === (await digestJson(batch)) &&
+        r.useBefore > this.now() + 500,
+      'delivery_uncertain',
+    )
+    const accepted = batch.events.map((e) => e.id)
+    guard(
+      new Set(accepted).size === accepted.length &&
+        batch.events.every(
+          (e, i) =>
+            /^[0-9A-HJKMNP-TV-Z]{26}$/.test(e.id) &&
+            Number.isSafeInteger(e.seq) &&
+            e.seq > (i ? batch.events[i - 1].seq : state.cursor) &&
+            e.seq <= batch.cursor,
+        ) &&
+        batch.cursor === batch.events.at(-1).seq,
+      'invalid_delivery',
+    )
+    // Receiver must durably deduplicate by id before performing any work.
+    // This method hands it no credentials or network client.
+    const timeout = AbortSignal.timeout(Math.max(1, Math.floor(r.useBefore - this.now() - 400)))
+    const live = signal ? AbortSignal.any([signal, timeout]) : timeout
+    const ack = { id, ticket: r.ticket, digest: r.digest }
+    let reason, stop
+    try {
+      const aborted = new Promise((_, reject) => {
+        stop = () => reject(new PoggleError('delivery_expired'))
+        if (live.aborted) stop()
+        else live.addEventListener('abort', stop, { once: true })
+      })
+      const ids = await Promise.race([
+        aborted,
+        Promise.resolve().then(() => {
+          live.throwIfAborted()
+          return receive({ batch: structuredClone(batch), digest: r.digest, signal: live })
+        }),
+      ])
+      if (!Array.isArray(ids) || ids.length !== accepted.length || !accepted.every((v, i) => v === ids[i]))
+        reason = 'mismatch'
+    } catch {
+      reason = 'unknown'
+    } finally {
+      if (stop) live.removeEventListener('abort', stop)
+    }
+    // Retries of either write use the same key and the same body. An
+    // ambiguous confirmation can be looked up as receipt("ack:"+ticket).
+    const result = await this.write(
+      'stream.dispatch',
+      reason ? { ...ack, action: 'fail', reason } : { ...ack, action: 'confirm', accepted },
+      { key: 'ack:' + r.ticket, signal },
+    )
+    if (reason)
+      return {
+        state: result.state,
+        delivered: 0,
+        reason,
+        afterSeconds: result.afterSeconds,
+        head: result.head,
+      }
+    const { head, ...record } = result.receipt || {}
+    guard(
+      record.id === id &&
+        record.by === this.actor &&
+        record.digest === r.digest &&
+        record.cursor === batch.cursor &&
+        record.previous === state.head &&
+        record.after === state.cursor &&
+        JSON.stringify(record.accepted) === JSON.stringify(accepted) &&
+        head === (await digestJson(record)),
+      'delivery_receipt_changed',
+    )
+    return {
+      state: 'confirmed',
+      delivered: accepted.length,
+      pending: result.pending,
+      head,
+      cursor: record.cursor,
+      receipt: result.receipt,
+    }
+  }
+  async checkStream(id, { receipt, maxPages = 20, signal } = {}) {
+    guard(
+      checkScope(id) && Number.isSafeInteger(maxPages) && maxPages > 0 && maxPages <= 500,
+      'invalid_stream',
+    )
+    let previous,
+      cursor,
+      before,
+      first,
+      count = 0
+    for (let page = 0; page < maxPages; page++) {
+      const s = await this.read('stream', { id, before, limit: 50 }, { signal })
+      guard(s.id === id && s.project === this.project && Array.isArray(s.receipts), 'wrong_stream')
+      if (!first) {
+        first = s
+        previous = s.head
+        cursor = s.cursor
+      }
+      for (const { head, ...r } of s.receipts) {
+        guard(
+          r.id === id &&
+            previous === head &&
+            r.cursor === cursor &&
+            r.after < r.cursor &&
+            head === (await digestJson(r)) &&
+            Array.isArray(r.accepted) &&
+            r.accepted.length > 0 &&
+            r.accepted.length <= 16,
+          'delivery_receipt_changed',
+        )
+        if (receipt && receipt.head === head) {
+          guard(receipt.cursor === r.cursor && receipt.id === id, 'delivery_receipt_changed')
+          return {
+            id,
+            head: first.head,
+            cursor: first.cursor,
+            eventsSincePin: count,
+            history: 'consistent',
+          }
+        }
+        previous = r.previous
+        cursor = r.after
+        count += r.accepted.length
+      }
+      if (s.next == null) {
+        guard(!receipt && previous === null && count === first.delivered, 'delivery_receipt_changed')
+        return { id, head: first.head, cursor: first.cursor, delivered: count, history: 'consistent' }
+      }
+      guard(
+        s.next === s.receipts.at(-1)?.cursor && (!before || s.next < before),
+        'delivery_receipt_changed',
+      )
+      before = s.next
+    }
+    throw new PoggleError('receipt_limit')
   }
   async dispatch(
     { id, expected, digest, tool, target, arguments: reviewed },
@@ -1233,6 +1464,13 @@ async function executeLease(client, job, perform, options) {
     },
     ...(!options.witness
       ? {
+          observe: (pin, { key } = {}) => {
+            guard(!halting && !signal.aborted && asObject(pin), 'closed')
+            return client.observeEffect(
+              { id: pin.id, digest: pin.digest, session: job.session },
+              { key, signal },
+            )
+          },
           transcript: (window = {}) =>
             client.read('transcript', { ...window, session: job.session }, { signal }),
           search: (q, options = {}) =>
@@ -1393,7 +1631,12 @@ async function executeLease(client, job, perform, options) {
       progress: result.progress,
       action: result.action,
       usage,
-      ...(result.action === 'submit' ? { artifact: result.artifact } : { next: result.next }),
+      ...(result.action === 'submit'
+        ? {
+            artifact: result.artifact,
+            ...(result.observations ? { observations: result.observations } : {}),
+          }
+        : { next: result.next }),
     }
     guard(client.now() < expires - 500, 'lease_lost')
     const r = options.witness

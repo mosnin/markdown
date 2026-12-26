@@ -2,10 +2,12 @@
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
 import { fromEnvironment, PoggleError } from './client.mjs'
+export { openInbox } from './inbox.mjs'
 export {
   Poggle,
   PoggleError,
   checkAttestation,
+  checkEffectProof,
   assignmentBrief,
   digestJson,
   endpoint,
@@ -23,13 +25,15 @@ Keys identify logical writes. Preserve the exact input and key until reconciled.
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
+node poggle.mjs check-stream SUBSCRIPTION_ID
+node poggle.mjs check-effect OBSERVATION_ID < expectation.json
 node poggle.mjs receipt WRITE_KEY
 node poggle.mjs check RUN_ID
 node poggle.mjs history ROLLOUT_ID
 node poggle.mjs workflow WORKFLOW_RUN_ID < expectations.json
 node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
-node poggle.mjs write work.plan|workflow.start|work.claim|work.step|verify|witness|change.propose|rollout.sample|tool.call|session.record < request.json
+node poggle.mjs write work.plan|workflow.start|work.claim|work.step|verify|witness|change.propose|rollout.sample|tool.call|session.record|stream.dispatch|effect.check < request.json
 
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.
@@ -65,6 +69,12 @@ export async function runCommand(client, argv, stdin, options = {}) {
       return client.focus(arg ? { after: Number(arg) } : { limit: 2 })
     case 'brief':
       return client.read('brief', { id: arg })
+    case 'check-effect': {
+      const { rule, digest, session } = await jsonInput(stdin)
+      return client.checkEffect(arg, { rule, digest, session })
+    }
+    case 'check-stream':
+      return client.checkStream(arg)
     case 'receipt':
       return client.receipt(arg)
     case 'read':

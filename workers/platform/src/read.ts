@@ -1,3 +1,5 @@
+import { effects, effectView, observation } from './effects'
+import { streams, stream } from './streams'
 import { workflows, workflow, workflowRun, taskWorkflow } from './workflows'
 import { voiceStatus } from './voice'
 import { packagePage } from './transfer'
@@ -340,6 +342,16 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
     }
     case 'object':
       return object(c, input)
+    case 'effects':
+      return effects(c, input)
+    case 'effect':
+      return effectView(c, input)
+    case 'effect.proof':
+      return observation(c, input)
+    case 'streams':
+      return streams(c, input)
+    case 'stream':
+      return stream(c, input)
     case 'workflows':
       return workflows(c, input)
     case 'workflow':

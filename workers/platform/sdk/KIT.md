@@ -12,6 +12,8 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | --- | --- |
 | Plan, claim, checkpoint or hand off | [poggle](poggle/SKILL.md) |
 | Execute an approved workflow and verify every result | [poggle-workflows](poggle-workflows/SKILL.md) |
+| Check approved source conditions | [poggle-effects](poggle-effects/SKILL.md) |
+| Receive and confirm project events | [poggle-delivery](poggle-delivery/SKILL.md) |
 | Review verification evidence | [poggle-verify](poggle-verify/SKILL.md) |
 | Independently reproduce a submission | [poggle-witness](poggle-witness/SKILL.md) |
 | Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |

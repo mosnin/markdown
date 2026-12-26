@@ -20,6 +20,7 @@ import {
   Search,
   SlidersHorizontal,
   Terminal,
+  Cable,
   UserRound,
   Volume2,
   type LucideIcon,
@@ -62,6 +63,7 @@ import { sound, soundAvailable, type Cue } from './sound'
 import { cues, defaultSounds, topics, type Topic } from '../shared/cues'
 import { explain } from './client'
 import { downloadJson } from './lists'
+import { Connections } from './connections'
 import Monitoring from './monitoring'
 import { ProjectPreferences } from './search-settings'
 
@@ -74,11 +76,21 @@ const pages: [string, string, LucideIcon][] = [
   ['context', 'Project context', Search],
   ['agents', 'Agent setup', Terminal],
   ['access', 'Agent access', KeyRound],
+  ['connections', 'Connections', Cable],
   ['audit', 'Access history', ShieldCheck],
 ]
 export default function Settings() {
   const { ws, route, go } = useApp()
   const admin = admins(ws.actor)
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.settings-nav')
+    const tab = bar?.querySelector<HTMLElement>('[aria-current=page]')
+    if (!bar || !tab || bar.scrollWidth <= bar.clientWidth) return
+    const outer = bar.getBoundingClientRect(),
+      inner = tab.getBoundingClientRect()
+    if (inner.left < outer.left || inner.right > outer.right)
+      bar.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2
+  }, [route.id, admin])
   if (route.view === 'monitor')
     return admin ? (
       <Monitoring />
@@ -89,7 +101,7 @@ export default function Settings() {
       />
     )
   const section = pages.some(([id]) => id === route.id) ? route.id! : 'account'
-  const groups = pages.filter(([key]) => admin || !['access', 'audit'].includes(key))
+  const groups = pages.filter(([key]) => admin || !['access', 'audit', 'connections'].includes(key))
   return (
     <>
       <PageTitle
@@ -128,6 +140,8 @@ export default function Settings() {
             <ProjectPreferences />
           ) : section === 'agents' ? (
             <AgentSetup />
+          ) : admin && section === 'connections' ? (
+            <Connections />
           ) : admin ? (
             <Grants audit={section === 'audit'} />
           ) : (
@@ -1053,6 +1067,12 @@ function AgentSetup() {
             className="text-link"
           >
             Run and verify a workflow
+          </a>
+          <a href="/skills/poggle-effects/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Check a source condition
+          </a>
+          <a href="/skills/poggle-delivery/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Receive project events
           </a>
           <a href="/skills/poggle-library/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Work with pinned sources

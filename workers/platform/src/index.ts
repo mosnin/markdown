@@ -315,6 +315,12 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     check(actor.browser, 403, 'human_required', 'Open workspace settings in Poggle.')
     return success(unwrap(await env.ACCESS.workspaces(auth)))
   }
+  if (p === '/api/v1/connections') {
+    t.name = 'connections'
+    verb(r, 'GET')
+    canManage(actor)
+    return success(unwrap(await env.ACCESS.busState(actor.org)))
+  }
   if (p === '/api/v1/monitor') {
     t.name = 'monitor'
     verb(r, 'GET')

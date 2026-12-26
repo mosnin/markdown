@@ -1,4 +1,4 @@
-import { OBJECT_URN_PATTERN } from "@/lib/contracts/object_urn";
+import { OBJECT_URN_PATTERN } from "../contracts/object_urn";
 import { z } from "zod";
 
 /**

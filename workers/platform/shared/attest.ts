@@ -22,13 +22,7 @@ export async function digestJson(value: unknown) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(hash, (x) => x.toString(16).padStart(2, '0')).join('')
 }
-export async function checkAttestation(
-  receipt: string,
-  trustedKeys: JWK[],
-  scope: { org: string; project: string; run: string; pin?: string },
-  record?: RecordData,
-  now = new Date(),
-) {
+async function signingKey(receipt: string, trustedKeys: JWK[], pin?: string) {
   const header = decodeProtectedHeader(receipt)
   const key = trustedKeys.find((k) => k.kid === header.kid)
   if (
@@ -40,9 +34,122 @@ export async function checkAttestation(
     key.d ||
     !key.kid ||
     key.kid !== (await calculateJwkThumbprint(key)) ||
-    (scope.pin && key.kid !== scope.pin)
+    (pin && key.kid !== pin)
   )
     throw new Error('The signing key does not match the trusted workspace key.')
+  return { ...key, kid: key.kid }
+}
+
+// This receipt has its own type and audience. It binds the exact
+// expectation, observation, original read time and status at issuance.
+export async function checkEffectProof(
+  response: RecordData,
+  trustedKeys: JWK[],
+  scope: {
+    org: string
+    project: string
+    id: string
+    rule: string
+    digest: string
+    pin?: string
+    session?: string | null
+  },
+  now = new Date(),
+) {
+  const { record: r, definition: d, proof } = response
+  const key = await signingKey(proof.receipt, trustedKeys, scope.pin)
+  const { payload: p } = await jwtVerify(proof.receipt, await importJWK(key, 'ES256'), {
+    algorithms: ['ES256'],
+    issuer: 'https://poggle.admetos.si',
+    audience: 'urn:admetos:poggle:effect-check',
+    subject: 'urn:admetos:poggle:effect_check:' + scope.id,
+    typ: 'poggle-effect+jwt',
+    maxTokenAge: 300,
+    currentDate: now,
+    requiredClaims: [
+      'iat',
+      'exp',
+      'org',
+      'project',
+      'rule',
+      'definition',
+      'observation',
+      'digest',
+      'as_of',
+      'observed',
+      'until',
+      'result',
+      'current',
+    ],
+  })
+  if (
+    !scope.org ||
+    !scope.project ||
+    !scope.id ||
+    !scope.rule ||
+    !scope.digest ||
+    r.v !== 1 ||
+    p.org !== scope.org ||
+    p.project !== scope.project ||
+    r.org !== p.org ||
+    r.project !== p.project ||
+    d.project !== p.project ||
+    p.observation !== scope.id ||
+    r.id !== scope.id ||
+    d.id !== scope.rule ||
+    r.rule !== d.id ||
+    p.rule !== d.id ||
+    p.definition !== scope.digest ||
+    p.definition !== r.definition ||
+    (await digestJson(d)) !== p.definition ||
+    (await digestJson(r)) !== p.digest ||
+    d.source !== r.source ||
+    p.observed !== r.at ||
+    p.until !== r.until ||
+    (scope.session !== undefined && scope.session !== r.session) ||
+    !Number.isSafeInteger(r.at) ||
+    !Number.isSafeInteger(r.until) ||
+    !Number.isSafeInteger(r.recorded) ||
+    r.at < d.created ||
+    r.at > r.recorded ||
+    r.recorded > Number(p.as_of) ||
+    r.until !== r.at + d.ttl * 1000 ||
+    !Number.isSafeInteger(p.as_of) ||
+    !p.iat ||
+    p.iat !== Math.floor(Number(p.as_of) / 1000) ||
+    p.exp !== p.iat + 300 ||
+    p.result !== r.result ||
+    typeof p.current !== 'boolean' ||
+    !['verified', 'refuted', 'unknown'].includes(r.result) ||
+    (p.current && (r.result !== 'verified' || Number(p.as_of) >= r.until)) ||
+    r.verdict !== (r.result === 'verified' ? 'pass' : r.result === 'refuted' ? 'fail' : 'hold')
+  )
+    throw Error('The receipt does not match the approved effect and its observation.')
+  return {
+    id: r.id,
+    rule: d.id,
+    digest: r.definition,
+    recordDigest: p.digest,
+    project: r.project,
+    session: r.session,
+    task: r.task,
+    source: r.source,
+    at: r.at,
+    result: r.result,
+    current: p.current && r.until > now.getTime(),
+    asOf: p.as_of,
+    expires: Math.min(r.until, p.exp * 1000),
+    key: key.kid,
+  }
+}
+export async function checkAttestation(
+  receipt: string,
+  trustedKeys: JWK[],
+  scope: { org: string; project: string; run: string; pin?: string },
+  record?: RecordData,
+  now = new Date(),
+) {
+  const key = await signingKey(receipt, trustedKeys, scope.pin)
   const { payload: p } = await jwtVerify(receipt, await importJWK(key, 'ES256'), {
     algorithms: ['ES256'],
     issuer: 'https://poggle.admetos.si',

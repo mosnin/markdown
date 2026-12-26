@@ -72,6 +72,50 @@ export class Fixture extends WorkerEntrypoint {
       sponsor: g.issuer,
     })
   }
+  async document(target, contains) {
+    const text = target === 'docs' ? 'Poggle' : 'https://admetos.si/oauth2/authorize'
+    return ok({
+      status: 200,
+      contentType: target === 'docs' ? 'text/html' : 'application/json',
+      bytes: text.length,
+      found: !!contains && text.includes(contains),
+    })
+  }
+  async graph(target, urn) {
+    if (target !== org) return fail()
+    if (urn.endsWith(':unavailable')) return fail()
+    if (urn.endsWith(':absent')) return ok({ kind: 'absent' })
+    const [, , app, kind] = urn.split(':')
+    const time = new Date(Date.now() - 1200).toISOString()
+    return ok({
+      kind: 'found',
+      node: {
+        id: urn,
+        urns: [urn],
+        records: [{ urn, app, kind, time, card: { is: 'work', state: 'done' } }],
+        recent: [
+          { id: 'event1', subject: urn, time, type: 'com.admetos.' + app + '.' + kind + '.completed' },
+        ],
+      },
+    })
+  }
+  async confirmOccurrence(target, { event }) {
+    return ok(target === org && event === 'event1')
+  }
+  async recipient(target, project, agent) {
+    const g = Array.from(grants.values()).find(
+      (g) => g.actor === agent && g.project === project && !g.revoked,
+    )
+    return target === org && g?.permissions.includes('deliver') && g.permissions.includes('read')
+      ? ok(true)
+      : fail()
+  }
+  async busState(target) {
+    return ok({ configured: true, read: target === org, publish: target === org })
+  }
+  async publish(target, rows) {
+    return target === org ? ok({ accepted: rows.map((r) => r.id) }) : fail()
+  }
   async grants(auth, target, input) {
     const { value } = await this.resolve(auth)
     if (!['admin', 'owner'].includes(value?.role) || target !== value.org) return fail()

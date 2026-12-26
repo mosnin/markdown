@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { OBJECT_URN_PATTERN, type VerdictOutcome } from "@/lib/admetos/objects";
-import type { GraphAnswer, GraphReader } from "@/lib/graph/graph_reader";
-import { OPERATE_VERDICT, type VerifyVerdict } from "@/lib/evals/verdict";
+import { OBJECT_URN_PATTERN, type VerdictOutcome } from "../admetos/objects";
+import type { GraphAnswer, GraphReader } from "../graph/types";
+import { OPERATE_VERDICT, type VerifyVerdict } from "../evals/verdict";
 
 /**
  * The state verifier: an agent says it changed the world, and Poggle looks.
@@ -85,7 +85,7 @@ export function effectSubject(e: ClaimedEffect): string {
 
 /** `readBody: false` answers from the status alone and never waits on the body (a status-only check of a streaming endpoint must not time out). */
 export type UrlProbe = (url: string, opts?: { readBody?: boolean }) => Promise<
-  | { ok: true; status: number; contentType: string | null; text: string; bytes: number }
+  | { ok: true; status: number; contentType: string | null; text: string; bytes: number; matched?: boolean }
   | { ok: false; reason: string }
 >;
 
@@ -258,7 +258,8 @@ async function checkUrl(effect: Extract<ClaimedEffect, { effect: "url_serves" }>
     return stateCheck("refuted", [{ source: "fetch", detail: `The URL answered ${answer.status}, not ${wanted}.`, observed }]);
   }
   if (effect.contains !== undefined) {
-    const found = answer.text.includes(effect.contains);
+    // A trusted adapter can keep the body inside its own service binding.
+    const found = answer.matched ?? answer.text.includes(effect.contains);
     observed.contains = found;
     if (!found) {
       if (answer.bytes >= MAX_READ_BYTES) {

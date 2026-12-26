@@ -2,9 +2,11 @@ import { editorText } from './source-text'
 import { Dictation } from './voice'
 import { useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, X as XIcon, LockKeyhole, Plus } from 'lucide-react'
-import { useApp } from './use'
+import { api, useApp, useNow, useRead } from './use'
+import { checkEffectProof } from '../shared/attest'
+import { explain } from './client'
 import { managed, number, short, type Project, type Row } from './types'
-import { Button, Field, IconButton, ModalForm, Segments } from './parts'
+import { Button, Field, IconButton, Load, ModalForm, Segments } from './parts'
 import {
   amount,
   CasesInput,
@@ -496,6 +498,7 @@ export function StepDialog({ task: t, action }: { task: Row; action: string }) {
             : 'Saving ends this session and makes your checkpoint available to the next worker.'
       }
       submit={async (f) => {
+        const rows = submit && t.suite ? collectObservations(f) : undefined
         const result = await send('work.step', {
           task: t.id,
           session: t.session,
@@ -504,6 +507,7 @@ export function StepDialog({ task: t, action }: { task: Row; action: string }) {
           progress: val(f, 'progress'),
           next: val(f, 'next'),
           artifact: submit ? parseOutput(f) : undefined,
+          observations: rows,
         })
         if (result.state === 'blocked' && submit)
           done(
@@ -538,7 +542,10 @@ export function StepDialog({ task: t, action }: { task: Row; action: string }) {
         />
       </Field>
       {submit ? (
-        <CasesInput />
+        <>
+          <CasesInput />
+          {t.suite && <TaskEffects t={t} />}
+        </>
       ) : (
         <Field wide label={action === 'block' ? 'What is blocking this?' : 'Next step'}>
           <textarea
@@ -907,5 +914,121 @@ export function BatchDialog({ data = {} }: { data?: Row }) {
         </>
       )}
     </ModalForm>
+  )
+}
+
+// Keep readback IDs outside the artifact, so an independent worker can
+// reproduce the same bytes without obtaining a producer's private lease.
+function collectObservations(f: FormData) {
+  const names = f.getAll('observation-case').map(String)
+  if (!f.has('standard-loaded')) throw Error('Wait for the assigned standard before submitting.')
+  if (!names.length) return
+  return Object.fromEntries(
+    names.map((name) => {
+      const ref = val(f, 'observation-' + name)
+      if (!ref) throw Error('Check the source for ' + name + ' before submitting.')
+      return [name, ref]
+    }),
+  )
+}
+function TaskEffects({ t }: { t: Row }) {
+  const standard = useRead('suite', { slug: t.suite, project: t.project }, false)
+  return (
+    <Load data={standard}>
+      {(s) => {
+        const tests = s.definition.cases.filter((c: Row) => c.grader.kind === 'effect_evidence')
+        return (
+          <>
+            <input type="hidden" name="standard-loaded" value={s.digest} />
+            {tests.map((c: Row) => (
+              <TaskCheck key={c.key} t={t} name={c.key} pin={c.grader.expected} />
+            ))}
+          </>
+        )
+      }}
+    </Load>
+  )
+}
+function TaskCheck({ t, name, pin }: { t: Row; name: string; pin: Row }) {
+  const { ws } = useApp()
+  const data = useRead('effect', { id: pin.id, limit: 1 }, false)
+  const [result, set] = useState<Row>(),
+    [error, warn] = useState(''),
+    [busy, pending] = useState(false)
+  const key = useRef<string>(''),
+    now = useNow()
+  async function confirm() {
+    pending(true)
+    warn('')
+    set(undefined)
+    try {
+      if (!key.current) key.current = crypto.randomUUID()
+      const check = await api.write(
+        'effect.check',
+        { id: pin.id, digest: pin.digest, session: t.session },
+        key.current,
+      )
+      const [receipt, keys] = await Promise.all([
+        api.read('effect.proof', { id: check.id }),
+        api.read('proof.key'),
+      ])
+      const status = await checkEffectProof(receipt, keys.keys, {
+        org: ws.actor.org,
+        project: t.project,
+        rule: pin.id,
+        id: check.id,
+        digest: pin.digest,
+        session: t.session,
+      })
+      key.current = ''
+      if (!status.current)
+        throw Error(
+          status.result === 'refuted'
+            ? 'The source disagrees. Resolve the difference before submitting.'
+            : 'The source could not confirm this effect. Check again later.',
+        )
+      set(status)
+    } catch (e) {
+      warn(explain(e))
+    } finally {
+      pending(false)
+    }
+  }
+  const valid = result?.current && result.expires > now
+  return (
+    <div className="full task-effect">
+      <input type="hidden" name="observation-case" value={name} />
+      {valid && <input type="hidden" name={'observation-' + name} value={result!.id} />}
+      <Load data={data}>
+        {(r) => (
+          <>
+            <div className="flex between wrap">
+              <b>{r.name}</b>
+              <Button
+                small
+                disabled={busy || r.state !== 'active' || r.digest !== pin.digest}
+                onClick={confirm}
+              >
+                {busy ? 'Checking…' : valid ? 'Check again' : 'Check ' + name}
+              </Button>
+            </div>
+            <code className="read-target">
+              {r.condition.urn || r.condition.target}
+              {r.condition.field ? ' · ' + r.condition.field + ' = ' + r.condition.value : ''}
+            </code>
+            <small>
+              {r.state !== 'active' || r.digest !== pin.digest
+                ? 'This condition is no longer available.'
+                : valid
+                  ? 'Verified for this assignment.'
+                  : result
+                    ? 'Observation expired. Check again.'
+                    : 'Required source check. Each new check counts toward the daily limit.'}
+            </small>
+          </>
+        )}
+      </Load>
+      {error && <p role="alert">{error}</p>}
+    </div>
   )
 }

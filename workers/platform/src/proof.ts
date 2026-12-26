@@ -82,14 +82,22 @@ export class ProofSigner {
       alg: 'ES256',
     }
   }
-  async attest(claims: Row) {
+  async attest(claims: Row, effect = false) {
     const issued = Math.floor(claims.as_of / 1000)
     const key = await this.jwk()
     const receipt = await new SignJWT(claims)
-      .setProtectedHeader({ typ: 'poggle-proof+jwt', alg: 'ES256', kid: key.kid })
+      .setProtectedHeader({
+        typ: effect ? 'poggle-effect+jwt' : 'poggle-proof+jwt',
+        alg: 'ES256',
+        kid: key.kid,
+      })
       .setIssuer('https://poggle.admetos.si')
-      .setAudience('urn:admetos:verification')
-      .setSubject('urn:admetos:poggle:run:' + claims.run)
+      .setAudience(effect ? 'urn:admetos:poggle:effect-check' : 'urn:admetos:verification')
+      .setSubject(
+        effect
+          ? 'urn:admetos:poggle:effect_check:' + claims.observation
+          : 'urn:admetos:poggle:run:' + claims.run,
+      )
       .setIssuedAt(issued)
       .setExpirationTime(issued + 300)
       .sign((await this.load()).privateKey)

@@ -25,6 +25,8 @@ import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from '.
 import { HistoryPolicy, RecallDialog, EntryDialog, EraseDialog } from './memory-dialogs'
 import { TransferDialog } from './transfer'
 import { FolderDialog, LinkDialog, NewSource, RelationDialog } from './library-dialogs'
+import { EffectDialog } from './effect-dialog'
+import { SubscriptionDialog } from './connections'
 import { MeaningSettings } from './search-settings'
 import { ToolDialog, SteerDialog } from './controls'
 import { OpenRollout, RolloutAction } from './rollout-dialogs'
@@ -58,6 +60,10 @@ export default function Dialogs() {
       return <NewSource d={d} />
     case 'sourceLink':
       return <LinkDialog d={d} />
+    case 'effectAction':
+      return <EffectDialog data={d} />
+    case 'streamSettings':
+      return <SubscriptionDialog data={d} />
     case 'meaningSettings':
       return <MeaningSettings current={d.r} />
     case 'historyPolicy':

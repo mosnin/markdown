@@ -42,6 +42,7 @@ const names: Record<string, string> = {
   regex: 'Regular expression',
   model: 'Model rubric',
   client_evidence: 'UI, API and MCP records',
+  effect_evidence: 'Approved effect check',
   equals: 'Exact match',
   contains: 'Contains text',
 }
@@ -165,7 +166,17 @@ function StandardView({ head, version }: { head: Row; version?: number }) {
           <div className="case-item" key={c.key}>
             <div className="flex wrap">
               <b>{c.key}</b>
-              <small>{names[c.grader.kind]}</small>
+              {c.grader.kind === 'effect_evidence' ? (
+                <Button
+                  small
+                  variant="ghost"
+                  onClick={() => go('effect', c.grader.expected.id, { project })}
+                >
+                  Approved effect check
+                </Button>
+              ) : (
+                <small>{names[c.grader.kind]}</small>
+              )}
               <small>{c.must ? 'Required' : 'Optional'}</small>
             </div>
             <div className="case-value">
@@ -292,6 +303,16 @@ export function Grading({ record: r, withTitle = true }: { record: Row; withTitl
                 />
               </div>
               <p className="muted">{c.detail}</p>
+              {c.observation && (
+                <Button
+                  small
+                  onClick={() =>
+                    go('effect', c.observation.rule, { project: r.project, observation: c.observation.id })
+                  }
+                >
+                  Signed observation
+                </Button>
+              )}
             </div>
           ))}
         </div>

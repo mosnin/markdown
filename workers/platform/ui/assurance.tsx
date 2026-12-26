@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { api, useApp } from './use'
+import { api, useApp, useRead } from './use'
 import { admins, managed, number, uniqueKey, type Row } from './types'
 import {
   Button,
@@ -9,6 +9,7 @@ import {
   Field,
   Identifier,
   IconButton,
+  Load,
   ModalForm,
   ModalFrame,
   Segments,
@@ -48,7 +49,7 @@ function testCase(c?: Row): Test {
     value:
       g.kind === 'regex'
         ? g.pattern
-        : type === 'json' || type === 'client_evidence'
+        : type === 'json' || type === 'client_evidence' || type === 'effect_evidence'
           ? JSON.stringify(g.expected, null, 2)
           : g.kind === 'json_schema'
             ? JSON.stringify(g.schema, null, 2)
@@ -68,7 +69,7 @@ function serialize(c: Test) {
         ? { kind, pattern: value, flags: extra || undefined }
         : kind === 'json_schema'
           ? { kind, schema: jsonValue(value, c.key) }
-          : kind === 'json' || kind === 'client_evidence'
+          : kind === 'json' || kind === 'client_evidence' || kind === 'effect_evidence'
             ? { kind: kind === 'json' ? 'equals' : kind, expected: jsonValue(value, c.key) }
             : kind === 'model'
               ? { kind, rubric: value }
@@ -83,6 +84,7 @@ const kinds = [
   ['regex', 'Regular expression'],
   ['json_schema', 'JSON Schema'],
   ['client_evidence', 'UI, API and MCP records'],
+  ['effect_evidence', 'Approved effect check'],
   ['model', 'Model rubric (hold)'],
 ]
 export function SuiteDialog({ data }: { data: Row }) {
@@ -91,7 +93,15 @@ export function SuiteDialog({ data }: { data: Row }) {
   const suite = data.suite
   const [project, set] = useProjectChoice(suite?.project || data.project, false, true)
   const [cases, modify] = useState<Test[]>(() =>
-    suite ? suite.definition.cases.map(testCase) : [testCase()],
+    suite
+      ? suite.definition.cases.map(testCase)
+      : [
+          testCase(
+            data.pin
+              ? { key: 'effect', grader: { kind: 'effect_evidence', expected: data.pin } }
+              : undefined,
+          ),
+        ],
   )
   const change = (c: Test, update: Partial<Test>) =>
     modify((rows) => rows.map((row) => (row === c ? { ...row, ...update } : row)))
@@ -196,7 +206,15 @@ export function SuiteDialog({ data }: { data: Row }) {
           <Field label="Check">
             <select
               value={c.kind}
-              onChange={(e) => change(c, { kind: e.target.value, value: '', extra: '', modifier: false })}
+              onChange={(e) =>
+                change(c, {
+                  kind: e.target.value,
+                  value: '',
+                  extra: '',
+                  modifier: false,
+                  must: e.target.value === 'effect_evidence' ? true : c.must,
+                })
+              }
             >
               {kinds.map(([key, label]) => (
                 <option key={key} value={key}>
@@ -205,7 +223,13 @@ export function SuiteDialog({ data }: { data: Row }) {
               ))}
             </select>
           </Field>
-          {c.kind === 'numeric' ? (
+          {c.kind === 'effect_evidence' ? (
+            <EffectChoice
+              project={project}
+              value={c.value}
+              set={(v) => change(c, { value: v, must: true })}
+            />
+          ) : c.kind === 'numeric' ? (
             <>
               <Field label="Expected number">
                 <input
@@ -284,6 +308,7 @@ export function SuiteDialog({ data }: { data: Row }) {
             <input
               type="checkbox"
               checked={c.must}
+              disabled={c.kind === 'effect_evidence'}
               onChange={(e) => change(c, { must: e.target.checked })}
             />
             Required
@@ -392,7 +417,8 @@ export function AccessDialog({ data }: { data: Row }) {
   const federated = kind === 'federated'
   const leave = () => {
     close()
-    go('settings', 'access')
+    if (data.receiver) go('settings', 'connections', { scope: project })
+    else go('settings', 'access')
   }
   if (!admins(ws.actor))
     return (
@@ -601,8 +627,12 @@ export function AccessDialog({ data }: { data: Row }) {
               Read project records
             </label>
             <label className="check-line">
-              <input type="checkbox" name="permissions" value="work" defaultChecked />
+              <input type="checkbox" name="permissions" value="work" defaultChecked={!data.receiver} />
               Claim tasks, checkpoint and submit
+            </label>
+            <label className="check-line">
+              <input type="checkbox" name="permissions" value="deliver" defaultChecked={!!data.receiver} />
+              Receive and confirm assigned event batches
             </label>
             <label className="check-line">
               <input type="checkbox" name="permissions" value="verify" />
@@ -656,5 +686,59 @@ export function RevokeDialog({ grant }: { grant: Row }) {
         <Identifier full id={grant.id} />
       </div>
     </ModalForm>
+  )
+}
+
+function EffectChoice({
+  project,
+  value,
+  set,
+}: {
+  project: string
+  value: string
+  set: (v: string) => void
+}) {
+  const data = useRead('effects', { project: project || undefined, limit: 64 })
+  const key = value ? JSON.parse(value).id : ''
+  return (
+    <div className="full">
+      <Load data={data}>
+        {(r) => {
+          const selected = r.items.find((x: Row) => x.id === key && x.digest === JSON.parse(value).digest)
+          return (
+            <Field
+              wide
+              label="Approved condition"
+              hint={
+                selected
+                  ? 'Submit a fresh observation obtained during the same assignment. The rule and digest are pinned.'
+                  : key
+                    ? 'This rule is unavailable. Select an active condition.'
+                    : 'An administrator approves conditions in Effect checks.'
+              }
+            >
+              <select
+                value={selected?.id || ''}
+                required
+                disabled={!project}
+                onChange={(e) => {
+                  const { id, digest } = r.items.find((x: Row) => x.id === e.target.value)
+                  set(JSON.stringify({ id, digest }))
+                }}
+              >
+                <option value="" disabled>
+                  Choose a condition
+                </option>
+                {r.items.map((x: Row) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} · {x.digest.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )
+        }}
+      </Load>
+    </div>
   )
 }

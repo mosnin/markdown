@@ -1,3 +1,4 @@
+import { acquireCheck, type ObservationInput } from './effects'
 import { reserveVoice } from './voice'
 import { SemanticIndex, type Meaning } from './semantic'
 import { querySchema } from './discovery'
@@ -129,6 +130,47 @@ export class Workspace extends DurableObject<Env> {
     const hybrid = (item: unknown) =>
       (item as Row)?.op === 'search' && (item as Row)?.input?.mode === 'hybrid'
     const requested = items.filter(hybrid)
+    let observation: ObservationInput | undefined
+    if (items.some((item) => (item as Row)?.op === 'effect.check')) {
+      try {
+        if (items.length !== 1)
+          throw new Problem(400, 'standalone_required', 'Observe one approved condition at a time.')
+        const reserved = engine.execute(actor, items[0], Date.now(), undefined, 'prepare')
+        if (reserved.replayed) return [{ status: 200, replayed: true, data: reserved.data }]
+        observation = await acquireCheck(
+          reserved.data as Parameters<typeof acquireCheck>[0],
+          this.env.ACCESS,
+        )
+      } catch (e) {
+        return items.map(() => failure(e))
+      }
+    }
+    if (items.some((item) => (item as Row)?.op === 'stream.configure')) {
+      try {
+        if (items.length !== 1)
+          throw new Problem(400, 'standalone_required', 'Configure one subscription at a time.')
+        const route = engine.route(actor, items[0])
+        if (route?.destination === 'admetos') {
+          const state = await this.env.ACCESS.busState(actor.org)
+          if (!state.ok || !state.value.publish)
+            throw new Problem(
+              409,
+              'installation_required',
+              'Approve event publishing for Poggle in this workspace.',
+            )
+        } else if (route?.agent) {
+          const state = await this.env.ACCESS.recipient(actor.org, route.project, route.agent)
+          if (!state.ok || !state.value)
+            throw new Problem(
+              409,
+              'delivery_grant_required',
+              'Choose an active read and delivery grant for this project.',
+            )
+        }
+      } catch (e) {
+        return items.map(() => failure(e))
+      }
+    }
     let meaning: Meaning | undefined, searchFailure: Outcome | undefined
     // One opt-in inference per envelope. Reauthorize when resolving the
     // hits after I/O. Non-search traffic stays on the synchronous path.
@@ -147,7 +189,9 @@ export class Workspace extends DurableObject<Env> {
     }
     const result = items.map((item): Outcome => {
       try {
-        const take = (item as Row)?.op === 'tool.call' && (item as Row)?.input?.action === 'take'
+        const take =
+          ['tool.call', 'stream.dispatch'].includes((item as Row)?.op) &&
+          (item as Row)?.input?.action === 'take'
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
         if (hybrid(item) && searchFailure) return searchFailure
@@ -159,12 +203,20 @@ export class Workspace extends DurableObject<Env> {
           throw new Problem(503, 'service_unavailable', 'Transcription is unavailable.')
         if ((item as Row)?.op === 'search.configure' && (item as Row).input?.enabled && !this.env.AI)
           throw new Problem(503, 'service_unavailable', 'The embedding service is unavailable.')
-        const reply = engine.execute(actor, item, Date.now(), hybrid(item) ? meaning : undefined)
+        const reply = engine.execute(
+          actor,
+          item,
+          Date.now(),
+          hybrid(item) ? meaning : undefined,
+          observation,
+        )
         if ((item as Row)?.op === 'search.configure' && !reply.replayed)
           this.search.drop(reply.data.project)
         // The durable receipt describes what already happened. A replay or
         // receipt lookup can never issue another dispatch instruction.
-        if (take) reply.data.authorizedOnce = !reply.replayed
+        if (take) reply.data.authorizedOnce = !reply.replayed && !reply.data.held
+        if ((item as Row)?.op === 'stream.dispatch' && !reply.replayed)
+          updates.push({ project: actor.project!, privateTo: null, seq: 0 })
         updates.push(...reply.changes)
         return { status: 200, data: reply.data, replayed: reply.replayed }
       } catch (e) {
@@ -182,16 +234,22 @@ export class Workspace extends DurableObject<Env> {
       result.map(async (r, i): Promise<Outcome> => {
         if ('error' in r) return r
         const op = (items[i] as Row)?.op
-        if (op !== 'proof' && op !== 'proof.key' && op !== 'attestation') return r
+        if (op !== 'proof' && op !== 'proof.key' && op !== 'attestation' && op !== 'effect.proof') return r
         try {
           return {
             ...r,
             data:
-              op === 'attestation'
-                ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
-                : op === 'proof'
-                  ? await this.signer.attest(r.data)
-                  : { keys: [await this.signer.jwk()] },
+              op === 'effect.proof'
+                ? {
+                    record: r.data.record,
+                    definition: r.data.definition,
+                    proof: await this.signer.attest(r.data.claims, true),
+                  }
+                : op === 'attestation'
+                  ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
+                  : op === 'proof'
+                    ? await this.signer.attest(r.data)
+                    : { keys: [await this.signer.jwk()] },
           }
         } catch {
           return failure(
@@ -269,11 +327,49 @@ export class Workspace extends DurableObject<Env> {
       ws.close(1011)
     } catch {}
   }
+  private async send(delivery: NonNullable<ReturnType<Engine['reserve']>['delivery']>) {
+    const start = Date.now()
+    const reply = await this.env.ACCESS.publish(this.org!, delivery.batch.events).catch(() => ({
+      ok: false as const,
+      status: 503,
+      code: 'unavailable',
+    }))
+    const { receipt, changes } = this.engine!.finish(delivery, reply)
+    this.signal(changes.length ? changes : [{ project: delivery.project, privateTo: null, seq: 0 }])
+    const status = receipt && 'receipt' in receipt ? 200 : reply.ok ? 409 : reply.status
+    this.telemetry!.record(
+      {
+        operation: 'delivery',
+        channel: 'system',
+        status,
+        ms: Date.now() - start,
+        replays: delivery.attempt > 1 ? 1 : 0,
+        calls: 1,
+        errors: status >= 500 ? 1 : 0,
+        conflicts: status === 409 ? 1 : 0,
+        denied: status === 403 ? 1 : 0,
+      },
+      Date.now(),
+    )
+    this.schedule(
+      Math.min(this.engine!.nextExpiry() ?? Infinity, (Math.floor(Date.now() / minute) + 1) * minute),
+    )
+  }
   async alarm() {
     this.nextAlarm = null
     if (!this.engine || !this.telemetry) return
     const now = Date.now()
     this.signal(this.engine.maintain(now))
+    if (
+      this.db.query(
+        "SELECT 1 FROM streams WHERE destination='admetos' AND state='active' AND due IS NOT NULL AND due<=? LIMIT 1",
+        now,
+      )[0]
+    ) {
+      const { delivery, changes } = this.engine.reserve(now)
+      this.signal(changes)
+      if (delivery) this.ctx.waitUntil(this.send(delivery).catch(() => this.schedule(Date.now() + 60000)))
+    }
     // Inference is on a separate asynchronous path. It cannot delay the
     // clock for a lease, a canary gate or delivery of an audit window.
     if (this.db.query('SELECT 1 FROM semantic_projects WHERE due<=? LIMIT 1', now)[0]) {

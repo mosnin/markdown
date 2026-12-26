@@ -133,6 +133,15 @@ const measures: Record<string, string[][]> = {
     ['promoted', 'Changes promoted'],
     ['undo', 'Reversals applied'],
   ],
+  Connections: [
+    ['receiverReports', 'Events confirmed by agents'],
+    ['busConfirmed', 'Events confirmed by Admetos'],
+    ['deliveryRetries', 'Batch retries'],
+    ['deliveryHolds', 'Subscriptions held'],
+    ['effectsVerified', 'Effects verified'],
+    ['effectsRefuted', 'Effects refuted'],
+    ['effectsUnknown', 'Effects unresolved'],
+  ],
   Usage: [
     ['tokens', 'Reported tokens'],
     ['cents', 'Reported cost'],

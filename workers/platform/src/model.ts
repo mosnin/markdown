@@ -1,4 +1,6 @@
 import { metricTables, metricTriggers } from './meter'
+import { effectTables } from './effect-schema'
+import { streamTables } from './stream-schema'
 import { workflowTables } from './workflow-schema'
 import { startLibrary } from './library-schema'
 import { searchTables, startSearch } from './search-schema'
@@ -6,7 +8,8 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
 
-export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke'
+export type Capability =
+  'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke' | 'deliver'
 export type Principal = {
   org: string
   workspace: string
@@ -385,6 +388,8 @@ export const tables = [
  kind TEXT NOT NULL, ref TEXT NOT NULL, detail TEXT NOT NULL, created INTEGER NOT NULL, request TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS feed ON events(project,seq DESC)`,
   `CREATE INDEX IF NOT EXISTS event_time ON events(created)`,
+  ...streamTables,
+  ...effectTables,
   // Keep the high-water mark even after content expires. A stale sender
   // cannot silently replace an erased page or reopen a sealed conversation.
   `CREATE TABLE IF NOT EXISTS session_logs(session TEXT PRIMARY KEY REFERENCES sessions(id),

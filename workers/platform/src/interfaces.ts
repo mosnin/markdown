@@ -1,3 +1,4 @@
+import type { GraphAnswer } from '../../../src/lib/graph/types'
 import type { Principal, Row } from './model'
 export type Auth = { type: 'browser' | 'bearer'; value: string }
 export type Reply<T> = { ok: true; value: T } | { ok: false; status: number; code: string }
@@ -52,6 +53,28 @@ export type Bin = {
   histogram: number[]
 }
 export interface AccessBinding {
+  graph(org: string, urn: string): Promise<Reply<GraphAnswer>>
+  confirmOccurrence(
+    org: string,
+    proof: { urn: string; state: string; event: string },
+  ): Promise<Reply<boolean>>
+  document(
+    target: 'docs' | 'issuer',
+    contains?: string,
+  ): Promise<Reply<{ status: number; contentType: string | null; bytes: number; found: boolean }>>
+  busState(org: string): Promise<Reply<{ configured: boolean; read: boolean; publish: boolean }>>
+  recipient(org: string, project: string, agent: string): Promise<Reply<boolean>>
+  publish(
+    org: string,
+    batch: {
+      id: string
+      at: number
+      run: string
+      subject: string
+      suite: string
+      verdict: 'pass' | 'fail'
+    }[],
+  ): Promise<Reply<{ accepted: string[] }>>
   ready(): Promise<Reply<boolean>>
   start(path: string, workspace?: string): Promise<Reply<{ handle: string; target: string }>>
   finish(
@@ -166,6 +189,17 @@ export function operation(name: string): Operation {
     case 'proof.key':
     case 'attestation':
       return 'proof'
+    case 'effects':
+    case 'effect':
+    case 'effect.proof':
+    case 'effect.check':
+    case 'effect.save':
+      return 'verify'
+    case 'stream':
+    case 'streams':
+    case 'stream.configure':
+    case 'stream.dispatch':
+    case 'connections':
     case 'delivery':
     case 'reconcile':
       return 'delivery'

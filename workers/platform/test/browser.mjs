@@ -141,6 +141,16 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'effects') {
+    await checkEffects(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
+  if (process.env.POGGLE_FLOW === 'streams') {
+    await checkSubscriptions(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'metrics') {
     await checkMonitoring(seeded, true)
     assert.deepEqual(errors, [])
@@ -579,6 +589,8 @@ async function exercise() {
   await reviewChanges(seeded)
   await checkWorkflow(seeded)
   await checkDictation()
+  await checkSubscriptions(seeded)
+  await checkEffects(seeded)
   await checkMonitoring(seeded, false)
   assert.deepEqual(errors, [])
 }
@@ -660,7 +672,7 @@ async function checkMap() {
     await first.click()
     await fit(p, 'map')
     await shot(p, width === 1280 ? 'map' : 'mobile-map')
-    await field(p, 'Availability').selectOption('source')
+    await field(p, 'Availability').selectOption('approval')
     assert.ok((await p.locator('.map-entry').count()) > 0)
     await field(p, 'Availability').selectOption('')
     await p.getByPlaceholder('Find a capability or command').fill('witness.read')
@@ -1476,5 +1488,189 @@ async function checkMonitoring({ project }, settle) {
   stage(
     'live fleet pressure, committed outcomes, budget controls, export and queue navigation' +
       (settle ? ' with a confirmed minute and priced reviews' : ''),
+  )
+}
+
+async function checkSubscriptions({ project }) {
+  const p = await newPage('owner'),
+    phone = await newPage('verifier', 385, 864),
+    member = await newPage('reviewer')
+  const post = async (path, data, token) => {
+    const res = await p.request.post(origin + '/api/v1/' + path, {
+      headers: token
+        ? { authorization: 'Bearer ' + token, 'x-poggle-workspace': 'org_acme' }
+        : { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data,
+    })
+    const r = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(r.error))
+    return r.data
+  }
+  const command = (op, input, token) => post('command', { op, input, key: crypto.randomUUID() }, token)
+  const { secret, grant } = await post('grants', {
+    action: 'create',
+    name: 'Release inbox',
+    project,
+    permissions: ['read', 'deliver'],
+    hours: 24,
+    key: crypto.randomUUID(),
+  })
+  const route = 'settings/connections?scope=' + project
+  await go(p, route)
+  await waitLive(p)
+  await show(p, 'Admetos Events')
+  await click(p, 'New subscription')
+  await field(p, 'Subscription name').fill('Release changes')
+  await field(p, 'Delivery grant').selectOption(grant.actor)
+  await field(dialog(p), 'Changes').check()
+  await shot(p, 'connection-topics')
+  await formSubmit(p, 'Subscribe')
+  await p.getByText('Release changes', { exact: true }).first().click()
+  const {
+    items: [{ id }],
+  } = await command('streams', {}, secret)
+  await command('note.save', { project, title: 'Release check', body: 'Internal material', expected: 0 })
+  const r = await command('stream.dispatch', { id, action: 'take' }, secret)
+  await command(
+    'stream.dispatch',
+    {
+      id,
+      action: 'confirm',
+      ticket: r.ticket,
+      digest: r.digest,
+      accepted: r.batch.events.map((x) => x.id),
+    },
+    secret,
+  )
+  await show(p, 'Receiver reports')
+  await fit(p, 'Connections')
+  await shot(p, 'connections')
+  await go(phone, route)
+  await phone.getByText('Release changes', { exact: true }).click()
+  await show(phone, 'Receiver reports')
+  await phone.getByText('Release changes', { exact: true }).scrollIntoViewIfNeeded()
+  await fit(phone, 'Mobile delivery report')
+  await shot(phone, 'mobile-connections')
+  await click(p, 'Pause')
+  await formSubmit(p, 'Pause subscription')
+  await expect(button(p, 'Resume')).toBeVisible()
+  await click(p, 'Resume')
+  await expect(field(p, 'Delivery grant')).toHaveValue(grant.actor)
+  await formSubmit(p, 'Resume subscription')
+  await click(p, 'Retire')
+  await formSubmit(p, 'Retire subscription')
+  await field(p, 'Subscription status').selectOption('retired')
+  await expect(p.getByText('Release changes', { exact: true })).toBeVisible()
+  await field(p, 'Subscription status').selectOption('current')
+  await click(p, 'New subscription')
+  await field(p, 'Subscription name').fill('Admetos checks')
+  await field(p, 'Destination').selectOption('admetos')
+  await dialog(p).getByRole('checkbox').check()
+  await formSubmit(p, 'Subscribe')
+  await expect(p.getByText('Admetos checks', { exact: true })).toBeVisible()
+  await go(member, route)
+  await show(member, 'Workspace owners and administrators only')
+  await expect(button(member, 'New subscription')).toHaveCount(0)
+  await Promise.all([p, phone, member].map((x) => x.context().close()))
+  stage(
+    'delivery settings, two live readers, pause and resume, retirement, Admetos consent and role gating',
+  )
+}
+
+async function checkEffects({ project }) {
+  const p = await newPage('owner')
+  await go(p, 'effects?project=' + project)
+  await click(p, 'New effect check')
+  const d = dialog(p)
+  await field(d, 'Condition name').fill('Release workspace is active')
+  await field(d, 'Source').selectOption('task')
+  await expect(field(d, 'Task')).toBeVisible()
+  await field(d, 'Source').selectOption('project')
+  await field(d, 'Expected condition').selectOption('field_changed')
+  await field(d, 'Card field').selectOption('status')
+  await field(d, 'Required value').fill('active')
+  await d.getByLabel('Share this expectation', { exact: false }).check()
+  await shot(p, 'approve-effect')
+  await formSubmit(p, 'Approve condition')
+  await show(p, 'Expected effect')
+  await click(p, 'Check source')
+  await formSubmit(p, 'Run check')
+  await show(p, 'Signed observation')
+  await expect(p.getByText('1 observation', { exact: true })).toBeVisible()
+  await expect(p.getByText('1 of 100', { exact: true })).toBeVisible()
+  await expect(button(p, 'Copy result')).toBeVisible()
+  await expect(button(p, 'Verify again')).toBeVisible()
+  const path = p.url().slice(app.length)
+  const save = p.waitForEvent('download')
+  await click(p, 'Export evidence')
+  const exportFile = await save
+  const bundle = JSON.parse(readFileSync(await exportFile.path(), 'utf8'))
+  assert.equal(bundle.record.result, 'verified')
+  assert.equal(bundle.definition.project, project)
+  assert.ok(bundle.proof.receipt)
+  await fit(p, 'signed source evidence')
+  await shot(p, 'effect-verified')
+  const phone = await newPage('reviewer', 376, 840)
+  await go(phone, path)
+  await show(phone, 'Signed observation')
+  await expect(button(phone, 'Verify again')).toBeVisible()
+  await expect(button(phone, 'Retire')).toHaveCount(0)
+  await phone.locator('.effect-raw summary').click()
+  await fit(phone, 'mobile evidence JSON')
+  await phone.locator('.effect-raw summary').click()
+  await heading(phone, 'Signed observation').scrollIntoViewIfNeeded()
+  await shot(phone, 'mobile-effect')
+  await click(p, 'Use in standard')
+  await field(d, 'Name').fill('Release task evidence')
+  await field(d, 'Key').first().fill('release_observed')
+  await expect(field(d, 'Approved condition')).toHaveValue(bundle.definition.id)
+  await expect(field(d, 'Required')).toBeChecked()
+  await shot(p, 'effect-standard')
+  await formSubmit(p, 'Publish standard')
+  await show(p, 'Release task evidence')
+  await click(p, 'Approved effect check')
+  await show(p, 'Expected effect')
+  const url = p.url().slice(app.length)
+  const plan = await p.request.post(origin + '/api/v1/command', {
+    headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+    data: {
+      op: 'work.plan',
+      key: crypto.randomUUID(),
+      input: {
+        project,
+        tasks: [
+          {
+            title: 'Review receipt',
+            suite: 'release_observed',
+            acceptance: 'Confirm active project state',
+          },
+        ],
+      },
+    },
+  })
+  const planned = await plan.json()
+  assert.equal(plan.status(), 200, JSON.stringify(planned.error))
+  await go(p, 'task/' + planned.data.tasks[0].id)
+  await click(p, 'Start task')
+  await click(p, 'Submit output')
+  await d.locator('[name=progress]').fill('Checked workspace readiness.')
+  await field(d, 'Output').fill('Ready')
+  await click(d, 'Check effect')
+  await expect(d.getByText('Verified for this assignment.')).toBeVisible()
+  await shot(p, 'task-observation')
+  await formSubmit(p, 'Submit output')
+  await expect(p.getByText('1 of 1 passed')).toBeVisible()
+  await go(p, url)
+  await show(p, 'Expected effect')
+  await click(p, 'Retire')
+  await formSubmit(p, 'Retire condition')
+  await expect(p.getByText(/This condition was retired/)).toBeVisible()
+  await expect(button(p, 'Copy result')).toHaveCount(0)
+  await go(p, 'effects?tab=retired')
+  await expect(p.getByText('Release workspace is active', { exact: true }).first()).toBeVisible()
+  await phone.context().close()
+  await p.context().close()
+  stage(
+    'effect source approval, signed evidence and export, pinned standard, narrow layout, retirement and member controls',
   )
 }

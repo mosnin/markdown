@@ -149,6 +149,9 @@ export class Client {
   workspaces() {
     return this.transport('/api/v1/workspaces')
   }
+  connections() {
+    return this.transport('/api/v1/connections')
+  }
   monitorLive() {
     return this.transport('/api/v1/monitor?live=1')
   }

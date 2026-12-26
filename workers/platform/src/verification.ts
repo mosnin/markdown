@@ -1,3 +1,4 @@
+import { gradeObservation, pinEffect, type EffectEvidence } from './effects'
 import { clientEvidence, type ClientEvidence, gradeClients } from './delivery'
 import { z } from 'zod'
 import { parseGrader, gradeDeterministic, type Grader } from '../../../src/lib/evals/graders'
@@ -41,7 +42,7 @@ export const hasOutput = (a: Artifact) =>
 type Definition = {
   threshold: number
   baseline: number | null
-  cases: Array<{ key: string; must: boolean; grader: Grader | ClientEvidence }>
+  cases: Array<{ key: string; must: boolean; grader: Grader | ClientEvidence | EffectEvidence }>
 }
 
 export function publish(c: Context, body: unknown) {
@@ -68,6 +69,11 @@ export function publish(c: Context, body: unknown) {
   )
   let comparisons = 0
   const cases = a.cases.map((x) => {
+    if ((x.grader as Row)?.kind === 'effect_evidence') {
+      check(++comparisons <= 8, 400, 'comparison_limit', 'Use up to eight external checks per standard.')
+      check(x.must, 400, 'required_check', 'Effect checks must be required.')
+      return { key: x.key, must: true, grader: pinEffect(c, a.project, x.grader) }
+    }
     if ((x.grader as Row)?.kind === 'client_evidence') {
       check(++comparisons <= 8, 400, 'comparison_limit', 'Use up to eight client comparisons per standard.')
       return { key: x.key, must: x.must, grader: parse(clientEvidence, x.grader) }
@@ -141,6 +147,7 @@ export function grade(
   task?: Row,
   session?: Row,
   revision?: string,
+  observations?: Record<string, string>,
 ) {
   const encoded = canonical(artifact)
   check(
@@ -150,13 +157,42 @@ export function grade(
     'Submit a smaller result.',
   )
   const hash = digest(encoded)
+  if (observations)
+    check(
+      Object.keys(observations).length <= 8 &&
+        Object.keys(observations).every((x) =>
+          suite?.definition.cases.some((item) => item.key === x && item.grader.kind === 'effect_evidence'),
+        ),
+      400,
+      'invalid_observation_case',
+      'Attach observations only to approved effect cases.',
+    )
   const evidence = (suite?.definition.cases ?? []).map(({ key, must, grader }) => {
     const value =
       artifact.outputs && Object.hasOwn(artifact.outputs, key) ? artifact.outputs[key] : artifact.output
+    // A reproduction runner must be able to compute exactly the same
+    // artifact. Assignment-specific references are in the signed evidence.
+    const readback =
+      grader.kind === 'effect_evidence'
+        ? gradeObservation(
+            c,
+            project,
+            grader,
+            task
+              ? observations && Object.hasOwn(observations, key)
+                ? { observation: observations[key] }
+                : undefined
+              : value,
+            task,
+            session,
+          )
+        : undefined
     const checked =
-      grader.kind === 'client_evidence'
-        ? gradeClients(c, project, grader, value)
-        : gradeDeterministic(grader, value)
+      grader.kind === 'effect_evidence'
+        ? readback!
+        : grader.kind === 'client_evidence'
+          ? gradeClients(c, project, grader, value)
+          : gradeDeterministic(grader, value)
     return {
       key,
       case: key,
@@ -164,6 +200,7 @@ export function grade(
       grader: grader.kind,
       result: checked.result,
       detail: checked.detail.slice(0, 500),
+      ...(readback?.observation ? { observation: readback.observation } : {}),
     }
   })
   const summary = decideVerdict({

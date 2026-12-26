@@ -140,6 +140,16 @@ export const eventName: Record<string, string> = {
   'library.link.move': 'Source link moved',
   'library.link.remove': 'Source unlinked',
   'workflow.draft': 'Workflow draft saved',
+  'effect.approved': 'Effect check approved',
+  'effect.retired': 'Effect check retired',
+  'effect.verified': 'Effect verified',
+  'effect.unknown': 'Effect unconfirmed',
+  'effect.refuted': 'Effect refuted',
+  'stream.created': 'Subscription created',
+  'stream.held': 'Delivery stopped',
+  'stream.paused': 'Delivery paused',
+  'stream.active': 'Delivery resumed',
+  'stream.retired': 'Subscription retired',
   'workflow.held': 'Workflow needs attention',
   'workflow.paused': 'Workflow paused',
   'workflow.archived': 'Workflow archived',
@@ -213,6 +223,9 @@ export function destination(e: Feed, go: Go) {
     return go('transcript', e.detail.session, { project: e.project || undefined })
   if (e.kind.startsWith('tool.') && e.detail.call)
     return go('tool', e.detail.call, { project: e.project || undefined })
+  if (e.ref.startsWith('eff_'))
+    return go('effect', e.ref, { project: e.project || undefined, observation: e.detail.observation })
+  if (e.kind.startsWith('stream.')) return go('settings', 'connections', { scope: e.project || undefined })
   if (e.ref.startsWith('flw_')) return go('workflow', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('wfr_')) return go('instance', e.ref, { project: e.project || undefined })
   if (e.ref.startsWith('rol_')) return go('rollout', e.ref, { project: e.project || undefined })
@@ -241,6 +254,8 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'work.review':
     case 'review.return':
       return 'review'
+    case 'effect.refuted':
+    case 'stream.held':
     case 'workflow.held':
     case 'workflow.cancelled':
     case 'workflow.invalidated':

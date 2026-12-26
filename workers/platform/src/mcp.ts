@@ -10,6 +10,11 @@ const str = { type: 'string' },
   obj = { type: 'object' },
   num = { type: 'integer', minimum: 0 }
 const views = [
+  'effect',
+  'effects',
+  'effect.proof',
+  'streams',
+  'stream',
   'workflows',
   'workflow',
   'workflow.run',
@@ -74,7 +79,7 @@ type Definition = {
   description: string
   inputSchema: Row
   op: string
-  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke'
+  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose' | 'observe' | 'invoke' | 'deliver'
   records?: number
 }
 export const definitions: Definition[] = [
@@ -113,6 +118,7 @@ export const definitions: Definition[] = [
         next: str,
         usage: schema({ tokens: num, cents: num }, ['tokens', 'cents']),
         artifact: schema({ output: {}, outputs: obj }),
+        observations: obj,
       },
       ['key', 'task', 'session', 'action'],
     ),
@@ -281,6 +287,36 @@ export const definitions: Definition[] = [
     records: 1,
   },
   {
+    name: 'observe_effect',
+    description:
+      'Check one owner-approved condition at its source. Supply the pinned digest and the active session for a task. Read guide effects.',
+    inputSchema: schema({ key, id: str, digest: str, session: str }, ['key', 'id', 'digest']),
+    op: 'effect.check',
+    permission: 'verify',
+    records: 1,
+  },
+  {
+    name: 'deliver',
+    description:
+      'Take one batch or confirm delivery for an assigned subscription. Read guide delivery. Deduplicate by event id at your receiver.',
+    inputSchema: schema(
+      {
+        key,
+        id: str,
+        cursor: num,
+        action: { type: 'string', enum: ['take', 'confirm', 'fail'] },
+        ticket: str,
+        digest: str,
+        accepted: { type: 'array', minItems: 1, maxItems: 16, items: str },
+        reason: { type: 'string', enum: ['unavailable', 'mismatch', 'unknown'] },
+      },
+      ['key', 'id', 'action'],
+    ),
+    op: 'stream.dispatch',
+    permission: 'deliver',
+    records: 1,
+  },
+  {
     name: 'sample',
     description:
       'Report one measured canary interval for a rollout that names this observer. Human approval and completion remain separate.',
@@ -371,6 +407,8 @@ export const definitions: Definition[] = [
           'recovery',
           'views',
           'planning',
+          'effects',
+          'delivery',
           'workflows',
           'limits',
           'changes',
@@ -405,6 +443,10 @@ const guides: Record<string, string> = {
     'A suite revision and prerequisite runs are pinned at claim time. Read view suite {slug} and view run {id}. A hold is unresolved. Manual reviews have no automated pass. A stale proof cannot authorize current work.',
   recovery:
     'Retry the same operation and key after transport failure. Or view receipt {key}. On lease_lost stop. Never reuse that assignment. Take another claim and read handoff. Use view events {after:cursor} until more is false.',
+  delivery:
+    'Read streams {} or stream {id,limit:1}. Only if ready, deliver take {key,id,cursor}. Use the SDK for delivery. Require authorizedOnce and verify digest over batch before useBefore. Accept events with a durable idempotent receiver only. Then deliver confirm {key,id,ticket,digest,accepted} with the exact ordered ids or fail {key,id,ticket,digest,reason} using unavailable, mismatch or unknown. Reuse keys only with identical arguments. Never treat a consumer report as proof of an external effect.',
+  effects:
+    'Read effects {limit:3} then effect {id,limit:1}. Match the approved digest and exact condition. Call observe_effect {key,id,digest,session?} under verify, with your assignment session for a task. Only a current verified observation can pass. Read effect.proof {id:observation} and verify with a trusted workspace key. With report submit, attach observations:{caseKey:id} beside the reproducible artifact. Standalone verify uses {observation:id} as the case value. Unknown or expired means wait for evidence. A matching record does not attribute the change to you.',
   workflows:
     'Read workflows {state:"active",limit:3} then workflow {id,limit:1}. Only if can.start, call plan {key,workflow:{id,revision,occurrence,input?}}. Keep occurrence stable across callers and the key stable per caller. Supply approved, public text only if requiresInput. Read workflow.run {id,limit?}. To scope claim to this run, provide workflow:{id,digest}. Check brief and attestation for actual evidence. Pausing prevents new starts only. Agents cannot change a definition or activate automation.',
   planning:
@@ -427,8 +469,22 @@ export const manifest = {
   auth: {
     redirectUris: ['https://poggle.admetos.si/auth/callback'],
     postLogoutRedirectUris: ['https://poggle.admetos.si/'],
-    scopes: ['openid', 'offline_access', 'org:read', 'context:read', 'context:write'],
+    scopes: [
+      'openid',
+      'offline_access',
+      'org:read',
+      'context:read',
+      'context:write',
+      'events:publish',
+      'events:read',
+    ],
     agents: { scopes: ['context:read', 'context:write'] },
+  },
+  events: {
+    publishes: [
+      { type: 'com.admetos.poggle.verification.passed' },
+      { type: 'com.admetos.poggle.verification.failed' },
+    ],
   },
   mcp: {
     url: 'https://poggle.admetos.si/api/mcp',

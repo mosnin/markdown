@@ -1,3 +1,14 @@
+import { saveEffect, reserveCheck, commitCheck, type ObservationInput } from './effects'
+import {
+  configure as configureStream,
+  activation,
+  dispatch,
+  revokeStreams,
+  reserveBus,
+  finishBus,
+  sweepStreams,
+  type Dispatch,
+} from './streams'
 import { saveWorkflow, updateWorkflow, startWorkflow, stopWorkflow, advanceWorkflows } from './workflows'
 import { transfer, expireTransfers } from './transfer'
 import { organize, place, createSource, relate } from './library'
@@ -93,6 +104,10 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'effect.save': saveEffect,
+  'effect.check': commitCheck,
+  'stream.configure': configureStream,
+  'stream.dispatch': dispatch,
   'workflow.save': saveWorkflow,
   'workflow.state': updateWorkflow,
   'workflow.start': startWorkflow,
@@ -141,7 +156,13 @@ export class Engine {
   ) {
     migrate(db, org)
   }
-  execute(actor: Principal, body: unknown, now = Date.now(), meaning?: Meaning): Result {
+  execute(
+    actor: Principal,
+    body: unknown,
+    now = Date.now(),
+    meaning?: Meaning,
+    observation?: ObservationInput | 'prepare',
+  ): Result {
     check(
       actor.org === this.org && actor.expires > now,
       401,
@@ -215,13 +236,16 @@ export class Engine {
     // The authenticated capability, tenant, actor, request and result share a
     // transaction. Reading a receipt is subject to the same authority as writing.
     if (op === 'witness') c.permit('witness')
-    else if (op === 'tool.call') {
+    else if (op === 'stream.dispatch') {
+      c.permit('deliver')
+      c.permit('read')
+    } else if (op === 'tool.call') {
       c.permit('invoke')
       c.permit('work')
     } else if (op === 'rollout.sample' && !c.human) c.permit('observe')
     else if (op === 'change.propose' && !c.human) c.permit('propose')
     else if (op === 'work.plan' || op === 'workflow.start') c.permit('plan')
-    else if (op === 'verify') c.permit('verify')
+    else if (op === 'verify' || op === 'effect.check') c.permit('verify')
     else if (op === 'session.record' || op === 'work.step' || op === 'work.claim') c.permit('work')
     else {
       c.requireHuman()
@@ -245,7 +269,12 @@ export class Engine {
         return { data: JSON.parse(prior.response), changes: [], replayed: true }
       }
       if (op === 'work.claim' || (op === 'witness' && input.action === 'claim')) c.expire()
-      const result = writes[op]!(c, input)
+      if (op === 'effect.check' && observation === 'prepare')
+        return { data: reserveCheck(c, input), changes: [], replayed: false }
+      const result =
+        op === 'effect.check'
+          ? commitCheck(c, input, observation === 'prepare' ? undefined : observation)
+          : writes[op]!(c, input)
       const response = json(result)
       c.query(
         'INSERT INTO requests VALUES(?,?,?,?,?,?)',
@@ -275,6 +304,7 @@ export class Engine {
       const key = 'revoked:' + agent
       if (c.setting(key).version) return
       c.set(key, { at: now }, 0)
+      revokeStreams(c, agent)
       c.query(
         'UPDATE rollouts SET due=1 WHERE id IN (SELECT rollout FROM rollout_watch WHERE key=?)',
         agent,
@@ -307,6 +337,8 @@ export class Engine {
     // queue also makes adding a queue independent of that limit.
     const times = this.db.query(`SELECT
      (SELECT min(expires) FROM sessions WHERE state='active') lease,
+     (SELECT min(due) FROM streams WHERE destination='admetos' AND state='active' AND due IS NOT NULL) bus,
+     (SELECT min(due) FROM streams WHERE destination='consumer' AND attempts>=8 AND state='active' AND due IS NOT NULL) unattended,
      (SELECT min(due) FROM workflows WHERE due IS NOT NULL) workflow,
      (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
@@ -319,7 +351,25 @@ export class Engine {
     const live = Object.values(times).filter((t): t is number => typeof t === 'number')
     return live.length ? Math.min(...live) : null
   }
-  maintain(now = Date.now()) {
+  route(actor: Principal, body: unknown, now = Date.now()) {
+    check(actor.org === this.org && actor.expires > now, 401, 'reauthorize', 'Confirm your workspace.')
+    const c = new Context(this.db, actor, now, 'stream.configure')
+    c.requireManager()
+    const { key, input } = parse(envelope, body)
+    if (key && c.one('SELECT 1 FROM requests WHERE actor=? AND key=?', actor.actor, key)) return null
+    return activation(c, input)
+  }
+  reserve(now = Date.now()) {
+    const c = this.system(now)
+    const delivery = this.db.transaction(() => reserveBus(c))
+    return { delivery, changes: c.changes }
+  }
+  finish(delivery: Dispatch, reply: Parameters<typeof finishBus>[2], now = Date.now()) {
+    const c = this.system(now)
+    const receipt = this.db.transaction(() => finishBus(c, delivery, reply))
+    return { receipt, changes: c.changes }
+  }
+  private system(now: number) {
     const system: Principal = {
       org: this.org,
       workspace: '',
@@ -331,10 +381,14 @@ export class Engine {
       permissions: [],
       expires: now + 1,
     }
-    const c = new Context(this.db, system, now, 'maintenance')
+    return new Context(this.db, system, now, 'maintenance')
+  }
+  maintain(now = Date.now()) {
+    const c = this.system(now)
     this.db.transaction(() => {
       c.expire(100)
       sweepRollouts(c)
+      sweepStreams(c)
       expireTools(c)
       expireMemory(c)
       expireTransfers(c)
