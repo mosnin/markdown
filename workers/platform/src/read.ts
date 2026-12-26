@@ -1,0 +1,507 @@
+import { z } from 'zod'
+import {
+  check,
+  clock,
+  digest,
+  canonical,
+  id,
+  pageSize,
+  parse,
+  preferences,
+  slug,
+  version,
+  type Row,
+} from './model'
+import { noteFor } from './planning'
+import { resolveSuite } from './verification'
+import { unblocked } from './work'
+import type { Context } from './context'
+
+const after = z.number().int().nonnegative().safe().default(0)
+const listSchema = z.strictObject({
+  project: id.optional(),
+  limit: pageSize,
+  offset: after,
+  q: z.string().trim().max(128).default(''),
+  state: z.string().max(24).optional(),
+  sort: z.enum(['priority', 'recent', 'due']).default('recent'),
+  mine: z.boolean().default(false),
+  skill: slug.optional(),
+})
+function page(rows: Row[], a: { offset: number; limit: number }) {
+  return { items: rows.slice(0, a.limit), next: rows.length > a.limit ? a.offset + a.limit : null }
+}
+export function workspace(c: Context, input: unknown) {
+  const { project } = parse(z.strictObject({ project: id.optional() }), input)
+  const filter = c.projectFilter(project)
+  if (filter) c.project(filter)
+  const projects = c.query(
+    `SELECT * FROM projects WHERE (? IS NULL OR id=?) ORDER BY updated DESC,id LIMIT 101`,
+    c.actor.project ?? null,
+    c.actor.project ?? null,
+  )
+  const counts = c.query(
+    `SELECT state,count(*) n FROM tasks WHERE (? IS NULL OR project=?) GROUP BY state`,
+    filter,
+    filter,
+  )
+  const activity = c.must(
+    `SELECT count(*) sessions, count(distinct actor) actors, sum(CASE WHEN state='active' AND expires>? THEN 1 ELSE 0 END) active
+     FROM sessions WHERE (? IS NULL OR project=?)`,
+    c.now,
+    filter,
+    filter,
+  )
+  const pref = c.setting('preferences:' + c.actor.actor)
+  const cursor = c.must('SELECT coalesce(max(seq),0) cursor FROM events').cursor
+  const read = c.setting('seen:' + c.actor.actor).data.cursor ?? 0
+  return {
+    actor: c.actor,
+    policy: c.policy,
+    policyVersion: c.setting('policy').version,
+    projects: projects.slice(0, 100),
+    moreProjects: projects.length > 100,
+    counts: Object.fromEntries(counts.map((row) => [row.state, row.n])),
+    activity,
+    cursor,
+    now: c.now,
+    read,
+    ...(c.human ? { preferences: preferences.parse(pref.data), preferencesVersion: pref.version } : {}),
+    ...(c.manager ? { budget: c.budget() } : {}),
+  }
+}
+export function lists(c: Context, type: string, input: unknown) {
+  const a = parse(listSchema, input)
+  const p = c.projectFilter(a.project)
+  const last = [a.limit + 1, a.offset]
+  const q = a.q.toLowerCase()
+  if (type === 'projects')
+    return page(
+      c.query(
+        `SELECT * FROM projects WHERE (? IS NULL OR id=?) AND instr(lower(name||' '||goal),?)>0
+  ORDER BY updated DESC,id LIMIT ? OFFSET ?`,
+        p,
+        p,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  if (type === 'work') {
+    const sort = {
+      priority: 'priority DESC,t.ready_at,t.id',
+      recent: 't.updated DESC,t.id',
+      due: 'deadline IS NULL,deadline,priority DESC,t.id',
+    }[a.sort]
+    const ready = a.state === 'ready'
+    const state = ready ? 'queued' : (a.state ?? null)
+    const sql = `SELECT t.id,t.title,t.version,t.priority,t.state,t.skill,t.deadline,t.project,t.updated,t.assignee,t.suite,t.result,t.reason,t.session,t.attempts,t.max_attempts,
+    CASE WHEN t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' THEN 1 ELSE 0 END AS ready
+    FROM tasks t JOIN projects p ON t.project=p.id WHERE (? IS NULL OR t.project=?) AND (? IS NULL OR t.state=?)
+    AND (? IS NULL OR t.skill=?) AND (?=0 OR t.assignee=? OR t.author=?) AND instr(lower(t.title||' '||t.id||' '||t.brief),?)>0
+    ${ready ? ' AND ready=1' : ''} ORDER BY ${sort} LIMIT ? OFFSET ?`
+    return page(
+      c.query(
+        sql,
+        c.now,
+        p,
+        p,
+        state,
+        state,
+        a.skill ?? null,
+        a.skill ?? null,
+        +a.mine,
+        c.actor.actor,
+        c.actor.actor,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  }
+  if (type === 'sessions' || type === 'handoffs') {
+    const filter =
+      type === 'handoffs'
+        ? " AND s.state IN ('interrupted','expired','failed') AND t.state NOT IN ('accepted','cancelled') AND NOT EXISTS (SELECT 1 FROM sessions newer WHERE newer.task=s.task AND newer.rowid>s.rowid)"
+        : ''
+    return page(
+      c.query(
+        `SELECT s.id,s.project,s.task,s.actor,s.agent_name,s.state,s.expires,s.created,s.updated,s.tokens,s.cents,s.attempt,s.last_note,s.next_step,t.title,t.state task_state
+   FROM sessions s JOIN tasks t ON s.task=t.id WHERE (? IS NULL OR s.project=?) AND (? IS NULL OR s.state=?)
+   AND (?=0 OR s.actor=?) AND instr(lower(t.title||' '||s.agent_name||' '||s.id),?)>0 ${filter}
+   ORDER BY s.updated DESC,s.rowid DESC LIMIT ? OFFSET ?`,
+        p,
+        p,
+        a.state ?? null,
+        a.state ?? null,
+        +a.mine,
+        c.actor.actor,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  }
+  if (type === 'notes') {
+    const mine = c.human ? c.actor.actor : ''
+    return page(
+      c.query(
+        `SELECT id,project,version,title,digest,created,author,substr(body,1,140) preview FROM notes n WHERE
+    ((? IS NULL AND ((project IS NULL AND owner=?) OR project IS NOT NULL)) OR project=?)
+    AND n.version=(SELECT max(version) FROM notes WHERE id=n.id)
+    AND (?=0 OR project IS NULL) AND instr(lower(n.title||' '||n.body),?)>0 ORDER BY created DESC,n.rowid DESC LIMIT ? OFFSET ?`,
+        p,
+        mine,
+        p,
+        +a.mine,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  }
+  if (type === 'suites')
+    return page(
+      c.query(
+        `SELECT id,project,slug,version,name,digest,author,created FROM suites s WHERE
+   (? IS NULL OR project=?) AND version=(SELECT max(version) FROM suites WHERE slug=s.slug AND project=s.project)
+   AND instr(lower(name||' '||slug),?)>0 ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?`,
+        p,
+        p,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  if (type === 'runs')
+    return page(
+      c.query(
+        `SELECT id,project,task,session,subject,revision,suite,suite_version,verdict,created,actor FROM runs
+   WHERE (? IS NULL OR project=?) AND instr(lower(subject||' '||id||' '||coalesce(suite,'')),?)>0
+   AND (? IS NULL OR verdict=?) ORDER BY created DESC,rowid DESC LIMIT ? OFFSET ?`,
+        p,
+        p,
+        q,
+        a.state ?? null,
+        a.state ?? null,
+        ...last,
+      ),
+      a,
+    )
+  if (type === 'agents')
+    return page(
+      c.query(
+        `SELECT actor,max(updated) updated,count(*) sessions,sum(state='active') active,sum(tokens) tokens,sum(cents) cents
+   FROM sessions WHERE (? IS NULL OR project=?) AND instr(lower(agent_name||' '||actor),?)>0 GROUP BY actor
+   ORDER BY updated DESC,actor LIMIT ? OFFSET ?`,
+        p,
+        p,
+        q,
+        ...last,
+      ),
+      a,
+    )
+  throw new Error('Unknown list')
+}
+export function history(c: Context, input: unknown) {
+  const a = parse(
+    z.strictObject({
+      project: id.optional(),
+      after: z.number().int().nonnegative().safe().optional(),
+      before: version.optional(),
+      limit: pageSize,
+      kind: z.string().max(64).optional(),
+    }),
+    input,
+  )
+  check(!(a.after !== undefined && a.before), 400, 'cursor', 'Choose one direction.')
+  const p = c.projectFilter(a.project),
+    privateTo = c.human ? c.actor.actor : ''
+  const rows = c.query(
+    `SELECT seq,project,kind,actor,name,ref,created,detail,request FROM events WHERE (private_to IS NULL OR private_to=?)
+    AND (? IS NULL OR project=?) AND seq>? AND (? IS NULL OR seq<?) AND (? IS NULL OR kind=?)
+    ORDER BY seq ${a.after === undefined ? 'DESC' : 'ASC'} LIMIT ?`,
+    privateTo,
+    p,
+    p,
+    a.after ?? 0,
+    a.before ?? null,
+    a.before ?? null,
+    a.kind ?? null,
+    a.kind ?? null,
+    a.limit + 1,
+  )
+  const items: Row[] = rows
+    .slice(0, a.limit)
+    .map((r) => ({ ...r, seq: r.seq, detail: JSON.parse(r.detail) }))
+  return { items, cursor: items.at(-1)?.seq ?? a.after ?? 0, more: rows.length > a.limit }
+}
+export function read(c: Context, op: string, input: unknown): Row | undefined {
+  switch (op) {
+    case 'workspace':
+      return workspace(c, input)
+    case 'focus': {
+      const a = parse(
+        z.strictObject({
+          project: id.optional(),
+          after: z.number().int().nonnegative().safe().optional(),
+          limit: z.number().int().min(1).max(20).default(6),
+        }),
+        input,
+      )
+      const project = c.projectFilter(a.project)
+      check(project, 400, 'project_required', 'Choose a project or use a project grant.')
+      const p = c.project(project)
+      const assigned = c.query(
+        `SELECT task,id session,expires FROM sessions WHERE project=? AND actor=? AND state='active' AND expires>? ORDER BY expires LIMIT ?`,
+        project,
+        c.actor.actor,
+        c.now,
+        a.limit,
+      )
+      const pending = c.must(
+        "SELECT count(*) n FROM tasks WHERE project=? AND state='queued' AND unmet=0 AND attempts<max_attempts AND ready_at<=?",
+        project,
+        c.now,
+      )
+      const h = history(c, {
+        project,
+        limit: a.limit,
+        ...(a.after !== undefined ? { after: a.after } : {}),
+      })
+      return {
+        project,
+        active: p.status === 'active' && !c.policy.pause,
+        permissions: c.actor.permissions,
+        assigned,
+        ready: pending.n,
+        cursor: a.after === undefined ? (h.items[0]?.seq ?? 0) : h.cursor,
+        more: h.more,
+        changes: h.items.map((x) => [x.seq, x.kind, x.ref]),
+        now: c.now,
+      }
+    }
+    case 'projects':
+    case 'work':
+    case 'sessions':
+    case 'handoffs':
+    case 'notes':
+    case 'suites':
+    case 'runs':
+    case 'agents':
+      return lists(c, op, input)
+    case 'events':
+      return history(c, input)
+    case 'task':
+    case 'brief': {
+      const a = parse(z.strictObject({ id }), input),
+        t = c.task(a.id)
+      const { pinned, ready } = c.inputs(t)
+      const cp = c.query(
+        'SELECT * FROM checkpoints WHERE task=? ORDER BY created DESC,rowid DESC LIMIT ?',
+        a.id,
+        op === 'brief' ? 1 : 30,
+      )
+      if (op === 'brief')
+        return {
+          id: t.id,
+          state: t.state,
+          version: t.version,
+          title: t.title,
+          acceptance: t.acceptance,
+          brief: t.brief,
+          session: t.session,
+          checkpoint: cp[0] ?? null,
+          proof: t.result,
+          inputs: pinned,
+        }
+      const sessions = c.query(
+        'SELECT id,actor,agent_name,state,expires,updated,tokens,cents FROM sessions WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
+        a.id,
+      )
+      const proofs = c.query(
+        'SELECT id,created,suite,suite_version,verdict,revision FROM runs WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
+        a.id,
+      )
+      const reviews = c.query(
+        'SELECT * FROM reviews WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
+        a.id,
+      )
+      const contributed = !!c.one(
+        'SELECT 1 FROM sessions WHERE task=? AND (actor=? OR contributor=?) LIMIT 1',
+        t.id,
+        c.actor.actor,
+        c.actor.actor,
+      )
+      return {
+        ...t,
+        inputs: pinned,
+        dependenciesReady: ready,
+        sessions,
+        checkpoints: cp,
+        proofs,
+        reviews,
+        canReview: c.human && !contributed && t.state === 'review',
+      }
+    }
+    case 'note': {
+      const a = parse(
+        z.strictObject({ id, version: version.optional(), before: version.optional() }),
+        input,
+      )
+      const note = noteFor(c, a.id, a.version)
+      return {
+        ...note,
+        history: c.query(
+          'SELECT version,digest,created,author FROM notes WHERE id=? AND (? IS NULL OR version<?) ORDER BY version DESC LIMIT 50',
+          a.id,
+          a.before ?? null,
+          a.before ?? null,
+        ),
+      }
+    }
+    case 'suite': {
+      const a = parse(z.strictObject({ project: id, slug, version: version.optional() }), input)
+      return resolveSuite(c, a.project, a.slug, a.version)
+    }
+    case 'proof.key': {
+      parse(z.strictObject({}), input)
+      return { org: c.actor.org }
+    }
+    case 'proof':
+    case 'run': {
+      const a = parse(z.strictObject({ id }), input)
+      const r = c.must('SELECT * FROM runs WHERE id=?', a.id)
+      c.projectFilter(r.project)
+      const head = r.task ? c.task(r.task) : null
+      const edition = r.suite
+        ? c.must('SELECT max(version) v FROM suites WHERE project=? AND slug=?', r.project, r.suite).v
+        : null
+      const record = JSON.parse(r.body)
+      const review = c.one('SELECT * FROM reviews WHERE run=?', a.id) ?? null
+      const current = (!head || head.result === a.id) && edition === r.suite_version
+      const accepted = !!(head && current && head.state === 'accepted')
+      const record_digest = digest(canonical(record))
+      const decision_digest = review ? digest(canonical(review)) : null
+      if (op === 'proof') {
+        return {
+          org: c.actor.org,
+          project: r.project,
+          run: r.id,
+          task: r.task,
+          source: r.subject,
+          revision: r.revision,
+          output_digest: record.output_digest,
+          record_digest,
+          decision_digest,
+          suite: r.suite,
+          suite_revision: r.suite_version,
+          suite_digest: record.suite_digest,
+          inputs_digest: record.inputs ? digest(canonical(record.inputs)) : null,
+          requirement_digest: record.requirement_digest ?? null,
+          grade: r.verdict,
+          basis: record.basis,
+          current,
+          accepted,
+          independent: !!(accepted && review?.decision === 'accept'),
+          decision: review?.decision ?? null,
+          checked_at: r.created,
+          as_of: c.now,
+        }
+      }
+      return {
+        ...record,
+        project: r.project,
+        task: r.task,
+        session: r.session,
+        author: r.actor,
+        ...(r.task ? { artifact: JSON.parse(r.artifact) } : {}),
+        review,
+        decision_digest,
+        record_digest,
+        accepted,
+        current,
+        latest_suite_revision: edition,
+      }
+    }
+    case 'graph': {
+      const a = parse(
+        z.strictObject({
+          project: id,
+          root: id.optional(),
+          limit: pageSize,
+          offset: after,
+          at: z.number().int().nonnegative().safe().optional(),
+        }),
+        input,
+      )
+      c.project(a.project)
+      const cursor = c.must(
+        "SELECT coalesce(max(seq),0) cursor FROM events WHERE project=? AND private_to IS NULL AND kind<>'session.checkpoint'",
+        a.project,
+      ).cursor
+      check(
+        a.at === undefined || a.at === cursor,
+        409,
+        'snapshot_changed',
+        'The work graph changed. Read a new snapshot from the first page.',
+      )
+      if (a.root)
+        check(c.task(a.root).project === a.project, 404, 'not_found', 'Select work from the same project.')
+      const where = a.root
+        ? `WITH RECURSIVE impact(id) AS (SELECT ? UNION SELECT e.task FROM edges e JOIN impact i ON i.id=e.requires) `
+        : ''
+      const rows = c.query(
+        `${where}SELECT t.id,t.title,t.state,t.result,t.version,t.source,t.suite,t.unmet,t.skill,t.priority,t.deadline FROM tasks t
+    WHERE t.project=? ${a.root ? 'AND t.id IN (SELECT id FROM impact)' : ''} ORDER BY t.rowid LIMIT ? OFFSET ?`,
+        ...(a.root ? [a.root] : []),
+        a.project,
+        a.limit + 1,
+        a.offset,
+      )
+      const data = page(rows, a)
+      const keys = jsonIds(data.items)
+      return {
+        ...data,
+        cursor,
+        project: a.project,
+        edges: c.query(
+          'SELECT task,requires FROM edges WHERE task IN (SELECT value FROM json_each(?))',
+          keys,
+        ),
+        inputs: c.query(
+          'SELECT task,note,(SELECT max(version) FROM notes n WHERE n.id=i.note) version FROM inputs i WHERE task IN (SELECT value FROM json_each(?))',
+          keys,
+        ),
+        proofs: c.query(
+          'SELECT t.id task,r.id,r.suite_version,r.verdict,r.created FROM tasks t JOIN runs r ON t.result=r.id WHERE t.id IN (SELECT value FROM json_each(?))',
+          keys,
+        ),
+      }
+    }
+    case 'analytics': {
+      const a = parse(
+        z.strictObject({ project: id.optional(), days: z.number().int().min(1).max(90).default(14) }),
+        input,
+      )
+      const p = c.projectFilter(a.project)
+      const since = new Date(c.now - (a.days - 1) * 86400000).toISOString().slice(0, 10)
+      const series = c.query(
+        `SELECT day,event,sum(count) n FROM activity_bins WHERE day>=? AND (? IS NULL OR project=?) GROUP BY day,event ORDER BY day`,
+        since,
+        p,
+        p,
+      )
+      const usage = c.must(
+        `SELECT coalesce(sum(tokens),0) tokens,coalesce(sum(cents),0) cents FROM expenses WHERE at>=? AND (? IS NULL OR project=?)`,
+        Date.parse(since),
+        p,
+        p,
+      )
+      return { since, until: c.day, timezone: 'UTC', series, usage, now: c.now }
+    }
+  }
+}
+function jsonIds(rows: Row[]) {
+  return JSON.stringify(rows.map((r) => r.id))
+}

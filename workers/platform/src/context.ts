@@ -1,0 +1,282 @@
+import {
+  check,
+  digest,
+  canonical,
+  json,
+  policy,
+  type Policy,
+  type Sql,
+  type Atom,
+  type Row,
+  type Principal,
+  type Capability,
+} from './model'
+
+export class Context {
+  readonly policy: Policy
+  readonly day: string
+  changes: { project: string | null; privateTo: string | null; seq: number }[] = []
+  constructor(
+    readonly db: Sql,
+    readonly actor: Principal,
+    readonly now: number,
+    readonly request: string,
+  ) {
+    this.day = new Date(now).toISOString().slice(0, 10)
+    this.policy = policy.parse(this.setting('policy').data)
+  }
+  query<T extends Row = Row>(s: string, ...args: Atom[]) {
+    return this.db.query<T>(s, ...args)
+  }
+  one(s: string, ...args: Atom[]): Row | undefined {
+    return this.query(s, ...args)[0]
+  }
+  must(s: string, ...args: Atom[]): Row {
+    const row = this.one(s, ...args)
+    check(row, 404, 'not_found', 'This item is not available in this workspace.')
+    return row
+  }
+  get human() {
+    return this.actor.kind === 'person' && this.actor.browser
+  }
+  get manager() {
+    return this.human && ['admin', 'owner'].includes(this.actor.role)
+  }
+  get principal() {
+    return this.actor.sponsor || this.actor.actor
+  }
+  permit(permission: Capability) {
+    check(
+      this.actor.permissions.includes(permission),
+      403,
+      'scope_required',
+      'This operation requires ' + permission + ' access.',
+    )
+  }
+  requireHuman() {
+    check(this.human, 403, 'human_required', 'Open Poggle with Admetos to do this.')
+  }
+  requireManager() {
+    check(this.manager, 403, 'manager_required', 'An Admetos workspace owner or admin must do this.')
+  }
+  projectFilter(project?: string) {
+    check(
+      !project || !this.actor.project || this.actor.project === project,
+      404,
+      'not_found',
+      'This project is not available.',
+    )
+    return this.actor.project || project || null
+  }
+  project(project: string, active = false) {
+    this.projectFilter(project)
+    const row = this.must('SELECT * FROM projects WHERE id=?', project)
+    if (active) check(row.status === 'active', 409, 'project_inactive', 'Resume this project first.')
+    return row
+  }
+  task(id: string) {
+    const row = this.must('SELECT * FROM tasks WHERE id=?', id)
+    this.projectFilter(row.project)
+    return row
+  }
+  setting(id: string) {
+    const row = this.one('SELECT value,rev FROM meta WHERE id=?', id)
+    return { data: row ? JSON.parse(row.value) : {}, version: row?.rev ?? 0 }
+  }
+  set(id: string, data: unknown, expected: number) {
+    this.expected(this.setting(id).version, expected)
+    this.query(
+      'INSERT INTO meta(id,value) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value,rev=rev+1',
+      id,
+      json(data),
+    )
+    return { data, version: expected + 1 }
+  }
+  expected(current: number, expected: number) {
+    check(
+      expected === current,
+      409,
+      'conflict',
+      'This item changed. Read the latest revision before saving.',
+      { version: current },
+    )
+  }
+  event(
+    kind: string,
+    ref: string,
+    project: string | null,
+    detail: Row = {},
+    privateTo: string | null = null,
+  ) {
+    const row = this.must(
+      `INSERT INTO events(project,private_to,actor,name,kind,ref,detail,created,request)
+    VALUES(?,?,?,?,?,?,?,?,?) RETURNING seq`,
+      project,
+      privateTo,
+      this.actor.actor,
+      this.actor.name,
+      kind,
+      ref,
+      json(detail),
+      this.now,
+      this.request,
+    )
+    this.changes.push({ project, privateTo, seq: row.seq })
+    if (project && !privateTo)
+      this.query(
+        `INSERT INTO activity_bins(day,project,event,count) VALUES(?,?,?,1)
+    ON CONFLICT(day,project,event) DO UPDATE SET count=count+1`,
+        this.day,
+        project,
+        kind,
+      )
+    return row.seq
+  }
+  inputs(t: Row) {
+    const prerequisites = this.query(
+      `SELECT t.id,t.version,t.result,t.state FROM edges e JOIN tasks t ON t.id=e.requires WHERE e.task=? ORDER BY t.id`,
+      t.id,
+    )
+    const notes = this.query(
+      `SELECT n.id,n.version,n.digest FROM inputs i JOIN notes n ON n.id=i.note
+   WHERE i.task=? AND n.project=? AND n.version=(SELECT max(version) FROM notes WHERE id=n.id) ORDER BY n.id`,
+      t.id,
+      t.project,
+    )
+    const standard = t.suite
+      ? this.one(
+          'SELECT id,slug,version,digest FROM suites WHERE project=? AND slug=? ORDER BY version DESC LIMIT 1',
+          t.project,
+          t.suite,
+        )
+      : null
+    const pinned = { prerequisites, notes, standard: standard || null }
+    return {
+      pinned,
+      digest: digest(canonical(pinned)),
+      ready: (!t.suite || !!standard) && prerequisites.every((p) => p.state === 'accepted' && p.result),
+    }
+  }
+  // Descendants are named by immutable dependency edges. An invalidation, assignment
+  // cancellation, and receipt are committed in the same transaction as the source.
+  invalidate(roots: string[], reason: string, include = true) {
+    if (!roots.length) return 0
+    const rows = this.query(
+      `WITH RECURSIVE affected(id) AS (
+    SELECT value FROM json_each(?) UNION SELECT e.task FROM edges e JOIN affected a ON a.id=e.requires
+  ) SELECT t.id,t.state,t.session,t.project FROM affected a JOIN tasks t ON t.id=a.id
+   WHERE t.state<>'cancelled' AND (? OR t.id NOT IN (SELECT value FROM json_each(?)))`,
+      json(roots),
+      +include,
+      json(roots),
+    )
+    if (!rows.length) return 0
+    const targets = json(rows.map((t) => t.id))
+    this.query(
+      `UPDATE sessions SET state='superseded',updated=? WHERE state='active' AND task IN (SELECT value FROM json_each(?))`,
+      this.now,
+      targets,
+    )
+    this.query(
+      `UPDATE tasks SET state='queued', session=NULL,assignee=NULL,result=NULL,attempts=0,
+   version=version+1,updated=?,ready_at=?,reason=? WHERE id IN (SELECT value FROM json_each(?))`,
+      this.now,
+      this.now,
+      reason,
+      targets,
+    )
+    this.event('work.reopened', roots[0], rows[0]!.project, { count: rows.length, reason })
+    return rows.length
+  }
+  lease(t: Row, session: string) {
+    const s = this.must('SELECT * FROM sessions WHERE id=? AND task=?', session, t.id)
+    check(s.actor === this.actor.actor, 403, 'not_owner', 'This assignment belongs to another worker.')
+    check(
+      t.session === s.id && t.state === 'active' && s.state === 'active' && s.expires > this.now,
+      409,
+      'lease_lost',
+      'This assignment ended. Retrieve the current handoff.',
+    )
+    check(
+      s.input_digest === this.inputs(t).digest,
+      409,
+      'inputs_changed',
+      'Inputs changed. Retrieve a fresh assignment.',
+    )
+    return s
+  }
+  expire(limit = 40) {
+    const due = this.query(
+      `SELECT s.id,s.task,s.project,t.attempts,t.max_attempts FROM sessions s JOIN tasks t ON t.session=s.id
+   WHERE s.state='active' AND s.expires<=? ORDER BY s.expires LIMIT ?`,
+      this.now,
+      limit,
+    )
+    for (const s of due) {
+      this.query("UPDATE sessions SET state='expired',updated=? WHERE id=?", this.now, s.id)
+      const state = s.attempts >= s.max_attempts ? 'blocked' : 'queued'
+      this.query(
+        `UPDATE tasks SET state=?,reason='Lease expired',session=NULL,assignee=NULL,ready_at=?,updated=?,version=version+1 WHERE id=?`,
+        state,
+        this.now,
+        this.now,
+        s.task,
+      )
+      this.event('session.expired', s.task, s.project, { session: s.id, state })
+    }
+    return due.length
+  }
+  budget() {
+    const active = this.must(
+      `SELECT COUNT(*) count,COALESCE(sum(reserved_tokens-tokens),0) tokens,COALESCE(sum(reserved_cents-cents),0) cents FROM sessions WHERE state='active'`,
+    )
+    const used = this.one('SELECT tokens,cents FROM usage WHERE day=?', this.day) || { tokens: 0, cents: 0 }
+    return {
+      active: active.count,
+      used,
+      reserved: { tokens: active.tokens, cents: active.cents },
+      tokens: this.policy.dailyTokens
+        ? Math.max(0, this.policy.dailyTokens - used.tokens - active.tokens)
+        : null,
+      cents: this.policy.dailyCents
+        ? Math.max(0, this.policy.dailyCents - used.cents - active.cents)
+        : null,
+    }
+  }
+  // Usage reports are cumulative for a lease. Replays cannot double charge.
+  account(t: Row, s: Row, usage?: { tokens: number; cents: number }) {
+    if (!usage) return
+    check(
+      usage.tokens >= s.tokens && usage.cents >= s.cents,
+      409,
+      'usage_regressed',
+      'Usage totals cannot decrease.',
+    )
+    check(
+      usage.tokens <= s.reserved_tokens && usage.cents <= s.reserved_cents,
+      409,
+      'reservation_exceeded',
+      'This report exceeds the assignment reservation. Stop and request a revised budget.',
+    )
+    const tokens = usage.tokens - s.tokens,
+      cents = usage.cents - s.cents
+    if (!tokens && !cents) return
+    this.query('UPDATE sessions SET tokens=?,cents=? WHERE id=?', usage.tokens, usage.cents, s.id)
+    this.query('UPDATE projects SET spent=spent+? WHERE id=?', cents, t.project)
+    this.query(
+      `INSERT INTO usage(day,tokens,cents) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,cents=cents+excluded.cents`,
+      this.day,
+      tokens,
+      cents,
+    )
+    this.query(
+      'INSERT INTO expenses VALUES(?,?,?,?,?,?)',
+      crypto.randomUUID(),
+      this.now,
+      t.project,
+      t.id,
+      tokens,
+      cents,
+    )
+  }
+}

@@ -1,0 +1,44 @@
+name = "poggle-platform"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+workers_dev = false
+preview_urls = false
+minify = true
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[assets]
+directory = "./generated/site"
+binding = "ASSETS"
+html_handling = "none"
+not_found_handling = "none"
+run_worker_first = true
+
+[[services]]
+binding = "ACCESS"
+service = "admetos-poggle-access"
+entrypoint = "PoggleAccess"
+
+[[durable_objects.bindings]]
+name = "WORKSPACES"
+class_name = "Workspace"
+
+[[migrations]]
+tag = "platform-v1"
+new_sqlite_classes = ["Workspace"]
+
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "26310"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "CLIENT_LIMIT"
+namespace_id = "26311"
+simple = { limit = 6000, period = 60 }

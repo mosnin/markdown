@@ -1,0 +1,273 @@
+import { z } from 'zod'
+import {
+  check,
+  canonical,
+  digest,
+  json,
+  keyPattern,
+  migrate,
+  parse,
+  policy,
+  preferences,
+  type Principal,
+  type Row,
+  type Sql,
+} from './model'
+import { Context } from './context'
+import { plan, projectCreate, projectEdit, revise, saveNote } from './planning'
+import { claim, step, review } from './work'
+import { publish, verify } from './verification'
+import { read } from './read'
+
+const record = z.record(z.string(), z.unknown())
+const envelope = z.strictObject({
+  op: z.string().min(1).max(48),
+  key: z.string().regex(keyPattern).optional(),
+  input: record.default({}),
+})
+const expected = z.number().int().nonnegative()
+function settings(c: Context, input: unknown) {
+  c.requireHuman()
+  const a = parse(z.strictObject({ expected, values: preferences }), input)
+  const result = c.set('preferences:' + c.actor.actor, a.values, a.expected)
+  c.event('preferences.changed', 'preferences', null, { version: result.version }, c.actor.actor)
+  return result
+}
+function govern(c: Context, input: unknown) {
+  c.requireManager()
+  const a = parse(z.strictObject({ expected, values: policy }), input)
+  check(
+    a.values.maxPerActor <= a.values.maxActive,
+    400,
+    'invalid_limits',
+    'Per-worker capacity must fit within workspace capacity.',
+  )
+  const result = c.set('policy', a.values, a.expected)
+  c.event('policy.changed', 'policy', null, { before: c.policy, after: a.values, version: result.version })
+  if (!a.values.allowAgents && c.policy.allowAgents) {
+    const affected = c.query(
+      `SELECT task,id,project FROM sessions WHERE state='active' AND actor LIKE 'agent:%'`,
+    )
+    if (affected.length) {
+      const ids = json(affected.map((row) => row.id))
+      for (const project of new Set(affected.map((row) => row.project)))
+        c.event('project.suspended', project, project, { agents: true })
+      c.query(
+        `UPDATE sessions SET state='interrupted',updated=? WHERE id IN (SELECT value FROM json_each(?))`,
+        c.now,
+        ids,
+      )
+      c.query(
+        `UPDATE tasks SET state=CASE WHEN attempts>=max_attempts THEN 'blocked' ELSE 'queued' END,reason='Agent access suspended',session=NULL,assignee=NULL,updated=?,version=version+1 WHERE session IN (SELECT value FROM json_each(?))`,
+        c.now,
+        ids,
+      )
+    }
+  }
+  return result
+}
+function seen(c: Context, input: unknown) {
+  c.requireHuman()
+  const { cursor } = parse(z.strictObject({ cursor: z.number().int().nonnegative().safe() }), input)
+  const latest = c.must('SELECT coalesce(max(seq),0) cursor FROM events').cursor
+  check(cursor <= latest, 400, 'invalid_cursor', 'Choose a visible activity cursor.')
+  const key = 'seen:' + c.actor.actor,
+    prev = c.setting(key)
+  const next = Math.max(prev.data.cursor ?? 0, cursor)
+  if (next !== prev.data.cursor) c.set(key, { cursor: next }, prev.version)
+  return { cursor: next }
+}
+const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'project.create': projectCreate,
+  'project.edit': projectEdit,
+  'work.plan': plan,
+  'work.claim': claim,
+  'work.step': step,
+  'work.revise': revise,
+  'work.review': review,
+  'suite.publish': publish,
+  verify,
+  'note.save': saveNote,
+  'policy.save': govern,
+  'preferences.save': settings,
+  'events.seen': seen,
+}
+export const mutation = (op: string) => Object.hasOwn(writes, op)
+export type Notice = { project: string | null; privateTo: string | null; seq: number }
+export type Result = { data: Row; replayed: boolean; changes: Notice[] }
+export class Engine {
+  constructor(
+    private db: Sql,
+    private org: string,
+  ) {
+    migrate(db, org)
+  }
+  execute(actor: Principal, body: unknown, now = Date.now()): Result {
+    check(
+      actor.org === this.org && actor.expires > now,
+      401,
+      'reauthorize',
+      'Confirm your current workspace in Admetos.',
+    )
+    const { op, input, key } = parse(envelope, body)
+    const write = mutation(op)
+    if (write)
+      check(
+        key,
+        400,
+        'key_required',
+        'Provide a unique request key of 8 to 120 letters, digits, underscores, colons, dots or hyphens.',
+      )
+    const c = new Context(this.db, actor, now, key ?? 'read')
+    if (actor.kind === 'agent') {
+      check(
+        !c.one('SELECT 1 FROM meta WHERE id=?', 'revoked:' + actor.actor),
+        401,
+        'reauthorize',
+        'This grant was revoked.',
+      )
+      check(c.policy.allowAgents, 403, 'agents_paused', 'Agent access is disabled.')
+      check(
+        !actor.browser && actor.role === 'agent' && actor.actor.startsWith('agent:'),
+        403,
+        'invalid_agent',
+        'Invalid agent identity.',
+      )
+    }
+    const authority = digest(
+      canonical({
+        org: actor.org,
+        kind: actor.kind,
+        browser: actor.browser,
+        role: actor.role,
+        project: actor.project ?? null,
+        sponsor: actor.sponsor ?? null,
+        permissions: [...actor.permissions].sort(),
+      }),
+    )
+    if (!write) {
+      c.permit('read')
+      if (op === 'receipt') {
+        const a = parse(z.strictObject({ key: z.string().regex(keyPattern) }), input)
+        const row = c.must(
+          'SELECT response,created FROM requests WHERE actor=? AND key=? AND authority=?',
+          actor.actor,
+          a.key,
+          authority,
+        )
+        return { data: { result: JSON.parse(row.response), at: row.created }, changes: [], replayed: false }
+      }
+      const result = read(c, op, input)
+      check(result, 400, 'unknown_operation', 'Unknown operation. Request the operation guide.')
+      return { data: result, changes: [], replayed: false }
+    }
+    // The authenticated capability, tenant, actor, request and result share a
+    // transaction. Reading a receipt is subject to the same authority as writing.
+    if (op === 'work.plan') c.permit('plan')
+    else if (op === 'verify') c.permit('verify')
+    else if (op === 'work.step' || op === 'work.claim') c.permit('work')
+    else {
+      c.requireHuman()
+      c.permit('work')
+    }
+    if (op === 'policy.save') c.requireManager()
+    const fingerprint = digest(canonical({ op, input, authority }))
+    return this.db.transaction(() => {
+      const prior = c.one(
+        'SELECT fingerprint,response FROM requests WHERE actor=? AND key=?',
+        actor.actor,
+        key!,
+      )
+      if (prior) {
+        check(
+          prior.fingerprint === fingerprint,
+          409,
+          'key_reused',
+          'The original request already has a different body. Retrieve its receipt.',
+        )
+        return { data: JSON.parse(prior.response), changes: [], replayed: true }
+      }
+      if (op === 'work.claim') c.expire()
+      const result = writes[op]!(c, input)
+      const response = json(result)
+      c.query(
+        'INSERT INTO requests VALUES(?,?,?,?,?,?)',
+        actor.actor,
+        key!,
+        authority,
+        fingerprint,
+        response,
+        now,
+      )
+      return { data: JSON.parse(response), changes: c.changes, replayed: false }
+    })
+  }
+  // Once Accounts revokes a grant, also fence any command resolved before
+  // revocation but still queued at the workspace's serialization boundary.
+  revoke(actor: Principal, project: string, agent: string, now = Date.now()) {
+    check(
+      actor.org === this.org && actor.expires > now && agent.startsWith('agent:pga_'),
+      401,
+      'reauthorize',
+      'Confirm your Admetos session.',
+    )
+    const c = new Context(this.db, actor, now, 'grant.revoked')
+    c.requireManager()
+    c.project(project)
+    this.db.transaction(() => {
+      const key = 'revoked:' + agent
+      if (c.setting(key).version) return
+      c.set(key, { at: now }, 0)
+      const active = c.query(
+        "SELECT id FROM sessions WHERE actor=? AND project=? AND state='active'",
+        agent,
+        project,
+      )
+      c.query(
+        "UPDATE sessions SET state='interrupted',updated=? WHERE actor=? AND project=? AND state='active'",
+        now,
+        agent,
+        project,
+      )
+      c.query(
+        `UPDATE tasks SET state=CASE WHEN attempts>=max_attempts THEN 'blocked' ELSE 'queued' END,assignee=NULL,session=NULL,version=version+1,updated=?,ready_at=?,
+       reason='Grant revoked' WHERE assignee=? AND project=? AND state='active'`,
+        now,
+        now,
+        agent,
+        project,
+      )
+      c.event('grant.revoked', agent, project, { interrupted: active.length })
+    })
+    return c.changes
+  }
+  nextExpiry() {
+    return this.db.query("SELECT min(expires) due FROM sessions WHERE state='active'")[0]!.due as
+      number | null
+  }
+  maintain(now = Date.now()) {
+    const system: Principal = {
+      org: this.org,
+      workspace: '',
+      actor: 'system',
+      name: 'Poggle',
+      kind: 'person',
+      role: 'member',
+      browser: false,
+      permissions: [],
+      expires: now + 1,
+    }
+    const c = new Context(this.db, system, now, 'maintenance')
+    this.db.transaction(() => {
+      c.expire(100)
+      const cutoff = now - c.policy.retentionDays * 86400000
+      // Preserve operation keys, decisions and review evidence even after activity
+      // ages out. Compact old operational noise in bounded transactions.
+      c.query(
+        `DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE created<? AND kind IN ('preferences.changed','session.checkpoint') LIMIT 250)`,
+        cutoff,
+      )
+    })
+    return c.changes
+  }
+}

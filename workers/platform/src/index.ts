@@ -1,0 +1,327 @@
+import { check, digest, Problem, type Principal, type Row } from './model'
+import { manifest, rpc } from './mcp'
+import { authPage } from './login'
+import {
+  authorize,
+  cookie,
+  handle,
+  loginCookie,
+  origin,
+  rate,
+  readBody,
+  redirect,
+  secure,
+  sessionCookie,
+  unwrap,
+  verb,
+} from './http'
+import { operation, type Auth, type Channel, type Env, type Outcome, type Observation } from './interfaces'
+import { failure } from './workspace'
+export { Workspace } from './workspace'
+
+const appHost = 'poggle.admetos.si'
+const mcpPaths = ['/mcp', '/api/mcp', '/mcp/poggle']
+const success = (data: unknown, status = 200) => Response.json({ data }, { status })
+const html = (text: string) =>
+  new Response(text, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+function workspace(env: Env, org: string) {
+  return env.WORKSPACES.getByName(digest('poggle-workspace/v1/' + org))
+}
+function response(result: Outcome) {
+  if ('error' in result) return Response.json({ error: result.error }, { status: result.status })
+  return Response.json({ data: result.data, meta: { replayed: result.replayed } })
+}
+function canManage(actor: Principal) {
+  check(
+    actor.kind === 'person' && actor.browser && ['owner', 'admin'].includes(actor.role),
+    403,
+    'manager_required',
+    'Ask a workspace administrator.',
+  )
+}
+async function assets(env: Env, r: Request, path: string) {
+  const asset = await env.ASSETS.fetch(
+    new Request(origin + path, { headers: { accept: r.headers.get('accept') ?? '*/*' } }),
+  )
+  const res = new Response(r.method === 'HEAD' ? null : asset.body, asset)
+  res.headers.set(
+    'cache-control',
+    path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'private, no-store',
+  )
+  return res
+}
+async function authRoute(env: Env, r: Request, u: URL) {
+  const p = u.pathname
+  if (p === '/auth/logout') {
+    verb(r, 'POST')
+    const auth = authorize(r)
+    check(auth.type === 'browser', 403, 'human_required', 'Sign out from the browser.')
+    const end = await env.ACCESS.logout(auth)
+    if (!end.ok && end.status !== 401) unwrap(end)
+    const res = success({ signedOut: true })
+    res.headers.append('set-cookie', cookie(sessionCookie, '', 0))
+    res.headers.append('set-cookie', cookie(loginCookie, '', 0))
+    res.headers.set('clear-site-data', '"cache", "storage"')
+    return res
+  }
+  verb(r, 'GET')
+  await rate(env, r, true)
+  if (p === '/auth/start') {
+    const path = u.searchParams.get('next') ?? '/app'
+    const target = u.searchParams.get('workspace') || undefined
+    const start = unwrap(await env.ACCESS.start(path, target))
+    return redirect(start.target, cookie(loginCookie, start.handle, 600))
+  }
+  if (p === '/auth/callback') {
+    const state = u.searchParams.get('state'),
+      code = u.searchParams.get('code')
+    const login = handle(r, loginCookie)
+    const clear = cookie(loginCookie, '', 0)
+    if (!state || !code || !login || u.searchParams.get('error')) return redirect('/?auth=cancelled', clear)
+    const finish = await env.ACCESS.finish(login, state, code)
+    if (!finish.ok)
+      return redirect('/?auth=' + (finish.code === 'workspace_mismatch' ? 'workspace' : 'retry'), clear)
+    const { handle: next, path, until } = finish.value
+    const current = handle(r, sessionCookie)
+    if (current) await env.ACCESS.logout({ type: 'browser', value: current }).catch(() => {})
+    return redirect(path, clear, cookie(sessionCookie, next, (until - Date.now()) / 1000))
+  }
+  throw new Problem(404, 'not_found', 'Unknown sign-in route.')
+}
+type Timed = {
+  org?: string
+  channel: Channel
+  name: string
+  calls: number
+  replays: number
+  statuses: number[]
+}
+async function route(env: Env, r: Request, t: Timed): Promise<Response> {
+  const url = new URL(r.url),
+    p = url.pathname
+  const gateway = url.hostname === 'admetos.si' && p === '/mcp/poggle'
+  check(
+    url.protocol === 'https:' && (url.hostname === appHost || gateway),
+    404,
+    'not_found',
+    'Use the Poggle workspace address.',
+  )
+  const mcp = mcpPaths.includes(p)
+  if (mcp) {
+    const from = r.headers.get('origin')
+    check(
+      !from || [origin, 'https://admetos.si', 'https://chatgpt.com', 'https://claude.ai'].includes(from),
+      403,
+      'origin_denied',
+      'This MCP origin is not enabled.',
+    )
+    if (r.method === 'OPTIONS') return new Response(null, { status: 204 })
+    if (r.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST, OPTIONS' } })
+  }
+  if (p === '/api/health' || p === '/healthz') {
+    verb(r, 'GET')
+    return Response.json({ service: 'poggle', version: '1.0.0', status: 'serving', protocol: '1' })
+  }
+  if (p === '/.well-known/admetos-app.json') {
+    verb(r, 'GET')
+    return Response.json(manifest)
+  }
+  if (p === '/.well-known/mcp-server') {
+    verb(r, 'GET')
+    return Response.json({
+      name: 'Poggle',
+      url: manifest.mcp.url,
+      transport: 'streamable-http',
+      authorization: 'Admetos project grant',
+      instructions: 'https://docs.admetos.si/#product/poggle',
+    })
+  }
+  if (p.startsWith('/auth/')) return authRoute(env, r, url)
+  if (p === '/' || p === '/login') {
+    verb(r, 'GET')
+    const why = url.searchParams.get('auth')
+    if (!why && handle(r, sessionCookie)) return redirect('/app')
+    return html(authPage(why))
+  }
+  if (p === '/app' || p.startsWith('/app/')) {
+    verb(r, 'GET')
+    if (!handle(r, sessionCookie)) return redirect('/auth/start?next=' + encodeURIComponent(p))
+    return assets(env, r, '/shell.html')
+  }
+  if (
+    p.startsWith('/assets/') ||
+    p.startsWith('/skills/') ||
+    ['/robots.txt', '/icon.png', '/admetos.png', '/login.css', '/inter.woff2'].includes(p)
+  ) {
+    if (r.method !== 'HEAD') verb(r, 'GET')
+    return assets(env, r, p)
+  }
+  if (!mcp && p !== '/live' && !p.startsWith('/api/v1/'))
+    throw new Problem(404, 'not_found', 'Page not found.')
+  await rate(env, r, false)
+  const auth = authorize(r, mcp)
+  t.channel = mcp
+    ? 'mcp'
+    : auth.type === 'browser'
+      ? 'browser'
+      : p === '/api/v1/verify'
+        ? 'product'
+        : 'agent'
+  t.name = 'identity'
+  const actor = unwrap(await env.ACCESS.resolve(auth))
+  t.org = actor.org
+  const hint =
+    r.headers.get('x-poggle-workspace') || (p === '/live' ? url.searchParams.get('workspace') : null)
+  check(
+    !hint || hint === actor.org,
+    409,
+    'workspace_changed',
+    'Your active workspace changed. Reload to continue.',
+  )
+  const space = workspace(env, actor.org)
+  if (p === '/live') {
+    verb(r, 'GET')
+    check(
+      r.headers.get('upgrade')?.toLowerCase() === 'websocket',
+      426,
+      'upgrade_required',
+      'Use WebSocket or the events command.',
+    )
+    if (auth.type === 'browser')
+      check(r.headers.get('origin') === origin, 403, 'origin_required', 'Open Poggle in this tab.')
+    t.name = 'live'
+    // A WebSocket upgrade must cross a fetch boundary (it is not RPC data).
+    // Construct a new internal request. Never forward caller-supplied headers.
+    return space.fetch(
+      new Request('https://poggle.internal/live', {
+        headers: { upgrade: 'websocket', 'x-principal': encodeURIComponent(JSON.stringify(actor)) },
+      }),
+    )
+  }
+  const many = async (items: unknown[]) => {
+    t.calls = items.length
+    t.name = items.length === 1 ? String((items[0] as Row)?.op ?? 'unknown') : 'batch'
+    const results = await space.commands(actor, items)
+    t.statuses = results.map((x) => x.status)
+    t.replays = results.filter((r) => 'replayed' in r && r.replayed).length
+    return results
+  }
+  const one = async (item: unknown) => (await many([item]))[0]!
+  if (mcp) {
+    return rpc(await readBody(r), actor, one)
+  }
+  if (p === '/api/v1/workspaces') {
+    verb(r, 'GET')
+    check(actor.browser, 403, 'human_required', 'Open workspace settings in Poggle.')
+    return success(unwrap(await env.ACCESS.workspaces(auth)))
+  }
+  if (p === '/api/v1/monitor') {
+    verb(r, 'GET')
+    canManage(actor)
+    const minutes = Number(url.searchParams.get('minutes') || 60)
+    const [metrics, queue] = await Promise.all([
+      env.ACCESS.monitor(auth, minutes),
+      space.monitoring(actor.org),
+    ])
+    return success({ ...unwrap(metrics), queue })
+  }
+  if (p === '/api/v1/grants') {
+    verb(r, 'POST')
+    canManage(actor)
+    const data = await readBody(r, 4096)
+    if (data.action === 'create') {
+      check(hint === actor.org, 409, 'workspace_changed', 'Confirm your workspace.')
+      const project = await one({ op: 'focus', input: { project: data.project } })
+      if ('error' in project) return response(project)
+    }
+    t.name = 'grants'
+    const result = unwrap(await env.ACCESS.grants(auth, actor.org, data))
+    if (data.action === 'revoke') {
+      await space.fence(actor, result.grant.project, result.grant.actor)
+    }
+    return success(result)
+  }
+  if (p === '/api/v1/proof-key' || p.startsWith('/api/v1/proofs/')) {
+    verb(r, 'GET')
+    return response(
+      await one(
+        p === '/api/v1/proof-key'
+          ? { op: 'proof.key' }
+          : { op: 'proof', input: { id: p.slice('/api/v1/proofs/'.length) } },
+      ),
+    )
+  }
+  if (p.startsWith('/api/v1/verifications/')) {
+    verb(r, 'GET')
+    return response(await one({ op: 'run', input: { id: p.slice('/api/v1/verifications/'.length) } }))
+  }
+  if (p === '/api/v1/events') {
+    verb(r, 'GET')
+    const after = Number(url.searchParams.get('after') || 0)
+    const project = url.searchParams.get('project')
+    return response(await one({ op: 'events', input: { after, ...(project ? { project } : {}) } }))
+  }
+  verb(r, 'POST')
+  if (auth.type === 'browser' && p !== '/api/v1/command')
+    check(hint === actor.org, 409, 'workspace_changed', 'Confirm your active workspace.')
+  const body = await readBody(r)
+  const key = r.headers.get('idempotency-key')
+  if (p === '/api/v1/verify') {
+    // Existing product clients send no key. Deduplicate identical transport
+    // retries only when the caller explicitly supplies the same key.
+    return response(await one({ op: 'verify', key: key ?? crypto.randomUUID(), input: body }))
+  }
+  if (p === '/api/v1/batch') {
+    check(
+      Array.isArray(body.commands) && body.commands.length > 0 && body.commands.length <= 16,
+      400,
+      'batch_size',
+      'Provide one to sixteen commands.',
+    )
+    return success({ results: await many(body.commands) })
+  }
+  if (p === '/api/v1/command') {
+    if (key) check(body.key === undefined || body.key === key, 400, 'key_conflict', 'Use one request key.')
+    if (auth.type === 'browser' && body.op !== 'workspace')
+      check(hint === actor.org, 409, 'workspace_changed', 'Reload the workspace before continuing.')
+    return response(await one({ ...body, ...(key ? { key } : {}) }))
+  }
+  throw new Problem(404, 'not_found', 'Unknown operation path.')
+}
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const trace = crypto.randomUUID(),
+      started = Date.now()
+    const t: Timed = { channel: 'system', name: '', calls: 1, replays: 0, statuses: [] }
+    let res: Response
+    try {
+      res = await route(env, request, t)
+    } catch (e) {
+      const f = failure(e)
+      res = Response.json(
+        { error: f.error, request: trace },
+        { status: f.status, headers: f.status === 429 ? { 'retry-after': '60' } : {} },
+      )
+    }
+    if (t.org) {
+      const statuses = t.statuses.length ? t.statuses : [res.status]
+      const sample: Observation = {
+        operation: operation(t.name),
+        channel: t.channel,
+        status: res.status,
+        calls: statuses.length,
+        replays: t.replays,
+        denied: statuses.filter((s) => s === 401 || s === 403).length,
+        errors: statuses.filter((s) => s >= 500).length,
+        conflicts: statuses.filter((s) => s >= 400 && s < 500 && s !== 401 && s !== 403).length,
+        ms: Date.now() - started,
+      }
+      ctx.waitUntil(
+        workspace(env, t.org)
+          .observe(t.org, sample)
+          .catch(() => console.warn('poggle.metric_enqueue_failed')),
+      )
+    } else if (res.status >= 500) console.error('poggle.edge_failure', trace, res.status)
+    return secure(res, trace, request)
+  },
+} satisfies ExportedHandler<Env>

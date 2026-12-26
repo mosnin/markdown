@@ -1,0 +1,98 @@
+import { exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import type { Row } from './model'
+import type { Env } from './interfaces'
+
+type StoredKey = { v: 1; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer; publicBytes: ArrayBuffer }
+const algorithm = { name: 'ECDSA', namedCurve: 'P-256' }
+// Web Crypto keys are not serializable in workerd. Store the public key and
+// only a wrapped PKCS#8 private key, bound to this object's identity. Import
+// the signing key as non-extractable. No shared signing key across tenants.
+export class ProofSigner {
+  private current?: Promise<CryptoKeyPair>
+  constructor(
+    private ctx: DurableObjectState,
+    private env: Env,
+  ) {}
+  private async initialize() {
+    const wrappingKey = (material: string) => {
+      const bytes = Uint8Array.from(atob(material), (s) => s.charCodeAt(0))
+      if (bytes.length !== 32) throw new Error('Missing wrapping key')
+      return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['wrapKey', 'unwrapKey'])
+    }
+    const kek = await wrappingKey(this.env.PROOF_WRAPPER)
+    const additionalData = new TextEncoder().encode('poggle.proof.v1/' + this.ctx.id.toString())
+    let stored = await this.ctx.storage.get<StoredKey>('proof-key-v1')
+    if (!stored) {
+      const pair = (await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify'])) as CryptoKeyPair
+      const iv = crypto.getRandomValues(new Uint8Array(12))
+      const wrapped = await crypto.subtle.wrapKey('pkcs8', pair.privateKey, kek, {
+        name: 'AES-GCM',
+        iv,
+        additionalData,
+      })
+      stored = { v: 1, iv, wrapped, publicBytes: await crypto.subtle.exportKey('spki', pair.publicKey) }
+      await this.ctx.storage.put('proof-key-v1', stored)
+    }
+    const { iv, wrapped, publicBytes } = stored
+    const unwrap = (key: CryptoKey, exportable: boolean) =>
+      crypto.subtle.unwrapKey(
+        'pkcs8',
+        wrapped,
+        key,
+        { name: 'AES-GCM', iv, additionalData },
+        algorithm,
+        exportable,
+        ['sign'],
+      )
+    const publicKey = await crypto.subtle.importKey('spki', publicBytes, algorithm, true, ['verify'])
+    try {
+      return { privateKey: await unwrap(kek, false), publicKey }
+    } catch (e) {
+      // A controlled two-key rotation must preserve the public fingerprint.
+      if (!this.env.PROOF_WRAPPER_PREVIOUS) throw e
+      const oldKey = await unwrap(await wrappingKey(this.env.PROOF_WRAPPER_PREVIOUS), true)
+      const next = crypto.getRandomValues(new Uint8Array(12))
+      const params = { name: 'AES-GCM', iv: next, additionalData }
+      const bytes = await crypto.subtle.wrapKey('pkcs8', oldKey, kek, params)
+      const privateKey = await crypto.subtle.unwrapKey('pkcs8', bytes, kek, params, algorithm, false, [
+        'sign',
+      ])
+      await this.ctx.storage.put('proof-key-v1', { v: 1, iv: next, wrapped: bytes, publicBytes })
+      return { privateKey, publicKey }
+    }
+  }
+  private load() {
+    // Serialize initial creation even if several calls request the first proof.
+    if (!this.current)
+      this.current = this.initialize().catch((e) => {
+        this.current = undefined
+        throw e
+      })
+    return this.current
+  }
+  async jwk() {
+    const key = await exportJWK((await this.load()).publicKey)
+    return {
+      kty: key.kty,
+      crv: key.crv,
+      x: key.x,
+      y: key.y,
+      kid: await calculateJwkThumbprint(key),
+      use: 'sig',
+      alg: 'ES256',
+    }
+  }
+  async attest(claims: Row) {
+    const issued = Math.floor(claims.as_of / 1000)
+    const key = await this.jwk()
+    const receipt = await new SignJWT(claims)
+      .setProtectedHeader({ typ: 'poggle-proof+jwt', alg: 'ES256', kid: key.kid })
+      .setIssuer('https://poggle.admetos.si')
+      .setAudience('urn:admetos:verification')
+      .setSubject('urn:admetos:poggle:run:' + claims.run)
+      .setIssuedAt(issued)
+      .setExpirationTime(issued + 300)
+      .sign((await this.load()).privateKey)
+    return { receipt, expires: (issued + 300) * 1000 }
+  }
+}

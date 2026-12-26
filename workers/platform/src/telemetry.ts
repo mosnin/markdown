@@ -1,0 +1,117 @@
+import type { AccessBinding, Bin, Observation } from './interfaces'
+import type { Sql } from './model'
+import { json } from './model'
+
+const bounds = [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000]
+export const minute = 60000
+export class Telemetry {
+  constructor(
+    private db: Sql,
+    private org: string,
+  ) {
+    db.query(`CREATE TABLE IF NOT EXISTS metric_bins (
+   start INTEGER NOT NULL,channel TEXT NOT NULL,operation TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(start,channel,operation))`)
+    db.query(`CREATE TABLE IF NOT EXISTS metric_queue (
+   start INTEGER PRIMARY KEY,id TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,
+   next INTEGER NOT NULL, receipt TEXT,delivered INTEGER)`)
+  }
+  record(s: Observation, now = Date.now()) {
+    const start = Math.floor(now / minute) * minute
+    const data = this.db.query(
+      'SELECT data FROM metric_bins WHERE start=? AND channel=? AND operation=?',
+      start,
+      s.channel,
+      s.operation,
+    )[0]
+    const b: Bin = data
+      ? JSON.parse(data.data)
+      : {
+          channel: s.channel,
+          operation: s.operation,
+          calls: 0,
+          denied: 0,
+          conflicts: 0,
+          errors: 0,
+          replays: 0,
+          elapsed: 0,
+          peak: 0,
+          histogram: bounds.map(() => 0),
+        }
+    const ms = Math.max(0, Math.min(60000, Math.ceil(s.ms)))
+    const calls = s.calls
+    b.calls += calls
+    b.denied += s.denied ?? ([401, 403].includes(s.status) ? calls : 0)
+    b.conflicts +=
+      s.conflicts ?? (s.status >= 400 && s.status < 500 && ![401, 403].includes(s.status) ? calls : 0)
+    b.errors += s.errors ?? (s.status >= 500 ? calls : 0)
+    b.replays += s.replays
+    b.elapsed += ms * calls
+    b.peak = Math.max(b.peak, ms)
+    b.histogram[bounds.findIndex((n) => ms <= n)]! += calls
+    if (!data)
+      this.db.query(
+        'INSERT OR IGNORE INTO metric_queue(start,id,next) VALUES(?,?,?)',
+        start,
+        crypto.randomUUID().replaceAll('-', ''),
+        start + minute,
+      )
+    this.db.query(
+      'INSERT INTO metric_bins VALUES(?,?,?,?) ON CONFLICT(start,channel,operation) DO UPDATE SET data=excluded.data',
+      start,
+      s.channel,
+      s.operation,
+      json(b),
+    )
+    return start + minute
+  }
+  status() {
+    const { pending, next } = this.db.query(
+      'SELECT count(*) pending,min(next) next FROM metric_queue WHERE receipt IS NULL',
+    )[0]!
+    const last = this.db.query(
+      'SELECT delivered,receipt FROM metric_queue WHERE receipt IS NOT NULL ORDER BY start DESC LIMIT 1',
+    )[0]
+    return { pending, next, lastDelivery: last?.delivered ?? null, lastDigest: last?.receipt ?? null }
+  }
+  async flush(access: AccessBinding, now = Date.now()) {
+    const due = this.db.query(
+      'SELECT start,id,attempts FROM metric_queue WHERE receipt IS NULL AND next<=? AND start<=? ORDER BY start LIMIT 8',
+      now,
+      now - minute,
+    )
+    for (const row of due) {
+      const { id, start, attempts } = row
+      const bins = this.db
+        .query('SELECT data FROM metric_bins WHERE start=? ORDER BY channel,operation', start)
+        .map((x) => JSON.parse(x.data) as Bin)
+      let receipt: string | null = null
+      try {
+        const r = await access.metrics({ id, org: this.org, start, bins })
+        if (r.ok && r.value.id === id && r.value.digest) receipt = r.value.digest
+      } catch {
+        /* The rows remain durable if the receiver is offline. */
+      }
+      if (receipt) {
+        this.db.transaction(() => {
+          this.db.query(
+            'UPDATE metric_queue SET delivered=?,receipt=? WHERE id=? AND start=?',
+            now,
+            receipt,
+            id,
+            start,
+          )
+          this.db.query('DELETE FROM metric_bins WHERE start=?', start)
+        })
+      } else {
+        const wait = Math.min(3600000, 5000 * 2 ** Math.min(attempts, 10))
+        this.db.query('UPDATE metric_queue SET next=?,attempts=attempts+1 WHERE start=?', now + wait, start)
+      }
+    }
+    this.db.query('DELETE FROM metric_queue WHERE start<? AND receipt IS NOT NULL', now - 86400000 * 7)
+    // The receiver keeps only a rolling 30 days. Expire unsent aggregates
+    // after the same period to bound outage storage.
+    this.db.query('DELETE FROM metric_queue WHERE start<?', now - 86400000 * 30)
+    this.db.query('DELETE FROM metric_bins WHERE start<?', now - 86400000 * 30)
+    return this.status()
+  }
+}
