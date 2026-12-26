@@ -1,3 +1,4 @@
+import { setTimeout as wait } from 'node:timers/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { http, org, runtime } from './runtime.mjs'
@@ -135,4 +136,130 @@ test('blind-only MCP and Node clients reproduce pinned work while preserving sig
   assert.equal(blocked.outcome, 'unresolved')
   const current = await producer.evidence(third.run)
   assert.ok(!JSON.stringify(current.record).includes('private failure'))
+})
+
+test('a blind executor can independently check a hosted calculation over the SDK and Admetos MCP', async (t) => {
+  const m = await runtime({ artifact: process.env.EDGE_BUNDLE })
+  t.after(() => m.dispose())
+  const api = http(m),
+    { send } = api
+  const fetch = (url, opts) => m.dispatchFetch(url, { ...opts, redirect: 'manual' })
+  const { id: project } = await send('project.create', {
+    name: 'Reporting',
+    goal: 'Perform a blind comparison.',
+  })
+  await send('policy.save', { expected: 0, values: { builtinsPerDay: 2, humanReview: false } })
+  const { id: source } = await send('note.save', {
+    project,
+    title: 'Invoices',
+    expected: 0,
+    body: '[{"fee":200},{"fee":-33}]',
+  })
+  await send('suite.publish', {
+    project,
+    slug: 'fees',
+    name: 'Approved total',
+    expected: 0,
+    cases: [{ key: 'sum', expected: 167 }],
+  })
+  const rule = { v: 1, kind: 'sum', field: '/fee', input: 'sources' }
+  const d = await send('workflow.save', {
+    project,
+    expected: 0,
+    definition: {
+      name: 'Fee reconciliation',
+      limit: 2,
+      parallel: 2,
+      trigger: { kind: 'manual' },
+      steps: [
+        {
+          title: 'Compute fees',
+          ref: 'fees',
+          acceptance: 'Add the amounts.',
+          notes: [source],
+          tokens: 0,
+          cents: 0,
+          attempts: 1,
+          review: false,
+          reproduce: true,
+          suite: 'fees',
+          builtin: rule,
+        },
+      ],
+    },
+  })
+  await send('workflow.state', { id: d.id, expected: 1, confirm: d.digest, action: 'activate' })
+  const start = (occurrence) => send('workflow.start', { id: d.id, revision: 1, occurrence })
+  const first = await start('check.one'),
+    next = await start('check.two')
+  const grant = await api.post(
+    '/api/v1/grants',
+    {
+      key: 'blind-calculator',
+      action: 'create',
+      hours: 1,
+      project,
+      name: 'Calculator',
+      permissions: ['witness'],
+    },
+    'demo.verifier',
+  )
+  const token = grant.body.data.secret
+  const client = new Poggle({ project, org, token, fetch })
+  const inspector = new Poggle({ project, org, token: (await api.grant(project)).secret, fetch })
+  const op = async (name, args) => {
+    const result = await fetch('https://admetos.si/mcp/apps/poggle', {
+      method: 'POST',
+      headers: api.headers(token),
+      body: JSON.stringify({
+        id: 2,
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+    })
+    const r = (await result.json()).result
+    assert.ok(!r.isError, JSON.stringify(r))
+    return JSON.parse(r.content[0].text)
+  }
+  await wait(800)
+  assert.equal((await op('witness', { key: 'omit-rule', action: 'claim' })).lease, null)
+  const checked = await runReproduction(client, {
+    task: first.first,
+    method: 'Ledger v2',
+    processors: ['sum'],
+    perform: async (job, ctx) => {
+      assert.deepEqual(job.builtin, rule)
+      assert.equal(job.result, undefined)
+      const data = JSON.parse((await ctx.note(job.notes[0][0])).body)
+      return { artifact: { output: data.reduce((a, r) => a + r.fee, 0) }, usage: { cents: 0, tokens: 0 } }
+    },
+  })
+  assert.equal(checked.outcome, 'matched')
+  const proof = await inspector.checkWorkflow(first.id, {
+    requireChecks: true,
+    digest: d.digest,
+    replay: true,
+  })
+  assert.equal(proof.replayed, 1)
+  const { lease } = await op('witness', {
+    key: 'take-sum',
+    action: 'claim',
+    processors: ['sum'],
+    task: next.first,
+  })
+  assert.deepEqual(lease.builtin, rule)
+  assert.ok(!lease.verdict && !lease.result && !lease.suite)
+  const args = {
+    key: 'bad-reference',
+    action: 'submit',
+    session: lease.session,
+    method: 'Incorrect import',
+    usage: { cents: 0, tokens: 0 },
+    artifact: { output: 233 },
+  }
+  assert.equal((await op('witness', args)).outcome, 'mismatch')
+  await assert.rejects(inspector.checkWorkflow(next.id, { digest: d.digest, replay: true }), {
+    code: 'workflow_unconfirmed',
+  })
 })

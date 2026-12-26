@@ -1,3 +1,5 @@
+import { processorStatus } from './processors'
+import { builtinSkill } from '../shared/builtin'
 import { effects, effectView, observation } from './effects'
 import { streams, stream } from './streams'
 import { workflows, workflow, workflowRun, taskWorkflow } from './workflows'
@@ -75,6 +77,7 @@ export function workspace(c: Context, input: unknown) {
     actor: c.actor,
     policy: c.policy,
     policyVersion: c.setting('policy').version,
+    processors: processorStatus(c),
     projects: projects.slice(0, 100),
     moreProjects: projects.length > 100,
     toolsWaiting: c.must(
@@ -129,7 +132,7 @@ export function lists(c: Context, type: string, input: unknown) {
       args.push(p)
     }
     const open = c.policy.pause ? '0' : '1'
-    const eligible = `t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' AND ${open}`
+    const eligible = `t.skill IS NOT '${builtinSkill}' AND t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' AND ${open}`
     if (ready) {
       where.push(eligible)
       args.push(c.now)
@@ -394,7 +397,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
         c.one("SELECT 1 FROM tool_calls WHERE project=? AND state='unknown' LIMIT 1", project)
       )
         pending = c.must(
-          `SELECT count(*) n FROM tasks t WHERE project=? AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
+          `SELECT count(*) n FROM tasks t WHERE project=? AND t.skill IS NOT '${builtinSkill}' AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
           project,
           c.now,
         )
@@ -438,6 +441,16 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       const a = parse(z.strictObject({ id }), input),
         t = c.task(a.id)
       const { pinned, ready } = c.inputs(t)
+      if (t.skill === builtinSkill) {
+        const details = c.must('SELECT config,due,reason,last,summary FROM processors WHERE task=?', t.id)
+        t.builtin = {
+          rule: JSON.parse(details.config),
+          due: details.due,
+          reason: details.reason,
+          last: details.last,
+          summary: details.summary ? JSON.parse(details.summary) : null,
+        }
+      }
       const waiting =
         t.resources && t.state === 'queued'
           ? c.query(
@@ -458,6 +471,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       if (op === 'brief')
         return {
           id: t.id,
+          ...(t.builtin ? { builtin: t.builtin } : {}),
           state: t.state,
           version: t.version,
           title: t.title,

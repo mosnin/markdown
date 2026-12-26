@@ -1,4 +1,5 @@
 import { SessionControl } from './controls'
+import { ManagedTask, Replay } from './processor'
 import { lazy, useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownRight,
@@ -297,6 +298,7 @@ function TaskView({ t }: { t: Row }) {
   const s = t.sessions.find((x: Row) => x.id === t.session)
   const selectedSession = t.sessions.find((x: Row) => x.id === route.params.session)
   const canClaim =
+    !t.builtin &&
     active &&
     t.state === 'queued' &&
     !t.tool &&
@@ -342,7 +344,7 @@ function TaskView({ t }: { t: Row }) {
   const manager = managed(p, ws.actor)
   const status =
     t.state === 'queued'
-      ? !active || !t.dependenciesReady || t.waiting?.length || ws.policy.pause
+      ? t.builtin || !active || !t.dependenciesReady || t.waiting?.length || ws.policy.pause
         ? 'waiting'
         : 'ready'
       : t.state
@@ -410,6 +412,7 @@ function TaskView({ t }: { t: Row }) {
         </div>
       )}
       {!active && <p className="banner">Resume the project to continue this work.</p>}
+      {t.builtin && <ManagedTask t={t} />}
       {ws.policy.pause && t.state === 'queued' && (
         <p className="banner">Workspace administrators have paused new assignments.</p>
       )}
@@ -543,7 +546,7 @@ function TaskView({ t }: { t: Row }) {
                 </span>,
               ],
               ['Due', t.deadline ? <When at={t.deadline} full /> : 'No date'],
-              ['Skill', t.skill || 'Any'],
+              [t.builtin ? 'Executor' : 'Skill', t.builtin ? 'Poggle' : t.skill || 'Any'],
               ['Attempts', t.attempts + ' of ' + t.max_attempts],
               ['Usage limit', number(t.tokens) + ' tokens · ' + money(t.cents)],
               [
@@ -651,6 +654,7 @@ function CurrentEvidence({ t, active }: { t: Row; active: boolean }) {
           <Grading record={r} />
           <Reproduction record={r} />
           {r.artifact && <Output artifact={r.artifact} />}
+          <Replay key={r.record_digest} record={r} />
           {t.state === 'review' && (
             <div className="review-block">
               <div>

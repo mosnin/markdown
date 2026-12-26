@@ -1,5 +1,6 @@
 // Shared by the browser and the optional Node integration. Keys must be read
 // via the authenticated Poggle origin or pinned separately, never from the JWT.
+import { builtinActor } from './builtin.ts'
 import { calculateJwkThumbprint, decodeProtectedHeader, importJWK, jwtVerify, type JWK } from 'jose'
 type RecordData = Record<string, any>
 function canonical(data: unknown): string {
@@ -324,7 +325,12 @@ export async function reviewWorkflowPlan(
     const { s, dependencies, notes, suite } = slot!
     const standard = job.standard
     guard(
-      job.title === expand(s.title) &&
+      (s.builtin
+        ? job.agent === builtinActor &&
+          job.processor &&
+          canonical(job.processor.rule) === canonical(s.builtin)
+        : !job.processor && job.agent !== builtinActor) &&
+        job.title === expand(s.title) &&
         job.brief === expand(s.brief) &&
         job.acceptance === s.acceptance &&
         job.source === (s.source ?? null) &&
@@ -358,7 +364,9 @@ export async function checkWorkflowGraph(
   evidence: (rows: RecordData[]) => Promise<PromiseSettledResult<RecordData>[]>,
   revision: (run: RecordData) => Promise<RecordData>,
   guard: Check = requireValid,
+  recalculate?: (records: { record: RecordData; claims: RecordData }[], run: RecordData) => Promise<number>,
 ) {
+  const verified: { record: RecordData; claims: RecordData }[] = []
   const run = await load()
   guard(
     run.id === id &&
@@ -431,6 +439,7 @@ export async function checkWorkflowGraph(
         guard(claims.grade === 'pass' && claims.basis === 'submitted_output', 'verification_missing')
       graph.set(t.step, t.result)
       seen.add(t.id)
+      if (recalculate) verified.push({ record, claims })
       results.push({
         step: t.step,
         task: t.id,
@@ -445,6 +454,7 @@ export async function checkWorkflowGraph(
       })
     }
   }
+  const replayed = recalculate ? await recalculate(verified, run) : undefined
   const end = await load()
   guard(
     end.id === run.id &&
@@ -472,6 +482,7 @@ export async function checkWorkflowGraph(
     occurrence: run.occurrence,
     digest: run.digest,
     accepted: run.total,
+    ...(replayed !== undefined ? { replayed } : {}),
     checked: results.filter((r) => r.basis === 'submitted_output').length,
     independent: results.filter((r) => r.independent).length,
     expires,

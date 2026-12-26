@@ -1,3 +1,4 @@
+import { builtinActor } from '../shared/builtin'
 import { gradeObservation, pinEffect, type EffectEvidence } from './effects'
 import { clientEvidence, type ClientEvidence, gradeClients } from './delivery'
 import { z } from 'zod'
@@ -227,6 +228,14 @@ export function grade(
         source: task.source,
         project_goal: c.project(project).goal,
         ...(flow ? { workflow: flow } : {}),
+        ...(c.actor.actor === builtinActor
+          ? {
+              processor: JSON.parse(
+                c.must('SELECT summary FROM processors WHERE task=? AND last=?', task.id, session!.id)
+                  .summary,
+              ),
+            }
+          : {}),
         review: !!(task.needs_review || c.policy.humanReview),
         ...(task.reproduce || c.policy.reproduction ? { reproduction: true } : {}),
         policy_version: c.setting('policy').version,

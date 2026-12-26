@@ -1,3 +1,4 @@
+import { processor, validateProcessor } from './builtin-config'
 import { z } from 'zod'
 import {
   Problem,
@@ -35,7 +36,12 @@ const trigger = z.discriminatedUnion('kind', [
 ])
 const step = taskDef
   .omit({ deadline: true })
-  .extend({ ref: slug, dueMinutes: z.number().int().min(1).max(525600).optional() })
+  .extend({
+    ref: slug,
+    builtin: processor.optional(),
+    tokens: z.number().int().min(0).max(10000000).default(12000),
+    dueMinutes: z.number().int().min(1).max(525600).optional(),
+  })
 const definition = z.strictObject({
   name: title,
   description: z.string().trim().max(2000).default(''),
@@ -157,6 +163,7 @@ function validate(d: Definition) {
       'invalid_template',
       'Shorten this title or brief to leave room for the run values.',
     )
+    validateProcessor(step, d.trigger.kind === 'accepted')
     refs.add(step.ref)
   }
 }
@@ -165,6 +172,7 @@ function bounds(d: Definition) {
   return {
     perRun: { tokens: sum('tokens'), cents: sum('cents') },
     steps: d.steps.length,
+    builtinCount: d.steps.filter((s) => !!s.builtin).length,
     requiresInput: d.steps.some((step) => step.brief.includes('{{input}}')),
   }
 }
@@ -330,6 +338,7 @@ export function updateWorkflow(c: Context, input: unknown) {
       'Review this exact revision before activating it.',
     )
     confirmCurrent(c, f, v)
+    processorAccess(c, v.definition)
     check(
       c.must("SELECT count(*) n FROM workflows WHERE state='active'").n < 512,
       409,
@@ -366,6 +375,14 @@ export function updateWorkflow(c: Context, input: unknown) {
   c.event('workflow.' + target, f.id, p.id, data)
   return data
 }
+function processorAccess(c: Context, d: Definition) {
+  check(
+    !d.steps.some((s) => s.builtin) || (c.policy.builtinsPerDay > 0 && c.policy.allowAgents),
+    409,
+    'processors_disabled',
+    'Ask an administrator to enable built-in steps in workspace policy.',
+  )
+}
 function room(c: Context, f: Row) {
   return (
     c.must("SELECT count(*) n FROM workflow_runs WHERE workflow=? AND state='running'", f.id).n < f.parallel
@@ -374,6 +391,7 @@ function room(c: Context, f: Row) {
 type Launch = { key: string; input: string; nominal: number; origin?: Row; skipped?: number }
 function launch(c: Context, f: Row, v: Version, params: Launch) {
   const d = v.definition
+  processorAccess(c, d)
   const number = f.started + 1
   check(
     f.state === 'active' && f.activated_by && number <= d.limit,
@@ -394,8 +412,10 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
       .replaceAll('{{date}}', new Date(params.nominal).toISOString().slice(0, 10))
       .replaceAll('{{run}}', String(number))
       .replaceAll('{{input}}', () => params.input)
-  const steps = d.steps.map(({ dueMinutes, ...s }) => ({
+  const processorRefs = new Set(d.steps.filter((s) => s.builtin).map((s) => s.ref))
+  const steps = d.steps.map(({ dueMinutes, builtin, ...s }) => ({
     ...s,
+    tokens: builtin ? 1 : s.tokens,
     title: expand(s.title),
     brief: expand(s.brief),
     review: s.review || v.pins.policy.humanReview,
@@ -403,7 +423,7 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
     ...(dueMinutes ? { deadline: c.now + dueMinutes * 60000 } : {}),
     ...(params.origin && !s.requires.length ? { requires: [params.origin.task] } : {}),
   }))
-  const plan = materialize(c, parse(planSchema, { project: f.project, tasks: steps }), true)
+  const plan = materialize(c, parse(planSchema, { project: f.project, tasks: steps }), true, processorRefs)
   const id = newId('wfr')
   const end = number >= d.limit
   const next = end
@@ -429,8 +449,17 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
     params.origin?.run ?? null,
     steps.length,
   )
-  for (const [i, t] of plan.tasks.entries())
+  for (const [i, t] of plan.tasks.entries()) {
     c.query('INSERT INTO workflow_steps VALUES(?,?,?,?)', t.id, id, t.ref, i)
+    const b = d.steps[i]!.builtin
+    if (b)
+      c.query(
+        `INSERT INTO processors(task,project,config,due)
+     SELECT id,project,?,CASE WHEN unmet=0 THEN ready_at END FROM tasks WHERE id=?`,
+        canonical(b),
+        t.id,
+      )
+  }
   const dropped = end ? c.must('SELECT count(*) n FROM workflow_inbox WHERE workflow=?', f.id).n : 0
   if (end) c.query('DELETE FROM workflow_inbox WHERE workflow=?', f.id)
   c.query(
@@ -686,7 +715,10 @@ export function workflow(c: Context, input: unknown) {
     a.offset,
   )
   const now = !a.revision || f.revision === a.revision
-  const available = now && f.state === 'active' && !stale && p.status === 'active' && !c.policy.pause
+  const processorsEnabled =
+    !d.steps.some((s) => s.builtin) || (c.policy.builtinsPerDay > 0 && c.policy.allowAgents)
+  const available =
+    processorsEnabled && now && f.state === 'active' && !stale && p.status === 'active' && !c.policy.pause
   const running = c.must(
     "SELECT count(*) n FROM workflow_runs WHERE workflow=? AND state='running'",
     f.id,
@@ -700,11 +732,13 @@ export function workflow(c: Context, input: unknown) {
     trigger: t,
     description: d.description,
     ...bounds(d),
+    processorsEnabled,
     waiting,
     running,
     can: {
       edit,
       activate:
+        processorsEnabled &&
         now &&
         edit &&
         !stale &&
@@ -754,7 +788,13 @@ export function workflowRun(c: Context, input: unknown) {
     usage: totals,
     items: list
       .slice(0, a.limit)
-      .map((s) => ({ ...s, requires: v.definition.steps[s.position]!.requires })),
+      .map((s) => ({
+        ...s,
+        requires: v.definition.steps[s.position]!.requires,
+        ...(v.definition.steps[s.position]!.builtin
+          ? { builtin: v.definition.steps[s.position]!.builtin!.kind }
+          : {}),
+      })),
     next: list.length > a.limit ? a.offset + a.limit : null,
   }
 }

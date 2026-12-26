@@ -1,3 +1,6 @@
+import { processorClock } from './builtin-schema'
+import { advanceProcessors } from './processors'
+import { builtinActor } from '../shared/builtin'
 import { saveEffect, reserveCheck, commitCheck, type ObservationInput } from './effects'
 import {
   configure as configureStream,
@@ -66,6 +69,10 @@ function govern(c: Context, input: unknown) {
     'Per-worker capacity must fit within workspace capacity.',
   )
   const result = c.set('policy', a.values, a.expected)
+  c.query(
+    'UPDATE processor_gate SET resume=? WHERE id=1',
+    a.values.builtinsPerDay && a.values.allowAgents && !a.values.pause ? 0 : null,
+  )
   c.event('policy.changed', 'policy', null, { before: c.policy, after: a.values, version: result.version })
   if (!a.values.allowAgents && c.policy.allowAgents) {
     const epoch = c.setting('observerEpoch')
@@ -169,6 +176,7 @@ export class Engine {
       'reauthorize',
       'Confirm your current workspace in Admetos.',
     )
+    check(actor.actor !== builtinActor, 403, 'reserved_agent', 'Use a current project grant.')
     const { op, input, key } = parse(envelope, body)
     const write = mutation(op)
     if (write)
@@ -339,6 +347,7 @@ export class Engine {
      (SELECT min(expires) FROM sessions WHERE state='active') lease,
      (SELECT min(due) FROM streams WHERE destination='admetos' AND state='active' AND due IS NOT NULL) bus,
      (SELECT min(due) FROM streams WHERE destination='consumer' AND attempts>=8 AND state='active' AND due IS NOT NULL) unattended,
+     ${processorClock} processors,
      (SELECT min(due) FROM workflows WHERE due IS NOT NULL) workflow,
      (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
@@ -406,6 +415,7 @@ export class Engine {
       )
     })
     advanceWorkflows(c)
+    advanceProcessors(c)
     return c.changes
   }
 }

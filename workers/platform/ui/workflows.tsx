@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Workflow,
 } from 'lucide-react'
+import { builtinName, Operation, Preview, replayReader, confirmed } from './processor'
 import { api, useApp, useRead, useDebounce, useNow } from './use'
 import {
   Button,
@@ -170,17 +171,19 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
           (active
             ? 'Pause this workflow, then save a new revision.'
             : 'Review the inputs and save a new revision.')
-        : !available || ws.policy.pause
-          ? 'Dispatch is paused. Check the project and workspace.'
-          : r.state === 'exhausted'
-            ? 'The run limit has been reached. Save a new revision to authorize more starts.'
-            : r.reason
-              ? 'Check the last start. ' + capitalize(r.reason) + '.'
-              : r.state === 'paused'
-                ? 'Starts are paused. Existing runs can finish.'
-                : active && r.running >= d.parallel
-                  ? 'Every run slot is in use.'
-                  : null
+        : r.processorsEnabled === false
+          ? 'Built-in steps are off. Check agent access and the daily limit under Settings → Workspace.'
+          : !available || ws.policy.pause
+            ? 'Dispatch is paused. Check the project and workspace.'
+            : r.state === 'exhausted'
+              ? 'The run limit has been reached. Save a new revision to authorize more starts.'
+              : r.reason
+                ? 'Check the last start. ' + capitalize(r.reason) + '.'
+                : r.state === 'paused'
+                  ? 'Starts are paused. Existing runs can finish.'
+                  : active && r.running >= d.parallel
+                    ? 'Every run slot is in use.'
+                    : null
   return (
     <div className="document">
       <PageTitle
@@ -296,7 +299,8 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
                             : t.kind === 'accepted'
                               ? 'After trigger result'
                               : 'Independent'}{' '}
-                          · {s.suite || 'Human review'}
+                          · {s.builtin ? builtinName(s.builtin.kind) + ' · ' : ''}
+                          {s.suite || 'Human review'}
                           {s.suite && (s.review || pins.policy.humanReview || ws.policy.humanReview)
                             ? ' · Human review'
                             : ''}
@@ -312,9 +316,17 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
                       {s.brief && <p>{s.brief}</p>}
                       <b>Acceptance criteria</b>
                       <p>{s.acceptance}</p>
-                      <small>
-                        {s.attempts} attempts · {number(s.tokens)} tokens and {money(s.cents)} per attempt
-                      </small>
+                      {s.builtin ? (
+                        <>
+                          <Operation rule={s.builtin} />
+                          <Preview s={s} project={project} pins={pins} />
+                        </>
+                      ) : (
+                        <small>
+                          {s.attempts} {s.attempts === 1 ? 'attempt' : 'attempts'} · {number(s.tokens)}{' '}
+                          tokens and {money(s.cents)} per attempt
+                        </small>
+                      )}
                       {!!s.suite && (
                         <button
                           className="inline-link"
@@ -536,39 +548,30 @@ function WorkflowProof({ r }: { r: Row }) {
     set(undefined)
     show('')
     try {
-      const [{ checkWorkflowGraph, checkAttestation }, keys] = await Promise.all([
+      const [{ checkWorkflowGraph }, { replayVerified }, host] = await Promise.all([
         import('../shared/attest'),
-        api.read('proof.key'),
+        import('../shared/replay'),
+        replayReader(r.project, ws.actor.org),
       ])
       const result = await checkWorkflowGraph(
         { id: r.id, project: r.project, digest: r.digest },
         () => api.read('workflow.run', { id: r.id, limit: 48 }),
         async (batch) => {
           const all: PromiseSettledResult<Row>[] = []
-          for (let i = 0; i < batch.length; i += 8)
+          for (let i = 0; i < batch.length; i += 8) {
             all.push(
-              ...(await Promise.allSettled(
-                batch.slice(i, i + 8).map(async (task) => {
-                  const { proof, record } = await api.read('attestation', { id: task.result })
-                  const claims = await checkAttestation(
-                    proof.receipt,
-                    keys.keys,
-                    { org: ws.actor.org, project: r.project, run: task.result },
-                    record,
-                  )
-                  return {
-                    record,
-                    claims,
-                    receipt: proof.receipt,
-                    expires: proof.expires,
-                    fingerprint: keys.keys[0].kid,
-                  }
-                }),
+              ...(await host.evidenceMany(
+                batch
+                  .slice(i, i + 8)
+                  .map((t) => ({ run: t.result, expect: { task: t.id, accepted: true, current: true } })),
               )),
             )
+          }
           return all
         },
         (run) => api.read('workflow', { id: run.workflow, revision: run.revision, full: true, limit: 1 }),
+        undefined,
+        async (records, run) => (await replayVerified(host, records, run, confirmed)).length,
       )
       set(result)
       play('confirmation')
@@ -590,7 +593,7 @@ function WorkflowProof({ r }: { r: Row }) {
         <Failure message={error} />
       ) : !proof ? (
         <p className="muted">
-          Confirm the signed results, revision, prerequisites and decisions for this run.
+          Check each signed result and its prerequisites. Recalculate built-in steps from the pinned inputs.
         </p>
       ) : proof.expires <= now ? (
         <p className="muted">The receipt window ended. Check again for current evidence.</p>
@@ -599,6 +602,10 @@ function WorkflowProof({ r }: { r: Row }) {
           <p role="status">
             Verified {proof.accepted} signed {proof.accepted === 1 ? 'result and its' : 'results and their'}{' '}
             prerequisites.
+            {proof.replayed > 0 &&
+              ' Recalculated ' +
+                proof.replayed +
+                (proof.replayed === 1 ? ' built-in result.' : ' built-in results.')}
           </p>
           <Facts
             items={[

@@ -1,3 +1,4 @@
+import { builtinSkill } from '../shared/builtin'
 import { content, metadata, revisionText } from './library-content'
 import { z } from 'zod'
 import type { Context } from './context'
@@ -145,12 +146,14 @@ export function materialize(
   c: Context,
   { project, tasks }: z.infer<typeof planSchema>,
   fromWorkflow = false,
+  processorRefs?: ReadonlySet<string>,
 ) {
   const owner = c.project(project, true).author
   const refs = new Map<string, string>(),
     result: Row[] = []
   for (const t of tasks) {
     const key = newId('tsk')
+    const managed = fromWorkflow && t.ref && processorRefs?.has(t.ref)
     if (t.ref)
       check(
         !refs.has(t.ref) && !t.ref.startsWith('tsk_'),
@@ -212,11 +215,11 @@ export function materialize(
       t.acceptance,
       t.priority,
       t.deadline,
-      t.skill ?? null,
+      managed ? builtinSkill : (t.skill ?? null),
       t.source ?? null,
       t.suite ?? null,
       +t.review,
-      t.tokens,
+      managed ? 0 : t.tokens,
       t.cents,
       t.attempts,
       c.now,

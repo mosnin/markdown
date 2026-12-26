@@ -1,3 +1,4 @@
+import { Replay } from './processor'
 import { Delivery } from './delivery'
 import { useState } from 'react'
 import {
@@ -508,6 +509,7 @@ function RunView({ record: r }: { record: Row }) {
               source product.
             </p>
           )}
+          <Replay key={r.record_digest} record={r} />
           <Attestation
             key={[r.record_digest, r.current, r.accepted, r.decision_digest].join('/')}
             record={r}

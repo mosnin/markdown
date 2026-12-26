@@ -667,6 +667,7 @@ function Policy() {
   const dictation = useRead('voice.status')
   const b = ws.budget
   const danger =
+    f.builtinsPerDay !== ws.policy.builtinsPerDay ||
     f.voiceMinutes > ws.policy.voiceMinutes ||
     (!f.humanReview && ws.policy.humanReview) ||
     f.reproduction !== ws.policy.reproduction ||
@@ -682,9 +683,23 @@ function Policy() {
     if (
       danger &&
       !confirm(
-        f.voiceMinutes > ws.policy.voiceMinutes
-          ? 'Allow people to send reviewed recordings to Cloudflare Workers AI for dictation within this workspace budget?'
-          : 'Review the change to agent access or acceptance rules. It takes effect across this workspace. Apply it now?',
+        [
+          ...(f.builtinsPerDay !== ws.policy.builtinsPerDay
+            ? [
+                f.builtinsPerDay
+                  ? 'Allow Poggle to process approved workflow inputs automatically up to ' +
+                    number(f.builtinsPerDay) +
+                    ' times per day across this workspace. Waiting steps can resume.'
+                  : 'Pause all built-in steps. Waiting work will remain in the queue.',
+              ]
+            : []),
+          ...(f.voiceMinutes > ws.policy.voiceMinutes
+            ? [
+                'Allow people to send reviewed recordings to Cloudflare Workers AI for dictation within this workspace budget.',
+              ]
+            : []),
+          'Review the change to agent access or acceptance rules. It takes effect across this workspace. Apply it now?',
+        ].join('\n\n'),
       )
     )
       return
@@ -847,6 +862,33 @@ function Policy() {
           Proofs, task history, decision reasons and retry keys are kept separately from these operational
           events.
         </p>
+      </Block>
+      <Block
+        title="Built-in workflow steps"
+        description="Poggle can calculate exact totals, reconcile records and collect source passages while the workspace is closed. Only reviewed workflow definitions can run."
+      >
+        <div className="modal-grid">
+          {integer(
+            'builtinsPerDay',
+            'Built-in steps per day',
+            0,
+            50000,
+            'Set zero to turn off. Up to 50,000 attempts per UTC day.',
+          )}
+          <Facts
+            items={[
+              ['Used today', number(ws.processors?.used ?? 0)],
+              ['Daily limit', ws.policy.builtinsPerDay ? number(ws.policy.builtinsPerDay) : 'Off'],
+            ]}
+          />
+        </div>
+        <p className="meta-note muted">
+          Each attempt counts, including blocked results. These steps run inside Poggle without model calls
+          or external tools. Workspace review, project capacity and agent access still apply.
+        </p>
+        {!!f.builtinsPerDay && (!f.allowAgents || f.pause) && (
+          <p className="banner warning">Resume dispatch and agent access to process approved steps.</p>
+        )}
       </Block>
       <Block
         title="Daily budgets"
@@ -1067,6 +1109,14 @@ function AgentSetup() {
             className="text-link"
           >
             Run and verify a workflow
+          </a>
+          <a
+            href="/skills/poggle-processors/SKILL.md"
+            target="_blank"
+            rel="noreferrer"
+            className="text-link"
+          >
+            Recalculate a built-in result
           </a>
           <a href="/skills/poggle-effects/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Check a source condition

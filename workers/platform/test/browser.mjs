@@ -141,6 +141,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'processors') {
+    await checkProcessors(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'effects') {
     await checkEffects(seeded)
     assert.deepEqual(errors, [])
@@ -591,6 +596,7 @@ async function exercise() {
   await checkDictation()
   await checkSubscriptions(seeded)
   await checkEffects(seeded)
+  await checkProcessors(seeded)
   await checkMonitoring(seeded, false)
   assert.deepEqual(errors, [])
 }
@@ -1672,5 +1678,107 @@ async function checkEffects({ project }) {
   await p.context().close()
   stage(
     'effect source approval, signed evidence and export, pinned standard, narrow layout, retirement and member controls',
+  )
+}
+
+async function checkProcessors({ third }) {
+  const project = third.id,
+    p = await newPage('owner'),
+    peer = await newPage('reviewer', 390, 844)
+  const command = async (page, op, input, write = true) => {
+    const res = await page.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, ...(write ? { key: crypto.randomUUID() } : {}) },
+    })
+    const body = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  await go(p, 'settings/workspace')
+  const limit = field(p, 'Built-in steps per day')
+  await limit.fill('27')
+  await save(p, 'Save policy')
+  await go(p, 'settings/workspace')
+  await expect(limit).toHaveValue('27')
+  const record = await command(p, 'note.save', {
+    project,
+    title: 'September ledger',
+    body: '{"rows":[{"amount":19,"ok":true},{"amount":300,"ok":false},{"amount":23,"ok":true}]}',
+    expected: 0,
+  })
+  assert.ok(record.id)
+  await go(p, 'workflows?project=' + project)
+  await click(p, 'New workflow')
+  await show(p, 'Setup')
+  await field(p, 'Workflow name').fill('Confirm receipts')
+  await click(p, 'Edit first step')
+  await field(p, 'Step title').fill('Reconcile September')
+  await field(p, 'Acceptance criteria').fill('Check the approved amounts in whole units.')
+  await field(p, 'Executor').selectOption('sum')
+  await field(p, 'List path').fill('/rows')
+  await field(p, 'Number in each row').fill('/amount')
+  await p.getByLabel('Include only rows with a matching value').check()
+  await field(p, 'Filter path').fill('/ok')
+  await click(p, 'Link notes')
+  await p.getByPlaceholder('Find notes').fill('September ledger')
+  await p.locator('.picker-row').filter({ hasText: 'September ledger' }).click()
+  await click(p, 'Done')
+  await click(p, 'Preview output')
+  await expect(p.locator('.processor-preview pre')).toHaveText('42')
+  await field(p, 'Filter path').fill('/noMatch')
+  await expect(p.locator('.processor-preview pre')).toHaveCount(0)
+  await click(p, 'Preview output')
+  await expect(p.locator('.processor-preview')).toContainText('selected field')
+  await field(p, 'Filter path').fill('/ok')
+  await click(p, 'Preview output')
+  await expect(p.locator('.processor-preview pre')).toHaveText('42')
+  await field(p, 'Executor').scrollIntoViewIfNeeded()
+  await fit(p, 'built-in workflow editor')
+  await shot(p, 'processor-edit')
+  await click(p, 'Review steps')
+  await click(p, 'Save draft')
+  await show(p, 'Confirm receipts')
+  await p.locator('.flow-outline summary').first().click()
+  await click(p, 'Check pinned sources')
+  await expect(p.locator('.processor-preview pre')).toHaveText('42')
+  await fit(p, 'preview pinned results')
+  await shot(p, 'processor-pinned')
+  await click(p, 'Activate')
+  await dialog(p).getByRole('checkbox').check()
+  await formSubmit(p, 'Activate')
+  await click(p, 'Start run')
+  await formSubmit(p, 'Start run')
+  await show(p, 'Confirm receipts · Run 1')
+  await expect(p.locator('.timeline .state-review')).toHaveCount(1, { timeout: 10000 })
+  const path = p.url().split('/app/')[1]
+  await go(peer, path)
+  await peer.locator('.timeline button').first().click()
+  await show(peer, 'Reconcile September')
+  await expect(peer.locator('.processor-task')).toContainText('3 examined')
+  await click(peer, 'Recalculate from inputs')
+  await expect(peer.locator('.processor-replay')).toContainText('Exact match from the pinned inputs.')
+  await fit(peer, 'built-in task on phone')
+  await shot(peer, 'mobile-processor')
+  const task = await command(peer, 'task', { id: peer.url().split('/task/')[1].split('?')[0] }, false)
+  const r = await command(peer, 'run', { id: task.result }, false)
+  assert.equal(r.artifact.output, 42)
+  assert.equal(task.canAccept, true)
+  await command(peer, 'work.review', {
+    task: task.id,
+    expected: task.version,
+    decision: 'accept',
+    run: r.run_id,
+    reason: 'Recomputed the two approved rows.',
+  })
+  await expect(p.locator('.timeline .state-accepted')).toHaveCount(1, { timeout: 10000 })
+  await click(p, 'Verify all steps')
+  await expect(p.locator('.attestation')).toContainText('Recalculated 1 built-in result.')
+  await shot(p, 'processor-verified')
+  await go(p, 'settings/workspace')
+  await limit.fill('0')
+  await save(p, 'Save policy')
+  await Promise.all([p, peer].map((t) => t.context().close()))
+  stage(
+    'workspace opt-in, preview drift, exact filtered rows, offline dispatch, independent phone review and stop',
   )
 }

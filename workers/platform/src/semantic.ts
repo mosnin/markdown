@@ -2,14 +2,13 @@ import { measure } from './meter'
 import { z } from 'zod'
 import { redactString } from '../../../src/server/services/session_event_redaction'
 import type { Context } from './context'
-import type { Query } from './discovery'
+import type { EmbeddingService } from './inference'
+export type { EmbeddingService } from './inference'
 import { searchCapacity as capacity } from './search-schema'
 import { check, digest, id, parse, type Row, type Sql } from './model'
 
 export const embeddingModel = '@cf/qwen/qwen3-embedding-0.6b'
-export interface EmbeddingService {
-  run(model: string, input: { text: string[] }): Promise<unknown>
-}
+type Query = { project: string; q: string; cacheOnly: boolean }
 const modelDimensions = 1024
 const dimension = 512
 export const queryPrompt =

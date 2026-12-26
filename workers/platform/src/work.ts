@@ -1,3 +1,4 @@
+import { builtinActor, builtinSkill } from '../shared/builtin'
 import { progress } from './control'
 import { held } from './tool-calls'
 import { z } from 'zod'
@@ -77,6 +78,12 @@ export const unblocked = `t.unmet=0 AND ${unlocked} AND NOT ${held}`
 export function claim(c: Context, input: unknown) {
   c.permit('work')
   const a = parse(claimSchema, input)
+  // A reserved name outside the project skill grammar. Only the internal
+  // processor can claim it, and only by exact task inside its transaction.
+  if (c.actor.actor === builtinActor) {
+    check(a.task && a.slots.length === 1, 400, 'task_required', 'Choose one managed step.')
+    a.slots[0]!.skills = [builtinSkill]
+  }
   const p = c.project(a.project, true),
     caps = c.policy
   let run: Row | undefined
@@ -184,6 +191,12 @@ export function claim(c: Context, input: unknown) {
   for (const [idx, choice] of assigned) {
     const t = c.task(choice.id)
     const { pinned, digest, ready } = c.inputs(t)
+    check(
+      (t.skill === builtinSkill) === (c.actor.actor === builtinActor),
+      403,
+      'assignment_mismatch',
+      'Use the approved executor.',
+    )
     check(ready, 409, 'prerequisite', 'A prerequisite is no longer satisfied.')
     const { session, expires } = c.reserve(
       t,

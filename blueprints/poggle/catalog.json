@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 8,
+  "revision": 9,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -854,6 +854,35 @@
       "commands": [
         "streams",
         "stream"
+      ]
+    },
+    {
+      "id": "60",
+      "group": "work",
+      "title": "Run an approved calculation",
+      "state": "project",
+      "description": "Set a daily allowance and bind an operation to pinned sources or earlier accepted outputs. Passage selection needs a human reviewer.",
+      "route": "workflows",
+      "guide": "processors",
+      "source": "workers/platform/src/processors.ts",
+      "commands": [
+        "workflow",
+        "workflow.run",
+        "workflow.start"
+      ]
+    },
+    {
+      "id": "61",
+      "group": "assurance",
+      "title": "Recalculate a submitted result",
+      "state": "project",
+      "description": "Replay a calculation from its approved definition, inputs and signed result. Check acceptance separately.",
+      "route": "runs",
+      "guide": "replay",
+      "source": "workers/platform/shared/replay.ts",
+      "commands": [
+        "attestation",
+        "proof.key"
       ]
     }
   ]

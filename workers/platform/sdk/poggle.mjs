@@ -26,6 +26,7 @@ node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
 node poggle.mjs check-stream SUBSCRIPTION_ID
+node poggle.mjs replay RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
 node poggle.mjs receipt WRITE_KEY
 node poggle.mjs check RUN_ID
@@ -69,6 +70,10 @@ export async function runCommand(client, argv, stdin, options = {}) {
       return client.focus(arg ? { after: Number(arg) } : { limit: 2 })
     case 'brief':
       return client.read('brief', { id: arg })
+    case 'replay': {
+      const { digest, task, requireAccepted } = await jsonInput(stdin)
+      return client.replayBuiltin(arg, { digest, task, requireAccepted })
+    }
     case 'check-effect': {
       const { rule, digest, session } = await jsonInput(stdin)
       return client.checkEffect(arg, { rule, digest, session })
@@ -86,17 +91,19 @@ export async function runCommand(client, argv, stdin, options = {}) {
       return client.write(arg, request.input, { key: request.key })
     }
     case 'workflow': {
-      const { digest, requireChecks = false, ...extra } = await jsonInput(stdin)
+      const { digest, requireChecks = false, replay = false, ...extra } = await jsonInput(stdin)
       if (
         typeof digest !== 'string' ||
         !/^[a-f0-9]{64}$/.test(digest) ||
         typeof requireChecks !== 'boolean' ||
+        typeof replay !== 'boolean' ||
         Object.keys(extra).length
       )
         throw new PoggleError('workflow_expectations_required')
       const { results, ...summary } = await client.checkWorkflow(arg, {
         digest,
         requireChecks,
+        replay,
         pin: options.pin,
       })
       return { ...summary, signatures: results.length }

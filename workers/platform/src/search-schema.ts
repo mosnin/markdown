@@ -1,4 +1,4 @@
-import type { Sql } from './model'
+import type { Sql } from './storage'
 
 // The FTS table has no content column. It holds term postings. Retrieval joins
 // stable record IDs back to the current, authorized version in the same read.

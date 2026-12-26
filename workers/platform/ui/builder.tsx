@@ -1,3 +1,4 @@
+import { ProcessorEditor, Preview, processorConfig, builtinName } from './processor'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
@@ -283,11 +284,12 @@ export default function Builder({ current }: { current?: Row }) {
           throw Error('Require independent review for this step.')
         if (row.requires.length > 24 || row.notes.length > 24)
           throw Error('Use up to 24 sources and 24 prerequisites for one step.')
-        if (!row.tokens || !row.attempts || row.cents == null)
+        if ((!row.tokens && !row.builtin) || !row.attempts || row.cents == null)
           throw Error('Set the per-attempt limits and maximum attempts.')
-        const { resourceText, ...fields } = row
+        const { resourceText, filterText: _filter, ...fields } = row
         return {
           ...fields,
+          builtin: processorConfig(row, t.kind === 'accepted'),
           review: !!(ws.policy.humanReview || fields.review),
           reproduce: !!(ws.policy.reproduction || fields.reproduce),
           resources:
@@ -623,6 +625,7 @@ export default function Builder({ current }: { current?: Row }) {
                     placeholder="What must a reviewer be able to verify?"
                   />
                 </Field>
+                <ProcessorEditor step={s} change={updateStep} trigger={t.kind === 'accepted'} />
                 {index > 0 && (
                   <fieldset className="full dependency-options">
                     <legend>Wait for accepted results</legend>
@@ -658,11 +661,19 @@ export default function Builder({ current }: { current?: Row }) {
                       <label className="check-line full">
                         <input
                           type="checkbox"
-                          disabled={!!(ws.policy.humanReview || t.agents || s.brief.includes('{{input}}'))}
+                          disabled={
+                            !!(
+                              ws.policy.humanReview ||
+                              s.builtin?.kind === 'passages' ||
+                              t.agents ||
+                              s.brief.includes('{{input}}')
+                            )
+                          }
                           checked={
                             !!(
                               ws.policy.humanReview ||
                               s.review ||
+                              s.builtin?.kind === 'passages' ||
                               t.agents ||
                               s.brief.includes('{{input}}')
                             )
@@ -696,14 +707,20 @@ export default function Builder({ current }: { current?: Row }) {
                     />
                   </>
                 )}
-                <Field label="Worker skill">
-                  <input
-                    value={s.skill || ''}
-                    maxLength={64}
-                    placeholder="Optional skill slug"
-                    onChange={(e) => updateStep({ skill: e.target.value || undefined })}
-                  />
-                </Field>
+                {s.builtin && p ? (
+                  <Preview s={s} project={p} />
+                ) : (
+                  !s.builtin && (
+                    <Field label="Worker skill">
+                      <input
+                        value={s.skill || ''}
+                        maxLength={64}
+                        placeholder="Optional skill slug"
+                        onChange={(e) => updateStep({ skill: e.target.value || undefined })}
+                      />
+                    </Field>
+                  )
+                )}
                 <Field label="Priority">
                   <select
                     value={s.priority}
@@ -734,25 +751,29 @@ export default function Builder({ current }: { current?: Row }) {
                     onChange={(e) => updateStep({ source: e.target.value || undefined })}
                   />
                 </Field>
-                <Numeric
-                  label="Tokens per attempt"
-                  value={s.tokens}
-                  max={10000000}
-                  patch={(tokens) => updateStep({ tokens })}
-                />
-                <Numeric
-                  label="US cents per attempt"
-                  value={s.cents}
-                  min={0}
-                  max={100000000}
-                  patch={(cents) => updateStep({ cents })}
-                />
-                <Numeric
-                  label="Maximum attempts"
-                  value={s.attempts}
-                  max={25}
-                  patch={(attempts) => updateStep({ attempts })}
-                />
+                {!s.builtin && (
+                  <>
+                    <Numeric
+                      label="Tokens per attempt"
+                      value={s.tokens}
+                      max={10000000}
+                      patch={(tokens) => updateStep({ tokens })}
+                    />
+                    <Numeric
+                      label="US cents per attempt"
+                      value={s.cents}
+                      min={0}
+                      max={100000000}
+                      patch={(cents) => updateStep({ cents })}
+                    />
+                    <Numeric
+                      label="Maximum attempts"
+                      value={s.attempts}
+                      max={25}
+                      patch={(attempts) => updateStep({ attempts })}
+                    />
+                  </>
+                )}
                 <Numeric
                   label="Due after (minutes)"
                   hint="Measured from run start."
@@ -773,6 +794,7 @@ export default function Builder({ current }: { current?: Row }) {
                   ['Trigger', triggerLabel(t)],
                   ['Starts', d.limit + ' · ' + d.parallel + ' at once'],
                   ['Input', hasInput ? 'Run text required' : 'Fixed brief'],
+                  ['Built-in steps per run', number(steps.filter((x) => x.builtin).length)],
                   ['Per run', number(budget('tokens')) + ' tokens · ' + money(budget('cents'))],
                   [
                     'All starts',
@@ -796,6 +818,7 @@ export default function Builder({ current }: { current?: Row }) {
                         <b>{row.title || 'Untitled step'}</b>
                         <small>
                           {row.requires.length ? 'After ' + row.requires.join(', ') : 'Independent'} ·{' '}
+                          {row.builtin ? builtinName(row.builtin.kind) + ' · ' : ''}
                           {row.suite || 'Human review'}
                           {row.suite && (row.review || ws.policy.humanReview) ? ' · Human review' : ''}
                           {row.reproduce || ws.policy.reproduction ? ' · Reproduction' : ''}

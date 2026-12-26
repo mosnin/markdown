@@ -1,4 +1,4 @@
-import type { Sql } from './model'
+import type { Sql } from './storage'
 
 // All types share the immutable, digest-checked revision ledger. An absent
 // type means Markdown. Type, encoding and original filename do not change.

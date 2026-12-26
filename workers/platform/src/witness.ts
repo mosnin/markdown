@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { processor } from './builtin-config'
+import { builtinSkill } from '../shared/builtin'
 import { parse, check, id, title, slug, canonical, digest } from './model'
 import type { Context } from './context'
 import { artifactSchema, hasOutput } from './verification'
@@ -25,6 +27,7 @@ const claim = z.strictObject({
   action: z.literal('claim'),
   task: id.optional(),
   skills: z.array(slug).max(32).default([]),
+  processors: z.array(processor.shape.kind).min(1).max(8).optional(),
 })
 const totals = z.strictObject({
   tokens: z.number().int().nonnegative().max(1000000000),
@@ -53,7 +56,11 @@ function reserve(c: Context, project: string, a: z.infer<typeof claim>) {
     `SELECT w.run,w.task,w.attempts FROM reproductions w
  JOIN tasks t ON t.id=w.task AND t.result=w.run AND t.project=w.project
  WHERE w.project=? AND t.state='review' AND w.outcome IS NULL
- AND (? IS NULL OR w.task=?) AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?)))
+ AND (? IS NULL OR w.task=?) AND ${
+   a.processors
+     ? "t.skill=? AND EXISTS (SELECT 1 FROM processors bp WHERE bp.task=t.id AND bp.project=w.project AND json_extract(bp.config,'$.kind') IN (SELECT value FROM json_each(?)))"
+     : '(t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?)))'
+ }
  AND t.cents<=? AND t.tokens<=?
  AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.task=t.id AND s.state='active')
  AND NOT EXISTS (
@@ -64,7 +71,8 @@ function reserve(c: Context, project: string, a: z.infer<typeof claim>) {
     project,
     a.task ?? null,
     a.task ?? null,
-    JSON.stringify(a.skills),
+    ...(a.processors ? [builtinSkill] : []),
+    JSON.stringify(a.processors ?? a.skills),
     cents ?? Number.MAX_SAFE_INTEGER,
     budget.tokens ?? Number.MAX_SAFE_INTEGER,
     c.actor.actor,
@@ -114,6 +122,13 @@ function brief(c: Context, { s, t, inputs }: ReturnType<typeof active>) {
     expires: s.expires,
     title: t.title,
     brief: t.brief,
+    ...(t.skill === builtinSkill
+      ? {
+          builtin: JSON.parse(
+            c.must('SELECT config FROM processors WHERE task=? AND project=?', t.id, t.project).config,
+          ),
+        }
+      : {}),
     acceptance: t.acceptance,
     goal: c.project(t.project, true).goal,
     source: t.source,

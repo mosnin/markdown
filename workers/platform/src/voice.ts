@@ -110,13 +110,8 @@ async function audio(r: Request) {
   )
   return { duration: Math.ceil(size / (rate * 2)), data: data.subarray(0, n) }
 }
-type ResponseData = { text?: unknown; transcription_info?: { duration_after_vad?: unknown } }
-export interface SpeechService {
-  run(
-    name: string,
-    input: { audio: string; task: 'transcribe'; vad_filter: boolean },
-  ): Promise<ResponseData>
-}
+import type { ResponseData } from './inference'
+export type { SpeechService } from './inference'
 export async function transcribe(
   r: Request,
   env: Env,

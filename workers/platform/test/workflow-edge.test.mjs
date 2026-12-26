@@ -313,3 +313,189 @@ test('Cloudflare · a decision based on human review is counted separately and a
   }
   await assert.rejects(client.checkWorkflow(id, { digest: d.digest }), { code: 'workflow_changed' })
 })
+
+test('Cloudflare · a timer starts a project while every runner is offline. Recover three signed, locally reproducible steps and confirm their receipts', async (t) => {
+  const { send, client, template, project, read } = await setup(t)
+  await send('policy.save', { expected: 1, values: { humanReview: false, builtinsPerDay: 20 } })
+  const item = async (ref, lines, expected) => {
+    const { id } = await send('note.save', {
+      project,
+      title: ref,
+      body: JSON.stringify(lines.map((value) => ({ value }))),
+      expected: 0,
+    })
+    await send('suite.publish', {
+      project,
+      name: ref,
+      slug: ref,
+      expected: 0,
+      cases: [{ key: 'check', expected }],
+    })
+    return {
+      ...step,
+      title: ref,
+      ref,
+      notes: [id],
+      suite: ref,
+      tokens: 0,
+      cents: 0,
+      attempts: 1,
+      builtin: { v: 1, kind: 'sum', input: 'sources', field: '/value' },
+    }
+  }
+  const a = await item('amount', [6, 7, 10], 23),
+    b = await item('adjustment', [10, 9], 19)
+  await send('suite.publish', {
+    project,
+    name: 'Total',
+    slug: 'total',
+    expected: 0,
+    cases: [{ key: 'sum', expected: 42 }],
+  })
+  const d = await template({
+    trigger: { kind: 'interval', minutes: 5, first: Date.now() + 1250 },
+    limit: 1,
+    steps: [
+      a,
+      b,
+      {
+        ...a,
+        title: 'Final',
+        ref: 'final',
+        notes: [],
+        requires: ['amount', 'adjustment'],
+        suite: 'total',
+        builtin: { v: 1, kind: 'sum', input: 'results' },
+      },
+    ],
+  })
+  await wait(2400)
+  const f = await read(d)
+  assert.equal(f.items.length, 1, JSON.stringify(f))
+  const { id, state } = f.items[0]
+  assert.equal(state, 'complete', JSON.stringify(f.items[0]))
+  const { items } = await client.read('workflow.run', { id })
+  assert.equal(items.length, 3)
+  const { proof } = await runWorkflow(client, { id, digest: d.digest, steps: {}, requireChecks: true })
+  assert.equal(proof.checked, 3)
+  const expect = { digest: d.digest }
+  assert.equal(
+    (await client.checkWorkflow(id, { ...expect, replay: true, requireChecks: true })).replayed,
+    3,
+  )
+  assert.equal(
+    (await runCommand(client, ['workflow', id], [Buffer.from(JSON.stringify({ ...expect, replay: true }))]))
+      .replayed,
+    3,
+  )
+  await assert.rejects(client.checkWorkflow(id, { replay: true }), { code: 'expectation_required' })
+  const checks = await Promise.all(
+    items.map((t) => client.replayBuiltin(t.result, { task: t.id, ...expect })),
+  )
+  assert.deepEqual(
+    checks.map((x) => x.selected),
+    [3, 2, 2],
+  )
+  assert.ok(checks.every((r) => r.current && r.accepted && r.replayed && r.grade === 'pass'))
+  assert.deepEqual(
+    await runCommand(client, ['replay', items[2].result], [Buffer.from(JSON.stringify(expect))]),
+    checks[2],
+  )
+  await assert.rejects(client.replayBuiltin(items[2].result, { digest: '0'.repeat(64) }))
+  await assert.rejects(client.replayBuiltin(items[2].result, { ...expect, task: items[0].id }))
+  const readBatch = client.readMany.bind(client)
+  client.readMany = async (commands, options) => {
+    const r = await readBatch(commands, options)
+    if (commands[0].op === 'note') r[0].body = '[{"value":23}]'
+    return r
+  }
+  await assert.rejects(client.replayBuiltin(items[0].result, expect), (e) => e.code === 'inputs_changed')
+  await assert.rejects(client.checkWorkflow(id, { ...expect, replay: true }), { code: 'inputs_changed' })
+  client.readMany = readBatch
+  await send('note.save', { project, id: a.notes[0], title: 'Amount', body: '[{"value":99}]', expected: 1 })
+  await assert.rejects(client.replayBuiltin(items[2].result, expect))
+})
+test('Cloudflare · mix a local assignment, built-in calculation and a human passage review', async (t) => {
+  const { send, client, project, template } = await setup(t)
+  const source = await send('note.save', {
+    project,
+    title: 'Audited entries',
+    body: '  🧭 Annual result is 42 units.  \n Retain proof.',
+    expected: 0,
+  })
+  await send('policy.save', { expected: 1, values: { humanReview: false, builtinsPerDay: 3 } })
+  await send('suite.publish', {
+    project,
+    name: 'Three',
+    slug: 'three',
+    expected: 0,
+    cases: [{ key: 'indicator', expected: 3 }],
+  })
+  const config = { tokens: 0, cents: 0, attempts: 1 }
+  const d = await template({
+    steps: [
+      { ...step, ref: 'produce', suite: 'three' },
+      {
+        ...step,
+        ...config,
+        ref: 'total',
+        requires: ['produce'],
+        suite: 'three',
+        builtin: { kind: 'sum', v: 1, input: 'results' },
+      },
+      {
+        title: 'Collect citations',
+        ref: 'cite',
+        acceptance: 'Return the exact passage.',
+        ...config,
+        notes: [source.id],
+        requires: ['total'],
+        review: true,
+        builtin: { kind: 'passages', input: 'sources', v: 1, query: 'annual result', limit: 1 },
+      },
+    ],
+  })
+  const { id } = await send('workflow.start', { id: d.id, revision: 1, occurrence: 'review.C01' })
+  let count = 0
+  const execute = () =>
+    runWorkflow(client, {
+      id,
+      digest: d.digest,
+      steps: {
+        produce: async () => {
+          count++
+          return submit(3)
+        },
+      },
+    })
+  assert.ok(['processor', 'review'].includes((await execute()).reason))
+  await wait(1250)
+  const { items } = await client.read('workflow.run', { id })
+  assert.equal(count, 1)
+  assert.deepEqual(
+    items.map((t) => t.state),
+    ['accepted', 'accepted', 'review'],
+  )
+  const t3 = items[2]
+  const r = await client.replayBuiltin(t3.result, { digest: d.digest, requireAccepted: false })
+  assert.equal(r.accepted, false)
+  assert.equal(r.matched, 2)
+  assert.equal(
+    (await client.read('run', { id: t3.result })).artifact.output.passages[0].quote,
+    '🧭 Annual result is 42 units.',
+  )
+  await assert.rejects(client.replayBuiltin(t3.result, { digest: d.digest }))
+  const task = await send('task', { id: t3.id })
+  const decision = {
+    task: t3.id,
+    expected: task.version,
+    decision: 'accept',
+    run: t3.result,
+    reason: 'Compared to the exact publication.',
+  }
+  await assert.rejects(send('work.review', decision))
+  await send('work.review', decision, 'demo.reviewer')
+  assert.equal((await execute()).proof.independent, 1)
+  assert.equal((await client.replayBuiltin(t3.result, { digest: d.digest })).independent, true)
+  assert.equal(count, 1)
+})

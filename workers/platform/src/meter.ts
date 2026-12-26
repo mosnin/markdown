@@ -1,4 +1,4 @@
-import type { Sql } from './model'
+import type { Sql } from './storage'
 
 // Workspace facts come from the same transaction as the work. Rolling
 // back a command or replaying a receipt cannot increment these counters.
@@ -41,6 +41,8 @@ const eventNames = {
   'stream.held': 'deliveryHolds',
   'effect.verified': 'effectsVerified',
   'effect.refuted': 'effectsRefuted',
+  'processor.finished': 'builtinsFinished',
+  'processor.blocked': 'builtinsBlocked',
   'effect.unknown': 'effectsUnknown',
 } as const
 // Keep write amplification constant per minute on the normal path.
@@ -72,8 +74,9 @@ const account = (at: string, name: string, n = '1') =>
   `INSERT INTO metric_signals VALUES((${at}/60000)*60000,${name},${n})${upsert}`
 export const metricTriggers = [
   'DROP TRIGGER IF EXISTS meter_enroll_events',
+  'DROP TRIGGER IF EXISTS meter_enroll_events_v2',
   enroll(
-    'events_v2',
+    'events_v3',
     'events',
     'NEW.created',
     `NEW.project IS NOT NULL AND NEW.private_to IS NULL AND NEW.kind IN (${Object.keys(eventNames)

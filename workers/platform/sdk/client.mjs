@@ -1,4 +1,5 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
+import { replayBuiltin, replayVerified } from '../shared/replay.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   checkAttestation,
@@ -525,10 +526,16 @@ export class Poggle {
   startWorkflow(workflow, options) {
     return this.write('workflow.start', workflow, options)
   }
+  // Recalculate the operation on the host. Keep source bytes and derived
+  // output out of model context.
+  async replayBuiltin(run, options = {}) {
+    return replayBuiltin(this, run, options, guard)
+  }
   // Verify each signed requirement against a single immutable workflow
   // revision. Confirm that the graph still points at those decisions after
   // fetching evidence. A changed run must be checked afresh.
-  async checkWorkflow(id, { digest, requireChecks = false, signal, pin } = {}) {
+  async checkWorkflow(id, { digest, requireChecks = false, replay = false, signal, pin } = {}) {
+    guard(typeof replay === 'boolean' && (!replay || /^[0-9a-f]{64}$/.test(digest)), 'expectation_required')
     return checkWorkflowGraph(
       { id, project: this.project, digest, requireChecks },
       () => this.read('workflow.run', { id, limit: 48 }, { signal }),
@@ -544,6 +551,9 @@ export class Poggle {
           { signal },
         ),
       guard,
+      replay
+        ? async (records, run) => (await replayVerified(this, records, run, guard, { pin, signal })).length
+        : undefined,
     )
   }
   plan(tasks, options) {
@@ -1092,7 +1102,9 @@ export async function runWorkflow(
       'invalid_attestation',
     )
   }
-  const jobs = new Map(run.items.map((t) => [t.id, t.step]))
+  const jobs = new Map(
+    run.items.filter((t) => !approved.definition.steps[t.position].builtin).map((t) => [t.id, t.step]),
+  )
   guard(
     [...jobs.values()].every((ref) => Object.hasOwn(steps, ref) && typeof steps[ref] === 'function'),
     'executor_required',
@@ -1108,6 +1120,8 @@ export async function runWorkflow(
     waves,
   })
   while (run.state === 'running' && waves.length < maxWaves) {
+    const ready = run.items.filter((t) => t.state === 'queued' && !t.unmet)
+    if (ready.length && ready.every((t) => !jobs.has(t.id))) return summary('processor', 5)
     signal?.throwIfAborted()
     const remaining = deadline - Date.now()
     if (remaining < 1000) return summary('deadline')
@@ -1142,7 +1156,11 @@ export async function runWorkflow(
     if (wave.jobs.some((j) => !['accepted', 'review'].includes(j.state))) return summary('interrupted')
     if (run.counts.review && !run.items.some((t) => t.state === 'queued' && !t.unmet))
       return summary('review', 15)
-    if (!wave.jobs.length) return summary(run.counts.review ? 'review' : wave.reason, wave.afterSeconds)
+    if (!wave.jobs.length) {
+      if (run.items.some((t) => !jobs.has(t.id) && t.state === 'queued' && !t.unmet))
+        return summary('processor', 5)
+      return summary(run.counts.review ? 'review' : wave.reason, wave.afterSeconds)
+    }
   }
   if (run.state !== 'complete') return summary(run.state === 'running' ? 'wave_limit' : run.state)
   let first = true
@@ -1696,7 +1714,17 @@ async function executeLease(client, job, perform, options) {
 // candidate result. Keep the independently configured method outside task text.
 export async function runReproduction(
   client,
-  { method, task, skills = [], perform, signal, heartbeatMs = 60000, maxRunMs = 900000, session } = {},
+  {
+    method,
+    task,
+    skills = [],
+    processors,
+    perform,
+    signal,
+    heartbeatMs = 60000,
+    maxRunMs = 900000,
+    session,
+  } = {},
 ) {
   guard(client instanceof Poggle && typeof perform === 'function', 'executor_required')
   guard(
@@ -1725,7 +1753,7 @@ export async function runReproduction(
     if (!f.active) return { state: 'idle', reason: 'paused', afterSeconds: 60 }
     const reply = await client.write(
       'witness',
-      { action: 'claim', skills, ...(task ? { task } : {}) },
+      { action: 'claim', skills, ...(processors ? { processors } : {}), ...(task ? { task } : {}) },
       { key, signal },
     )
     if (!reply.lease) return { state: 'idle', key, reason: reply.reason, afterSeconds: reply.afterSeconds }

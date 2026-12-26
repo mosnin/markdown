@@ -21,6 +21,7 @@ export interface Workspace {
   actor: Principal
   policy: Limits
   policyVersion: number
+  processors?: { enabled: boolean; used: number; daily: number; resume: number | null }
   preferences: Prefs
   preferencesVersion: number
   projects: Project[]

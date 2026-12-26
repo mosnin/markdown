@@ -119,6 +119,8 @@ const measures: Record<string, string[][]> = {
     ['invalidated', 'Runs invalidated'],
     ['skipped', 'Triggers skipped'],
     ['paused', 'Workflows held'],
+    ['builtinsFinished', 'Built-in results submitted'],
+    ['builtinsBlocked', 'Built-in steps blocked'],
   ],
   'External actions': [
     ['toolRequests', 'Requests'],
