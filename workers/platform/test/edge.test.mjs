@@ -384,3 +384,20 @@ test('Cloudflare · concurrent multi-slot claims across grants share project res
   assert.ok(next.leases[0].resources.includes(waiting[0].resource))
   assert.deepEqual((await api.send('work', { project, state: 'ready' })).items, [])
 })
+
+test('live pressure and acknowledged metrics require an active Admetos owner or admin', async () => {
+  for (const path of ['/api/v1/monitor?live=1', '/api/v1/monitor?minutes=60']) {
+    for (const identity of ['demo.reviewer', grant.secret]) {
+      const denied = await m.dispatchFetch(origin + path, { headers: api.headers(identity) })
+      assert.equal(denied.status, 403)
+      await denied.text()
+    }
+    const owner = await m.dispatchFetch(origin + path, { headers: api.headers('demo.owner') })
+    assert.equal(owner.status, 200)
+    const { data } = await owner.json()
+    const live = (data.queue ?? data).live
+    assert.ok(live.active >= 0 && live.start % 60000 === 0)
+    assert.ok(Number.isFinite(live.queued))
+    assert.ok(!JSON.stringify(live).includes(project))
+  }
+})

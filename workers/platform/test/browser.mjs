@@ -141,6 +141,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'metrics') {
+    await checkMonitoring(seeded, true)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'workflow') {
     await checkWorkflow(seeded)
     assert.deepEqual(errors, [])
@@ -574,6 +579,7 @@ async function exercise() {
   await reviewChanges(seeded)
   await checkWorkflow(seeded)
   await checkDictation()
+  await checkMonitoring(seeded, false)
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
@@ -1398,5 +1404,77 @@ async function checkWorkflow({ third }) {
   await Promise.all([p, phone].map((page) => page.context().close()))
   stage(
     'workflow authoring, immutable revisions, mobile live progress, four reviewed results, graph signatures and cancellation',
+  )
+}
+
+async function checkMonitoring({ project }, settle) {
+  const p = await newPage('owner')
+  const headers = { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' }
+  await go(p, 'monitor')
+  await show(p, 'Fleet now')
+  await waitLive(p)
+  const row = p.locator('.fleet-summary button', { hasText: 'Queued' })
+  const count = parseInt((await row.locator('strong').textContent()).replaceAll(',', ''))
+  const res = await p.request.post(origin + '/api/v1/command', {
+    headers,
+    data: {
+      op: 'work.plan',
+      input: {
+        project,
+        tasks: [{ title: 'Watch the queue change', acceptance: 'Verify queue pressure updates' }],
+      },
+      key: crypto.randomUUID(),
+    },
+  })
+  assert.equal(res.status(), 200, await res.text())
+  await expect(row.locator('strong')).toHaveText((count + 1).toLocaleString('en-US'), { timeout: 12500 })
+  await field(p, 'Outcome group').selectOption('Quality')
+  await expect(p.getByRole('table', { name: 'Committed outcomes' })).toContainText('Reviewer accepted')
+  await fit(p, 'operator monitor')
+  await shot(p, 'metrics')
+  const phone = await newPage('verifier', 375, 805)
+  await go(phone, 'monitor')
+  await show(phone, 'Committed outcomes')
+  await field(phone, 'Outcome group').selectOption('Usage')
+  await expect(phone.getByText('Missing reports')).toBeVisible()
+  await fit(phone, 'phone monitoring')
+  await shot(phone, 'mobile-metrics')
+  if (settle) {
+    // Use a real DO clock and receipt. Complete the first two attempts if
+    // seeding happened to cross the minute boundary.
+    await expect
+      .poll(
+        async () => {
+          const response = await p.request.get(origin + '/api/v1/monitor', { headers })
+          const data = (await response.json()).data
+          return data.signals?.cents
+        },
+        { timeout: 85000, intervals: [1000, 4000, 5000] },
+      )
+      .toBe(108)
+    await click(p, 'Refresh')
+    await show(p, 'Cost per acceptance')
+    await field(p, 'Cost per human review (USD)').fill('1.25')
+    await field(p, 'Target per acceptance (USD)').fill('2')
+    await expect(p.locator('.cost-forecast')).toContainText('$1.79')
+    await expect(p.locator('.cost-forecast')).toContainText('$1.46')
+    await field(p, 'Monitoring metric').selectOption('claims')
+    await p.locator('.cost-forecast').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await fit(p, 'confirmed cost scenario')
+    await shot(p, 'metrics-cost')
+    await click(phone, '24 hours')
+    await show(phone, 'Cost per acceptance')
+    await fit(phone, 'confirmed cost scenario on mobile')
+    await phone.locator('.cost-forecast').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await shot(phone, 'mobile-cost')
+  }
+  await click(p, 'Export JSON')
+  await row.click()
+  await expect(p).toHaveURL(/work.*state=queued/)
+  await p.context().close()
+  await phone.context().close()
+  stage(
+    'live fleet pressure, committed outcomes, budget controls, export and queue navigation' +
+      (settle ? ' with a confirmed minute and priced reviews' : ''),
   )
 }

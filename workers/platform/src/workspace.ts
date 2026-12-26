@@ -7,7 +7,7 @@ import { ObservationKey } from './observation-key'
 import { ProofSigner } from './proof'
 import { Engine, mutation, type Notice } from './engine'
 import { Problem, type Principal, type Sql, type Atom, type Row } from './model'
-import { Telemetry } from './telemetry'
+import { Telemetry, minute } from './telemetry'
 import type { Env, Observation, Outcome } from './interfaces'
 
 interface Subscriber {
@@ -117,7 +117,7 @@ export class Workspace extends DurableObject<Env> {
     try {
       this.open(actor.org)
       const data = reserveVoice(this.db, actor, version, key, duration)
-      this.schedule(Date.now() + 86400000)
+      this.schedule((Math.floor(Date.now() / minute) + 1) * minute)
       return { status: 200, replayed: false, data }
     } catch (e) {
       return failure(e)
@@ -172,7 +172,10 @@ export class Workspace extends DurableObject<Env> {
       }
     })
     this.signal(updates)
-    if (updates.length) this.schedule(engine.nextExpiry())
+    if (updates.length || requested.length)
+      this.schedule(
+        Math.min(engine.nextExpiry() ?? Infinity, (Math.floor(Date.now() / minute) + 1) * minute),
+      )
     // Sign only the engine's authorized, server-generated read receipt. The
     // payload carries the original observation time, even if a write follows.
     return Promise.all(
@@ -207,10 +210,13 @@ export class Workspace extends DurableObject<Env> {
     const report = this.telemetry!.status()
     return Boolean(key.kid && (!report.next || Date.now() - report.next < 300000))
   }
-  async observe(org: string, sample: Observation) {
+  async observe(org: string, sample: Observation | Observation[]) {
     this.open(org)
-    const due = this.db.transaction(() => this.telemetry!.record(sample))
-    this.schedule(due)
+    const now = Date.now()
+    this.db.transaction(() => {
+      for (const s of Array.isArray(sample) ? sample : [sample]) this.telemetry!.record(s, now)
+    })
+    this.schedule((Math.floor(now / minute) + 1) * minute)
   }
   async fence(actor: Principal, project: string, agent: string) {
     const engine = this.open(actor.org)
@@ -224,7 +230,7 @@ export class Workspace extends DurableObject<Env> {
   }
   async monitoring(org: string) {
     this.open(org)
-    return this.telemetry!.status()
+    return { ...this.telemetry!.status(), live: this.telemetry!.live() }
   }
   async fetch(req: Request): Promise<Response> {
     try {
@@ -276,7 +282,12 @@ export class Workspace extends DurableObject<Env> {
           .update(now)
           .then((inference) => {
             if (inference) this.signal([{ project: inference.project, privateTo: null, seq: 0 }])
-            this.schedule(this.engine!.nextExpiry())
+            this.schedule(
+              Math.min(
+                this.engine!.nextExpiry() ?? Infinity,
+                (Math.floor(Date.now() / minute) + 1) * minute,
+              ),
+            )
           })
           .catch(() => this.schedule(Date.now() + 60000)),
       )

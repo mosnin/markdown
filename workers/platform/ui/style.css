@@ -4544,3 +4544,118 @@ dialog::backdrop {
     height: 54px;
   }
 }
+
+.fleet-summary,
+.budget-pair,
+.scenario-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  margin: 14px 0;
+}
+.fleet-summary {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+  gap: 0;
+}
+.fleet-summary button {
+  display: flex;
+  gap: 7px;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+  border-radius: 0;
+  padding: 12px 6px;
+}
+.fleet-summary button:hover {
+  background: var(--hover);
+}
+.fleet-summary button span {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fleet-summary button strong {
+  font-weight: 520;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.monitor .budget-pair {
+  margin-top: 17px;
+  margin-bottom: 12px;
+}
+.budget-pair strong {
+  font-weight: 530;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.budget-pair strong span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.capacity-line {
+  display: flex;
+  gap: 0;
+  height: 4px;
+  margin: 8px 0;
+  background: var(--strong);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.capacity-line i:first-child {
+  background: var(--chart);
+}
+.capacity-line i:last-child {
+  background: var(--muted);
+}
+.monitor .outcome-table th:first-child {
+  width: 42%;
+}
+.monitor .outcome-table td:first-child {
+  white-space: normal;
+}
+.monitor .outcome-table td,
+.monitor .outcome-table th {
+  font-variant-numeric: tabular-nums;
+}
+.monitor .cost-forecast {
+  display: block;
+  margin: 12px 0 8px;
+  color: var(--text);
+  font-weight: 520;
+  line-height: 1.6;
+}
+.monitor .table-frame + p {
+  margin: 10px 0 0;
+}
+@media (max-width: 1130px) {
+  .fleet-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .fleet-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monitor .budget-pair,
+  .scenario-inputs {
+    grid-template-columns: 1fr;
+  }
+  .monitor .outcome-table th {
+    white-space: normal;
+    line-height: 1.4;
+    padding-block: 7px;
+  }
+  .monitor .outcome-table td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .monitor .outcome-table th:first-child {
+    width: 37%;
+  }
+}

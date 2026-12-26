@@ -1,3 +1,4 @@
+import { metricTables, metricTriggers } from './meter'
 import { workflowTables } from './workflow-schema'
 import { startLibrary } from './library-schema'
 import { searchTables, startSearch } from './search-schema'
@@ -415,6 +416,8 @@ export const tables = [
     FOREIGN KEY(actor,request) REFERENCES requests(actor,key) DEFERRABLE INITIALLY DEFERRED)`,
   `CREATE TABLE IF NOT EXISTS activity_bins(day TEXT NOT NULL, project TEXT NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL,
  PRIMARY KEY(day,project,event))`,
+  ...metricTables,
+  ...metricTriggers,
 ]
 export function migrate(db: Sql, org: string) {
   db.transaction(() => {

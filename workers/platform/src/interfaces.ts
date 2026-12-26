@@ -12,6 +12,20 @@ export type Operation =
   | 'events'
   | 'identity'
   | 'maintenance'
+  | 'proof'
+  | 'tool'
+  | 'rollout'
+  | 'workflow'
+  | 'search'
+  | 'library'
+  | 'voice'
+  | 'change'
+  | 'monitor'
+  | 'graph'
+  | 'memory'
+  | 'witness'
+  | 'handoff'
+  | 'delivery'
   | 'other'
 export type Channel = 'browser' | 'agent' | 'mcp' | 'product' | 'system'
 export type Observation = {
@@ -56,8 +70,9 @@ export interface AccessBinding {
     org: string
     start: number
     bins: Bin[]
+    signals?: Record<string, number>
   }): Promise<Reply<{ id: string; digest: string }>>
-  monitor(auth: Auth, minutes: number): Promise<Reply<Row>>
+  monitor(auth: Auth, minutes: number, org?: string): Promise<Reply<Row>>
 }
 export interface Env {
   WORKSPACES: {
@@ -65,9 +80,10 @@ export interface Env {
       voice(actor: Principal, version: number, key: string, duration: number): Promise<Outcome>
       commands(actor: Principal, items: unknown[]): Promise<Outcome[]>
       ready(): Promise<boolean>
-      observe(org: string, sample: Observation): Promise<void>
+      observe(org: string, sample: Observation | Observation[]): Promise<void>
       fetch(req: Request): Promise<Response>
       monitoring(org: string): Promise<{
+        live: Row
         pending: number
         next: number | null
         lastDelivery: number | null
@@ -90,56 +106,158 @@ export function operation(name: string): Operation {
   switch (name) {
     case 'work.claim':
       return 'dispatch'
-    case 'tool.call':
-    case 'session.record':
     case 'session.steer':
     case 'work.step':
       return 'progress'
+    case 'handoffs':
+      return 'handoff'
+    case 'tool.call':
+    case 'tool.decide':
+    case 'tools':
+    case 'tool':
+      return 'tool'
+    case 'rollout.open':
     case 'rollout.sample':
-    case 'witness':
+    case 'rollout.update':
+    case 'rollout':
+    case 'rollouts':
+      return 'rollout'
+    case 'workflow.start':
+    case 'workflow.state':
+    case 'workflow.save':
+    case 'workflow.cancel':
+    case 'workflow':
+    case 'workflows':
+    case 'workflow.run':
+      return 'workflow'
+    case 'search':
+    case 'search.status':
+    case 'search.configure':
+      return 'search'
+    case 'dictation':
+    case 'voice.status':
+      return 'voice'
+    case 'library.page':
+    case 'library.relate':
+    case 'library.link':
+    case 'library.folder':
+    case 'library.transfer':
+    case 'library.create':
+    case 'library':
+    case 'related':
+    case 'source':
+    case 'archive':
+      return 'library'
+    case 'change.propose':
+    case 'change.decide':
+    case 'change.rules':
+    case 'change':
+    case 'changes':
+    case 'change.policy':
+      return 'change'
     case 'verify':
     case 'suite.publish':
       return 'verify'
-    case 'rollout.update':
-    case 'change.decide':
-    case 'tool.decide':
+    case 'witness.read':
+    case 'witness':
+      return 'witness'
+    case 'proof':
+    case 'receipt':
+    case 'proof.key':
+    case 'attestation':
+      return 'proof'
+    case 'delivery':
+    case 'reconcile':
+      return 'delivery'
     case 'work.review':
       return 'review'
-    case 'rollout.open':
-    case 'workflow.start':
-    case 'workflow.save':
-    case 'workflow.cancel':
-    case 'workflow.state':
     case 'work.plan':
     case 'work.revise':
     case 'project.create':
     case 'project.edit':
-    case 'change.propose':
-    case 'library.relate':
-    case 'library.transfer':
-    case 'library.folder':
-    case 'library.link':
-    case 'library.create':
-    case 'dictation':
     case 'note.save':
       return 'plan'
-    case 'search.configure':
-    case 'session.erase':
-    case 'memory.rules':
-    case 'change.rules':
     case 'preferences.save':
     case 'policy.save':
     case 'grants':
       return 'settings'
+    case 'session.erase':
+    case 'session.record':
+    case 'memory.rules':
+    case 'transcript':
+    case 'memory.policy':
+    case 'file.notes':
+      return 'memory'
     case 'events':
     case 'events.seen':
     case 'live':
       return 'events'
     case 'identity':
+    case 'workspaces':
       return 'identity'
-    case 'batch':
-      return 'other'
-    default:
+    case 'maintenance':
+      return 'maintenance'
+    case 'monitor':
+      return 'monitor'
+    case 'graph':
+      return 'graph'
+    case 'catalog':
+    case 'object':
+    case 'workspace':
+    case 'focus':
+    case 'projects':
+    case 'work':
+    case 'sessions':
+    case 'agents':
+    case 'session.control':
+    case 'assumptions':
+    case 'task':
+    case 'brief':
+    case 'notes':
+    case 'note':
+    case 'suite':
+    case 'suites':
+    case 'runs':
+    case 'run':
+    case 'analytics':
       return 'read'
+    default:
+      return 'other'
   }
+}
+
+// The request time applies to every item. Each item keeps its own outcome,
+// even when the transport returned HTTP 200 for a partially failed batch.
+export type Timed = {
+  org?: string
+  channel: Channel
+  name: string
+  items: { op: Operation; status?: number; replayed?: boolean }[]
+}
+export function observations(t: Timed, requestStatus: number, elapsed: number): Observation[] {
+  const byType = new Map<Operation, Observation>()
+  const items: Timed['items'] = t.items.length && !t.name ? t.items : [{ op: operation(t.name) }]
+  for (const item of items) {
+    const op = item.op
+    const status = item.status ?? requestStatus
+    const b = byType.get(op) ?? {
+      operation: op,
+      channel: t.channel,
+      status,
+      ms: elapsed,
+      replays: 0,
+      calls: 0,
+      denied: 0,
+      errors: 0,
+      conflicts: 0,
+    }
+    b.calls++
+    b.status = Math.max(status, b.status)
+    if (item.replayed) b.replays++
+    if (status === 401 || status === 403) b.denied!++
+    else if (status >= 500) b.errors!++
+    else if (status >= 400) b.conflicts!++
+    byType.set(op, b)
+  }
+  return [...byType.values()]
 }

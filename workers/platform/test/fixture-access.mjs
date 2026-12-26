@@ -175,7 +175,7 @@ export class Fixture extends WorkerEntrypoint {
     return ok(true)
   }
   async metrics(frame) {
-    frames.push(frame)
+    if (!frames.some((f) => f.id === frame.id && f.org === frame.org)) frames.push(frame)
     const hash = async (v) =>
       btoa(
         String.fromCharCode(
@@ -188,20 +188,27 @@ export class Fixture extends WorkerEntrypoint {
     const key = await hash('poggle/workspace/v1/' + frame.org)
     const payload = JSON.stringify({
       service: 'poggle',
-      version: 1,
+      version: frame.signals ? 2 : 1,
       window: frame.id,
       start: frame.start,
       interval: 60000,
       unit: 'ms',
       bounds: [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000],
       bins: frame.bins,
+      ...(frame.signals ? { signals: frame.signals } : {}),
     })
     return ok({ id: frame.id, digest: await hash(key + '\n' + payload) })
   }
   async monitor(auth, minutes) {
     const org = (await this.resolve(auth)).value?.org
     if (!org) return fail()
-    const bins = frames.filter((x) => x.org === org).flatMap((x) => x.bins)
+    const since = Math.floor(Date.now() / 60000) * 60000 - minutes * 60000
+    const subset = frames.filter((x) => x.org === org && x.start >= since)
+    const signals = {}
+    for (const frame of subset)
+      for (const [key, amount] of Object.entries(frame.signals || {}))
+        signals[key] = (signals[key] || 0) + amount
+    const bins = subset.flatMap((x) => x.bins)
     const n = (k) => bins.reduce((s, b) => s + b[k], 0)
     return ok({
       source: 'Local Workers',
@@ -217,8 +224,22 @@ export class Fixture extends WorkerEntrypoint {
         p95UpperMs: null,
         average: null,
       },
-      operations: [],
-      series: [],
+      signals,
+      since,
+      windows: subset.length,
+      operations: Array.from(new Set(bins.map((x) => x.operation)), (name) => ({
+        name,
+        calls: bins.filter((x) => x.operation === name).reduce((a, b) => a + b.calls, 0),
+        denied: 0,
+        conflicts: 0,
+        replays: 0,
+        errors: 0,
+      })),
+      series: subset.map((f) => ({
+        name: String(f.start),
+        calls: f.bins.reduce((a, b) => a + b.calls, 0),
+        signals: f.signals || {},
+      })),
       channels: [],
       warnings: [],
     })

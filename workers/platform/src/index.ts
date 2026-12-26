@@ -17,7 +17,7 @@ import {
   unwrap,
   verb,
 } from './http'
-import { operation, type Channel, type Env, type Outcome, type Observation } from './interfaces'
+import { operation, observations, type Timed, type Env, type Outcome } from './interfaces'
 import { failure } from './workspace'
 export { Workspace } from './workspace'
 
@@ -122,14 +122,6 @@ async function authRoute(env: Env, r: Request, u: URL) {
     return redirect(path, clear, cookie(sessionCookie, next, (until - Date.now()) / 1000))
   }
   throw new Problem(404, 'not_found', 'Unknown sign-in route.')
-}
-type Timed = {
-  org?: string
-  channel: Channel
-  name: string
-  calls: number
-  replays: number
-  statuses: number[]
 }
 async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   const url = new URL(r.url),
@@ -286,11 +278,13 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     )
   }
   const many = async (items: unknown[]) => {
-    t.calls = items.length
-    t.name = items.length === 1 ? String((items[0] as Row)?.op ?? 'unknown') : 'batch'
+    t.name = ''
+    t.items = items.map((item) => ({ op: operation((item as Row)?.op) }))
     const results = await space.commands(actor, items)
-    t.statuses = results.map((x) => x.status)
-    t.replays = results.filter((r) => 'replayed' in r && r.replayed).length
+    for (const [i, r] of results.entries()) {
+      t.items[i]!.status = r.status
+      t.items[i]!.replayed = 'replayed' in r && r.replayed
+    }
     return results
   }
   const one = async (item: unknown) => (await many([item]))[0]!
@@ -312,22 +306,38 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     check(hint === actor.org, 409, 'workspace_changed', 'Reload your personal workspace.')
     const body = await readBody(r, 32000)
     check(typeof body.action === 'string', 400, 'invalid_action', 'Choose a library action.')
-    t.name = body.action === 'checkpoint' ? 'work.step' : 'note'
+    t.name = 'archive'
     return success(unwrap(await env.ACCESS.library(auth, actor.org, body)))
   }
   if (p === '/api/v1/workspaces') {
+    t.name = 'workspaces'
     verb(r, 'GET')
     check(actor.browser, 403, 'human_required', 'Open workspace settings in Poggle.')
     return success(unwrap(await env.ACCESS.workspaces(auth)))
   }
   if (p === '/api/v1/monitor') {
+    t.name = 'monitor'
     verb(r, 'GET')
     canManage(actor)
+    if (url.searchParams.get('live') === '1') return success(await space.monitoring(actor.org))
     const minutes = Number(url.searchParams.get('minutes') || 60)
+    check([60, 360, 1440].includes(minutes), 400, 'invalid_range', 'Choose a supported monitoring period.')
     const [metrics, queue] = await Promise.all([
-      env.ACCESS.monitor(auth, minutes),
+      env.ACCESS.monitor(auth, minutes, actor.org).catch(() => ({
+        ok: false as const,
+        status: 503,
+        code: 'metrics_unavailable',
+      })),
       space.monitoring(actor.org),
     ])
+    if (!metrics.ok && metrics.status >= 500)
+      return success({
+        source: 'Workspace only',
+        minutes,
+        unavailable: true,
+        queue,
+        warnings: ['Admetos history is unavailable. Local work and receipt status are shown below.'],
+      })
     return success({ ...unwrap(metrics), queue })
   }
   if (p === '/api/v1/grants') {
@@ -397,7 +407,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     const trace = crypto.randomUUID(),
       started = Date.now()
-    const t: Timed = { channel: 'system', name: '', calls: 1, replays: 0, statuses: [] }
+    const t: Timed = { channel: 'system', name: '', items: [] }
     let res: Response
     try {
       res = await route(env, request, t)
@@ -409,18 +419,7 @@ export default {
       )
     }
     if (t.org || t.name === 'identity' || t.name === 'maintenance') {
-      const statuses = t.statuses.length ? t.statuses : [res.status]
-      const sample: Observation = {
-        operation: operation(t.name),
-        channel: t.channel,
-        status: res.status,
-        calls: statuses.length,
-        replays: t.replays,
-        denied: statuses.filter((s) => s === 401 || s === 403).length,
-        errors: statuses.filter((s) => s >= 500).length,
-        conflicts: statuses.filter((s) => s >= 400 && s < 500 && s !== 401 && s !== 403).length,
-        ms: Date.now() - started,
-      }
+      const sample = observations(t, res.status, Date.now() - started)
       ctx.waitUntil(
         (t.org ? workspace(env, t.org) : statusObject(env))
           .observe(t.org || serviceId, sample)

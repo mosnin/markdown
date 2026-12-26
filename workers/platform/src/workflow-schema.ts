@@ -32,14 +32,15 @@ export const workflowTables = [
   `CREATE INDEX IF NOT EXISTS workflow_fifo ON workflow_inbox(workflow,received)`,
   // Only a normal task can fire an acceptance trigger. Never recurse from
   // generated work. Fetch the actual passing record again at delivery.
-  `CREATE TRIGGER IF NOT EXISTS workflow_receive AFTER UPDATE OF state ON tasks
+  `DROP TRIGGER IF EXISTS workflow_receive`,
+  `CREATE TRIGGER IF NOT EXISTS workflow_receive_v2 AFTER UPDATE OF state ON tasks
  WHEN NEW.state='accepted' AND OLD.state<>'accepted' AND NEW.suite IS NOT NULL
  AND NEW.result IS NOT NULL AND EXISTS(SELECT 1 FROM workflows WHERE project=NEW.project AND watched=NEW.suite AND state='active')
  AND NOT EXISTS(SELECT 1 FROM workflow_steps WHERE task=NEW.id) BEGIN
  INSERT OR IGNORE INTO workflow_inbox SELECT w.id,NEW.id,NEW.result,NEW.updated FROM workflows w
  WHERE project=NEW.project AND watched=NEW.suite AND state='active' AND
  (SELECT count(*) FROM workflow_inbox i WHERE i.workflow=w.id)<256;
- UPDATE workflows SET skipped=skipped+1,reason='queue_full' WHERE project=NEW.project AND watched=NEW.suite AND state='active'
+ UPDATE workflows SET skipped=skipped+1,reason='queue_full',updated=NEW.updated WHERE project=NEW.project AND watched=NEW.suite AND state='active'
  AND NOT EXISTS(SELECT 1 FROM workflow_inbox i WHERE i.workflow=workflows.id AND i.run=NEW.result);
  UPDATE workflows SET due=NEW.updated WHERE project=NEW.project AND watched=NEW.suite AND state='active' AND due IS NULL;
  END`,

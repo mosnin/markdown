@@ -1,3 +1,4 @@
+import { measure } from './meter'
 import { z } from 'zod'
 import { redactString } from '../../../src/server/services/session_event_redaction'
 import type { Context } from './context'
@@ -195,6 +196,7 @@ async function infer(ai: EmbeddingService, text: string[]) {
 }
 
 function charge(db: Sql, project: string, now: number, text: string[], query = false) {
+  measure(db, now, query ? 'queryInputs' : 'indexInputs', text.length)
   db.query(
     `INSERT INTO semantic_usage(project,day,documents,queries,bytes) VALUES(?,?,?,?,?)
  ON CONFLICT(project,day) DO UPDATE SET documents=documents+excluded.documents,queries=queries+excluded.queries,bytes=bytes+excluded.bytes`,
@@ -206,6 +208,7 @@ function charge(db: Sql, project: string, now: number, text: string[], query = f
   )
 }
 function recordFailure(db: Sql, project: string, at: number) {
+  measure(db, Date.now(), 'embeddingErrors')
   db.query('UPDATE semantic_usage SET errors=errors+1 WHERE project=? AND day=?', project, utc(at))
 }
 type Vector = { id: number; v: ReturnType<typeof decode> }
