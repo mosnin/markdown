@@ -1,0 +1,47 @@
+{
+  "histories": 72,
+  "actions": {
+    "start": 2,
+    "resume": 1,
+    "verify": 8,
+    "hold": 61
+  },
+  "reports": [
+    {
+      "name": "before-commit",
+      "status": "review",
+      "model": "feasible",
+      "verified": true
+    },
+    {
+      "name": "late-phase",
+      "status": "hold",
+      "model": "infeasible",
+      "verified": true
+    },
+    {
+      "name": "late-receipt",
+      "status": "hold",
+      "model": "infeasible",
+      "verified": true
+    },
+    {
+      "name": "late-lease",
+      "status": "hold",
+      "model": "infeasible",
+      "verified": true
+    },
+    {
+      "name": "late-checkpoint",
+      "status": "hold",
+      "model": "infeasible",
+      "verified": true
+    },
+    {
+      "name": "late-resumable",
+      "status": "hold",
+      "model": "infeasible",
+      "verified": true
+    }
+  ]
+}

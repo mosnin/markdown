@@ -1,0 +1,480 @@
+{
+  "environment": "Disposable single-organization workerd, deterministic integer ledger, in-process grants. Timings exclude project setup. No live callers or model costs.",
+  "preTuning": [
+    {
+      "id": "fleet11-pool-1",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "elapsedMs": 3449.13,
+      "jobsPerSecond": 148.44,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 5,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 571,
+        "commands": 1399,
+        "claims": 180,
+        "checks": 512,
+        "reports": 512,
+        "tx": 379316,
+        "rx": 2585317
+      },
+      "p50Ms": 42.84,
+      "p95Ms": 65.7,
+      "perJob": {
+        "requests": 1.12,
+        "bytes": 5790
+      },
+      "hostsCompleted": [
+        130,
+        129,
+        127,
+        126
+      ],
+      "journalBytes": 708608
+    },
+    {
+      "id": "fleet11-pool-2",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "elapsedMs": 3660.75,
+      "jobsPerSecond": 139.86,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 5,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 565,
+        "commands": 1396,
+        "claims": 180,
+        "checks": 512,
+        "reports": 512,
+        "tx": 379381,
+        "rx": 2584927
+      },
+      "p50Ms": 44.31,
+      "p95Ms": 77.38,
+      "perJob": {
+        "requests": 1.1,
+        "bytes": 5790
+      },
+      "hostsCompleted": [
+        129,
+        125,
+        130,
+        128
+      ],
+      "journalBytes": 700416
+    },
+    {
+      "id": "fleet11-pool-3",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "elapsedMs": 3521.17,
+      "jobsPerSecond": 145.41,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 5,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 568,
+        "commands": 1398,
+        "claims": 180,
+        "checks": 512,
+        "reports": 512,
+        "tx": 379417,
+        "rx": 2585425
+      },
+      "p50Ms": 44.54,
+      "p95Ms": 75.77,
+      "perJob": {
+        "requests": 1.11,
+        "bytes": 5791
+      },
+      "hostsCompleted": [
+        128,
+        127,
+        130,
+        127
+      ],
+      "journalBytes": 700416
+    }
+  ],
+  "paired": [
+    {
+      "id": "settle11-pool-1",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": 90,
+      "elapsedMs": 2560.93,
+      "jobsPerSecond": 199.93,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 5,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 297,
+        "commands": 1216,
+        "claims": 80,
+        "checks": 512,
+        "reports": 512,
+        "tx": 279573,
+        "rx": 2557469
+      },
+      "p50Ms": 28.2,
+      "p95Ms": 50.68,
+      "perJob": {
+        "requests": 0.58,
+        "bytes": 5541
+      },
+      "hostsCompleted": [
+        138,
+        118,
+        123,
+        133
+      ],
+      "journalBytes": 704512
+    },
+    {
+      "id": "settle11-pool-2",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": 90,
+      "elapsedMs": 2577.07,
+      "jobsPerSecond": 198.67,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 5,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 304,
+        "commands": 1220,
+        "claims": 83,
+        "checks": 512,
+        "reports": 512,
+        "tx": 282564,
+        "rx": 2557872
+      },
+      "p50Ms": 27.83,
+      "p95Ms": 48.01,
+      "perJob": {
+        "requests": 0.59,
+        "bytes": 5548
+      },
+      "hostsCompleted": [
+        126,
+        135,
+        125,
+        126
+      ],
+      "journalBytes": 700416
+    },
+    {
+      "id": "settle11-pool-3",
+      "mode": "pool",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": 90,
+      "elapsedMs": 2282.65,
+      "jobsPerSecond": 224.3,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 6,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 292,
+        "commands": 1212,
+        "claims": 78,
+        "checks": 512,
+        "reports": 512,
+        "tx": 277402,
+        "rx": 2556787
+      },
+      "p50Ms": 26.05,
+      "p95Ms": 46.9,
+      "perJob": {
+        "requests": 0.57,
+        "bytes": 5536
+      },
+      "hostsCompleted": [
+        131,
+        145,
+        120,
+        116
+      ],
+      "journalBytes": 700416
+    },
+    {
+      "id": "settle11-waves-1",
+      "mode": "waves",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": null,
+      "elapsedMs": 2939.27,
+      "jobsPerSecond": 174.19,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 4,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 296,
+        "commands": 1224,
+        "claims": 68,
+        "checks": 512,
+        "reports": 512,
+        "tx": 268276,
+        "rx": 2568128
+      },
+      "p50Ms": 13.84,
+      "p95Ms": 31.59,
+      "perJob": {
+        "requests": 0.58,
+        "bytes": 5540
+      },
+      "hostsCompleted": [
+        128,
+        112,
+        152,
+        120
+      ],
+      "journalBytes": 0
+    },
+    {
+      "id": "settle11-waves-2",
+      "mode": "waves",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": null,
+      "elapsedMs": 3001.23,
+      "jobsPerSecond": 170.6,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 4,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 296,
+        "commands": 1224,
+        "claims": 68,
+        "checks": 512,
+        "reports": 512,
+        "tx": 268276,
+        "rx": 2568118
+      },
+      "p50Ms": 14.8,
+      "p95Ms": 32.88,
+      "perJob": {
+        "requests": 0.58,
+        "bytes": 5540
+      },
+      "hostsCompleted": [
+        128,
+        136,
+        128,
+        120
+      ],
+      "journalBytes": 0
+    },
+    {
+      "id": "settle11-waves-3",
+      "mode": "waves",
+      "total": 512,
+      "hosts": 4,
+      "width": 8,
+      "slowMs": 210,
+      "refillMs": null,
+      "elapsedMs": 2886.9,
+      "jobsPerSecond": 177.35,
+      "syntheticLedgerLines": 12288,
+      "peakCallbacks": 4,
+      "peakInFlight": 32,
+      "tally": {
+        "accepted": 482,
+        "blocked": 17,
+        "review": 13
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 296,
+        "commands": 1224,
+        "claims": 68,
+        "checks": 512,
+        "reports": 512,
+        "tx": 268276,
+        "rx": 2568119
+      },
+      "p50Ms": 13.54,
+      "p95Ms": 31.19,
+      "perJob": {
+        "requests": 0.58,
+        "bytes": 5540
+      },
+      "hostsCompleted": [
+        128,
+        128,
+        136,
+        120
+      ],
+      "journalBytes": 0
+    }
+  ],
+  "scale": [
+    {
+      "id": "settle11-fleet128",
+      "mode": "pool",
+      "total": 4096,
+      "hosts": 8,
+      "width": 16,
+      "slowMs": 210,
+      "refillMs": 90,
+      "elapsedMs": 17215.89,
+      "jobsPerSecond": 237.92,
+      "syntheticLedgerLines": 98304,
+      "peakCallbacks": 9,
+      "peakInFlight": 128,
+      "tally": {
+        "accepted": 3856,
+        "blocked": 133,
+        "review": 107
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 2363,
+        "commands": 9757,
+        "claims": 568,
+        "checks": 4096,
+        "reports": 4096,
+        "tx": 2165910,
+        "rx": 20480033
+      },
+      "p50Ms": 121.56,
+      "p95Ms": 207.72,
+      "perJob": {
+        "requests": 0.58,
+        "bytes": 5529
+      },
+      "hostsCompleted": [
+        496,
+        526,
+        523,
+        512,
+        511,
+        511,
+        508,
+        509
+      ],
+      "journalBytes": 4579328
+    },
+    {
+      "id": "settle11-host128",
+      "mode": "pool",
+      "total": 2048,
+      "hosts": 1,
+      "width": 128,
+      "slowMs": 160,
+      "refillMs": 90,
+      "elapsedMs": 8025.03,
+      "jobsPerSecond": 255.2,
+      "syntheticLedgerLines": 49152,
+      "peakCallbacks": 5,
+      "peakInFlight": 67,
+      "tally": {
+        "accepted": 1927,
+        "blocked": 67,
+        "review": 54
+      },
+      "controls": 4,
+      "modelTokens": 0,
+      "metrics": {
+        "requests": 694,
+        "commands": 4534,
+        "claims": 128,
+        "checks": 2048,
+        "reports": 2048,
+        "tx": 921824,
+        "rx": 10178803
+      },
+      "p50Ms": 58.99,
+      "p95Ms": 116.03,
+      "perJob": {
+        "requests": 0.34,
+        "bytes": 5420
+      },
+      "hostsCompleted": [
+        2048
+      ],
+      "journalBytes": 2506752
+    }
+  ]
+}

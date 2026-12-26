@@ -123,3 +123,32 @@ The [history tests](../../../workers/platform/test/history.test.ts) inspect the 
 With the compiled edge release, run `node scripts/integrations.mjs` against the [recorded checkouts](evidence/clients-10.json). Fabric1, its earlier Pipes client and Symbolic returned the expected pass, hold and fail decisions. Poggle validated nine signed records with the producer URN and expected output digest. The read-only control stayed ungraded. This verifies the grading contract in isolation. It does not establish a live product connection.
 
 The [Admetos integration test](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) drives the packaged runner through Accounts, team discovery, token exchange, project readback and a submitted assignment. Two independent approvals leave the operation held after a status check. Grant withdrawal stops the next invocation. These tests use local principals and in-memory Govern decisions. [Architecture Pro](evidence/architecture-10.json) still reports the static catalog JSON resolution limitation, with zero cycles.
+
+
+## Fleet execution and recovery
+
+The [operator runbook](../../../workers/platform/README.md) covers build, controls, deployment and incident handling. Commit `f713867` installed the shared grading dependencies in the Worker package. A clean clone with only `npm ci` in the platform directory passed the local build, release checks and 193 tests. It omitted the optional database test. The licensed compiled run with loopback Neo4j passed all 194 tests, the Admetos service passed 13 and the browser exercise covered 26 flows. The application used Product Pro's environment selection pattern FR11 to keep the destination visible and discard incompatible selections. Browser checks at 390 and 1,366 pixels downloaded a profile, validated it against the packaged client, rejected an extra credential field and cleared the selection on a project change.
+
+[Compare trials](evidence/fleet-comparison.json) · [Larger exercise](evidence/fleet-16384.json) · [Contract checks](evidence/clients-11.json) · [Recovery decisions](evidence/recovery/summary.json)
+
+From the platform directory build the kit and Worker, then run `npm run fleet -- 512 4 8 210` and `FLEET_MODE=waves npm run fleet -- 512 4 8 210`. The same worker pool receives 512 deterministic ledger sums across four project grants, eight slots each. Every sixteenth executor takes an additional 210 ms. Every thirty-first job including the first sends a deliberately incorrect answer. Every thirty-seventh requires review. Automatic failure takes precedence. Four higher-priority controls with incompatible skills or standards must remain queued. The client checks the signature and expected grade and output for every result. An independent table checks exactly one result per task and the expected tally.
+
+| Trial | Median elapsed | Median client requests | Acceptance, blocked, review |
+| --- | ---: | ---: | ---: |
+| First pool, immediate refill and individual durable commits | 3.521 s | 568 | 482, 17, 13 |
+| Grouped waves | 2.939 s | 296 | 482, 17, 13 |
+| Pool with grouped commits and 90 ms refill window | 2.561 s | 297 | 482, 17, 13 |
+
+Three timings per configuration. The comparison alternated order across the final three pairs. The tuned pool reduced median elapsed time by 12.9% relative to waves in this fixture. Both prepared the same number of signed checks. Each journal transition finishes its full synchronous SQLite commit before the next operation is allowed. The earlier 512 and 4,096 trials were made during development. Repeat the larger exercise against the final package with `npm run fleet -- 16384 16 32 350`.
+
+| Tasks | Configured hosts × slots | Maximum in flight | Verified | Accepted | Blocked | Review |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 1 × 128 | 67 | 2,048 | 1,927 | 67 | 54 |
+| 4,096 | 8 × 16 | 128 | 4,096 | 3,856 | 133 | 107 |
+| 16,384 | 16 × 32 | 512 | 16,384 | 15,427 | 529 | 428 |
+
+The last run covered 393,216 integer inputs with zero model calls. It used 8,679 client requests and took 84.405 seconds after setup. The 95th percentile request duration rose to 1,039 ms from 208 ms in the 4,096-task trial. In flight spans callback start through evidence verification. Peak concurrent callbacks were 29 in the largest run. Each host in these trials is a separately granted local client with its own journal on the same machine. The numbers exclude public network latency, provider execution, production admission limits and operator review time. They are not service objectives. Use a small approved canary to select concurrency for a real workload.
+
+[Host interruption tests](../../../workers/platform/test/fleet.test.mjs) terminate a separate process after a committed claim, after executor entry, after a checkpoint and after a committed submission. The tests distinguish a paused assignment from a resumable checkpoint and require independent review for an unresolved write. A retired key cannot race past a committed request. A second local writer cannot take the journal. Gateway holds retain a handle for read-only status checks.
+
+Run `INFORMATION_PRO=/path/to/information-pro npm run recovery` with Information Pro `0c625dd`. The [cases and replayable reports](evidence/recovery) enumerate 72 phase, receipt, lease, checkpoint and handler combinations. Of these, two allow an ordinary start, one allows the explicit checkpoint handler, eight demand verification and 61 hold. Each late-signal control produced a conflicting pair at the deadline. All six reports reproduced. This establishes distinguishability for the stated policy. It grants no permission to operate. [Architecture Pro](evidence/architecture-11.json) found zero cycles in the measured implementation. It retained a hold on the relative static JSON catalog import. TypeScript, the actual Worker build, the catalog test and the public readback checked that dependency independently.

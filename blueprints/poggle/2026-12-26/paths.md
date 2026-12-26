@@ -1,4 +1,4 @@
-# poggle · blueprint 10
+# poggle · blueprint 11
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -770,6 +770,56 @@ flowchart TD
 
 **Admetos** · team address, approved installation and subject-bound grant → pinned Poggle connection after authentication and authorization. Hold at the operator until the installation and principal can be verified.
 
+## Resume eligible work and distinguish confirmed outputs from operator holds · Fleet operator
+
+**fleet** · A project needs bounded parallel work across a restart
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Runner connection"]
+  n2 --> n3
+  n4["Poggle · Preferences"]
+  n3 --> n4
+  n5["Poggle · Standard"]
+  n4 --> n5
+  n6["Poggle · Dispatch"]
+  n5 --> n6
+  n7["Poggle · Bounded fleet profile"]
+  n6 --> n7
+  n8["Poggle · Session"]
+  n7 --> n8
+  n9["Poggle · Team approval status"]
+  n8 --> n9
+  n10["Poggle · Scoped read batch"]
+  n9 --> n10
+  n11["Poggle · Durable assignment journal"]
+  n10 --> n11
+  n12["Poggle · Evaluation"]
+  n11 --> n12
+  n13["Poggle · Decision"]
+  n12 --> n13
+  n14["Poggle · Recovered evidence"]
+  n13 --> n14
+  n14 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Resume eligible work and distinguish confirmed outputs from operator holds"]
+  q -->|"unconfirmed"| b1["Stop new claims. Preserve active keys and any approval handle, drain independent replies and record outstanding work."]
+~~~
+
+**Interruption** · A lease expires, a claim or report loses its reply, or the executor exits with incomplete work Stop new claims. Preserve active keys and any approval handle, drain independent replies and record outstanding work. Read the original receipt. Check the live assignment before running. Require an authorized checkpoint handler or a reviewed end to an unresolved request.
+
+**Proof** · One durable request maps to each assignment. Each submission has a verified result and its own current decision.
+
+**confirmed** · One durable request maps to each assignment. Each submission has a verified result and its own current decision. → Resume eligible work and distinguish confirmed outputs from operator holds
+
+**unconfirmed** · A lease expires, a claim or report loses its reply, or the executor exits with incomplete work → Stop new claims. Preserve active keys and any approval handle, drain independent replies and record outstanding work.
+
+**Admetos** · approved scope, route and project grant → the pinned fleet host after identity checks. Hold while the grant, installation or consent is unavailable.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -847,7 +897,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate · 10 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet · 10 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -907,7 +957,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway · 13 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet · 14 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -967,7 +1017,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay · 54 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet · 56 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1027,7 +1077,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay · 15 entries
+**edge.runner** · gateway, delegate, replay, fleet · 16 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1037,5 +1087,20 @@ flowchart TD
   b -->|"Confirmed"| c["One authorized subject matches the project. Each report has a corresponding key and decision. An approved call remains held until explicitly executed."]
   b -->|"Interrupted"| d["Approval is pending, the project changed, or a submitted report lacks an answer"]
   d --> e["Read approval state without running the call and reconcile the receipt with the original team principal before allowing continuation."]
+  e --> b
+~~~
+
+## A project needs bounded parallel work across a restart · Fleet operator
+
+**edge.host** · fleet · 6 entries
+
+Fleet operations accept only reviewed host configuration. Record a held request without repeating work.
+
+~~~mermaid
+flowchart TD
+  a["A project needs bounded parallel work across a restart"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["One durable request maps to each assignment. Each submission has a verified result and its own current decision."]
+  b -->|"Interrupted"| d["A lease expires, a claim or report loses its reply, or the executor exits with incomplete work"]
+  d --> e["Read the original receipt. Check the live assignment before running. Require an authorized checkpoint handler or a reviewed end to an unresolved request."]
   e --> b
 ~~~

@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 10 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 11 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -29,11 +29,12 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
 | Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
 | Project runner | [API and MCP client](../../workers/platform/sdk/client.mjs), [team transport](../../workers/platform/sdk/mcp.mjs) and [Admetos scope tests](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) | Discover the approved route, verify caller pins and batch at most 16 reads. Every write has an individual key. The status command observes a pending or approved call without executing it. The shared team route still requires operator setup. |
+| Fleet | [Setup](../../workers/platform/ui/fleet.tsx), [host](../../workers/platform/sdk/fleet.mjs), [recovery](../../workers/platform/sdk/journal.mjs) and [operator guide](../../workers/platform/README.md) | Poggle serves the profile preview and agent kit. The operator supplies the executor, grant, checked signing key and private storage. A local run reached 512 assignments in flight and reconciled 16,384 signed results. Production team delegation requires installation and policy approval. |
 | Graph | Project ledger and [optional Neo4j exporter](../../workers/platform/scripts/graph.mjs) | Authorized edges are live in the project ledger. Neo4j tests use a local database. A managed remote graph needs an approved destination and separate configuration. |
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 48 nodes, 24 decision paths and 474 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 51 nodes, 25 decision paths and 484 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -82,6 +83,17 @@ flowchart TD
     GT -->|Held| GH["Check decision, key and trace without executing"]
     GH -->|Separate authorization| GT
     CX --> C
+    CX --> FC["Preview skill, suite digest, slots and spend"]
+    FC --> FJ["Record a private claim key before transport"]
+    FJ --> C
+    FJ --> FR{"What did the host record before it stopped?"}
+    FR -->|Assigned| FA["Recheck live assignment and guidance"]
+    FR -->|Running| FH["Hold for review or a safe checkpoint handler"]
+    FR -->|Prepared| FP["Look up the exact report and verify its signature"]
+    FA -->|Still eligible| S
+    FH -->|Approved handler| FA
+    FP -->|Current and matching| K
+    FP -->|Missing or inconsistent| R
     C --> D["Reserve project resources"]
     D --> S["Sessions, checkpoints and handoffs"]
     J --> N["Proposed note changes"]
@@ -143,6 +155,8 @@ flowchart TD
 6. Check current project conditions separately from task output. Verify the actual source read, rule digest, session, result, freshness and authorization. Reconcile a missing delivery response by event ID. Keep receipts independently. An approved project subscription cannot serve as an Events installation.
 
 7. Run a transaction to its final receipt and interrupt the write. Confirm that reservations, usage and evidence return to the original state. Reopen one step without executing accepted work again. Recalculate the result, then test a separately sponsored method. A mismatch must stop the join.
+
+8. Separate a never-started assignment from interrupted execution and a prepared report. Kill a real host before replies, restart it with the same profile and compare its decisions with the project ledger. Recheck the same inputs with missing and delayed signals.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 
