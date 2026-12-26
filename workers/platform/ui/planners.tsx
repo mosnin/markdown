@@ -1,5 +1,6 @@
 import { editorText } from './source-text'
-import { useState } from 'react'
+import { Dictation } from './voice'
+import { useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, X as XIcon, LockKeyhole, Plus } from 'lucide-react'
 import { useApp } from './use'
 import { managed, number, short, type Project, type Row } from './types'
@@ -112,7 +113,10 @@ export function NoteDialog({
   share?: boolean
   projectId?: string
 }) {
-  const { go } = useApp()
+  const { go, ws } = useApp()
+  const body = useRef<HTMLTextAreaElement>(null)
+  const [dictating, lock] = useState(false)
+  const canDictate = !share && !note?.filename && ws.policy.voiceMinutes > 0
   const { send, done } = useSubmit()
   const edit = !!note?.id && !share
   const [project, select] = useProjectChoice(
@@ -133,6 +137,7 @@ export function NoteDialog({
         share ? 'Share an excerpt' : edit ? (note?.filename ? 'Edit source' : 'Edit note') : 'New note'
       }
       action={share ? 'Share excerpt' : edit ? 'Save revision' : 'Create note'}
+      disabled={canDictate && dictating}
       description={subtitle}
       submit={async (f) => {
         const data = {
@@ -189,15 +194,17 @@ export function NoteDialog({
       >
         <textarea
           name="body"
+          ref={body}
           className={note?.filename ? 'mono' : undefined}
           spellCheck={!note?.filename}
-          rows={10}
+          rows={dictating ? 4 : 10}
           maxLength={50000}
           defaultValue={edit ? note?.body : note?.selectedText}
           placeholder={share ? 'Paste only the excerpt you want to share' : 'Write or paste context'}
           required
         />
       </Field>
+      {canDictate && <Dictation key={ws.actor.org + '-' + ws.policyVersion} field={body} lock={lock} />}
       <SourceField value={edit ? note?.source : ''} />
     </ModalForm>
   )

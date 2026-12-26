@@ -122,16 +122,25 @@ export function secure(res: Response, trace: string, request: Request) {
   h.set('x-content-type-options', 'nosniff')
   h.set('referrer-policy', 'no-referrer')
   h.set('x-frame-options', 'DENY')
-  h.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+  const path = new URL(request.url).pathname
+  const editor =
+    res.status === 200 &&
+    (path === '/app' || path.startsWith('/app/')) &&
+    h.get('content-type')?.startsWith('text/html')
+  h.set(
+    'permissions-policy',
+    'camera=(), microphone=' + (editor ? '(self)' : '()') + ', geolocation=(), payment=(), usb=()',
+  )
   h.set('strict-transport-security', 'max-age=31536000')
   h.set('cross-origin-opener-policy', 'same-origin')
   h.set('cross-origin-resource-policy', 'same-origin')
   h.set(
     'content-security-policy',
-    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; script-src 'self'; connect-src 'self' wss://poggle.admetos.si; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'" +
+      (editor ? ' blob:' : '') +
+      "; script-src 'self'; connect-src 'self' wss://poggle.admetos.si; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
   )
   h.set('x-request-id', trace)
-  const path = new URL(request.url).pathname
   if (res.status === 401) h.set('www-authenticate', 'Bearer realm="Poggle", error="invalid_token"')
   if (['/mcp', '/api/mcp', '/mcp/apps/poggle'].includes(path)) {
     const from = request.headers.get('origin')

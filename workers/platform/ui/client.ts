@@ -68,6 +68,31 @@ export class Client {
       }
     }
   }
+  async dictate(clip: Blob, id: string, version: number, signal: AbortSignal) {
+    const response = await fetch('/api/v1/dictate', {
+      method: 'POST',
+      mode: 'same-origin',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      redirect: 'error',
+      signal,
+      headers: {
+        'content-type': 'audio/wav',
+        'x-poggle-workspace': this.org,
+        'x-poggle-client': 'workspace',
+        'x-poggle-policy': String(version),
+        'x-poggle-consent': 'transcribe',
+        'x-poggle-recording': id,
+      },
+      body: await clip.arrayBuffer(),
+    })
+    const r = (await response.json()) as Row
+    if (response.status === 401) this.onSession('expired')
+    if (r.error?.code === 'workspace_changed') this.onSession('changed')
+    if (!response.ok) throw problem(r.error, response.status)
+    if (typeof r.data?.text !== 'string') throw Error('Could not read the returned transcript.')
+    return r.data.text as string
+  }
   async workspace(project?: string): Promise<Workspace> {
     const result = await this.transport('/api/v1/command', {
       op: 'workspace',

@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 5,
+  "revision": 6,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -234,26 +234,42 @@
       "id": "16",
       "group": "sources",
       "title": "Organize reusable work",
-      "state": "source",
-      "description": "The native library groups objects in boxes and folders. Projects group shared notes and work separately.",
-      "guide": "notes",
-      "source": "src/server/services/box_service.ts"
+      "state": "project",
+      "description": "Browse project boxes and nested folders. Link the same source in several locations and add directed relationships without changing the task contract.",
+      "route": "library",
+      "guide": "library",
+      "source": "workers/platform/src/library.ts",
+      "commands": [
+        "library",
+        "related",
+        "library.folder",
+        "library.link",
+        "library.relate"
+      ]
     },
     {
       "id": "17",
       "group": "sources",
       "title": "Store files and skills",
-      "state": "source",
-      "description": "The native file library requires a configured storage backend. Public runner skills are in the agent kit.",
-      "guide": "skills",
-      "source": "src/server/services/file_service.ts"
+      "state": "project",
+      "description": "Keep UTF-8 text files, skills and agent profiles under version control. Review changes, compare exact bytes and pin inputs. Profiles have no execution authority.",
+      "route": "library",
+      "guide": "library",
+      "source": "workers/platform/src/library-content.ts",
+      "commands": [
+        "library",
+        "source",
+        "library.create",
+        "note",
+        "note.save"
+      ]
     },
     {
       "id": "18",
       "group": "sources",
       "title": "Find by words or meaning",
       "state": "project",
-      "description": "Search current tasks, shared notes and unexpired session entries. An administrator can authorize optional Workers AI search for project notes and set an input budget.",
+      "description": "Find tasks, notes, typed sources and unexpired session entries. Administrators can authorize Workers AI search for shared notes with input limits.",
       "route": "find",
       "guide": "search",
       "source": "workers/platform/src/discovery.ts",
@@ -438,10 +454,14 @@
       "id": "31",
       "group": "sources",
       "title": "Move the library",
-      "state": "source",
-      "description": "The native library supports scoped exports. The current project graph exports a metadata projection only.",
-      "guide": "graph",
-      "source": "src/server/services/workspace_export_service.ts"
+      "state": "project",
+      "description": "Administrators can export selected shared sources or restore a checked package into a new project. Native workspace exports support active text objects and links.",
+      "route": "library",
+      "guide": "transfer",
+      "source": "workers/platform/src/transfer.ts",
+      "commands": [
+        "library.transfer"
+      ]
     },
     {
       "id": "32",
@@ -672,10 +692,11 @@
       "id": "49",
       "group": "sources",
       "title": "Dictate a note",
-      "state": "source",
-      "description": "The native voice recorder calls a configured transcription service. Audio is separate from notification sounds.",
-      "guide": "notes",
-      "source": "src/app/api/voice/transcribe/route.ts"
+      "state": "project",
+      "description": "An administrator sets a daily allowance. Record and review locally, send up to 30 seconds to Workers AI, then edit the transcript before inserting it. Off by default.",
+      "route": "notes",
+      "guide": "dictation",
+      "source": "workers/platform/src/voice.ts"
     },
     {
       "id": "50",

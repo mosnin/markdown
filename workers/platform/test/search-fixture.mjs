@@ -11,7 +11,13 @@ const model = `import {WorkerEntrypoint} from 'cloudflare:workers'
 const inputs=${JSON.stringify(inputs)}
 const vectors=${JSON.stringify(vectors)}
 export class Inference extends WorkerEntrypoint{
- async run(name,{text}){
+ async run(name,{text,audio,task,vad_filter}){
+   if(name==='@cf/openai/whisper-large-v3-turbo'){
+     const a=atob(audio)
+     if(task!=='transcribe'||!vad_filter||a.slice(0,4)!=='RIFF'||a.length<32044||a.length>960044)throw Error('Unexpected voice input')
+     if(a.charCodeAt(44)===255&&a.charCodeAt(45)===127)throw Error('offline')
+     return {text:'Review the checkout change before the next release.'}
+   }
    if(name!==${JSON.stringify(corpus.model)}||text.length>16)throw Error('Unexpected call')
    return {data:text.map(t=>{
      const i=inputs.indexOf(t)

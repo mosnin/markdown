@@ -1,3 +1,4 @@
+import { reserveVoice } from './voice'
 import { SemanticIndex, type Meaning } from './semantic'
 import { querySchema } from './discovery'
 import { parse } from './model'
@@ -112,6 +113,16 @@ export class Workspace extends DurableObject<Env> {
       }
     }
   }
+  async voice(actor: Principal, version: number, key: string, duration: number): Promise<Outcome> {
+    try {
+      this.open(actor.org)
+      const data = reserveVoice(this.db, actor, version, key, duration)
+      this.schedule(Date.now() + 86400000)
+      return { status: 200, replayed: false, data }
+    } catch (e) {
+      return failure(e)
+    }
+  }
   async commands(actor: Principal, items: unknown[]): Promise<Outcome[]> {
     const engine = this.open(actor.org)
     const updates: Notice[] = []
@@ -140,6 +151,12 @@ export class Workspace extends DurableObject<Env> {
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
         if (hybrid(item) && searchFailure) return searchFailure
+        if (
+          (item as Row)?.op === 'policy.save' &&
+          (item as Row)?.input?.values?.voiceMinutes &&
+          !this.env.AI
+        )
+          throw new Problem(503, 'service_unavailable', 'Transcription is unavailable.')
         if ((item as Row)?.op === 'search.configure' && (item as Row).input?.enabled && !this.env.AI)
           throw new Problem(503, 'service_unavailable', 'The embedding service is unavailable.')
         const reply = engine.execute(actor, item, Date.now(), hybrid(item) ? meaning : undefined)

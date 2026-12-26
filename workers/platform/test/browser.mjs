@@ -131,9 +131,21 @@ async function exercise() {
   const seeded = JSON.parse(readFileSync('generated/localhost/' + port + '/test-data.json', 'utf8'))
   browser = await chromium.launch({
     headless: true,
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      ...(process.env.POGGLE_VOICE_FIXTURE
+        ? ['--use-file-for-fake-audio-capture=' + process.env.POGGLE_VOICE_FIXTURE]
+        : []),
+    ],
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'voice') {
+    await checkDictation()
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'library') {
     await checkLibrary(seeded)
     assert.deepEqual(errors, [])
@@ -555,6 +567,7 @@ async function exercise() {
   await checkClients(seeded)
   await checkRollout(seeded)
   await reviewChanges(seeded)
+  await checkDictation()
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
@@ -1169,5 +1182,80 @@ async function checkLibrary({ second }) {
   await phone.context().close()
   stage(
     'source library, exact UTF-8 download, typed edits, multiple folders, scoped export and restore, live permissions and phone layout',
+  )
+}
+
+async function checkDictation() {
+  const p = await newPage('owner'),
+    dlg = dialog(p)
+  const uploads = []
+  p.on('request', (r) => {
+    if (r.url().endsWith('/dictate')) uploads.push(r)
+  })
+  await go(p, 'notes')
+  await click(p, 'New note')
+  await expect(button(dlg, 'Dictate')).toHaveCount(0)
+  await go(p, 'settings/workspace')
+  const fieldName = 'Recording minutes per day'
+  await field(p, fieldName).fill('3')
+  await save(p, 'Save policy')
+  await go(p, 'notes')
+  await click(p, 'New note')
+  await field(dlg, 'Title').fill('Dictation check')
+  const area = dlg.locator('[name=body]')
+  await area.fill('Original text')
+  await click(dlg, 'Dictate')
+  await click(dlg, 'Start recording')
+  await expect(button(dlg, 'Stop recording')).toBeVisible()
+  await expect(button(dlg, 'Create note')).toBeDisabled()
+  await click(dlg, 'Discard recording')
+  await expect(area).toHaveValue('Original text')
+  await expect(button(dlg, 'Create note')).toBeEnabled()
+  assert.equal(uploads.length, 0)
+  await click(dlg, 'Dictate')
+  await click(dlg, 'Start recording')
+  await expect(button(dlg, 'Stop recording')).toBeVisible()
+  await wait(process.env.POGGLE_VOICE_FIXTURE ? 5400 : 1900)
+  await click(dlg, 'Stop recording')
+  await expect(button(dlg, 'Send to transcribe')).toBeVisible()
+  await shot(p, 'voice-review')
+  assert.equal(uploads.length, 0)
+  const sound = dlg.locator('audio')
+  await sound.evaluate((a) => a.play())
+  await expect.poll(() => sound.evaluate((a) => a.currentTime)).toBeGreaterThan(0)
+  await sound.evaluate((a) => a.pause())
+  await click(dlg, 'Send to transcribe')
+  await expect(field(dlg, 'Review transcript')).toHaveValue(
+    'Review the checkout change before the next release.',
+  )
+  assert.equal(uploads.length, 1)
+  assert.equal(uploads[0].headers()['content-type'], 'audio/wav')
+  const bytes = uploads[0].postDataBuffer()
+  assert.equal(bytes.subarray(0, 4).toString(), 'RIFF')
+  assert.ok(bytes.length >= 32044 && bytes.length <= 960044)
+  assert.equal(bytes.readUInt32LE(40), bytes.length - 44)
+  assert.equal(bytes.readUInt32LE(24), 16000)
+  if (process.env.POGGLE_VOICE_FIXTURE) {
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync('generated/localhost/voice-check.wav', bytes)
+  }
+  await expect(area).toHaveValue('Original text')
+  await field(dlg, 'Review transcript').fill('Review the approved change.')
+  await shot(p, 'voice-transcript')
+  await p.setViewportSize({ width: 390, height: 840 })
+  await fit(p, 'dictation')
+  await shot(p, 'mobile-dictation')
+  await click(dlg, 'Insert text')
+  await expect(area).toHaveValue('Original text Review the approved change.')
+  await expect(dlg.locator('audio')).toHaveCount(0)
+  await formSubmit(p, 'Create note')
+  await expect(p.getByText('Original text Review the approved change.')).toBeVisible()
+  await go(p, 'settings/workspace')
+  await expect(p.getByText(/seconds used today over 1 request/)).toBeVisible()
+  await field(p, fieldName).fill('0')
+  await save(p, 'Save policy')
+  await p.context().close()
+  stage(
+    'dictation opt-in, cancel, local preview, one reviewed upload, edit before inserting, mobile and daily use',
   )
 }

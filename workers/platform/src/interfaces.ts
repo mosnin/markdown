@@ -62,6 +62,7 @@ export interface AccessBinding {
 export interface Env {
   WORKSPACES: {
     getByName(name: string): {
+      voice(actor: Principal, version: number, key: string, duration: number): Promise<Outcome>
       commands(actor: Principal, items: unknown[]): Promise<Outcome[]>
       ready(): Promise<boolean>
       observe(org: string, sample: Observation): Promise<void>
@@ -75,7 +76,7 @@ export interface Env {
       fence(actor: Principal, project: string, agent: string): Promise<void>
     }
   }
-  AI?: import('./semantic').EmbeddingService
+  AI?: import('./semantic').EmbeddingService & import('./voice').SpeechService
   PROOF_WRAPPER: string
   PROOF_WRAPPER_PREVIOUS?: string
   ACCESS: AccessBinding
@@ -115,6 +116,7 @@ export function operation(name: string): Operation {
     case 'library.folder':
     case 'library.link':
     case 'library.create':
+    case 'dictation':
     case 'note.save':
       return 'plan'
     case 'search.configure':

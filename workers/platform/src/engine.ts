@@ -306,6 +306,7 @@ export class Engine {
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
      (SELECT min(expires) FROM log_segments) history,
      (SELECT min(expires) FROM library_transfers) transfer,
+     (SELECT min(created)+86400000 FROM voice_meter) audio,
      (SELECT min(due) FROM semantic_projects WHERE due IS NOT NULL) embedding,
      (SELECT 1 FROM search_scan LIMIT 1) scan,
      (SELECT 1 FROM tool_alerts LIMIT 1) reconcile`)[0]!
@@ -331,6 +332,10 @@ export class Engine {
       expireTools(c)
       expireMemory(c)
       expireTransfers(c)
+      c.query(
+        'DELETE FROM voice_meter WHERE rowid IN (SELECT rowid FROM voice_meter WHERE created<=? ORDER BY created LIMIT 250)',
+        now - 86400000,
+      )
       scanSearch(this.db)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity

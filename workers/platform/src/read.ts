@@ -1,3 +1,4 @@
+import { voiceStatus } from './voice'
 import { packagePage } from './transfer'
 import { library, locations, sourceWindow, relationships } from './library'
 import { discover } from './discovery'
@@ -338,6 +339,9 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
     }
     case 'object':
       return object(c, input)
+    case 'voice.status':
+      parse(z.strictObject({}), input)
+      return voiceStatus(c)
     case 'workspace':
       return workspace(c, input)
     case 'focus': {

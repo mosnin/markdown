@@ -24,7 +24,7 @@ import {
   Volume2,
   type LucideIcon,
 } from 'lucide-react'
-import { api, useApp, useRemote, useUnsaved } from './use'
+import { api, useApp, useRead, useRemote, useUnsaved } from './use'
 import {
   Button,
   Block,
@@ -648,8 +648,10 @@ function Policy() {
   const [pending, busy] = useState(false),
     [error, show] = useState('')
 
+  const dictation = useRead('voice.status')
   const b = ws.budget
   const danger =
+    f.voiceMinutes > ws.policy.voiceMinutes ||
     (!f.humanReview && ws.policy.humanReview) ||
     f.reproduction !== ws.policy.reproduction ||
     (f.allowPlanning && !ws.policy.allowPlanning) ||
@@ -664,7 +666,9 @@ function Policy() {
     if (
       danger &&
       !confirm(
-        'Review the change to agent access or acceptance rules. It takes effect across this workspace. Apply it now?',
+        f.voiceMinutes > ws.policy.voiceMinutes
+          ? 'Allow people to send reviewed recordings to Cloudflare Workers AI for dictation within this workspace budget?'
+          : 'Review the change to agent access or acceptance rules. It takes effect across this workspace. Apply it now?',
       )
     )
       return
@@ -716,6 +720,7 @@ function Policy() {
               ['Sessions per worker', number(f.maxPerActor)],
               ['Assignment length', f.leaseSeconds + ' seconds'],
               ['Daily budget', f.dailyCents ? money(f.dailyCents) : 'Uncapped'],
+              ['Dictation', f.voiceMinutes ? number(f.voiceMinutes) + ' minutes per day' : 'Off'],
               ['Daily tokens', f.dailyTokens ? number(f.dailyTokens) : 'Uncapped'],
               ['Activity retention', f.retentionDays + ' days for checkpoint and preference events'],
             ]}
@@ -851,6 +856,30 @@ function Policy() {
             />
           </div>
         )}
+      </Block>
+      <Block
+        title="Dictation"
+        description="People can review a recording in Notes and send it to Cloudflare Workers AI for transcription. The note stays in the editor until they save it."
+      >
+        <div className="modal-grid">
+          {integer(
+            'voiceMinutes',
+            'Recording minutes per day',
+            0,
+            480,
+            '0 turns dictation off. The workspace shares up to 480 minutes.',
+          )}
+          {dictation.data && (
+            <p className="meta-note muted">
+              {number(dictation.data.used)} seconds used today over {number(dictation.data.entries)}{' '}
+              requests. Resets at midnight UTC.
+            </p>
+          )}
+        </div>
+        <p className="meta-note muted">
+          A clip lasts up to 30 seconds. Each submission counts in whole seconds, including unsuccessful
+          attempts. Poggle keeps usage records for 24 hours. It does not store recordings.
+        </p>
       </Block>
       <Actions {...draft} pending={pending} error={error} label="Save policy" />
     </form>
