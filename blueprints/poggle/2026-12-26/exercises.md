@@ -58,3 +58,17 @@ EDGE_BUNDLE=dist/index.js node --import tsx --test test/search-edge.test.mjs
 - The original Fabric1 client from Pipes `e194e7b` and Symbolic client `26cee9d` processed passing, held and failed outcomes. The integration program also checks a permission denial. Their releases, credentials and target systems remain independently managed.
 - Desktop and phone checks use a real browser, local HTTPS, a WebSocket and the compiled application. Sign-in uses the test binding. The published public checks covered S256, a redirect to Admetos, required authentication, readiness, manifest, release checksums and the service telemetry acknowledgement.
 - The native application was built and checked separately against local PostgreSQL. Its own operator, collaboration, embedding, file and transcription services need their own configuration. Preserve those sources when shipping the project workspace.
+
+## Workflow execution at 0e7b104
+
+The compiled Worker passed 125 checks. The Admetos chain passed nine and Chromium completed 22 scenarios. The editor, scoped claims, late alarms, missed intervals, source drift, held actions, manual reviews and a retried join were exercised. The trigger used a real local Durable Object alarm. The signed-in browser flows used test identities. The documented example also ran through MCP, an intentional handoff to a second grant, the Node client and a separate reviewer.
+
+Run `EDGE_BUNDLE=dist/index.js npm run workflows -- 96 16 12` from the Worker directory after a dry run build. This is an integer reconciliation fixture. It uses synthetic data and makes zero model calls. Each occurrence totals 32 ledgers, collects 15 subtotals, then validates one final total. The reference uses arithmetic series. The executor adds the approved entries and consumes signed prior outputs. One in five occurrences starts with a deliberate off-by-one error and an operator must authorize correction.
+
+| Local exercise | What changed | Evidence |
+| --- | --- | --- |
+| Compiled release | 16 concurrent runs with 12 slots each. All 4,608 accepted results and 4,512 prerequisite reads checked. 20 wrong totals were rejected, 20 explicit retries succeeded, 192 duplicate starts reused the same occurrences. The unrelated urgent task stayed queued. The run took 36.01 seconds. | [96 runs](evidence/matrix-96.json) |
+| Intermediate paired builds | 48 runs, 12 clients and 8 slots each. Both accepted 2,304 steps after rejecting 10 wrong totals. Reusing exact, unexpired records within one invocation cut SDK checks from 6,884 to 2,394, requests from 2,750 to 2,089 and reply bytes from 41,501,428 to 21,311,892. These are development builds before the final check of the canonical specification. | [Fresh evidence](evidence/matrix-baseline-48.json), [reuse within one invocation](evidence/matrix-memo-48.json) |
+| Agent policy controls | 144 generated cases and 894 synthetic trials in each cost scenario. The higher handoff price missed the hypothetical target. These are controls for the five decision policies. They do not qualify a particular model, host or production deployment. | [Design, limits and audited results](agent-evaluation/README.md) |
+
+Production checks separately covered the authorization redirect, denied anonymous commands, Admetos MCP alias, readiness, catalog revision 7 and all 17 downloadable assets. The docs release at `dc1b9b3` matched 95 local resources with 40 topics. Human approval of the design remains open.

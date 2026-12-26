@@ -1,0 +1,31 @@
+{
+  "runtime": "local workerd",
+  "externalModels": 0,
+  "fixture": "integer ledger totals",
+  "runs": 48,
+  "parallel": 12,
+  "width": 8,
+  "steps": 48,
+  "truth": 26528,
+  "verified": 2304,
+  "rejected": 10,
+  "retries": 10,
+  "readbacks": 2256,
+  "duplicateStarts": 96,
+  "waves": 346,
+  "unrelatedClaimed": 0,
+  "ms": 21615.11,
+  "verifiedStepsPerSecond": 106.59,
+  "runMs": {
+    "median": 5150.26,
+    "p95": 7120.15
+  },
+  "sdk": {
+    "requests": 2750,
+    "checks": 6884,
+    "tx": 1555524,
+    "rx": 41501428,
+    "medianMs": 85.54,
+    "p95Ms": 188.93
+  }
+}

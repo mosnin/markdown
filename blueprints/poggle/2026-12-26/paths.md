@@ -1,4 +1,4 @@
-# poggle · blueprint 6
+# poggle · blueprint 7
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -500,6 +500,72 @@ flowchart TD
 
 **unconfirmed** · Recording stopped or allowance exhausted → Keep the original draft unchanged
 
+## Authorize only the current inputs and bounded starts · Project lead
+
+**repeat** · A reviewed procedure needs to run repeatedly
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Workflow approval"]
+  n2 --> n3
+  n4["Poggle · Workflow run"]
+  n3 --> n4
+  n5["Poggle · Dispatch"]
+  n4 --> n5
+  n6["Poggle · Session"]
+  n5 --> n6
+  n6 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Authorize only the current inputs and bounded starts"]
+  q -->|"unconfirmed"| b1["Stop outdated work and check the skipped count"]
+~~~
+
+**Interruption** · Inputs change or an interval is missed Stop outdated work and check the skipped count Save a new revision after inspecting the exact changed input
+
+**Proof** · One occurrence creates one complete set of tasks under the reviewed revision
+
+**confirmed** · One occurrence creates one complete set of tasks under the reviewed revision → Authorize only the current inputs and bounded starts
+
+**unconfirmed** · Inputs change or an interval is missed → Stop outdated work and check the skipped count
+
+**Admetos** · organization hint and internal workflow path in a single-use authorization exchange → workflow selection in the authenticated project. Keep the definition inactive while membership is unresolved
+
+## Report current acceptance, automated checks and independent decisions separately · Executor host
+
+**join** · All approved workflow tasks should be complete
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Workflow run"]
+  n1 --> n2
+  n3["Poggle · Session"]
+  n2 --> n3
+  n4["Poggle · Evaluation"]
+  n3 --> n4
+  n5["Poggle · Decision"]
+  n4 --> n5
+  n6["Poggle · Run evidence"]
+  n5 --> n6
+  n6 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Report current acceptance, automated checks and independent decisions separately"]
+  q -->|"unconfirmed"| b1["Withhold completion and surface the unresolved step"]
+~~~
+
+**Interruption** · A branch fails, a decision expires or a source changes Withhold completion and surface the unresolved step Authorize correction, recheck matching receipts and read current state
+
+**Proof** · Signed inputs match every earlier result and the closing read of the graph
+
+**confirmed** · Signed inputs match every earlier result and the closing read of the graph → Report current acceptance, automated checks and independent decisions separately
+
+**unconfirmed** · A branch fails, a decision expires or a source changes → Withhold completion and surface the unresolved step
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -577,7 +643,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise · 9 entries
+**product.work** · delegate, respond, witness, supervise, repeat · 9 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -622,7 +688,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate · 13 entries
+**product.assurance** · review, witness, grade, operate, join · 13 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -637,7 +703,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise · 11 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join · 11 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -682,7 +748,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness · 32 entries
+**edge.command** · delegate, publish, grade, respond, witness, repeat · 36 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -697,7 +763,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover · 46 entries
+**edge.view** · review, respond, delegate, discover, join · 49 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -712,7 +778,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.tool** · discover, delegate, grade, publish, witness · 12 entries
+**edge.tool** · discover, delegate, grade, publish, witness, repeat · 12 entries
 
 MCP tools require the matching capability and project scope. Installed gateway approval is separate.
 
@@ -727,7 +793,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review · 31 entries
+**edge.page** · govern, delegate, write, publish, review, repeat · 35 entries
 
 Workspace links open the current record after identity checks.
 

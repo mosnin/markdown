@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 6 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 7 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -17,6 +17,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
+| Repeated work | [Workflow revisions](../../workers/platform/src/workflows.ts), [scheduler](../../workers/platform/src/engine.ts), [graph verifier](../../workers/platform/shared/attest.ts) | Human approval covers a finite number of starts and an exact definition. Manual, interval and accepted-result triggers issue immutable graphs. Connected hosts execute steps. Reports distinguish automatic passes from human decisions. |
 | Assurance | [Standards](../../workers/platform/src/verification.ts), [blind reproduction](../../workers/platform/src/witness.ts), [change review](../../workers/platform/src/changes.ts), [signatures](../../workers/platform/src/proof.ts) | Require the exact input versions, current grading policy, independent approvals and any mandatory reproduction. External effects require a receiving record. |
 | Library | [Shared sources](../../workers/platform/src/library.ts), [portable copies](../../workers/platform/src/transfer.ts) and [dictation](../../workers/platform/src/voice.ts) | Folders reference versioned UTF-8 content. A project transfer creates fresh identities after the administrator reviews the selection. Voice use needs a workspace allowance and a separate confirmation per recording. |
 | Context | [Selections](../../workers/platform/src/memory.ts), [project search](../../workers/platform/src/discovery.ts) and [optional meaning index](../../workers/platform/src/semantic.ts) | Short, authorized selections expire. Text search is local. Workers AI needs administrator consent for shared notes, a daily input ceiling and separate permission for connected agents. |
@@ -28,7 +29,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 35 nodes, 17 decision paths and 422 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 38 nodes, 19 decision paths and 433 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -60,6 +61,10 @@ flowchart TD
     L -->|Review and transfer| Y["New project with fresh IDs"]
     P -->|Local recording| DA["Send, review, then insert text"]
     DA --> P
+    J --> WF["Review a pinned workflow revision and limits"]
+    WF --> WT{"Manual, interval or new acceptance?"}
+    WT -->|Authorized occurrence| WR["Issue one bounded task graph"]
+    WR --> C
     J --> C["Ready work and expiring leases"]
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
     X --> C
@@ -82,12 +87,15 @@ flowchart TD
     I -->|No| K
     R -->|Revise| C
     K -->|Recheck descendants| J
+    K --> WA["Verify signed decisions and each dependency"]
+    WA -->|Graph changed| R
+    WA -->|Every step confirmed| O
     K --> O["Receiving product checks its own permission"]
-    S --> L["Selected entries and file decisions"]
-    L --> XQ["Current source and consent check"]
+    S --> MM["Selected entries and file decisions"]
+    MM --> XQ["Current source and consent check"]
     XQ --> J
-    S --> Y["Guidance and requested actions"]
-    Y --> ZA["Single-use dispatch and readback"]
+    S --> GD["Guidance and requested actions"]
+    GD --> ZA["Single-use dispatch and readback"]
     ZA -->|Uncertain| R
     K --> ZB["Client receipts, assumptions and rollout interval"]
     ZB -->|Drift or timeout| R

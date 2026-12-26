@@ -1,0 +1,8 @@
+{
+  "schema": "framework.project.v1",
+  "product": "poggle",
+  "revision": "0e7b104cf04f150a57520c9bf5f1d1651d5d65af",
+  "inputs": {
+    "agent-core-pro": "workflows.json"
+  }
+}

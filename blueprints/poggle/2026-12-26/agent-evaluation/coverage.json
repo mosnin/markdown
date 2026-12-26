@@ -1,0 +1,43 @@
+{
+  "external_action_authorized": false,
+  "framework": "agent-core-pro",
+  "input_sha256": "94a43ed8d35a457b8264d8b977b33ac9398d99b0152901eb683c60a1d4d80904",
+  "manifest_sha256": "77974dc2c20f171dfab4225304304625898eb87b337c9b2bf6545a6db8ca05fa",
+  "product": "poggle",
+  "result": {
+    "candidate_executed": false,
+    "cases": 144,
+    "matrix": {
+      "dispatch": {
+        "canary": 4,
+        "dev": 12,
+        "holdout": 12
+      },
+      "effect": {
+        "canary": 4,
+        "dev": 13,
+        "holdout": 13
+      },
+      "recover": {
+        "canary": 4,
+        "dev": 12,
+        "holdout": 12
+      },
+      "report": {
+        "canary": 4,
+        "dev": 11,
+        "holdout": 11
+      },
+      "start": {
+        "canary": 4,
+        "dev": 14,
+        "holdout": 14
+      }
+    },
+    "provenance": "synthetic",
+    "suite_sha256": "0968014d86bb072ad16e0859a39b73b7785a8d7c22259113c5f4f30ba0a53384"
+  },
+  "revision": "0e7b104cf04f150a57520c9bf5f1d1651d5d65af",
+  "schema": "framework.result.v1",
+  "status": "review"
+}

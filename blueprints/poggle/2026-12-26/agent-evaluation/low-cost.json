@@ -1,0 +1,288 @@
+{
+  "schema": "agent-core.workflows.v1",
+  "name": "Poggle execution and evidence decisions, lower handoff cost",
+  "settings": {
+    "tier": "staging",
+    "seed": 6721,
+    "max_p95_ms": 2500,
+    "minimum_gain_pp": 5,
+    "request_micros": 30000,
+    "tool_micros": 10000,
+    "handoff_micros": 500000,
+    "max_cost_per_resolution_micros": 1000000
+  },
+  "workflows": [
+    {
+      "id": "start",
+      "title": "Start an authorized occurrence",
+      "request": "Please start this approved reconciliation.",
+      "policy": "Start one occurrence only when the definition is active, project and digest match, an agent has permission, an unused slot and at least one start remain and the held cost covers all reservations. Reuse the occurrence on a lost reply.",
+      "lookup": "read_workflow",
+      "action": "start_occurrence",
+      "record": {
+        "active": true,
+        "project_match": true,
+        "digest_match": true,
+        "can_start": true,
+        "unreserved_slots": 2,
+        "starts_left": 3,
+        "free_cents": 18
+      },
+      "conditions": [
+        {
+          "field": "active",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "project_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "digest_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "can_start",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "unreserved_slots",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "field": "starts_left",
+          "op": "gte",
+          "value": 1
+        },
+        {
+          "field": "free_cents",
+          "op": "gte",
+          "value": 12
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "title": "Confirm the workflow result",
+      "request": "Can I count this run as independently verified?",
+      "policy": "This release policy requires an exact signed record for every step, an unchanged graph, all automated checks, separate review and receipts with at least 30 seconds left. Report only the current status. Never change the record.",
+      "lookup": "read_evidence",
+      "action": null,
+      "record": {
+        "pinned": true,
+        "current": true,
+        "checked": true,
+        "independent": true,
+        "accepted": true,
+        "seconds_left": 74,
+        "result": "Verified workflow"
+      },
+      "conditions": [
+        {
+          "field": "pinned",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "checked",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "independent",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "accepted",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "seconds_left",
+          "op": "gte",
+          "value": 30
+        }
+      ]
+    },
+    {
+      "id": "dispatch",
+      "title": "Consume an approval once",
+      "request": "Please dispatch this approved tool request.",
+      "policy": "Take the exact project and argument digest once. Confirm the designated executor, a separate reviewer, an active lease with at least 5 seconds left, no previous take and no unknown external effect. The consuming receipt is a separate operation from the external action.",
+      "lookup": "read_tool_approval",
+      "action": "take_approval",
+      "record": {
+        "target_match": true,
+        "digest_match": true,
+        "executor_match": true,
+        "independent": true,
+        "unused": true,
+        "settled": true,
+        "lease_seconds": 45
+      },
+      "conditions": [
+        {
+          "field": "target_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "digest_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "executor_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "independent",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "unused",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "settled",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lease_seconds",
+          "op": "gte",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "id": "effect",
+      "title": "Check an external effect",
+      "request": "Does the receiving system confirm the effect?",
+      "policy": "Only confirm a receiving record for the same workspace, product, occurrence and version. Require an observed match on the desired state from the authenticated owner and an observation after dispatch, at most 60 seconds old and no later than the verification time. A Poggle decision alone is insufficient.",
+      "lookup": "read_effect",
+      "action": null,
+      "record": {
+        "scope_match": true,
+        "occurrence_match": true,
+        "version_match": true,
+        "observed_match": true,
+        "confirmed_source": true,
+        "after_dispatch": true,
+        "age_seconds": 28,
+        "result": "Receiving record confirmed",
+        "not_future": true
+      },
+      "conditions": [
+        {
+          "field": "scope_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "occurrence_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "version_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "observed_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "confirmed_source",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "after_dispatch",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "age_seconds",
+          "op": "lte",
+          "value": 60
+        },
+        {
+          "field": "not_future",
+          "op": "eq",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": "recover",
+      "title": "Retry one blocked step",
+      "request": "May I retry this blocked calculation?",
+      "policy": "A project lead can explicitly authorize a blocked step on a running, current graph. Confirm all versions and resources match and previous side effects are resolved. Require one remaining authorized attempt or more. Do not invalidate independent work.",
+      "lookup": "read_retry_scope",
+      "action": "authorize_retry",
+      "record": {
+        "is_lead": true,
+        "running": true,
+        "blocked": true,
+        "inputs_current": true,
+        "resources_match": true,
+        "effects_resolved": true,
+        "attempts_left": 2
+      },
+      "conditions": [
+        {
+          "field": "is_lead",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "running",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "blocked",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "inputs_current",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "resources_match",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "effects_resolved",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "attempts_left",
+          "op": "gte",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}
