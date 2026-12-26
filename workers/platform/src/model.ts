@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
 
-export type Capability = 'read' | 'work' | 'plan' | 'verify'
+export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness'
 export type Principal = {
   org: string
   workspace: string
@@ -17,6 +17,7 @@ export type Principal = {
   expires: number
   personal?: boolean
   sponsor?: string
+  subject?: string
 }
 export type Command = { op: string; key?: string; input?: Record<string, unknown> }
 export type Row = Record<string, any>
@@ -139,6 +140,7 @@ export const policy = z.strictObject({
   maxActive: z.number().int().min(1).max(5000).default(32),
   maxPerActor: z.number().int().min(1).max(128).default(4),
   leaseSeconds: z.number().int().min(30).max(3600).default(300),
+  reproduction: z.boolean().default(false),
   humanReview: z.boolean().default(true),
   allowAgents: z.boolean().default(true),
   allowPlanning: z.boolean().default(false),
@@ -202,6 +204,16 @@ export const tables = [
  suite TEXT, suite_version INTEGER, verdict TEXT NOT NULL, body TEXT NOT NULL, artifact TEXT NOT NULL, created INTEGER NOT NULL, actor TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS run_order ON runs(project,created DESC)`,
   `CREATE INDEX IF NOT EXISTS task_runs ON runs(task,created DESC)`,
+  `CREATE TABLE IF NOT EXISTS task_reproduction(task TEXT PRIMARY KEY REFERENCES tasks(id))`,
+  `CREATE TABLE IF NOT EXISTS session_subjects(session TEXT PRIMARY KEY REFERENCES sessions(id),subject TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS reproductions(
+    run TEXT PRIMARY KEY REFERENCES runs(id), task TEXT NOT NULL REFERENCES tasks(id), project TEXT NOT NULL,
+    submitted INTEGER NOT NULL, session TEXT, attempts INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT, observed TEXT, method TEXT, finished INTEGER,
+    CHECK(outcome IN ('matched','mismatch','unresolved') OR outcome IS NULL))`,
+  `CREATE INDEX IF NOT EXISTS pending_reproduction ON reproductions(project,submitted) WHERE outcome IS NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS checking_session ON reproductions(session) WHERE session IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS reproduction_attempts(session TEXT PRIMARY KEY REFERENCES sessions(id),run TEXT NOT NULL REFERENCES runs(id))`,
   `CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, task TEXT NOT NULL, run TEXT NOT NULL, decision TEXT NOT NULL,
  reason TEXT NOT NULL, actor TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(run))`,
   `CREATE TABLE IF NOT EXISTS events(

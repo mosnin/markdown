@@ -71,22 +71,8 @@ export function claim(c: Context, input: unknown) {
   const a = parse(claimSchema, input)
   const p = c.project(a.project, true),
     caps = c.policy
-  check(!caps.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
-  const budget = c.budget()
-  const active = c.must(
-    `SELECT COUNT(*) count,coalesce(sum(reserved_cents-cents),0) reserved FROM sessions WHERE project=? AND state='active'`,
-    a.project,
-  )
-  const mine = c.must(`SELECT COUNT(*) count FROM sessions WHERE actor=? AND state='active'`, c.actor.actor)
-  const count = Math.min(
-    caps.maxActive - budget.active,
-    p.max_active - active.count,
-    caps.maxPerActor - mine.count,
-    a.slots.length,
-  )
+  const { budget, cents, count } = c.capacity(p, a.slots.length)
   if (count <= 0) return { leases: [], reason: 'capacity', afterSeconds: 15 }
-  const remaining = p.budget ? Math.max(0, p.budget - p.spent - active.reserved) : null
-  const cents = remaining === null ? budget.cents : Math.min(remaining, budget.cents ?? Infinity)
   const skills = [...new Set(a.slots.flatMap((s) => s.skills))]
   const filter = a.task ? 'AND t.id=?' : ''
   const find = (skills: string[], remainingCents: number | null, remainingTokens: number | null) =>
@@ -137,27 +123,12 @@ export function claim(c: Context, input: unknown) {
     const t = c.task(choice.id)
     const { pinned, digest, ready } = c.inputs(t)
     check(ready, 409, 'prerequisite', 'A prerequisite is no longer satisfied.')
-    const session = newId('ses')
-    const expires = Math.min(c.now + caps.leaseSeconds * 1000, c.actor.expires)
-    check(expires > c.now + 2000, 401, 'reauthorize', 'Renew access before claiming work.')
-    const name = a.slots[idx]!.name ?? c.actor.name
-    c.query(
-      `INSERT INTO sessions(id,project,task,actor,agent_name,contributor,state,expires,created,updated,reserved_tokens,reserved_cents,input_digest,inputs,attempt)
-    VALUES(?,?,?,?,?,?,'active',?,?,?,?,?,?,?,?)`,
-      session,
-      a.project,
-      t.id,
-      c.actor.actor,
-      name,
-      c.principal,
-      expires,
-      c.now,
-      c.now,
-      t.tokens,
-      t.cents,
-      digest,
-      json(pinned),
+    const { session, expires } = c.reserve(
+      t,
       t.attempts + 1,
+      a.slots[idx]!.name ?? c.actor.name,
+      pinned,
+      digest,
     )
     c.query(
       `UPDATE tasks SET state='active',session=?,assignee=?,version=version+1,attempts=attempts+1,updated=? WHERE id=?`,
@@ -183,6 +154,7 @@ export function claim(c: Context, input: unknown) {
       deadline: t.deadline,
       standard: pinned.standard,
       review: !!(t.needs_review || caps.humanReview),
+      ...(t.reproduce || caps.reproduction ? { reproduction: true } : {}),
       limits: { tokens: t.tokens, cents: t.cents },
       prerequisites: pinned.prerequisites.map((row) => [row.id, row.result]),
       notes: pinned.notes.map((row) => [row.id, row.version]),
@@ -267,6 +239,16 @@ export function step(c: Context, body: unknown) {
     if (standard && run.verdict !== 'pass') {
       state = 'blocked'
       reason = run.reasons.join(' ').slice(0, 1000)
+    } else if (t.reproduce || c.policy.reproduction) {
+      c.query(
+        'INSERT INTO reproductions(run,task,project,submitted) VALUES(?,?,?,?)',
+        run.run_id,
+        t.id,
+        t.project,
+        c.now,
+      )
+      state = 'review'
+      reason = 'Awaiting an independent reproduction.'
     } else state = !standard || c.policy.humanReview || t.needs_review ? 'review' : 'accepted'
   } else {
     state = a.action === 'block' || t.attempts >= t.max_attempts ? 'blocked' : 'queued'
@@ -320,6 +302,15 @@ export function review(c: Context, body: unknown) {
     a.run,
     t.id,
   )
+  if (a.decision === 'accept') {
+    const waiting = c.one('SELECT outcome FROM reproductions WHERE run=?', a.run)
+    check(
+      !waiting || waiting.outcome === 'matched',
+      409,
+      'reproduction_required',
+      'An independent runner must reproduce this output before acceptance.',
+    )
+  }
   const contributor = c.one(
     'SELECT 1 FROM sessions WHERE task=? AND (actor=? OR contributor=?) LIMIT 1',
     t.id,
@@ -341,6 +332,9 @@ export function review(c: Context, body: unknown) {
   )
   if (a.decision === 'accept' && r.suite)
     check(r.verdict === 'pass', 409, 'gate_closed', 'The required gate has not passed.')
+  if (a.decision === 'return') {
+    c.query("UPDATE sessions SET state='superseded',updated=? WHERE task=? AND state='active'", c.now, t.id)
+  }
   const review = newId('rev')
   c.query(
     'INSERT INTO reviews VALUES(?,?,?,?,?,?,?)',

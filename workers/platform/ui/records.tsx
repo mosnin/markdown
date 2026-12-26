@@ -174,7 +174,18 @@ export function WorkTable({
           '—'
         ),
     })
-  columns.push({ ...stateColumn, show: (r) => <Status state={state(r)} /> }, lastChange())
+  columns.push(
+    {
+      ...stateColumn,
+      show: (r) =>
+        r.reproduction === 'pending' ? (
+          <Status state="waiting" label="Witness" />
+        ) : (
+          <Status state={state(r)} />
+        ),
+    },
+    lastChange(),
+  )
   return (
     <Records
       className="work-records"

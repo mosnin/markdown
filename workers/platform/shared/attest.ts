@@ -85,6 +85,10 @@ export async function checkAttestation(
   if (
     !['accepted', 'current', 'independent'].every((k) => typeof p[k] === 'boolean') ||
     (p.accepted && (!p.current || !p.task)) ||
+    (p.reproduction_required !== undefined &&
+      (p.reproduction_required !== true || typeof p.reproduced !== 'boolean')) ||
+    (p.accepted && p.reproduction_required && !p.reproduced) ||
+    (p.reproduced && (!p.reproduction_required || !p.reproduction_digest || !p.task)) ||
     (p.independent && (!p.accepted || p.decision !== 'accept')) ||
     !['pass', 'hold', 'fail'].includes(String(p.grade))
   )
@@ -97,6 +101,7 @@ export async function checkAttestation(
       author,
       artifact,
       review,
+      reproduction,
       decision_digest,
       record_digest,
       accepted,
@@ -106,6 +111,14 @@ export async function checkAttestation(
     } = record
     const matches =
       project === p.project &&
+      !!body.requirement?.reproduction === !!p.reproduction_required &&
+      (!reproduction || (reproduction.run === p.run && p.reproduction_required)) &&
+      (reproduction ? await digestJson(reproduction) : null) === (p.reproduction_digest ?? null) &&
+      !!(
+        reproduction?.outcome === 'matched' &&
+        reproduction.observed === p.output_digest &&
+        reproduction.input_digest === p.inputs_digest
+      ) === !!p.reproduced &&
       task === p.task &&
       body.run_id === p.run &&
       record_digest === p.record_digest &&

@@ -254,6 +254,12 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   )
   const space = workspace(env, actor.org)
   if (p === '/live') {
+    check(
+      actor.permissions.includes('read'),
+      403,
+      'scope_required',
+      'The live feed requires project read access.',
+    )
     verb(r, 'GET')
     check(
       r.headers.get('upgrade')?.toLowerCase() === 'websocket',

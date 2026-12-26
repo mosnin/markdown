@@ -373,6 +373,7 @@ export function AccessDialog({ data }: { data: Row }) {
   const { ws, close, go, catalog, play, refresh } = useApp()
   const [project, select] = useProjectChoice(data.project)
   const [kind, set] = useState('federated')
+  const [witness, setWitness] = useState(false)
   const [result, setResult] = useState<Row>()
   const [key] = useState(() => uniqueKey())
   const [uncertain, flag] = useState(false)
@@ -421,6 +422,12 @@ export function AccessDialog({ data }: { data: Row }) {
           {result.secret ? (
             <div className="full flex-column">
               <b>One-time project token</b>
+              {witness && (
+                <p>
+                  Use <code>witness_read</code> with <code>focus</code> or run{' '}
+                  <code>node poggle.mjs witness-focus</code>.
+                </p>
+              )}
               <p>Save it in your agent’s secret store. This is the only time it can be copied.</p>
               <input
                 type="password"
@@ -495,7 +502,7 @@ export function AccessDialog({ data }: { data: Row }) {
       disabled={!project || uncertain || !ws.policy.allowAgents}
       description="Authorize one project for a limited time. Agents can never review submissions or manage workspace policy."
       submit={async (f) => {
-        const permissions = ['read', ...f.getAll('permissions').map(String)]
+        const permissions = witness ? ['witness'] : ['read', ...f.getAll('permissions').map(String)]
         try {
           const issued = await api.grants('create', {
             key,
@@ -560,22 +567,40 @@ export function AccessDialog({ data }: { data: Row }) {
       </div>
       <div className="full flex-column">
         <b>Permissions</b>
-        <label className="check-line">
-          <input type="checkbox" disabled checked readOnly />
-          Read project records
-        </label>
-        <label className="check-line">
-          <input type="checkbox" name="permissions" value="work" defaultChecked />
-          Claim tasks, checkpoint and submit
-        </label>
-        <label className="check-line">
-          <input type="checkbox" name="permissions" value="verify" />
-          Verify product outputs
-        </label>
-        <label className="check-line">
-          <input type="checkbox" disabled={!ws.policy.allowPlanning} name="permissions" value="plan" />
-          Plan work{ws.policy.allowPlanning ? '' : ' · disabled by policy'}
-        </label>
+        <Segments
+          label="Assignment role"
+          options={[
+            ['project', 'Project runner'],
+            ['witness', 'Independent witness'],
+          ]}
+          value={witness ? 'witness' : 'project'}
+          change={(v) => setWitness(v === 'witness')}
+        />
+        {witness ? (
+          <p className="muted">
+            Only the requirement and its pinned inputs are visible. A witness cannot browse projects or see
+            the original result. You cannot sponsor both the producer and the witness on the same task.
+          </p>
+        ) : (
+          <>
+            <label className="check-line">
+              <input type="checkbox" disabled checked readOnly />
+              Read project records
+            </label>
+            <label className="check-line">
+              <input type="checkbox" name="permissions" value="work" defaultChecked />
+              Claim tasks, checkpoint and submit
+            </label>
+            <label className="check-line">
+              <input type="checkbox" name="permissions" value="verify" />
+              Verify product outputs
+            </label>
+            <label className="check-line">
+              <input type="checkbox" disabled={!ws.policy.allowPlanning} name="permissions" value="plan" />
+              Plan work{ws.policy.allowPlanning ? '' : ' · disabled by policy'}
+            </label>
+          </>
+        )}
       </div>
       <Field wide label="Duration (hours)" hint="1 to 720 hours. Grant access only for the time needed.">
         <input name="hours" type="number" min={1} max={720} defaultValue={24} required />

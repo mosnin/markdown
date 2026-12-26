@@ -1,3 +1,4 @@
+import { witness, witnessRead } from './witness'
 import { z } from 'zod'
 import {
   check,
@@ -85,6 +86,7 @@ const writes: Record<string, (c: Context, body: unknown) => Row> = {
   'work.step': step,
   'work.revise': revise,
   'work.review': review,
+  witness,
   'suite.publish': publish,
   verify,
   'note.save': saveNote,
@@ -134,6 +136,16 @@ export class Engine {
         'Invalid agent identity.',
       )
     }
+    const blind = actor.permissions.includes('witness')
+    if (blind)
+      check(
+        actor.kind === 'agent' &&
+          actor.permissions.length === 1 &&
+          ['witness', 'witness.read', 'receipt'].includes(op),
+        403,
+        'scope_required',
+        'This credential can only reproduce an assigned result.',
+      )
     const authority = digest(
       canonical({
         org: actor.org,
@@ -142,11 +154,13 @@ export class Engine {
         role: actor.role,
         project: actor.project ?? null,
         sponsor: actor.sponsor ?? null,
+        ...(actor.subject ? { subject: actor.subject } : {}),
         permissions: [...actor.permissions].sort(),
       }),
     )
     if (!write) {
-      c.permit('read')
+      c.permit(blind ? 'witness' : 'read')
+      if (op === 'witness.read') return { data: witnessRead(c, input), changes: [], replayed: false }
       if (op === 'receipt') {
         const a = parse(z.strictObject({ key: z.string().regex(keyPattern) }), input)
         const row = c.must(
@@ -163,7 +177,8 @@ export class Engine {
     }
     // The authenticated capability, tenant, actor, request and result share a
     // transaction. Reading a receipt is subject to the same authority as writing.
-    if (op === 'work.plan') c.permit('plan')
+    if (op === 'witness') c.permit('witness')
+    else if (op === 'work.plan') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
     else if (op === 'work.step' || op === 'work.claim') c.permit('work')
     else {
@@ -187,7 +202,7 @@ export class Engine {
         )
         return { data: JSON.parse(prior.response), changes: [], replayed: true }
       }
-      if (op === 'work.claim') c.expire()
+      if (op === 'work.claim' || (op === 'witness' && input.action === 'claim')) c.expire()
       const result = writes[op]!(c, input)
       const response = json(result)
       c.query(

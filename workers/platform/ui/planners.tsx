@@ -210,6 +210,7 @@ const issueValues = (f: FormData) => {
     deadline: time ? new Date(time).getTime() : null,
     suite: val(f, 'suite'),
     review: val(f, 'review') !== 'auto',
+    reproduce: f.has('reproduce'),
     source: val(f, 'source'),
     tokens: amount(f, 'tokens'),
     cents: amount(f, 'cents'),
@@ -333,6 +334,26 @@ export function TaskForm({ data = {} }: { data?: Row }) {
       ) : (
         <div className="full inline muted">
           <LockKeyhole size={14} /> Independent review required{govern ? ' by workspace policy' : ''}.
+        </div>
+      )}
+      {ws.policy.reproduction || (!role && t) ? (
+        <div className="full inline muted">
+          <LockKeyhole size={14} />
+          {ws.policy.reproduction || t?.reproduce
+            ? 'Independent reproduction required.'
+            : 'Reproduction controlled by project owner.'}
+          {!!t?.reproduce && <input type="hidden" name="reproduce" value="true" />}
+        </div>
+      ) : (
+        <div className="full flex-column">
+          <label className="check-line">
+            <input type="checkbox" name="reproduce" defaultChecked={!!t?.reproduce} />
+            Require independent reproduction
+          </label>
+          <small>
+            A second runner must match the exact JSON without seeing the submission. Use a witness grant
+            with a different sponsor.
+          </small>
         </div>
       )}
       {project && !t && (

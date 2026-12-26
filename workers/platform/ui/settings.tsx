@@ -646,6 +646,7 @@ function Policy() {
   const b = ws.budget
   const danger =
     (!f.humanReview && ws.policy.humanReview) ||
+    f.reproduction !== ws.policy.reproduction ||
     (f.allowPlanning && !ws.policy.allowPlanning) ||
     f.allowAgents !== ws.policy.allowAgents
   const save = async (e: FormEvent) => {
@@ -705,6 +706,7 @@ function Policy() {
               ['Agents', f.allowAgents ? 'Enabled' : 'Disabled'],
               ['Planning', f.allowPlanning ? 'People and authorized agents' : 'People only'],
               ['Review', f.humanReview ? 'Always independent' : 'Configured per task'],
+              ['Reproduction', f.reproduction ? 'Required for new submissions' : 'Configured per task'],
               ['Concurrent sessions', number(f.maxActive)],
               ['Sessions per worker', number(f.maxPerActor)],
               ['Assignment length', f.leaseSeconds + ' seconds'],
@@ -752,7 +754,18 @@ function Policy() {
             change={(v) => patch({ humanReview: v })}
             detail="All tasks need another person to approve. Contributors and their sponsors cannot review."
           />
+          <Toggle
+            title="Require independent reproduction"
+            checked={f.reproduction}
+            change={(v) => patch({ reproduction: v })}
+            detail="A separate runner must match each new submission from the same inputs. Set up a witness grant with a different sponsor first."
+          />
         </div>
+        {f.reproduction && !f.allowAgents && (
+          <div className="banner warning">
+            New submissions will wait until agent access is restored and a witness reproduces their outputs.
+          </div>
+        )}
         {!f.humanReview && (
           <div className="banner warning">
             Project owners can opt individual tasks into automatic acceptance after a passing standard. A
@@ -953,12 +966,10 @@ function AgentSetup() {
           <a href="/skills/SHA256SUMS.txt" target="_blank" rel="noreferrer" className="text-link">
             File checksums <ArrowUpRight size={14} />
           </a>
-          <a
-            href="https://docs.admetos.si/#product/poggle"
-            target="_blank"
-            rel="noreferrer"
-            className="text-link"
-          >
+          <a className="text-link" href="/skills/poggle-witness/SKILL.md" target="_blank" rel="noreferrer">
+            Independent reproduction <ArrowUpRight size={14} />
+          </a>
+          <a href="https://docs.admetos.si/poggle" target="_blank" rel="noreferrer" className="text-link">
             Integration guide <ArrowUpRight size={14} />
           </a>
         </div>

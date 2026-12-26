@@ -90,6 +90,7 @@ export function operation(name: string): Operation {
       return 'dispatch'
     case 'work.step':
       return 'progress'
+    case 'witness':
     case 'verify':
     case 'suite.publish':
       return 'verify'

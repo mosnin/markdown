@@ -114,6 +114,7 @@ const taskDef = z.strictObject({
   source: urn.optional(),
   suite: slug.optional(),
   review: z.boolean().default(true),
+  reproduce: z.boolean().default(false),
   tokens: z.number().int().min(1).max(10_000_000).default(12000),
   cents: budget.default(100),
   attempts: z.number().int().min(1).max(25).default(3),
@@ -203,6 +204,7 @@ export function plan(c: Context, body: unknown) {
       c.now,
       c.actor.actor,
     )
+    if (t.reproduce) c.query('INSERT INTO task_reproduction VALUES(?)', key)
     for (const req of requires) c.query('INSERT INTO edges VALUES(?,?)', key, req)
     for (const note of notes) c.query('INSERT INTO inputs VALUES(?,?)', key, note)
     if (t.ref) refs.set(t.ref, key)
@@ -257,6 +259,16 @@ export function revise(c: Context, body: unknown) {
   )
   if (changes?.suite)
     c.must('SELECT id FROM suites WHERE project=? AND slug=? LIMIT 1', task.project, changes.suite)
+  if (changes?.reproduce !== undefined && !!task.reproduce !== changes.reproduce) {
+    check(
+      c.manager || c.project(task.project).author === c.actor.actor,
+      403,
+      'forbidden',
+      'Only a project owner or administrator can change reproduction requirements.',
+    )
+    if (changes.reproduce) c.query('INSERT INTO task_reproduction VALUES(?)', task.id)
+    else c.query('DELETE FROM task_reproduction WHERE task=?', task.id)
+  }
   if (changes?.review === false)
     check(
       changes.suite || task.suite,
@@ -282,12 +294,11 @@ export function revise(c: Context, body: unknown) {
       task.id,
     )
   const affected = c.invalidate([a.id], 'Prerequisite changed', false)
-  if (task.session)
-    c.query(
-      "UPDATE sessions SET state='superseded',updated=? WHERE id=? AND state='active'",
-      c.now,
-      task.session,
-    )
+  c.query(
+    "UPDATE sessions SET state='superseded',updated=? WHERE task=? AND state='active'",
+    c.now,
+    task.id,
+  )
   const state = a.action === 'cancel' ? 'cancelled' : 'queued'
   c.query(
     'UPDATE tasks SET state=?,session=NULL,assignee=NULL,result=NULL,reason=?,attempts=0,ready_at=?,version=version+1,updated=? WHERE id=?',

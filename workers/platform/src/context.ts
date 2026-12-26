@@ -1,6 +1,7 @@
 import {
   check,
   digest,
+  newId,
   canonical,
   json,
   policy,
@@ -75,7 +76,10 @@ export class Context {
     return row
   }
   task(id: string) {
-    const row = this.must('SELECT * FROM tasks WHERE id=?', id)
+    const row = this.must(
+      'SELECT t.*,EXISTS(SELECT 1 FROM task_reproduction x WHERE x.task=t.id) reproduce FROM tasks t WHERE t.id=?',
+      id,
+    )
     this.projectFilter(row.project)
     return row
   }
@@ -207,13 +211,18 @@ export class Context {
   }
   expire(limit = 40) {
     const due = this.query(
-      `SELECT s.id,s.task,s.project,t.attempts,t.max_attempts FROM sessions s JOIN tasks t ON t.session=s.id
+      `SELECT s.id,s.task,s.project,t.attempts,t.max_attempts,t.session FROM sessions s JOIN tasks t ON t.id=s.task
    WHERE s.state='active' AND s.expires<=? ORDER BY s.expires LIMIT ?`,
       this.now,
       limit,
     )
     for (const s of due) {
       this.query("UPDATE sessions SET state='expired',updated=? WHERE id=?", this.now, s.id)
+      if (s.session !== s.id) {
+        // A separate reproduction session never owns or requeues the primary task.
+        this.event('reproduction.expired', s.task, s.project, { session: s.id })
+        continue
+      }
       const state = s.attempts >= s.max_attempts ? 'blocked' : 'queued'
       this.query(
         `UPDATE tasks SET state=?,reason='Lease expired',session=NULL,assignee=NULL,ready_at=?,updated=?,version=version+1 WHERE id=?`,
@@ -225,6 +234,53 @@ export class Context {
       this.event('session.expired', s.task, s.project, { session: s.id, state })
     }
     return due.length
+  }
+  capacity(p: Row, limit: number) {
+    check(!this.policy.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
+    const budget = this.budget()
+    const active = this.must(
+      "SELECT count(*) count,coalesce(sum(reserved_cents-cents),0) reserved FROM sessions WHERE project=? AND state='active'",
+      p.id,
+    )
+    const mine = this.must(
+      "SELECT count(*) count FROM sessions WHERE actor=? AND state='active'",
+      this.actor.actor,
+    )
+    const count = Math.min(
+      this.policy.maxActive - budget.active,
+      p.max_active - active.count,
+      this.policy.maxPerActor - mine.count,
+      limit,
+    )
+    const remaining = p.budget ? Math.max(0, p.budget - p.spent - active.reserved) : null
+    const cents = remaining === null ? budget.cents : Math.min(remaining, budget.cents ?? Infinity)
+    return { budget, cents, count }
+  }
+  reserve(t: Row, attempt: number, name: string, inputs: Row, hash: string) {
+    const session = newId('ses')
+    const expires = Math.min(this.now + this.policy.leaseSeconds * 1000, this.actor.expires)
+    check(expires > this.now + 2000, 401, 'reauthorize', 'Renew access before claiming work.')
+    this.query(
+      `INSERT INTO sessions(id,project,task,actor,agent_name,contributor,state,expires,created,updated,reserved_tokens,reserved_cents,input_digest,inputs,attempt)
+       VALUES(?,?,?,?,?,?,'active',?,?,?,?,?,?,?,?)`,
+      session,
+      t.project,
+      t.id,
+      this.actor.actor,
+      name,
+      this.principal,
+      expires,
+      this.now,
+      this.now,
+      t.tokens,
+      t.cents,
+      hash,
+      json(inputs),
+      attempt,
+    )
+    if (this.actor.subject)
+      this.query('INSERT INTO session_subjects VALUES(?,?)', session, this.actor.subject)
+    return { session, expires }
   }
   budget() {
     const active = this.must(

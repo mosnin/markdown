@@ -266,6 +266,7 @@ async function exercise() {
   await field(dlg, 'Title').fill('Record the delivery')
   await field(dlg, 'Acceptance criteria').fill('A receipt and posted amount must match.')
   await dlg.locator('[name=suite]').selectOption('delivery')
+  await field(dlg, 'Require independent reproduction').check()
   await formSubmit(owner, 'Create task')
   await show(owner, 'Record the delivery')
   await expect(owner.getByText('Source controls')).toBeVisible()
@@ -293,7 +294,43 @@ async function exercise() {
   await expect(owner.getByText('2 of 2 passed')).toBeVisible()
   focused = reviewer
   await click(reviewer, 'Record the delivery')
-  focused = owner
+  await expect(button(reviewer, 'Accept work')).toBeDisabled()
+  await expect(reviewer.getByText('Waiting for a witness')).toBeVisible()
+  await shot(reviewer, 'reproduction-pending')
+  const supervisor = await newPage('verifier')
+  await go(supervisor, 'settings/access')
+  await click(supervisor, 'Connect agent')
+  await field(dialog(supervisor), 'Agent name').fill('Ledger check')
+  await field(dialog(supervisor), 'Project').selectOption(project)
+  await click(dialog(supervisor), 'Project token')
+  await click(dialog(supervisor), 'Independent witness')
+  await shot(supervisor, 'witness-access')
+  const secret = await formSubmitGrant(supervisor)
+  const blind = async (op, input) => {
+    const reply = await supervisor.request.post(origin + '/api/v1/command', {
+      headers: { authorization: 'Bearer ' + secret },
+      data: { op, input, key: crypto.randomUUID() },
+    })
+    assert.equal(reply.status(), 200)
+    return (await reply.json()).data
+  }
+  const { lease } = await blind('witness', { action: 'claim', task })
+  assert.ok(!JSON.stringify(lease).includes('confirmed'))
+  assert.equal((await blind('witness.read', { view: 'note', session: lease.session, id: note })).version, 1)
+  const witnessed = await blind('witness', {
+    action: 'submit',
+    session: lease.session,
+    usage: { tokens: 0, cents: 0 },
+    method: 'ledger/v1',
+    artifact: { outputs: { amount: 48, receipt: 'confirmed' } },
+  })
+  assert.equal(witnessed.outcome, 'matched')
+  await supervisor.close()
+  focused = reviewer
+  await expect(button(reviewer, 'Accept work')).toBeEnabled()
+  await expect(reviewer.getByText('Exact match', { exact: true })).toBeVisible()
+  await shot(reviewer, 'reproduced')
+  stage('independent sponsor, blind assignment, matched result and live review gate')
   await click(reviewer, 'Accept work')
   await dialog(reviewer).locator('textarea').fill('Reproduced the receipt and amount check.')
   await dialog(reviewer).getByRole('checkbox').check()
@@ -302,6 +339,8 @@ async function exercise() {
   await click(owner, 'Full record')
   await click(owner, 'Verify signature')
   await expect(owner.getByText('Signature and record verified')).toBeVisible()
+  await expect(owner.getByText('Exact match', { exact: true }).first()).toBeVisible()
+  await shot(owner, 'reproduction-proof')
   const receiptUrl = owner.url()
   stage('checkpoint, renew, handoff, exact resubmission, second-person decision')
   await go(owner, 'note/' + note)
@@ -388,14 +427,16 @@ async function exercise() {
   await expect(field(owner, 'Sessions per worker')).toHaveValue('16')
   await expect(owner.getByRole('switch', { name: 'Require independent review' })).toBeChecked()
   stage('persistent themes, sound files, start page and fleet policy')
-  await go(owner,'settings/agents')
-  await expect(owner.getByText('https://admetos.si/mcp/apps/poggle',{exact:true})).toBeVisible()
-  const download=owner.waitForEvent('download')
-  await owner.getByRole('link',{name:'Download Node client'}).click()
-  const sdk=await download
-  assert.equal(sdk.suggestedFilename(),'poggle.mjs')
-  assert.ok(readFileSync(await sdk.path()).equals(readFileSync('generated/site/skills/poggle/scripts/poggle.mjs')))
-  await shot(owner,'client-setup')
+  await go(owner, 'settings/agents')
+  await expect(owner.getByText('https://admetos.si/mcp/apps/poggle', { exact: true })).toBeVisible()
+  const download = owner.waitForEvent('download')
+  await owner.getByRole('link', { name: 'Download Node client' }).click()
+  const sdk = await download
+  assert.equal(sdk.suggestedFilename(), 'poggle.mjs')
+  assert.ok(
+    readFileSync(await sdk.path()).equals(readFileSync('generated/site/skills/poggle/scripts/poggle.mjs')),
+  )
+  await shot(owner, 'client-setup')
   await go(owner, 'settings/access')
   await click(owner, 'Connect agent')
   await field(dlg, 'Agent name').fill('Independent runner')
@@ -439,7 +480,7 @@ async function exercise() {
     await go(mobile, path)
     await wait(160)
     await fit(mobile, path)
-    if(path==='settings/agents')await shot(mobile,'mobile-setup')
+    if (path === 'settings/agents') await shot(mobile, 'mobile-setup')
   }
   await click(mobile, 'Show navigation')
   await click(mobile, 'Projects')
@@ -457,14 +498,15 @@ async function formSubmitGrant(p) {
   await show(p, 'Agent connected')
   const value = await field(p, 'One-time project token').inputValue()
   assert(value.length > 28)
-  await p.context().grantPermissions(['clipboard-read','clipboard-write'],{origin})
-  await click(dlg,'Copy scope variables')
-  const scope=await p.evaluate(()=>navigator.clipboard.readText())
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  await click(dlg, 'Copy scope variables')
+  const scope = await p.evaluate(() => navigator.clipboard.readText())
   assert.ok(!scope.includes(value))
-  assert.match(scope,/^POGGLE_ORG=org_acme\nPOGGLE_PROJECT=prj_\w+\nPOGGLE_ACTOR=agent:pga_\w+$/)
+  assert.match(scope, /^POGGLE_ORG=org_acme\nPOGGLE_PROJECT=prj_\w+\nPOGGLE_ACTOR=agent:pga_\w+$/)
   await p.getByLabel('I saved the token securely.').check()
   await click(p, 'Done')
   await expect(dialog(p)).toBeHidden()
+  return value
 }
 try {
   await exercise()

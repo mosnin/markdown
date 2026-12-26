@@ -184,6 +184,48 @@ function StandardView({ head, version }: { head: Row; version?: number }) {
     </div>
   )
 }
+export function Reproduction({ record: r }: { record: Row }) {
+  if (!r.requirement?.reproduction) return null
+  const w = r.reproduction
+  const status = w?.status ?? 'closed'
+  const labels: Record<string, string> = {
+    pending: 'Waiting for a witness',
+    checking: 'In progress',
+    matched: 'Exact match',
+    mismatch: 'Different output',
+    unresolved: 'Unable to reproduce',
+    closed: 'Gate did not pass',
+  }
+  return (
+    <Block title="Independent reproduction">
+      <Status
+        state={
+          status === 'matched' ? 'pass' : ['pending', 'checking'].includes(status) ? 'waiting' : 'blocked'
+        }
+        label={labels[status]}
+      />
+      {w?.finished ? (
+        <Facts
+          items={[
+            ['Method reported', w.method],
+            ['Runner', <Identifier id={w.actor} />],
+            ['Sponsor', <Identifier id={w.sponsor} />],
+            ['Observed digest', w.observed ? <Identifier id={w.observed} /> : 'No output'],
+            ['Completed', <When at={w.finished} full />],
+          ]}
+        />
+      ) : (
+        <p className="muted">
+          {!r.current
+            ? 'This result was superseded.'
+            : w
+              ? 'A separately sponsored runner must calculate the same JSON from the pinned inputs. It cannot read this submission through its grant.'
+              : 'Resolve the failed or missing checks before requesting reproduction.'}
+        </p>
+      )}
+    </Block>
+  )
+}
 export function Grading({ record: r, withTitle = true }: { record: Row; withTitle?: boolean }) {
   const { go } = useApp()
   return (
@@ -332,6 +374,14 @@ function Attestation({ record: r }: { record: Row }) {
                 'Independent review',
                 proof.claims.independent ? 'Accepted by a reviewer' : 'No independent acceptance',
               ],
+              [
+                'Reproduced',
+                proof.claims.reproduction_required
+                  ? proof.claims.reproduced
+                    ? 'Exact match'
+                    : 'No match recorded'
+                  : 'Not required',
+              ],
               ['Expires', <When full at={proof.expires} />],
             ]}
           />
@@ -418,6 +468,7 @@ function RunView({ record: r }: { record: Row }) {
               </div>
             )}
           </Block>
+          <Reproduction record={r} />
           {r.requirement && (
             <Block title="Requirements at submission">
               <p className="prose">{r.requirement.acceptance}</p>

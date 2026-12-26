@@ -1,3 +1,4 @@
+import { reproduction } from './witness'
 import { z } from 'zod'
 import {
   check,
@@ -102,6 +103,7 @@ export function lists(c: Context, type: string, input: unknown) {
     const ready = a.state === 'ready'
     const state = ready ? 'queued' : (a.state ?? null)
     const sql = `SELECT t.id,t.title,t.version,t.priority,t.state,t.skill,t.deadline,t.project,t.updated,t.assignee,t.suite,t.result,t.reason,t.session,t.attempts,t.max_attempts,
+    (SELECT coalesce(outcome,'pending') FROM reproductions WHERE run=t.result) reproduction,
     CASE WHEN t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' THEN 1 ELSE 0 END AS ready
     FROM tasks t JOIN projects p ON t.project=p.id WHERE (? IS NULL OR t.project=?) AND (? IS NULL OR t.state=?)
     AND (? IS NULL OR t.skill=?) AND (?=0 OR t.assignee=? OR t.author=?) AND instr(lower(t.title||' '||t.id||' '||t.brief),?)>0
@@ -331,6 +333,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           proof: t.result,
           inputs: pinned,
         }
+      const checkResult = t.result ? reproduction(c, t.result) : null
       const sessions = c.query(
         'SELECT id,actor,agent_name,state,expires,updated,tokens,cents FROM sessions WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
         a.id,
@@ -380,7 +383,13 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         checkpoints: cp,
         proofs,
         reviews,
+        reproduction: checkResult,
         canReview: c.human && !contributed && t.state === 'review',
+        canAccept:
+          c.human &&
+          !contributed &&
+          t.state === 'review' &&
+          (!checkResult || checkResult.outcome === 'matched'),
       }
     }
     case 'note': {
@@ -422,6 +431,15 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       const accepted = !!(head && current && head.state === 'accepted')
       const record_digest = digest(canonical(record))
       const decision_digest = review ? digest(canonical(review)) : null
+      const replication = record.requirement?.reproduction ? reproduction(c, a.id) : null
+      const reproduced = replication?.outcome === 'matched' && replication.observed === record.output_digest
+      const replicationProof = record.requirement?.reproduction
+        ? {
+            reproduction_required: true,
+            reproduced,
+            reproduction_digest: replication ? digest(canonical(replication)) : null,
+          }
+        : {}
       if (op === 'proof') {
         return {
           org: c.actor.org,
@@ -433,6 +451,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           output_digest: record.output_digest,
           record_digest,
           decision_digest,
+          ...replicationProof,
           suite: r.suite,
           suite_revision: r.suite_version,
           suite_digest: record.suite_digest,
@@ -456,6 +475,7 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
         author: r.actor,
         ...(r.task ? { artifact: JSON.parse(r.artifact) } : {}),
         review,
+        ...(record.requirement?.reproduction ? { reproduction: replication } : {}),
         decision_digest,
         record_digest,
         accepted,

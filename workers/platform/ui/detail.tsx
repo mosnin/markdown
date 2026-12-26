@@ -50,7 +50,7 @@ import {
   type View,
 } from './types'
 import { EventFeed, NoteTable, SuiteTable, WorkTable } from './records'
-import { Grading, Output } from './verify'
+import { Grading, Output, Reproduction } from './verify'
 import { SessionTable } from './overview'
 const Note = lazy(() => import('./note'))
 export default function Detail() {
@@ -502,6 +502,10 @@ function TaskView({ t }: { t: Row }) {
                 'Review',
                 t.needs_review || ws.policy.humanReview || !t.suite ? 'Independent' : 'Automatic on pass',
               ],
+              [
+                'Reproduction',
+                t.reproduction || t.reproduce || ws.policy.reproduction ? 'Required' : 'Optional',
+              ],
               ['Updated', <When at={t.updated} />],
               ['Creator', <Identifier id={t.author} />],
             ]}
@@ -572,6 +576,7 @@ function CurrentEvidence({ t, active }: { t: Row; active: boolean }) {
       {(r) => (
         <>
           <Grading record={r} />
+          <Reproduction record={r} />
           {r.artifact && <Output artifact={r.artifact} />}
           {t.state === 'review' && (
             <div className="review-block">
@@ -592,7 +597,7 @@ function CurrentEvidence({ t, active }: { t: Row; active: boolean }) {
                   <Button
                     variant="primary"
                     icon={Check}
-                    disabled={!active}
+                    disabled={!active || !t.canAccept}
                     onClick={() => open('decision', { task: t, decision: 'accept' })}
                   >
                     Accept work

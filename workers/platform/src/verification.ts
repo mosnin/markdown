@@ -177,6 +177,7 @@ export function grade(
         source: task.source,
         project_goal: c.project(project).goal,
         review: !!(task.needs_review || c.policy.humanReview),
+        ...(task.reproduce || c.policy.reproduction ? { reproduction: true } : {}),
         policy_version: c.setting('policy').version,
         assignment: session?.id ?? null,
         agent: c.actor.actor,

@@ -10,6 +10,7 @@ export {
   endpoint,
   fromEnvironment,
   runWave,
+  runReproduction,
 } from './client.mjs'
 
 const help = `Poggle project client • Node 24+
@@ -18,12 +19,13 @@ Use POGGLE_ACTOR and POGGLE_KEY_PIN to pin a grant and workspace signing key.
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs focus [after]
+node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
 node poggle.mjs receipt WRITE_KEY
 node poggle.mjs check RUN_ID
 node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
-node poggle.mjs write work.plan|work.claim|work.step|verify < request.json
+node poggle.mjs write work.plan|work.claim|work.step|verify|witness < request.json
 
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.
@@ -49,8 +51,11 @@ async function jsonInput(input) {
 }
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
-  if (rest.length || (!arg && verb !== 'focus')) throw new PoggleError('usage')
+  if (rest.length || (!arg && !['focus', 'witness-focus'].includes(verb))) throw new PoggleError('usage')
   switch (verb) {
+    case 'witness-focus':
+      if (arg) throw new PoggleError('usage')
+      return client.focus({}, { witness: true })
     case 'focus':
       if (arg && !/^\d{1,15}$/.test(arg)) throw new PoggleError('invalid_cursor')
       return client.focus(arg ? { after: Number(arg) } : { limit: 2 })
@@ -86,6 +91,8 @@ export async function runCommand(client, argv, stdin, options = {}) {
         current,
         accepted,
         independent,
+        reproduction_required,
+        reproduced,
         decision,
       } = claims
       return {
@@ -106,6 +113,8 @@ export async function runCommand(client, argv, stdin, options = {}) {
         current,
         accepted,
         independent,
+        reproduction_required,
+        reproduced,
         decision,
       }
     }

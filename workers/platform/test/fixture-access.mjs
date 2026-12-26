@@ -43,6 +43,8 @@ export class Fixture extends WorkerEntrypoint {
   async resolve(auth) {
     if (auth.type === 'browser') {
       if (auth.value === 'demo.owner') return ok(person('owner'))
+      if (auth.value === 'demo.verifier')
+        return ok({ ...person('verifier'), role: 'admin', name: 'Taylor Quinn' })
       if (auth.value === 'demo.reviewer') return ok(person('reviewer'))
       if (auth.value === 'demo.personal') return ok(person('owner', home))
     }
@@ -57,12 +59,12 @@ export class Fixture extends WorkerEntrypoint {
       permissions: g.permissions,
       project: g.project,
       browser: false,
-      sponsor: 'user:owner',
+      sponsor: g.issuer,
     })
   }
   async grants(auth, target, input) {
     const { value } = await this.resolve(auth)
-    if (value?.role !== 'owner' || target !== value.org) return fail()
+    if (!['admin', 'owner'].includes(value?.role) || target !== value.org) return fail()
     if (input.action === 'create') {
       const secret = crypto.randomUUID()
       const id = 'pga_' + crypto.randomUUID().replaceAll('-', '')

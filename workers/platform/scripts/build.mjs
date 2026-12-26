@@ -40,7 +40,7 @@ await writeFile(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
 if (existsSync('../../skills')) {
   const skills = join(staging, 'skills')
   // Only reviewed public skills and the standalone SDK are downloadable.
-  for (const name of ['poggle', 'poggle-verify', 'poggle-spaces']) {
+  for (const name of ['poggle', 'poggle-verify', 'poggle-spaces', 'poggle-witness']) {
     await cp(join('../../skills', name), join(skills, name), {
       recursive: true,
       filter: (path) =>

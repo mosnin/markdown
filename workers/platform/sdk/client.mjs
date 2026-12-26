@@ -25,8 +25,9 @@ const reads = new Set([
   'receipt',
   'proof',
   'proof.key',
+  'witness.read',
 ])
-const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify'])
+const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify', 'witness'])
 const withProject = new Set([
   'focus',
   'projects',
@@ -195,7 +196,9 @@ export class Poggle {
   }
   async focus(input = {}, options = {}) {
     const began = Date.now()
-    const r = await this.read('focus', input, options)
+    const r = options.witness
+      ? await this.read('witness.read', { view: 'focus' }, options)
+      : await this.read('focus', input, options)
     guard(
       r.org === this.org && r.project === this.project && (!this.#actor || this.#actor === r.actor),
       'scope_changed',
@@ -226,7 +229,7 @@ export class Poggle {
   async write(op, input, { key, signal } = {}) {
     guard(writes.has(op), 'unknown_write')
     const envelope = this.#envelope(op, input, key)
-    if (!this.#actor) await this.focus({ limit: 1 }, { signal })
+    if (!this.#actor) await this.focus({ limit: 1 }, { signal, witness: op === 'witness' })
     return this.#request('/command', envelope, { key, signal })
   }
   receipt(key, options) {
@@ -266,6 +269,9 @@ export class Poggle {
         [
           'grade',
           'basis',
+          'reproduction_required',
+          'reproduced',
+          'reproduction_digest',
           'source',
           'revision',
           'output_digest',
@@ -368,7 +374,7 @@ async function executeLease(client, job, perform, options) {
     expiry,
     halting = false,
     failure
-  let usage = { tokens: 0, cents: 0 }
+  let usage = job.usage ? { ...job.usage } : { tokens: 0, cents: 0 }
   const setTotals = (next) => {
     guard(
       asObject(next) &&
@@ -408,7 +414,13 @@ async function executeLease(client, job, perform, options) {
     const next = sending.then(async () => {
       signal.throwIfAborted()
       guard(client.now() < expires - 500, 'lease_lost')
-      const reply = await client.report(data, { key, signal })
+      const reply = options.witness
+        ? await client.write(
+            'witness',
+            { action: 'heartbeat', session: job.session, usage: data.usage },
+            { key, signal },
+          )
+        : await client.report(data, { key, signal })
       if (!reply.expires || reply.session !== job.session)
         throw new PoggleError('invalid_reply', 0, { key })
       expires = reply.expires
@@ -440,11 +452,25 @@ async function executeLease(client, job, perform, options) {
     note: async (id) => {
       const match = job.notes.find(([key]) => key === id)
       guard(match, 'unknown_input')
+      if (options.witness) {
+        const n = await client.read('witness.read', { view: 'note', id, session: job.session }, { signal })
+        guard(n.version === match[1] && n.digest === match[2], 'inputs_changed')
+        return n
+      }
       return client.read('note', { id, version: match[1] }, { signal })
     },
     prerequisite: async (id) => {
       const match = job.prerequisites.find(([key]) => key === id)
       guard(match, 'unknown_input')
+      if (options.witness) {
+        const r = await client.read(
+          'witness.read',
+          { view: 'prerequisite', id, session: job.session },
+          { signal },
+        )
+        guard(r.task === id && r.version === match[1], 'inputs_changed')
+        return r
+      }
       return client.evidence(match[1], { signal, expect: { task: id, current: true, accepted: true } })
     },
   }
@@ -501,7 +527,19 @@ async function executeLease(client, job, perform, options) {
       ...(result.action === 'submit' ? { artifact: result.artifact } : { next: result.next }),
     }
     guard(client.now() < expires - 500, 'lease_lost')
-    const r = await client.report(data, { key: reportKey, signal })
+    const r = options.witness
+      ? await client.write(
+          'witness',
+          {
+            action: result.action,
+            session: job.session,
+            usage,
+            method: options.witness,
+            ...(result.action === 'submit' ? { artifact: result.artifact } : {}),
+          },
+          { key: reportKey, signal },
+        )
+      : await client.report(data, { key: reportKey, signal })
     submitted = true
     disarm()
     if (options.confirm && r.run) {
@@ -537,4 +575,64 @@ async function executeLease(client, job, perform, options) {
     signal.removeEventListener('abort', onAbort)
     stop.abort()
   }
+}
+
+// A dedicated credential cannot read project records, standards or the
+// candidate result. Keep the independently configured method outside task text.
+export async function runReproduction(
+  client,
+  { method, task, skills = [], perform, signal, heartbeatMs = 60000, maxRunMs = 900000, session } = {},
+) {
+  guard(client instanceof Poggle && typeof perform === 'function', 'executor_required')
+  guard(
+    typeof method === 'string' && method.trim().length > 0 && method.trim().length <= 180,
+    'method_required',
+  )
+  guard(
+    Number.isSafeInteger(heartbeatMs) &&
+      heartbeatMs >= 1000 &&
+      Number.isSafeInteger(maxRunMs) &&
+      maxRunMs >= 1000 &&
+      maxRunMs <= 86400000,
+    'invalid_deadline',
+  )
+  const f = await client.focus({}, { witness: true, signal })
+  guard(f.permissions.length === 1 && f.permissions[0] === 'witness', 'scope_required')
+  const key = unique()
+  let job
+  if (session) {
+    guard(
+      f.assigned.some((s) => s.session === session && (!task || task === s.task)),
+      'lease_lost',
+    )
+    job = await client.read('witness.read', { view: 'assignment', session }, { signal })
+  } else {
+    if (!f.active) return { state: 'idle', reason: 'paused', afterSeconds: 60 }
+    const reply = await client.write(
+      'witness',
+      { action: 'claim', skills, ...(task ? { task } : {}) },
+      { key, signal },
+    )
+    if (!reply.lease) return { state: 'idle', key, reason: reply.reason, afterSeconds: reply.afterSeconds }
+    job = reply.lease
+  }
+  return executeLease(
+    client,
+    job,
+    async (input, ctx) => {
+      const { signal, usage, remaining, note, prerequisite, now } = ctx
+      const result = await perform(
+        input,
+        Object.freeze({ signal, usage, remaining, note, prerequisite, now }),
+      )
+      guard(result && asObject(result.artifact) && asObject(result.usage), 'artifact_and_usage_required')
+      return {
+        action: 'submit',
+        progress: 'Independent calculation',
+        usage: result.usage,
+        artifact: result.artifact,
+      }
+    },
+    { signal, heartbeatMs, maxRunMs, witness: method },
+  )
 }
