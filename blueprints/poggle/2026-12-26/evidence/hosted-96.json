@@ -1,0 +1,33 @@
+{
+  "environment": "isolated workerd, test identity, alarm clock, no model",
+  "runs": 96,
+  "parallel": 16,
+  "steps": 4608,
+  "duplicateStarts": 96,
+  "polls": 698,
+  "verified": 4608,
+  "replayed": 4608,
+  "control": "991c1e14a97725aba4f017a8dffc5942718b6b7a5adccc11bc46a70592e6abb9",
+  "modelTokens": 0,
+  "seconds": 52.823,
+  "stepsPerSecond": 87.24,
+  "runMs": {
+    "p50": 8239,
+    "p95": 9914,
+    "max": 10659
+  },
+  "oneRun": {
+    "separate": {
+      "count": 192,
+      "bytes": 2688590,
+      "notes": 32,
+      "proofs": 143
+    },
+    "together": {
+      "count": 11,
+      "bytes": 291027,
+      "notes": 16,
+      "proofs": 48
+    }
+  }
+}

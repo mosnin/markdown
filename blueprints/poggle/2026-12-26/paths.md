@@ -1,4 +1,4 @@
-# poggle · blueprint 8
+# poggle · blueprint 9
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -640,6 +640,92 @@ flowchart TD
 
 **Admetos** · organization and the approved permission of the registered Poggle application → subscription selection for the confirmed project. Leave publication off until product registration and installation are active
 
+## Complete bounded operations while leaving any judgment to the authorized reviewer · Project owner
+
+**calculate** · A periodic close requires a checked ledger without a connected runner
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Project"]
+  n2 --> n3
+  n4["Poggle · Workflow approval"]
+  n3 --> n4
+  n5["Poggle · Built-in calculation"]
+  n4 --> n5
+  n6["Poggle · Workflow run"]
+  n5 --> n6
+  n7["Poggle · Dispatch"]
+  n6 --> n7
+  n8["Poggle · Shared target"]
+  n7 --> n8
+  n9["Poggle · Unattended execution"]
+  n8 --> n9
+  n10["Poggle · Standard"]
+  n9 --> n10
+  n11["Poggle · Evaluation"]
+  n10 --> n11
+  n12["Poggle · Decision"]
+  n11 --> n12
+  n12 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Complete bounded operations while leaving any judgment to the authorized reviewer"]
+  q -->|"unconfirmed"| b1["Discard partial work, keep confirmed receipts and show why the step is waiting"]
+~~~
+
+**Interruption** · An invalid row or an unavailable resource prevents the operation Discard partial work, keep confirmed receipts and show why the step is waiting Resume after a reservation clears or use a fresh approved revision for corrected data
+
+**Proof** · An authorized run binds each accepted result to its sources, daily allowance and actual check
+
+**confirmed** · An authorized run binds each accepted result to its sources, daily allowance and actual check → Complete bounded operations while leaving any judgment to the authorized reviewer
+
+**unconfirmed** · An invalid row or an unavailable resource prevents the operation → Discard partial work, keep confirmed receipts and show why the step is waiting
+
+**Admetos** · the current organization and owner permission for this workspace → project workflow and policy after Admetos confirmation. Keep the executor disabled until an authorized reviewer can approve limits
+
+## Compare signed results with their pinned inputs and distinguish an exact replay from independent confirmation · Independent reviewer
+
+**replay** · A completed workflow must be checked against its original definition
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Workflow approval"]
+  n2 --> n3
+  n4["Poggle · Built-in calculation"]
+  n3 --> n4
+  n5["Poggle · Workflow run"]
+  n4 --> n5
+  n6["Poggle · Evaluation"]
+  n5 --> n6
+  n7["Poggle · Run evidence"]
+  n6 --> n7
+  n8["Poggle · Recalculation"]
+  n7 --> n8
+  n9["Poggle · Decision"]
+  n8 --> n9
+  n9 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Compare signed results with their pinned inputs and distinguish an exact replay from independent confirmation"]
+  q -->|"unconfirmed"| b1["Keep the decision on hold and show which evidence needs review"]
+~~~
+
+**Interruption** · An input changes, the receipt expires or the independent check disagrees Keep the decision on hold and show which evidence needs review Fetch current receipts. For disagreement use independent verification and a separate decision.
+
+**Proof** · Every signature, rule, input revision and output matches and the last read confirms current acceptance
+
+**confirmed** · Every signature, rule, input revision and output matches and the last read confirms current acceptance → Compare signed results with their pinned inputs and distinguish an exact replay from independent confirmation
+
+**unconfirmed** · An input changes, the receipt expires or the independent check disagrees → Keep the decision on hold and show which evidence needs review
+
+**Admetos** · a read-only project grant or a distinct independently sponsored reproduction grant → scoped evidence inspection or blind assignment. Keep the evidence on hold when a separate reviewer cannot be established
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -717,7 +803,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat · 9 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate · 10 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -762,7 +848,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate, join, attest · 13 entries
+**product.assurance** · review, witness, grade, operate, join, attest, replay · 14 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -777,7 +863,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest · 12 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay · 12 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -822,7 +908,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness, repeat, notify, attest · 40 entries
+**edge.command** · delegate, publish, grade, respond, witness, repeat, notify, attest, calculate · 40 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -837,7 +923,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest · 54 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay · 54 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -852,7 +938,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.tool** · discover, delegate, grade, publish, witness, repeat · 14 entries
+**edge.tool** · discover, delegate, grade, publish, witness, repeat, replay · 14 entries
 
 MCP tools require the matching capability and project scope. Installed gateway approval is separate.
 
@@ -877,5 +963,20 @@ flowchart TD
   b -->|"Confirmed"| c["Fresh read shows the intended scope"]
   b -->|"Interrupted"| d["A former admin returns"]
   d --> e["Ask the current owner"]
+  e --> b
+~~~
+
+## A periodic close requires a checked ledger without a connected runner · Project owner
+
+**edge.processor** · calculate, replay · 8 entries
+
+Fixed operations cannot accept caller code or external destinations. Review and delivery remain separate.
+
+~~~mermaid
+flowchart TD
+  a["A periodic close requires a checked ledger without a connected runner"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["An authorized run binds each accepted result to its sources, daily allowance and actual check"]
+  b -->|"Interrupted"| d["An invalid row or an unavailable resource prevents the operation"]
+  d --> e["Resume after a reservation clears or use a fresh approved revision for corrected data"]
   e --> b
 ~~~

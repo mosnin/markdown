@@ -1,0 +1,23 @@
+{
+  "environment": "local SQLite, no network, controlled clock",
+  "groups": 32,
+  "rounds": 96,
+  "rows": 120,
+  "flows": 3072,
+  "steps": 12288,
+  "matchingReceipts": 12288,
+  "comparisons": 368640,
+  "retries": 615,
+  "restarts": 24,
+  "modelTokens": 0,
+  "attempts": 12288,
+  "alarms": 1536,
+  "alarmMs": {
+    "p50": 56.82,
+    "p95": 127.85,
+    "p99": 210.16,
+    "max": 353.72
+  },
+  "seconds": 123.04,
+  "stepsPerSecond": 99.87
+}
