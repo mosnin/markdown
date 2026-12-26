@@ -94,14 +94,17 @@ export function operation(name: string): Operation {
     case 'verify':
     case 'suite.publish':
       return 'verify'
+    case 'change.decide':
     case 'work.review':
       return 'review'
     case 'work.plan':
     case 'work.revise':
     case 'project.create':
     case 'project.edit':
+    case 'change.propose':
     case 'note.save':
       return 'plan'
+    case 'change.rules':
     case 'preferences.save':
     case 'policy.save':
     case 'grants':

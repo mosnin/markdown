@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
 
-export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness'
+export type Capability = 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose'
 export type Principal = {
   org: string
   workspace: string
@@ -18,6 +18,14 @@ export type Principal = {
   personal?: boolean
   sponsor?: string
   subject?: string
+  gateway?: {
+    listed: boolean
+    registeredEndpoint: boolean
+    read: boolean
+    write: boolean
+    pinned: string[]
+    slug: string
+  }
 }
 export type Command = { op: string; key?: string; input?: Record<string, unknown> }
 export type Row = Record<string, any>
@@ -265,6 +273,23 @@ export const tables = [
   `CREATE TABLE IF NOT EXISTS notes(id TEXT NOT NULL, version INTEGER NOT NULL, project TEXT, owner TEXT NOT NULL, title TEXT NOT NULL,
  body TEXT NOT NULL, digest TEXT NOT NULL, source TEXT, author TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(id,version))`,
   `CREATE INDEX IF NOT EXISTS scoped_notes ON notes(project,owner,created DESC)`,
+  `CREATE TABLE IF NOT EXISTS proposals(
+    id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),title TEXT NOT NULL,reason TEXT NOT NULL,
+    actor TEXT NOT NULL,sponsor TEXT NOT NULL,subject TEXT,state TEXT NOT NULL,version INTEGER NOT NULL,
+    digest TEXT NOT NULL,rule INTEGER NOT NULL,quorum INTEGER NOT NULL,gate TEXT,gate_version INTEGER,goal_digest TEXT NOT NULL,
+    inverse_of TEXT REFERENCES proposals(id),created INTEGER NOT NULL,updated INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS project_proposals ON proposals(project,state,updated DESC)`,
+  `CREATE INDEX IF NOT EXISTS sponsor_proposals ON proposals(sponsor,state)`,
+  `CREATE TABLE IF NOT EXISTS proposal_edits(
+    proposal TEXT REFERENCES proposals(id), note TEXT NOT NULL,base INTEGER NOT NULL,base_digest TEXT NOT NULL,
+    title TEXT NOT NULL,body TEXT NOT NULL,source TEXT,digest TEXT NOT NULL,run TEXT,verdict TEXT,
+    PRIMARY KEY(proposal,note), FOREIGN KEY(note,base) REFERENCES notes(id,version))`,
+  `CREATE INDEX IF NOT EXISTS proposed_note ON proposal_edits(note,proposal)`,
+  `CREATE TABLE IF NOT EXISTS proposal_log(
+    proposal TEXT REFERENCES proposals(id),version INTEGER NOT NULL,action TEXT NOT NULL,
+    actor TEXT NOT NULL,name TEXT NOT NULL,reason TEXT NOT NULL,digest TEXT NOT NULL,created INTEGER NOT NULL,
+    PRIMARY KEY(proposal,version))`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS peer_approval ON proposal_log(proposal,actor) WHERE action='approve'`,
   `CREATE TABLE IF NOT EXISTS suites(id TEXT PRIMARY KEY, project TEXT NOT NULL, slug TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL,
  definition TEXT NOT NULL,digest TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(project,slug,version))`,
   `CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL, task TEXT, session TEXT, subject TEXT NOT NULL, revision TEXT NOT NULL,

@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { tsImport } from 'tsx/esm/api'
 import { createHash } from 'node:crypto'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,7 +41,7 @@ await writeFile(join(staging, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
 if (existsSync('../../skills')) {
   const skills = join(staging, 'skills')
   // Only reviewed public skills and the standalone SDK are downloadable.
-  for (const name of ['poggle', 'poggle-verify', 'poggle-spaces', 'poggle-witness']) {
+  for (const name of ['poggle', 'poggle-verify', 'poggle-spaces', 'poggle-witness', 'poggle-changes']) {
     await cp(join('../../skills', name), join(skills, name), {
       recursive: true,
       filter: (path) =>
@@ -60,6 +61,11 @@ if (existsSync('../../skills')) {
   })
   const license = await readFile('node_modules/jose/LICENSE.md', 'utf8')
   await writeFile(join(skills, 'poggle/scripts/third-party.txt'), license)
+  await cp('sdk/KIT.md', join(skills, 'README.md'))
+  await writeFile(
+    join(skills, 'codex.example.toml'),
+    '[mcp_servers.poggle]\nurl = "https://admetos.si/mcp/apps/poggle"\nbearer_token_env_var = "POGGLE_TOKEN"\n',
+  )
   const files = (await readdir(skills, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name).slice(skills.length + 1))
@@ -74,6 +80,17 @@ if (existsSync('../../skills')) {
         file,
     ),
   )
+  const { buildZip, parseZip } = await tsImport('../../../src/lib/zip.ts', import.meta.url)
+  const entries = Object.fromEntries(
+    await Promise.all(files.map(async (file) => [file, await readFile(join(skills, file), 'utf8')])),
+  )
+  entries['SHA256SUMS.txt'] = lines.join('\n') + '\n'
+  const zip = buildZip(entries)
+  const roundTrip = parseZip(zip)
+  for (const [path, data] of Object.entries(entries))
+    if (roundTrip.get(path) !== data) throw Error('Kit mismatch for ' + path)
+  await writeFile(join(skills, 'poggle-kit.zip'), zip)
+  lines.push(createHash('sha256').update(zip).digest('hex') + '  poggle-kit.zip')
   await writeFile(join(skills, 'SHA256SUMS.txt'), lines.join('\n') + '\n')
 }
 const result = await build({

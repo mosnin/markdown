@@ -35,6 +35,14 @@ function person(name, workspace = old) {
     org: workspace.id,
     workspace: workspace.name,
     personal: workspace.personal,
+    gateway: {
+      listed: false,
+      read: false,
+      write: false,
+      registeredEndpoint: false,
+      pinned: [],
+      slug: workspace.slug,
+    },
     role: name === 'owner' ? 'owner' : 'member',
     permissions: ['read', 'work', 'plan', 'verify'],
   }

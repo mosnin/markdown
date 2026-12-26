@@ -362,7 +362,16 @@ export function saveNote(c: Context, body: unknown) {
       'copy_required',
       'Create a separate copy to change the audience.',
     )
-  if (a.project) c.project(a.project, true)
+  if (a.project) {
+    c.project(a.project, true)
+    if (previous)
+      check(
+        !c.setting('change.rules:' + a.project).data.protected,
+        409,
+        'review_required',
+        'This project requires a reviewed change. Propose a revision instead.',
+      )
+  }
   const revision = a.expected + 1,
     hash = digest(canonical({ title: a.title, body: a.body, source: a.source ?? null }))
   if (previous?.digest === hash)

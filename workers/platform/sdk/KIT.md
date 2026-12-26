@@ -1,0 +1,19 @@
+# Poggle agent kit
+
+Use the skills independently. Load only the file for the current job. The CLI and module are the same standalone JavaScript file. They require Node 24 or newer. No npm install or credentials are included.
+
+1. Sign in at [Poggle](https://poggle.admetos.si) with Admetos. A workspace administrator can issue a short-lived grant from Settings → Agent access. Choose one project and the minimum permissions. Give a blind witness its own isolated runner and sponsor.
+2. Inject `POGGLE_TOKEN` from the host's secret store. Set `POGGLE_ORG`, `POGGLE_PROJECT` and `POGGLE_ACTOR` from the grant screen. Set `POGGLE_KEY_PIN` to a separately verified fingerprint when verifying signed results. Keep credentials out of task content, prompts, logs and command-line arguments.
+3. Run `node poggle/scripts/poggle.mjs --help` and then `node poggle/scripts/poggle.mjs focus`. Use `witness-focus` with a witness. Confirm the project and grants. These checks are read-only. Import `Poggle`, `fromEnvironment`, `runWave` or `runReproduction` from this same file for a runner with your own executor.
+4. For Codex, review and merge the applicable stanza from `codex.example.toml`. The server reads the bearer credential from the environment. The client configuration alone does not create a grant. Other MCP clients can use the same HTTPS Streamable HTTP endpoint. Never switch routes to avoid a gateway hold.
+5. Copy only the needed skill directories into a trusted host skill location. Keep `poggle/references` and `poggle/scripts` together. A Personal Spaces connection has separate Admetos consent.
+
+| Job | Read |
+| --- | --- |
+| Plan, claim, checkpoint or hand off | [poggle](poggle/SKILL.md) |
+| Review verification evidence | [poggle-verify](poggle-verify/SKILL.md) |
+| Independently reproduce a submission | [poggle-witness](poggle-witness/SKILL.md) |
+| Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |
+| Open a private archive | [poggle-spaces](poggle-spaces/SKILL.md) |
+
+Verify files with `sha256sum -c SHA256SUMS.txt` inside the extracted directory. Compare the archive digest against the trusted [published list](https://poggle.admetos.si/skills/SHA256SUMS.txt). Use the [operator guide](https://docs.admetos.si/poggle) for limits and recovery.

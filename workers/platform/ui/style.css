@@ -3465,3 +3465,79 @@ dialog::backdrop {
 .personal-library .toolbar {
   margin-bottom: 26px;
 }
+
+.change-note,
+.change-tools {
+  margin: 0 0 22px;
+}
+.change-tools {
+  min-height: 36px;
+}
+.proposal-editor {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.change-files {
+  border-top: 1px solid var(--line);
+}
+.change-files button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  gap: 10px;
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  color: var(--body);
+}
+.change-files button > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.change-files button:hover,
+.change-files button[aria-current] {
+  background: var(--hover);
+  color: var(--text);
+}
+.change-files button[aria-current] {
+  box-shadow: inset 2px 0 var(--text);
+}
+.change-files button svg {
+  flex-shrink: 0;
+}
+.change-preview {
+  margin: 16px 0;
+}
+.change-log {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.change-log p {
+  margin: 7px 0 0;
+  color: var(--body);
+}
+.change-log time {
+  color: var(--muted);
+}
+.state-open svg {
+  color: var(--warning);
+}
+.state-approved svg,
+.state-promoted svg {
+  color: var(--success);
+}
+.state-returned svg {
+  color: var(--error);
+}
+@media (max-width: 640px) {
+  .change-files button {
+    min-height: 44px;
+  }
+  .change-tools .segments {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}

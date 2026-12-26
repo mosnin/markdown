@@ -55,6 +55,8 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
                 '.mp3': 'audio/mpeg',
                 '.svg': 'image/svg+xml',
                 '.md': 'text/markdown',
+                '.toml':'text/plain',
+                '.zip':'application/zip',
                 '.mjs': 'application/javascript',
               }
               return new Response(readFileSync(path), {

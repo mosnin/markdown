@@ -133,6 +133,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'changes') {
+    await reviewChanges(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   const owner = await newPage()
   focused = owner
   await owner.goto(origin)
@@ -444,6 +449,14 @@ async function exercise() {
   assert.ok(
     readFileSync(await sdk.path()).equals(readFileSync('generated/site/skills/poggle/scripts/poggle.mjs')),
   )
+  await expect(owner.getByText('Admetos MCP catalog')).toBeVisible()
+  await click(owner, 'Codex')
+  await expect(owner.locator('pre.code-block').first()).toContainText('bearer_token_env_var')
+  const kit = owner.waitForEvent('download')
+  await owner.getByRole('link', { name: 'Download agent kit' }).click()
+  const archive = await kit
+  assert.equal(archive.suggestedFilename(), 'poggle-kit.zip')
+  assert.ok(readFileSync(await archive.path()).equals(readFileSync('generated/site/skills/poggle-kit.zip')))
   await shot(owner, 'client-setup')
   await go(owner, 'settings/access')
   await click(owner, 'Connect agent')
@@ -498,7 +511,77 @@ async function exercise() {
   await show(mobile, 'New task')
   await shot(mobile, 'mobile-task')
   stage('15 mobile routes, drawer and create')
+  await reviewChanges(seeded)
   assert.deepEqual(errors, [])
+}
+async function reviewChanges({ project, shared }) {
+  const owner = await newPage('owner'),
+    reviewer = await newPage('reviewer')
+  const input = async (page, name, text) => field(dialog(page), name).fill(text)
+  await go(owner, 'changes?project=' + project)
+  await waitLive(owner)
+  await click(owner, 'Review rules')
+  await dialog(owner).locator('[name=protected]').check()
+  await dialog(owner).locator('[name=allowAgents]').check()
+  await shot(owner, 'note-rules')
+  await formSubmit(owner, 'Save rules')
+  await go(owner, 'note/' + shared.id + '?project=' + project)
+  await show(owner, 'Checkout acceptance criteria')
+  await expect(button(owner, 'Edit')).toHaveCount(0)
+  await click(owner, 'Propose change')
+  await input(owner, 'Change title', 'Retain independent replay evidence')
+  await input(
+    owner,
+    'Reason',
+    'The support team needs to reconcile retries against one immutable order receipt.',
+  )
+  await input(
+    owner,
+    'Proposed content',
+    'The saved order must survive a client restart.\n\nRecord the order ID, original receipt and replay outcome.\nInclude an independent review before releasing.',
+  )
+  await formSubmit(owner, 'Request review')
+  await show(owner, 'Retain independent replay evidence')
+  await expect(button(owner, 'Approve change')).toHaveCount(0)
+  await go(reviewer, 'changes')
+  await waitLive(reviewer)
+  await shot(reviewer, 'change-queue')
+  await click(reviewer, 'Retain independent replay evidence')
+  await expect(reviewer.getByRole('heading', { name: /^Proposed revisions/ })).toBeVisible()
+  await expect(reviewer.locator('.added').first()).toContainText('original receipt')
+  await click(reviewer, 'Preview')
+  await expect(reviewer.locator('.markdown-body')).toContainText('independent review')
+  await click(reviewer, 'Compare')
+  await click(reviewer, 'Comment')
+  await input(reviewer, 'Comment', 'The replay now identifies the exact original receipt.')
+  await formSubmit(reviewer, 'Post comment')
+  await expect(owner.getByText('The replay now identifies the exact original receipt.')).toBeVisible()
+  await shot(reviewer, 'change-diff')
+  await reviewer.setViewportSize({ width: 390, height: 844 })
+  await fit(reviewer, 'change')
+  await shot(reviewer, 'mobile-change')
+  await click(reviewer, 'Approve change')
+  await input(reviewer, 'Reason', 'Verified the receipt and recovery requirements.')
+  await formSubmit(reviewer, 'Approve revision')
+  await expect(button(owner, 'Publish change')).toBeVisible()
+  focused = owner
+  await click(owner, 'Publish change')
+  await input(owner, 'Reason', 'The review applies to the current checkout requirements.')
+  await formSubmit(owner, 'Publish revisions')
+  await expect(button(owner, 'Propose undo')).toBeVisible()
+  await click(owner, 'Propose undo')
+  await input(owner, 'Reason', 'Re-evaluate release policy.')
+  await formSubmit(owner, 'Request reversal')
+  await show(owner, 'Undo Retain independent replay evidence')
+  await click(owner, 'View original change')
+  await show(owner, 'Retain independent replay evidence')
+  await click(owner, 'Open note · v2')
+  await show(owner, 'Checkout acceptance criteria')
+  await expect(owner.locator('.markdown-body')).toContainText('independent review')
+  await owner.context().close()
+  await reviewer.context().close()
+  focused = undefined
+  stage('protected notes, proposal comparison, live comments, peer approval, publish and guarded undo')
 }
 async function formSubmitGrant(p) {
   const dlg = dialog(p)

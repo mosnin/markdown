@@ -1,3 +1,5 @@
+import { object } from './objects'
+import { changes, change, readRules, rules } from './changes'
 import { reproduction } from './witness'
 import { z } from 'zod'
 import {
@@ -257,6 +259,8 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown): Row | undefined {
   switch (op) {
+    case 'object':
+      return object(c, input)
     case 'workspace':
       return workspace(c, input)
     case 'focus': {
@@ -418,6 +422,12 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
           (!checkResult || checkResult.outcome === 'matched'),
       }
     }
+    case 'changes':
+      return changes(c, input)
+    case 'change':
+      return change(c, input)
+    case 'change.policy':
+      return readRules(c, input)
     case 'note': {
       const a = parse(
         z.strictObject({ id, version: version.optional(), before: version.optional() }),
@@ -426,6 +436,15 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       const note = noteFor(c, a.id, a.version)
       return {
         ...note,
+        ...(note.project
+          ? {
+              rules: rules(c, note.project),
+              pending: c.must(
+                "SELECT count(*) n FROM proposal_edits e JOIN proposals r ON r.id=e.proposal WHERE e.note=? AND r.state IN ('open','approved')",
+                note.id,
+              ).n,
+            }
+          : {}),
         history: c.query(
           'SELECT version,digest,created,author FROM notes WHERE id=? AND (? IS NULL OR version<?) ORDER BY version DESC LIMIT 50',
           a.id,

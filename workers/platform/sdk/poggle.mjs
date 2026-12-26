@@ -25,7 +25,7 @@ node poggle.mjs receipt WRITE_KEY
 node poggle.mjs check RUN_ID
 node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
-node poggle.mjs write work.plan|work.claim|work.step|verify|witness < request.json
+node poggle.mjs write work.plan|work.claim|work.step|verify|witness|change.propose < request.json
 
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.

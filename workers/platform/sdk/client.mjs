@@ -6,6 +6,7 @@ export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
   'focus',
+  'object',
   'projects',
   'work',
   'brief',
@@ -14,6 +15,9 @@ const reads = new Set([
   'graph',
   'notes',
   'note',
+  'changes',
+  'change',
+  'change.policy',
   'suites',
   'suite',
   'runs',
@@ -27,7 +31,7 @@ const reads = new Set([
   'proof.key',
   'witness.read',
 ])
-const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify', 'witness'])
+const writes = new Set(['work.plan', 'work.claim', 'work.step', 'verify', 'witness', 'change.propose'])
 const withProject = new Set([
   'focus',
   'projects',
@@ -44,6 +48,9 @@ const withProject = new Set([
   'agents',
   'work.plan',
   'work.claim',
+  'change.propose',
+  'change.policy',
+  'changes',
   'verify',
 ])
 const id = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,127}$/
@@ -240,6 +247,9 @@ export class Poggle {
   }
   report(input, options) {
     return this.write('work.step', input, options)
+  }
+  propose(input, options) {
+    return this.write('change.propose', input, options)
   }
   plan(tasks, options) {
     return this.write('work.plan', { tasks }, options)

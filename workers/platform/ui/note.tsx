@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marked, type Token } from 'marked'
 import { diffLines } from 'diff'
-import { Check, ExternalLink, LockKeyhole, Pencil, Plus, Share, Users } from 'lucide-react'
+import { Check, ExternalLink, LockKeyhole, Pencil, Plus, Share, Users, GitPullRequest } from 'lucide-react'
 import { useApp, useRead } from './use'
 import { Button, BackTo, Copy, Load, Identifier, PageTitle, Segments, Subhead, When } from './parts'
 import { type Row } from './types'
@@ -118,7 +118,7 @@ export function Markdown({ text }: { text: string }) {
   }, [text])
   return <article className="markdown-body">{content}</article>
 }
-function Comparison({ first, version }: { first: Row; version: number }) {
+export function Comparison({ first, version }: { first: Row; version: number }) {
   const previous = useRead('note', { id: first.id, version }, false)
   return (
     <Load data={previous}>
@@ -225,7 +225,16 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
             Share excerpt
           </Button>
         )}
-        {(!n.project || project?.status === 'active') && (
+        {n.project && project?.status === 'active' && (
+          <Button
+            icon={GitPullRequest}
+            variant={head.rules.protected ? 'primary' : ''}
+            onClick={() => open('proposal', { head, candidate: n })}
+          >
+            {old ? 'Propose restore' : 'Propose change'}
+          </Button>
+        )}
+        {(!n.project || (project?.status === 'active' && !head.rules.protected)) && (
           <Button
             icon={Pencil}
             variant="primary"
@@ -289,6 +298,23 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
           </div>
         </div>
         <aside className="context-rail">
+          {n.project && (
+            <div className="change-note">
+              <Subhead title="Changes" count={head.pending}>
+                <Button
+                  small
+                  variant="ghost"
+                  onClick={() => go('changes', undefined, { project: n.project, note: n.id, tab: 'all' })}
+                >
+                  View changes
+                </Button>
+              </Subhead>
+              <small>
+                {head.rules.protected ? 'Review required' : 'Direct edits allowed'}
+                {head.rules.suite ? ' · ' + head.rules.suite : ''}
+              </small>
+            </div>
+          )}
           <Subhead title="History">
             {route.params.before && (
               <Button small variant="ghost" onClick={() => setVersion(n.version)}>

@@ -170,18 +170,23 @@ export class Context {
   }
   // Descendants are named by immutable dependency edges. An invalidation, assignment
   // cancellation, and receipt are committed in the same transaction as the source.
-  invalidate(source: { project: string; task?: string; note?: string; suite?: string }, reason: string) {
+  invalidate(
+    source: { project: string; task?: string; note?: string; notes?: string[]; suite?: string },
+    reason: string,
+  ) {
     // Keep the entire fan-out in SQLite. Materializing tens of thousands of
     // ids as two JSON bindings can exceed the per-value size for a DO.
-    const { project, task, note, suite } = source
+    const { project, task, note, notes, suite } = source
     const from = task
       ? 'SELECT task FROM edges WHERE requires=?'
       : note
         ? 'SELECT task FROM inputs WHERE note=?'
-        : suite
-          ? 'SELECT id FROM tasks WHERE project=? AND suite=?'
-          : null
-    const values = task ? [task] : note ? [note] : suite ? [project, suite] : []
+        : notes
+          ? 'SELECT task FROM inputs WHERE note IN (SELECT value FROM json_each(?))'
+          : suite
+            ? 'SELECT id FROM tasks WHERE project=? AND suite=?'
+            : null
+    const values = task ? [task] : note ? [note] : notes ? [json(notes)] : suite ? [project, suite] : []
     const scope = from
       ? `WITH RECURSIVE impact(id) AS (${from} UNION SELECT e.task FROM edges e JOIN impact a ON a.id=e.requires) `
       : ''

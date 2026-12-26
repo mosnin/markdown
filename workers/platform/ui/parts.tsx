@@ -176,6 +176,12 @@ export function Load<T>({ data, children }: { data: Remote<T>; children: (result
 export function Status({ state, label }: { state: string; label?: string }) {
   const map: Record<string, LucideIcon> = {
     accepted: CircleCheck,
+    approved: CheckCheck,
+    open: Clock,
+    promoted: CircleCheck,
+    undone: Minus,
+    withdrawn: CircleX,
+    returned: CircleAlert,
     active: CirclePlay,
     queued: CircleDashed,
     paused: Pause,
@@ -198,7 +204,7 @@ export function Status({ state, label }: { state: string; label?: string }) {
   return (
     <span className={'status state-' + state}>
       <Icon size={14} />
-      {label || capitalize(state)}
+      {label || (state === 'promoted' ? 'Published' : capitalize(state))}
     </span>
   )
 }

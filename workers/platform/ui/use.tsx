@@ -132,6 +132,18 @@ export const eventName: Record<string, string> = {
   'review.return': 'Changes requested',
   'policy.changed': 'Workspace policy changed',
   'note.saved': 'Note saved',
+  'change.requested': 'Note review requested',
+  'change.approve': 'Note change approved',
+  'change.promote': 'Note changes published',
+  'change.withdraw': 'Note change withdrawn',
+  'change.return': 'Note changes requested',
+  'change.comment': 'Review comment added',
+  'change.undone': 'Note changes reversed',
+  'change.rules': 'Note review rules updated',
+  'reproduction.started': 'Independent check started',
+  'reproduction.expired': 'Independent check expired',
+  'reproduction.matched': 'Result reproduced',
+  'reproduction.mismatch': 'Reproduction did not match',
   'suite.published': 'Standard published',
   'preferences.changed': 'Settings updated',
   'verification.pass': 'Checks passed',
@@ -141,6 +153,8 @@ export const eventName: Record<string, string> = {
 }
 export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
 export function destination(e: Feed, go: Go) {
+  if (e.ref.startsWith('chg_')) return go('change', e.ref, { project: e.project || undefined })
+  if (e.kind === 'change.rules') return go('changes', undefined, { project: e.project || undefined })
   if (e.ref.startsWith('tsk_')) return go('task', e.ref)
   if (e.ref.startsWith('note_')) return go('note', e.ref)
   if (e.ref.startsWith('prj_')) return go('project', e.ref)
@@ -152,13 +166,21 @@ export function destination(e: Feed, go: Go) {
 }
 export function category(e: Feed): Prefs['notify'][number] | null {
   switch (e.kind) {
+    case 'change.requested':
+    case 'change.return':
+    case 'change.approve':
+    case 'change.comment':
+    case 'reproduction.matched':
     case 'work.review':
     case 'review.return':
       return 'review'
+    case 'reproduction.mismatch':
+    case 'reproduction.unresolved':
     case 'work.blocked':
     case 'session.expired':
     case 'verification.fail':
       return 'blocked'
+    case 'change.promote':
     case 'work.accepted':
     case 'review.accept':
       return 'accepted'

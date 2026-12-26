@@ -58,6 +58,8 @@ export type View =
   | 'handoffs'
   | 'review'
   | 'notes'
+  | 'changes'
+  | 'change'
   | 'activity'
   | 'graph'
   | 'analytics'
@@ -91,6 +93,9 @@ export type Modal =
   | 'decision'
   | 'step'
   | 'share'
+  | 'proposal'
+  | 'rules'
+  | 'vote'
   | 'batch'
   | 'export'
   | 'none'
@@ -115,6 +120,8 @@ export const sections: Record<View, string> = {
   review: 'Review queue',
   notes: 'Notes',
   activity: 'Activity feed',
+  changes: 'Changes',
+  change: 'Changes',
   graph: 'Work graph',
   analytics: 'Analytics',
   settings: 'Settings',
@@ -132,6 +139,7 @@ export const listOf: Partial<Record<View, View>> = {
   task: 'work',
   project: 'projects',
   note: 'notes',
+  change: 'changes',
   run: 'runs',
   suite: 'standards',
 }

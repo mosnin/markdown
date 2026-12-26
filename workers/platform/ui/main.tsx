@@ -13,6 +13,7 @@ import {
   CircleCheck,
   CircleHelp,
   ClipboardCheck,
+  GitPullRequest,
   Clock,
   ExternalLink,
   FileText,
@@ -68,6 +69,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const Changes = lazy(() => import('./changes'))
 const Spaces = lazy(() => import('./spaces'))
 const Lists = lazy(() => import('./lists'))
 const Detail = lazy(() => import('./detail'))
@@ -77,6 +79,7 @@ const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
   if (view === 'spaces') return <Spaces />
+  if (view === 'change' || view === 'changes') return <Changes />
   if (view === 'overview' || view === 'analytics') return <Overview analytics={view === 'analytics'} />
   if (view === 'settings' || view === 'monitor') return <Settings />
   if (view === 'graph') return <Graph />
@@ -243,7 +246,7 @@ function Shell({ initial }: { initial: Workspace }) {
   )
   const go = useCallback<Go>((view, id, params = {}, replace = false) => {
     if (!allowNavigation()) return
-    const detail = ['task', 'note', 'run', 'suite'].includes(view)
+    const detail = ['task', 'note', 'run', 'suite', 'change'].includes(view)
     const filter =
       !['settings', 'monitor'].includes(view) && params.project === undefined
         ? projectRef.current
@@ -563,6 +566,7 @@ const groupItems: NavItem[] = [
 ]
 const assuranceItems: NavItem[] = [
   ['review', ClipboardCheck],
+  ['changes', GitPullRequest],
   ['standards', ShieldCheck],
   ['runs', CircleCheck],
   ['monitor', Activity],
@@ -808,9 +812,18 @@ function Topbar({ toggle }: { toggle: () => void }) {
         <i
           className={
             !ws.projects.length ||
-            ['settings', 'monitor', 'project', 'task', 'note', 'run', 'suite', 'graph', 'spaces'].includes(
-              route.view,
-            )
+            [
+              'settings',
+              'monitor',
+              'project',
+              'task',
+              'note',
+              'run',
+              'suite',
+              'change',
+              'graph',
+              'spaces',
+            ].includes(route.view)
               ? 'hide-small'
               : undefined
           }
@@ -818,9 +831,18 @@ function Topbar({ toggle }: { toggle: () => void }) {
           /
         </i>
         <span className="route-crumb">{sections[route.view]}</span>
-        {!['settings', 'monitor', 'project', 'task', 'note', 'run', 'suite', 'graph', 'spaces'].includes(
-          route.view,
-        ) &&
+        {![
+          'settings',
+          'monitor',
+          'project',
+          'task',
+          'note',
+          'run',
+          'suite',
+          'change',
+          'graph',
+          'spaces',
+        ].includes(route.view) &&
           !!ws.projects.length && (
             <>
               <i className="project-divider">/</i>

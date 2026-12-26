@@ -866,28 +866,36 @@ function AgentSetup() {
     2,
   )
   const read = JSON.stringify({ op: 'focus', input: { limit: 4 } }, null, 2)
-  const procedure = mode === 'mcp' ? snippet : read
+  const codex = '[mcp_servers.poggle]\nurl = "' + endpoint + '"\nbearer_token_env_var = "POGGLE_TOKEN"'
+  const procedure = mode === 'mcp' ? snippet : mode === 'codex' ? codex : read
+  const gateway = ws.actor.gateway
   return (
     <div className="settings-sections">
       <Block
         title="Agent setup"
         description="Authorize a runner for one project. Use its Admetos identity or a short-lived project token."
       >
-        {admin ? (
-          <div className="flex wrap account-actions">
-            <Button
-              variant="primary"
-              icon={Plus}
-              onClick={() => open('access')}
-              disabled={!ws.projects.some((p) => p.status === 'active') || !ws.policy.allowAgents}
-            >
-              Connect agent
-            </Button>
-            <Button onClick={() => go('settings', 'access')}>Manage access</Button>
-          </div>
-        ) : (
-          <p className="banner">A workspace administrator must grant access to your runner.</p>
-        )}
+        <div className="flex wrap account-actions">
+          {admin ? (
+            <>
+              <Button
+                variant="primary"
+                icon={Plus}
+                onClick={() => open('access')}
+                disabled={!ws.projects.some((p) => p.status === 'active') || !ws.policy.allowAgents}
+              >
+                Connect agent
+              </Button>
+              <Button onClick={() => go('settings', 'access')}>Manage access</Button>
+            </>
+          ) : (
+            <p className="banner">A workspace administrator must grant access to your runner.</p>
+          )}
+          <a className="btn" href="/skills/poggle-kit.zip" download="poggle-kit.zip">
+            <Download size={14} />
+            Download agent kit
+          </a>
+        </div>
         {admin && !ws.policy.allowAgents && (
           <Button small onClick={() => go('settings', 'workspace')}>
             Review agent policy
@@ -909,6 +917,47 @@ function AgentSetup() {
           ]}
         />
       </Block>
+      {gateway && (
+        <Block
+          title="Admetos MCP catalog"
+          description="Accounts reports what your workspace installation and sign-in consent allow. A delegated call also requires a matching project grant and an active gateway."
+        >
+          <Facts
+            items={[
+              [
+                'Catalog entry',
+                !gateway.listed
+                  ? 'Unavailable for this sign-in'
+                  : !gateway.registeredEndpoint
+                    ? 'Endpoint mismatch'
+                    : 'Poggle endpoint confirmed',
+              ],
+              [
+                'Scopes',
+                gateway.read
+                  ? gateway.write
+                    ? 'Read and write'
+                    : 'Read only'
+                  : 'No project access through this catalog',
+              ],
+              ['Approved tools', gateway.pinned.length ? gateway.pinned.join(', ') : 'None reported'],
+            ]}
+          />
+          <div className="link-stack">
+            <a
+              className="text-link"
+              target="_blank"
+              rel="noreferrer"
+              href={'https://admetos.si/dashboard/products/poggle?org=' + encodeURIComponent(gateway.slug)}
+            >
+              Review in Admetos <ArrowUpRight size={14} />
+            </a>
+            <a className="text-link" target="_blank" rel="noreferrer" href="/.well-known/admetos-app.json">
+              Current app manifest <ArrowUpRight size={14} />
+            </a>
+          </div>
+        </Block>
+      )}
       <Block title="Client configuration">
         <div className="flex wrap between">
           <Segments
@@ -917,6 +966,7 @@ function AgentSetup() {
             change={set}
             options={[
               ['mcp', 'MCP'],
+              ['codex', 'Codex'],
               ['api', 'HTTP body'],
             ]}
           />
@@ -924,9 +974,11 @@ function AgentSetup() {
         </div>
         <pre className="code-block">{procedure}</pre>
         <p className="muted">
-          {mode === 'mcp'
-            ? 'Use a client that expands environment variables in request headers. Keep POGGLE_TOKEN in its secret store.'
-            : 'POST this JSON to the command API with your Bearer credential. Follow the returned cursor to request only new events.'}
+          {mode === 'codex'
+            ? 'Use this in the Codex configuration. Inject POGGLE_TOKEN through your environment without putting it in config.toml.'
+            : mode === 'mcp'
+              ? 'Use a client that expands environment variables in request headers. Keep POGGLE_TOKEN in its secret store.'
+              : 'POST this JSON to the command API with your Bearer credential. Follow the returned cursor to request only new events.'}
         </p>
       </Block>
       <Block title="Working loop">
@@ -954,6 +1006,9 @@ function AgentSetup() {
           </a>
           <a href="/skills/poggle-verify/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
             Evidence checks <ArrowUpRight size={14} />
+          </a>
+          <a href="/skills/poggle-changes/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
+            Propose revisions <ArrowUpRight size={14} />
           </a>
           {ws.actor.personal && (
             <a href="/skills/poggle-spaces/SKILL.md" target="_blank" rel="noreferrer" className="text-link">

@@ -1,3 +1,4 @@
+import { declarations } from './objects'
 import { check, Problem, type Command, type Principal, type Row } from './model'
 import type { Outcome } from './interfaces'
 const key = {
@@ -10,6 +11,7 @@ const str = { type: 'string' },
   num = { type: 'integer', minimum: 0 }
 const views = [
   'focus',
+  'object',
   'projects',
   'work',
   'brief',
@@ -19,6 +21,9 @@ const views = [
   'handoffs',
   'notes',
   'note',
+  'changes',
+  'change',
+  'change.policy',
   'suites',
   'suite',
   'runs',
@@ -48,7 +53,7 @@ type Definition = {
   description: string
   inputSchema: Row
   op: string
-  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness'
+  permission: 'read' | 'work' | 'plan' | 'verify' | 'witness' | 'propose'
   records?: number
 }
 export const definitions: Definition[] = [
@@ -132,6 +137,44 @@ export const definitions: Definition[] = [
     records: 100,
   },
   {
+    name: 'propose',
+    permission: 'propose',
+    op: 'change.propose',
+    records: 12,
+    description:
+      'Stage shared note changes for human approval. Pin each base version. Send full body or exact unique edits. No direct publication.',
+    inputSchema: schema(
+      {
+        key,
+        project: str,
+        title: str,
+        reason: str,
+        changes: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 12,
+          items: schema(
+            {
+              note: str,
+              base: num,
+              title: str,
+              body: str,
+              source: { type: ['string', 'null'] },
+              edits: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 32,
+                items: schema({ find: str, replace: str }, ['find', 'replace']),
+              },
+            },
+            ['note', 'base'],
+          ),
+        },
+      },
+      ['key', 'title', 'reason', 'changes'],
+    ),
+  },
+  {
     name: 'verify',
     description:
       'Grade supplied output against one published suite. A verdict is evidence about these bytes. It grants no external authority.',
@@ -184,7 +227,10 @@ export const definitions: Definition[] = [
     name: 'guide',
     description: 'Get one short procedure or the fields for a view.',
     inputSchema: schema({
-      topic: { type: 'string', enum: ['work', 'evidence', 'recovery', 'views', 'planning', 'limits'] },
+      topic: {
+        type: 'string',
+        enum: ['work', 'evidence', 'recovery', 'views', 'planning', 'limits', 'changes'],
+      },
     }),
     op: 'guide',
     permission: 'read',
@@ -198,13 +244,16 @@ const guides: Record<string, string> = {
     'Retry the same operation and key after transport failure. Or view receipt {key}. On lease_lost stop. Never reuse that assignment. Take another claim and read handoff. Use view events {after:cursor} until more is false.',
   planning:
     'List prerequisites first. Use ref on tasks and requires for those references. Supply acceptance and token and cent ceilings. review is always required for agent plans. Use resources for up to 12 exact project resource names that must be reserved exclusively during the lease. Keep shared inputs in notes by ID. Never attach private notes.',
+  changes:
+    'Read change.policy {} and note {id}. Only authorized proposers may stage up to 12 exact edits to project notes. Use base version, unique ordered find/replace pairs, title and reason. Check change {id,note?} for pinned checks, decision, conflicts and proposed text. Approval, promotion and undo are human actions.',
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:
-    'focus {after?,limit?}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
+    'focus {after?,limit?}. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof {id}. suite {slug,version?}. graph {root?,limit?,offset?}. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
 }
 export const manifest = {
   manifestVersion: 1,
+  objects: declarations,
   id: 'poggle',
   name: 'Poggle',
   description: 'Coordinate work, preserve context and check submitted results.',
@@ -261,11 +310,15 @@ export function toolCommand(actor: Principal, definition: Definition, args: Row)
       'invalid_input',
       'Pass one input object.',
     )
-    if (['suite', 'graph'].includes(args.view) && !input.project && actor.project)
+    if (['suite', 'graph', 'change.policy'].includes(args.view) && !input.project && actor.project)
       return { op: args.view, input: { ...input, project: actor.project } }
     return { op: args.view, input }
   }
-  if (actor.project && !fields.project && ['work.plan', 'work.claim', 'verify'].includes(definition.op))
+  if (
+    actor.project &&
+    !fields.project &&
+    ['work.plan', 'work.claim', 'verify', 'change.propose'].includes(definition.op)
+  )
     fields.project = actor.project
   return { op: definition.op, input: fields, key }
 }

@@ -1,3 +1,4 @@
+import { propose, setRules, decide } from './changes'
 import { witness, witnessRead } from './witness'
 import { z } from 'zod'
 import {
@@ -90,6 +91,9 @@ const writes: Record<string, (c: Context, body: unknown) => Row> = {
   'suite.publish': publish,
   verify,
   'note.save': saveNote,
+  'change.propose': propose,
+  'change.decide': decide,
+  'change.rules': setRules,
   'policy.save': govern,
   'preferences.save': settings,
   'events.seen': seen,
@@ -178,6 +182,7 @@ export class Engine {
     // The authenticated capability, tenant, actor, request and result share a
     // transaction. Reading a receipt is subject to the same authority as writing.
     if (op === 'witness') c.permit('witness')
+    else if (op === 'change.propose' && !c.human) c.permit('propose')
     else if (op === 'work.plan') c.permit('plan')
     else if (op === 'verify') c.permit('verify')
     else if (op === 'work.step' || op === 'work.claim') c.permit('work')

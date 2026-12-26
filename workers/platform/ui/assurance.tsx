@@ -596,6 +596,10 @@ export function AccessDialog({ data }: { data: Row }) {
               Verify product outputs
             </label>
             <label className="check-line">
+              <input type="checkbox" name="permissions" value="propose" />
+              Propose note changes where project rules allow
+            </label>
+            <label className="check-line">
               <input type="checkbox" disabled={!ws.policy.allowPlanning} name="permissions" value="plan" />
               Plan work{ws.policy.allowPlanning ? '' : ' · disabled by policy'}
             </label>

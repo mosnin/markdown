@@ -20,6 +20,7 @@ import {
 import { api, useApp, useDebounce, useRemote, interested } from './use'
 import { admins, managed, sections, type View, type Row, type Modal } from './types'
 import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from './parts'
+import { ProposalDialog, RulesDialog, VoteDialog } from './change-dialogs'
 import { LibraryCheckpoint } from './spaces'
 import { EventFeed } from './records'
 import {
@@ -37,6 +38,12 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'proposal':
+      return <ProposalDialog data={d} />
+    case 'rules':
+      return <RulesDialog current={d} />
+    case 'vote':
+      return <VoteDialog current={d.change} action={d.action} />
     case 'libraryCheckpoint':
       return <LibraryCheckpoint page={d.page} saved={d.saved} />
     case 'new':
