@@ -68,6 +68,20 @@ export async function seed(m) {
       ],
     })
   }
+  if (process.env.POGGLE_FLOW === 'gateway')
+    await send('work.plan', {
+      project,
+      tasks: [
+        {
+          title: 'Reconcile ledger entries',
+          acceptance: 'Check totals against the approved ledger.',
+          suite: 'release',
+          skill: 'ledger',
+          tokens: 960,
+          cents: 4,
+        },
+      ],
+    })
   const tokens = []
   for (const name of ['Codex', 'Claude Code', 'Cursor']) tokens.push((await grant(project, name)).secret)
   const leases = []

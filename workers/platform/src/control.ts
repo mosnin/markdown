@@ -63,6 +63,66 @@ export function acknowledge(c: Context, session: string, value?: number) {
   c.event('session.acknowledged', s.task, s.project, { session, version: value })
 }
 
+// A receipt describes the original lease. It cannot prove the lease is
+// still usable. Recheck ownership, input lineage and controls together.
+export function sessionAssignment(c: Context, input: unknown) {
+  c.permit('work')
+  const a = parse(
+    z.strictObject({
+      session: id,
+      task: id,
+      inputDigest: z.string().regex(/^[0-9a-f]{64}$/),
+      checkpoint: z.boolean().default(false),
+    }),
+    input,
+  )
+  const { s, active, mine } = assignment(c, a.session)
+  check(mine && s.task === a.task, 403, 'not_owner', 'Use the original assignment and grant.')
+  check(s.input_digest === a.inputDigest, 409, 'inputs_changed', 'Use the original assignment digest.')
+  const identity = {
+    org: c.actor.org,
+    project: s.project,
+    actor: s.actor,
+    task: s.task,
+    session: s.id,
+    now: c.now,
+  }
+  if (!active) return { ...identity, active: false, blocked: 'inactive' }
+  const t = c.task(s.task)
+  const lease = c.lease(t, s.id)
+  const state = control(c, s.id)
+  const interacted =
+    c.one('SELECT 1 FROM tool_calls WHERE session=? LIMIT 1', s.id) ||
+    c.one('SELECT 1 FROM effect_checks WHERE session=? LIMIT 1', s.id)
+  const blocked =
+    c.policy.pause || (!c.human && !c.policy.allowAgents)
+      ? 'paused'
+      : state.paused
+        ? 'session_paused'
+        : state.pending
+          ? 'guidance_pending'
+          : interacted
+            ? 'external_action'
+            : null
+  const checkpoint = c.one(
+    'SELECT id,created' +
+      (a.checkpoint ? ',progress,next_step' : '') +
+      ' FROM checkpoints WHERE session=? ORDER BY created DESC,rowid DESC LIMIT 1',
+    s.id,
+  )
+  return {
+    ...identity,
+    active: true,
+    inputDigest: s.input_digest,
+    expires: s.expires,
+    version: t.version,
+    blocked,
+    usage: { tokens: lease.tokens, cents: lease.cents },
+    guidance: state.version,
+    checkpoint: checkpoint ?? null,
+  }
+}
+
 export function sessionControl(c: Context, input: unknown) {
   const a = parse(
     z.strictObject({ session: id, after: version.or(z.literal(0)).default(0), limit: pageSize }),

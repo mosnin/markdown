@@ -34,6 +34,8 @@ const reads = new Set([
   'assumptions',
   'delivery',
   'session.control',
+  'session.assignment',
+  'fleet.preview',
   'memory.policy',
   'transcript',
   'file.notes',
@@ -82,6 +84,7 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'fleet.preview',
   'effects',
   'streams',
   'workflows',
@@ -199,6 +202,7 @@ export class Poggle {
     this.#pin = pin
     Object.defineProperties(this, {
       transport: { value: transport, enumerable: true },
+      team: { value: team, enumerable: true },
       org: { value: org, enumerable: true },
       project: { value: project, enumerable: true },
     })
@@ -1260,6 +1264,7 @@ async function executeWave(
     slots = [{}],
     task,
     workflow,
+    match,
     perform,
     signal,
     heartbeatMs = 60000,
@@ -1288,7 +1293,7 @@ async function executeWave(
     return { jobs: [], reason: 'idle', afterSeconds: 10, cursor: focus.cursor }
   const key = unique()
   const response = await client.claim(
-    { slots, ...(workflow ? { workflow } : {}), ...(task ? { task } : {}) },
+    { slots, ...(workflow ? { workflow } : {}), ...(task ? { task } : {}), ...(match ? { match } : {}) },
     { key, signal },
   )
   if (!response.leases?.length)
@@ -1463,6 +1468,28 @@ function waveReporter(client, signal, remaining) {
       else if (pending.length === 1) timer = setTimeout(flush, 2)
     })
 }
+// Internal to the Node host. Keep coalescing claim-local, so simultaneous
+// submissions share a round trip without waiting for slow siblings.
+export function leaseRunner(client, { signal, heartbeatMs, maxRunMs, count, beforeReport }) {
+  const inputs = new Map(),
+    readInput = waveReader(client, signal),
+    readEvidence = waveEvidence(client, signal),
+    submit = waveReporter(client, signal, count)
+  return (job, perform) =>
+    executeLease(client, job, perform, {
+      inputs,
+      readInput,
+      readEvidence,
+      signal,
+      heartbeatMs,
+      maxRunMs,
+      fleet: true,
+      publish: async (data, opts) => {
+        await beforeReport(job, data, opts.key)
+        return submit(data, opts)
+      },
+    })
+}
 async function executeLease(client, job, perform, options) {
   const identity = { task: job.task, session: job.session }
   const outcome = { ...identity, slot: job.slot }
@@ -1525,6 +1552,8 @@ async function executeLease(client, job, perform, options) {
         : await client.report(data, { key, signal })
       if (!reply.expires || reply.session !== job.session)
         throw new PoggleError('invalid_reply', 0, { key })
+      if (options.fleet && reply.guidance?.paused) throw new PoggleError('session_paused', 409, { key })
+      if (options.fleet && reply.guidance?.pending) throw new PoggleError('guidance_pending', 409, { key })
       expires = reply.expires
       arm()
       return reply

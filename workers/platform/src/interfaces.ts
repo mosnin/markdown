@@ -244,6 +244,8 @@ export function operation(name: string): Operation {
     case 'sessions':
     case 'agents':
     case 'session.control':
+    case 'fleet.preview':
+    case 'session.assignment':
     case 'assumptions':
     case 'task':
     case 'brief':

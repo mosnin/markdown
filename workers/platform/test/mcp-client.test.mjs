@@ -2,7 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test, before, after } from 'node:test'
 import { runtime, http, org } from './runtime.mjs'
 import { Poggle, PoggleError, fromEnvironment, runReproduction, runWave } from '../sdk/client.mjs'
-import { runCommand } from '../sdk/poggle.mjs'
+import { runCommand, runFleet, reconcileFleet, retireFleet, inspectFleet } from '../sdk/poggle.mjs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 const direct = 'https://admetos.si/mcp/apps/poggle',
   team = 'study-group',
   address = 'https://admetos.si/mcp/' + team
@@ -230,7 +233,7 @@ const trace = 'b'.repeat(32)
 const expiresAt = new Date(Date.now() + 60000).toISOString()
 // Fixture controls only the gateway decision. The downstream project,
 // grants, stamps and every accepted write use the actual Worker.
-function teamClient({ decide, change, token = gatewayToken, handle = held, reply } = {}) {
+function teamClient({ pin, decide, change, token = gatewayToken, handle = held, reply } = {}) {
   const events = []
   const fetch = async (url, opts) => {
     assert.equal(opts.headers.authorization, 'Bearer ' + token)
@@ -288,7 +291,10 @@ function teamClient({ decide, change, token = gatewayToken, handle = held, reply
     if (r) return wrap(r)
     return wrap(await forward('tools/call', { name: args.name.slice(7), arguments: args.arguments }))
   }
-  return { c: new Poggle({ team, org, project, transport: 'admetos', gatewayToken: token, fetch }), events }
+  return {
+    c: new Poggle({ team, org, project, pin, transport: 'admetos', gatewayToken: token, fetch }),
+    events,
+  }
 }
 test('team reports preserve separate held, uncertain and confirmed results and never execute an approval', async () => {
   let n = 0
@@ -386,4 +392,66 @@ test('doctor reports the grant and validates a separately pinned public key with
   }
   await assert.rejects(runCommand(client(), ['doctor', 'bad']), { code: 'usage' })
   await assert.rejects(client({ pin: 'x'.repeat(43) }).doctor(), { code: 'proof_key_unconfirmed' })
+})
+
+test('a governed fleet retains the original held report, drains siblings and never acts on an approval', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'governed-host-'))
+  try {
+    const { fingerprint: pin } = await client().doctor()
+    let calls = 0,
+      claims = 0
+    const { c, events } = teamClient({
+      pin,
+      decide: ({ name: tool }) => {
+        if (tool === 'poggle_claim') claims++
+        if (tool !== 'poggle_report' || ++calls !== 1) return
+        return {
+          isError: true,
+          _meta: { 'com.admetos/pending': true },
+          content: [{ type: 'text', text: 'private hold' }],
+          structuredContent: {
+            status: 'pending_approval',
+            traceId: trace,
+            tool,
+            argumentsHash: argsHash,
+            approval: { id: held, expiresAt },
+          },
+        }
+      },
+    })
+    const skill = 'frontier'
+    await api.send('work.plan', { project, tasks: Array.from({ length: 4 }, () => ({ ...task, skill })) })
+    const path = join(dir, 'held.sqlite')
+    const cfg = {
+      path,
+      slots: [{ skills: [skill] }, { skills: [skill] }],
+      profile: 'verify-counts',
+      perform: () => answer,
+    }
+    const result = await runFleet(c, cfg)
+    assert.equal(result.reason, 'attention', JSON.stringify(result))
+    assert.equal(result.unconfirmed, 1)
+    assert.equal(result.checked, 1)
+    assert.equal(result.approval, held)
+    assert.equal(result.trace, trace)
+    assert.equal(calls, 2)
+    assert.equal(claims, 1)
+    await reconcileFleet(c, cfg)
+    const info = await inspectFleet(path)
+    assert.equal(info.pending, 1)
+    const [job] = info.jobs
+    assert.equal(job.approval, held)
+    assert.equal(job.trace, trace)
+    assert.ok(job.report)
+    assert.equal(JSON.stringify(info).includes('private hold'), false)
+    await assert.rejects(retireFleet(c, cfg, { session: job.session, review: 'a'.repeat(64) }), {
+      code: 'pending_reconciliation',
+    })
+    assert.equal(events.filter((x) => x === 'GET').length, 1)
+    assert.equal(calls, 2)
+    assert.equal(claims, 1)
+    assert.ok(!events.some((e) => e.startsWith('admetos_approval')))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })

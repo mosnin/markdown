@@ -2,6 +2,8 @@
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
 import { fromEnvironment, PoggleError } from './client.mjs'
+import { inspectFleet } from './fleet.mjs'
+export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
 export { openInbox } from './inbox.mjs'
 export {
   Poggle,
@@ -25,6 +27,7 @@ POGGLE_TEAM and a separate ADMETOS_MCP_TOKEN. There is no fallback to a project 
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs doctor [witness]
+node poggle.mjs fleet-status JOURNAL_PATH
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
@@ -67,6 +70,8 @@ export async function runCommand(client, argv, stdin, options = {}) {
   if (rest.length || (!arg && !['focus', 'witness-focus', 'doctor'].includes(verb)))
     throw new PoggleError('usage')
   switch (verb) {
+    case 'fleet-status':
+      return inspectFleet(arg)
     case 'doctor':
       if (arg !== undefined && arg !== 'witness') throw new PoggleError('usage')
       return client.doctor({ witness: arg === 'witness' })
@@ -180,7 +185,7 @@ if (
   if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) console.log(help)
   else {
     try {
-      const c = fromEnvironment()
+      const c = argv[0] === 'fleet-status' ? undefined : fromEnvironment()
       console.log(
         JSON.stringify(await runCommand(c, argv, process.stdin, { pin: process.env.POGGLE_KEY_PIN })),
       )

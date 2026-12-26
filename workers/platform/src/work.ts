@@ -23,6 +23,17 @@ export const claimSchema = z.strictObject({
   project: id,
   task: id.optional(),
   workflow: z.strictObject({ id, digest: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
+  match: z
+    .strictObject({
+      requireSkill: z.boolean().default(true),
+      requireSuite: z.boolean().default(true),
+      suites: z
+        .array(z.strictObject({ slug, digest: z.string().regex(/^[0-9a-f]{64}$/) }))
+        .min(1)
+        .max(8)
+        .optional(),
+    })
+    .optional(),
   slots: z
     .array(slot)
     .min(1)
@@ -75,17 +86,68 @@ export function match(
 export const unlocked = `NOT EXISTS(SELECT 1 FROM task_resources tr CROSS JOIN json_each(tr.resources) e
  CROSS JOIN active_resources l ON l.project=tr.project AND l.resource=e.value WHERE tr.task=t.id)`
 export const unblocked = `t.unmet=0 AND ${unlocked} AND NOT ${held}`
-export function claim(c: Context, input: unknown) {
-  c.permit('work')
-  const a = parse(claimSchema, input)
+// An operator can close an unreceived request with its ORIGINAL key. This
+// is a separate, mutually exclusive intent. The requests primary key and
+// fingerprint check in Engine guarantee that exactly one intent can commit.
+const retireSchema = z.strictObject({
+  project: id,
+  retire: z.strictObject({
+    key: z.string(),
+    review: z.string().regex(/^[0-9a-f]{64}$/),
+    assignment: z.strictObject({ session: id, task: id }).optional(),
+  }),
+})
+function retireRequest(c: Context, input: unknown) {
+  const { project, retire } = parse(retireSchema, input)
+  c.project(project)
+  check(retire.key === c.request, 409, 'key_mismatch', 'Use the original request key.')
+  const x = retire.assignment
+  if (x) {
+    const s = c.must(
+      'SELECT actor,expires,state FROM sessions WHERE id=? AND task=? AND project=?',
+      x.session,
+      x.task,
+      project,
+    )
+    check(s.actor === c.actor.actor, 403, 'not_owner', 'Use the original grant.')
+    check(
+      s.state !== 'active' || s.expires <= c.now,
+      409,
+      'lease_active',
+      'Finish or explicitly stop the assignment first.',
+    )
+    check(
+      !c.one(
+        "SELECT 1 FROM tool_calls WHERE session=? AND state IN ('pending','approved','started','unknown')",
+        x.session,
+      ),
+      409,
+      'tool_unresolved',
+      'Resolve external actions first.',
+    )
+  }
+  c.event('work.retired', x?.task ?? project, project, {
+    session: x?.session ?? null,
+    review: retire.review,
+  })
+  return {
+    retired: true,
+    session: x?.session ?? null,
+    review: retire.review,
+    leases: [],
+    reason: 'retired',
+    afterSeconds: 0,
+  }
+}
+
+function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
   // A reserved name outside the project skill grammar. Only the internal
   // processor can claim it, and only by exact task inside its transaction.
   if (c.actor.actor === builtinActor) {
     check(a.task && a.slots.length === 1, 400, 'task_required', 'Choose one managed step.')
     a.slots[0]!.skills = [builtinSkill]
   }
-  const p = c.project(a.project, true),
-    caps = c.policy
+  const p = c.project(a.project, true)
   let run: Row | undefined
   if (a.workflow) {
     check(!a.task, 400, 'invalid_input', 'Choose a task or one workflow run.')
@@ -100,10 +162,10 @@ export function claim(c: Context, input: unknown) {
       'workflow_changed',
       'Read and verify this definition first.',
     )
-    if (run.state !== 'running') return { leases: [], reason: run.state, afterSeconds: 0 }
+    if (run.state !== 'running') return { reason: run.state, afterSeconds: 0 }
   }
   const { budget, cents, count } = c.capacity(p, a.slots.length)
-  if (count <= 0) return { leases: [], reason: 'capacity', afterSeconds: 15 }
+  if (count <= 0) return { reason: 'capacity', afterSeconds: 15 }
   const skills = [...new Set(a.slots.flatMap((s) => s.skills))]
   const filter = a.task
     ? 'AND t.id=?'
@@ -111,6 +173,20 @@ export function claim(c: Context, input: unknown) {
       ? 'AND t.id IN (SELECT task FROM workflow_steps WHERE instance=?)'
       : ''
   const binds = a.task ? [a.task] : run ? [run.id] : []
+  // Match before the candidate window, including the second pass for specialists.
+  // Use the same latest revision as Context.inputs, inside the claim transaction.
+  const requirements =
+    (a.match?.requireSkill ? ' AND t.skill IS NOT NULL' : '') +
+    (a.match?.requireSuite ? ' AND t.suite IS NOT NULL' : '') +
+    (a.match?.suites
+      ? ` AND EXISTS(
+      SELECT 1 FROM json_each(?) pin
+      WHERE t.suite=json_extract(pin.value,'$.slug')
+      AND json_extract(pin.value,'$.digest')=(
+        SELECT digest FROM suites WHERE project=t.project AND slug=t.suite ORDER BY version DESC LIMIT 1
+      ))`
+      : '')
+  if (a.match?.suites) binds.push(json(a.match.suites))
   const exclusive = !!c.one('SELECT 1 FROM task_resources WHERE project=? LIMIT 1', a.project)
   const reserved = c.one(
     "SELECT 1 FROM tool_calls WHERE project=? AND state IN ('started','unknown') LIMIT 1",
@@ -128,7 +204,7 @@ export function claim(c: Context, input: unknown) {
       `SELECT t.id,t.skill,t.cents,t.tokens${exclusive ? ',r.resources' : ''}
    FROM tasks t ${a.task || run ? '' : 'INDEXED BY ready'} ${exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''}
    WHERE t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
-    AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} AND ${allowed}
+    AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} ${requirements} AND ${allowed}
     AND t.cents<=? AND t.tokens<=?
     ${omit.length ? 'AND NOT EXISTS(SELECT 1 FROM json_each(r.resources) o WHERE o.value IN (SELECT value FROM json_each(?)))' : ''}
     ORDER BY t.priority DESC,t.deadline IS NULL,t.deadline,t.ready_at,t.rowid LIMIT ${window}`,
@@ -176,17 +252,74 @@ export function claim(c: Context, input: unknown) {
         a.project,
       )
     )
-      return { leases: [], reason: 'resource_busy', afterSeconds: 10 }
+      return { reason: 'resource_busy', afterSeconds: 10 }
     const constrained = c.one(
       `SELECT 1 FROM tasks t WHERE t.project=? AND t.state='queued' AND t.ready_at<=?
-   AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?))) ${filter} AND t.attempts<t.max_attempts AND ${allowed} LIMIT 1`,
+   AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?))) ${filter} ${requirements} AND t.attempts<t.max_attempts AND ${allowed} LIMIT 1`,
       a.project,
       c.now,
       json(skills),
       ...binds,
     )
-    return { leases: [], reason: constrained ? 'budget' : 'no_match', afterSeconds: constrained ? 60 : 10 }
+    return { reason: constrained ? 'budget' : 'no_match', afterSeconds: constrained ? 60 : 10 }
   }
+  return { assigned, run }
+}
+
+// The same selector powers preview and execution. Preview never expires,
+// reserves or mutates a lease and returns no task text or identifiers.
+export function previewPool(c: Context, input: unknown) {
+  if (!c.human) c.permit('work')
+  const a = parse(
+    z.strictObject({
+      project: id,
+      skill: slug,
+      suite: z.strictObject({ slug, digest: z.string().regex(/^[0-9a-f]{64}$/) }),
+      slots: z.number().int().min(1).max(128),
+    }),
+    input,
+  )
+  const p = c.project(a.project)
+  const requested = Math.min(16, a.slots)
+  const summary = (reason: string, n = 0, tokens = 0, cents = 0) => ({
+    requested,
+    matched: n,
+    tokens,
+    cents,
+    reason,
+    now: c.now,
+  })
+  if (c.policy.pause || !c.policy.allowAgents || p.status !== 'active') return summary('paused')
+  const suite = c.one(
+    'SELECT digest FROM suites WHERE project=? AND slug=? ORDER BY version DESC LIMIT 1',
+    a.project,
+    a.suite.slug,
+  )
+  if (!suite || suite.digest !== a.suite.digest) return summary('suite_changed')
+  const result = selectWork(c, {
+    project: a.project,
+    slots: Array.from({ length: requested }, () => ({ skills: [a.skill] })),
+    match: { requireSkill: true, requireSuite: true, suites: [a.suite] },
+  })
+  if (!result.assigned) return summary(result.reason)
+  const jobs = [...result.assigned.values()]
+  return summary(
+    'ready',
+    jobs.length,
+    jobs.reduce((sum, row) => sum + row.tokens, 0),
+    jobs.reduce((sum, row) => sum + row.cents, 0),
+  )
+}
+
+export function claim(c: Context, input: unknown) {
+  c.permit('work')
+  if (input && typeof input === 'object' && 'retire' in input) return retireRequest(c, input)
+  const a = parse(claimSchema, input)
+  const selected = selectWork(c, a)
+  if (!selected.assigned)
+    return { leases: [], reason: selected.reason, afterSeconds: selected.afterSeconds }
+  const { assigned, run } = selected,
+    caps = c.policy
   const leases: Row[] = []
   for (const [idx, choice] of assigned) {
     const t = c.task(choice.id)
@@ -228,6 +361,7 @@ export function claim(c: Context, input: unknown) {
       slot: idx,
       session,
       task: t.id,
+      ...(a.match ? { skill: t.skill, inputDigest: digest } : {}),
       ...(run
         ? {
             workflow: {

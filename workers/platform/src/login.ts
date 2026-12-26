@@ -16,6 +16,6 @@ export function authPage(reason: string | null) {
  <p>Use your Admetos account to open your workspace.</p>
  ${error ? '<p role="alert">' + error + '</p>' : ''}
  <a class="primary" href="/auth/start"><img src="/admetos.png" width="20" height="20" alt="">Continue with Admetos</a>
- <div class="links"><a href="https://www.poggle.xyz/app/spaces">Personal Spaces</a><a href="https://docs.admetos.si/#product/poggle">Documentation</a></div>
+ <div class="links"><a href="https://www.poggle.xyz/app/spaces">Personal Spaces</a><a href="https://docs.admetos.si/poggle">Documentation</a></div>
  </main></body></html>`
 }

@@ -10,7 +10,7 @@ import { discover } from './discovery'
 import { searchStatus, type Meaning } from './semantic'
 import { readMemoryRules, transcript, recall } from './memory'
 import { toolCalls, toolCall } from './tool-calls'
-import { sessionControl } from './control'
+import { sessionControl, sessionAssignment } from './control'
 import { delivery, reconcile } from './delivery'
 import { assumptions } from './observations'
 import { listRollouts, readRollout } from './rollouts'
@@ -33,7 +33,7 @@ import {
 } from './model'
 import { noteFor } from './planning'
 import { resolveSuite } from './verification'
-import { unblocked } from './work'
+import { unblocked, previewPool } from './work'
 import type { Context } from './context'
 
 const after = z.number().int().nonnegative().safe().default(0)
@@ -303,6 +303,10 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       return transcript(c, input)
     case 'file.notes':
       return recall(c, input)
+    case 'fleet.preview':
+      return previewPool(c, input)
+    case 'session.assignment':
+      return sessionAssignment(c, input)
     case 'session.control':
       return sessionControl(c, input)
     case 'tool':

@@ -12,6 +12,8 @@
     "test": "node --import tsx --test --test-concurrency=2 test/*.test.ts test/*.test.mjs",
     "test:ui": "node test/browser.mjs",
     "benchmark": "node scripts/wire.mjs",
+    "fleet": "node scripts/fleet-matrix.mjs",
+    "recovery": "node --import tsx scripts/recovery-proof.mjs",
     "workflows": "node scripts/workflow-matrix.mjs",
     "processors": "node --import tsx scripts/processor-bench.ts",
     "processor-matrix": "node scripts/processor-matrix.mjs",
@@ -21,6 +23,7 @@
     "client": "node sdk/poggle.mjs",
     "clients": "node scripts/integrations.mjs",
     "release": "node scripts/build.mjs --release && wrangler deploy --dry-run --outdir dist",
+    "verify:release": "node --import tsx scripts/verify-release.mjs",
     "graph": "node scripts/graph.mjs"
   },
   "devDependencies": {

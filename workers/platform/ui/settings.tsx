@@ -65,6 +65,7 @@ import { explain } from './client'
 import { downloadJson } from './lists'
 import { Connections } from './connections'
 import Monitoring from './monitoring'
+import { FleetSetup, AgentResources } from './fleet'
 import { ProjectPreferences } from './search-settings'
 
 const pages: [string, string, LucideIcon][] = [
@@ -959,7 +960,7 @@ function RunnerConfig() {
   const url = team ? 'https://admetos.si/mcp/' + slug : endpoint
   const token = team ? 'ADMETOS_MCP_TOKEN' : 'POGGLE_TOKEN'
   const key = team ? 'admetos' : 'poggle'
-  const needsProject = mode === 'node' || (mode === 'api' && team)
+  const needsProject = mode === 'node' || mode === 'fleet' || (mode === 'api' && team)
   const canShow = (!team || available) && (!needsProject || !!current)
   const payload = team
     ? {
@@ -1034,10 +1035,13 @@ function RunnerConfig() {
             ['mcp', 'MCP'],
             ['codex', 'Codex'],
             ['node', 'Node'],
+            ['fleet', 'Fleet'],
             ['api', 'HTTP body'],
           ]}
         />
-        {canShow && <Copy key={procedure} value={procedure} label="Copy configuration" />}
+        {mode !== 'fleet' && canShow && (
+          <Copy key={procedure} value={procedure} label="Copy configuration" />
+        )}
       </div>
       {team && !teamReady && (
         <div className="runner-warning" role="status">
@@ -1051,7 +1055,13 @@ function RunnerConfig() {
           </Button>
         </div>
       )}
-      {canShow ? (
+      {mode === 'fleet' && canShow && current ? (
+        <FleetSetup
+          key={[current.id, via, slug].join('/')}
+          project={current}
+          team={team ? slug : undefined}
+        />
+      ) : canShow ? (
         <>
           <pre className="code-block">{procedure}</pre>
           <p className="muted">
@@ -1220,71 +1230,7 @@ function AgentSetup() {
           After a lost reply, check the receipt with the original key before retrying. Stop on a hold, an
           uncertain external effect or an expired lease.
         </p>
-        <div className="link-stack">
-          <a href="/skills/poggle/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Poggle agent skill <ArrowUpRight size={14} />
-          </a>
-          <a href="/skills/poggle-gateway/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Connect through Admetos MCP <ArrowUpRight size={14} />
-          </a>
-          <a href="/skills/poggle-verify/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Evidence checks <ArrowUpRight size={14} />
-          </a>
-          <a href="/skills/poggle-tools/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Review tool calls
-          </a>
-          <a
-            href="/skills/poggle-workflows/SKILL.md"
-            target="_blank"
-            rel="noreferrer"
-            className="text-link"
-          >
-            Run and verify a workflow
-          </a>
-          <a
-            href="/skills/poggle-processors/SKILL.md"
-            target="_blank"
-            rel="noreferrer"
-            className="text-link"
-          >
-            Recalculate a built-in result
-          </a>
-          <a href="/skills/poggle-effects/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Check a source condition
-          </a>
-          <a href="/skills/poggle-delivery/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Receive project events
-          </a>
-          <a href="/skills/poggle-library/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Work with pinned sources
-          </a>
-          <a href="/skills/poggle-memory/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Recall file decisions
-          </a>
-          <a href="/skills/poggle-observe/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Observe a rollout
-          </a>
-          <a href="/skills/poggle-changes/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-            Propose revisions <ArrowUpRight size={14} />
-          </a>
-          {ws.actor.personal && (
-            <a href="/skills/poggle-spaces/SKILL.md" target="_blank" rel="noreferrer" className="text-link">
-              Personal Spaces skill <ArrowUpRight size={14} />
-            </a>
-          )}
-          <a className="text-link" href="/skills/poggle/scripts/poggle.mjs" download="poggle.mjs">
-            Download Node client <Download size={14} />
-          </a>
-          <a href="/skills/SHA256SUMS.txt" target="_blank" rel="noreferrer" className="text-link">
-            File checksums <ArrowUpRight size={14} />
-          </a>
-          <a className="text-link" href="/skills/poggle-witness/SKILL.md" target="_blank" rel="noreferrer">
-            Independent reproduction <ArrowUpRight size={14} />
-          </a>
-          <a href="https://docs.admetos.si/poggle" target="_blank" rel="noreferrer" className="text-link">
-            Integration guide <ArrowUpRight size={14} />
-          </a>
-        </div>
+        <AgentResources personal={!!ws.actor.personal} />
       </Block>
     </div>
   )

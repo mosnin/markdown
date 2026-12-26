@@ -170,7 +170,7 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
       url: manifest.mcp.url,
       transport: 'streamable-http',
       authorization: 'Admetos project grant',
-      instructions: 'https://docs.admetos.si/#product/poggle',
+      instructions: 'https://docs.admetos.si/poggle/gateway',
     })
   }
   if (p.startsWith('/auth/')) {

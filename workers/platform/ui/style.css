@@ -4749,3 +4749,35 @@ dialog::backdrop {
 .processor-preview pre{font-size:12px;white-space:pre-wrap;max-height:212px;overflow:auto;background:var(--input);border:1px solid var(--line);border-radius:6px;padding:9px 12px;line-height:1.6;margin:6px 0;overflow-wrap:anywhere}
 .processor-preview>[role=status]:empty{display:none}
 .processor-replay{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:12px 0;color:var(--muted)}.processor-replay small{font-size:12px;line-height:1.5;flex:1 1 192px}
+
+
+.agent-resources {
+ display: grid;
+ grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+ gap: 18px 16px;
+ margin-top: 20px;
+ padding: 18px 0 0;
+ border-top: 1px solid var(--line);
+}
+.agent-resources section {min-width: 0;display:flex;flex-direction:column;align-items:flex-start}
+.agent-resources h3 {font-size:13px;font-weight:560;color:var(--text);margin:0 0 7px}
+.agent-resources .text-link {margin:0;padding:6px 0;line-height:1.4}
+.agent-resources .text-link svg {flex:none}
+.agent-resources .text-link:is(:hover,:focus-visible) {color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.fleet-panel {margin-top:16px;min-width:0}
+.fleet-panel strong {color:var(--text);font-weight:540}
+.fleet-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.fleet-fields .field {min-width:0}
+.fleet-fields :is(input,select){width:100%;min-width:0}
+.fleet-fields .field.full{grid-column:1/-1}
+.fleet-limits {grid-template-columns:repeat(3,minmax(0,1fr))}
+.fleet-pin {display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.fleet-batch {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--line);margin:16px 0 5px;padding-top:14px;font-size:13px;color:var(--body)}
+.fleet-actions {margin-top:13px;gap:8px}
+@media(max-width:580px){
+ .fleet-fields:not(.fleet-limits){grid-template-columns:minmax(0,1fr)}
+ .fleet-limits{gap:10px}
+ .agent-resources .text-link {padding:9px 0}
+ .runner-options .segments {max-width:100%}
+ .runner-options .segments button {padding-inline:8px}
+}

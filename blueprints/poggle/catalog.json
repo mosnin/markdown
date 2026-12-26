@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 10,
+  "revision": 11,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -897,6 +897,24 @@
       "commands": [
         "focus",
         "receipt"
+      ]
+    },
+    {
+      "id": "63",
+      "group": "agents",
+      "title": "Run and recover a fleet",
+      "state": "connector",
+      "description": "Keep skilled executors busy, preserve lease decisions across restarts and check each signed result. Requires a configured host and a verified workspace key.",
+      "route": "settings/agents",
+      "guide": "fleet",
+      "source": "workers/platform/sdk/fleet.mjs",
+      "commands": [
+        "fleet.preview",
+        "work.claim",
+        "session.assignment",
+        "work.step",
+        "receipt",
+        "attestation"
       ]
     }
   ]

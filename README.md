@@ -1,6 +1,12 @@
 # Poggle
 
-[Workspace records and optional process assurance](docs/records.md)
+[Open Poggle](https://poggle.admetos.si) · [User guides](https://docs.admetos.si/poggle) · [Product map](blueprints/poggle/ACTIVE.md) · [Platform engineering](workers/platform/README.md) · [Workspace records](docs/records.md)
+
+## Admetos workspaces
+
+The [project platform](workers/platform) runs on Cloudflare Workers with a separate SQLite Durable Object for each organization. People sign in through Admetos. Scoped runners reserve work, record progress, submit artifacts and check signed decisions. The [agent kit](https://poggle.admetos.si/skills/poggle-kit.zip) includes the Node client, gateway instructions and fleet recovery skills. The [capability register](blueprints/poggle/catalog.json) distinguishes workspace features, separate integrations and source-only components.
+
+## Native editor and Personal Spaces
 
 A workspace for notes and AI agents. Poggle combines a realtime markdown note
 editor, a typed object model (boxes → folders → notes / files / skills /

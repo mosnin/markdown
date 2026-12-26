@@ -382,7 +382,7 @@ function Shortcuts() {
       <div className="dialog-footer between">
         <a
           className="inline"
-          href="https://docs.admetos.si/#product/poggle"
+          href="https://docs.admetos.si/poggle"
           target="_blank"
           rel="noreferrer"
         >

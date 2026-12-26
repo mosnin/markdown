@@ -56,6 +56,7 @@ if (existsSync('../../skills')) {
     'poggle-effects',
     'poggle-processors',
     'poggle-gateway',
+    'poggle-fleet',
   ]) {
     await cp(join('../../skills', name), join(skills, name), {
       recursive: true,
