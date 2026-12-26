@@ -1,0 +1,11 @@
+{
+  "product": "poggle",
+  "version": 3,
+  "revision": "2026-12-26",
+  "active": "in_review",
+  "map": "2026-12-26/map.json",
+  "inventory": "2026-12-26/research.json",
+  "audit": "2026-12-26/audit.json",
+  "scope": "engineering plan",
+  "owner_decision": null
+}

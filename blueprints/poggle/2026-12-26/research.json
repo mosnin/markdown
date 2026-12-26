@@ -1,0 +1,1441 @@
+{
+  "schema": "product.research.v1",
+  "product": "poggle",
+  "facts": {
+    "need": {
+      "pass": "first",
+      "kind": "customer",
+      "reference": "Poggle platform request",
+      "revision": "2026-12-26",
+      "finding": "A person or agent fleet can recover and finish work without treating unverified output as complete."
+    },
+    "surface": {
+      "pass": "first",
+      "kind": "observation",
+      "reference": "Sidebar and sound review, public preview",
+      "revision": "2026-12-25 v3",
+      "finding": "Desktop and phone use the same session titles, state and activity. The source is a sample."
+    },
+    "legacy": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "src/app, src/server/services, public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "finding": "Native Next application, MCP, workspace editor, relay, auth callbacks and background handlers have distinct stores."
+    },
+    "store": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "pro / poggle/private-store/WORKSPACE.md",
+      "revision": "af9f541",
+      "finding": "The deployed reader requires a Personal owner. A local note and a prepared handoff do not write to the archive."
+    },
+    "account": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "Admetos / platform/apps/accounts/src/app.ts",
+      "revision": "ca084c0",
+      "finding": "Accounts resolves current subjects, membership and consent for the gateway. Personal library access requires a separate owner check."
+    },
+    "gate": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "src/lib/evals/verdict.ts, src/server/prisma-postgres/evaluation-review.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "finding": "An unchecked grade, a failed must case and a baseline regression have different meanings. Each decision points to a revision."
+    },
+    "siblings": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "Pipes/src/lib/poggle.ts and symbolic/packages/factory-runners/src/poggle.ts",
+      "revision": "e194e7b + 26cee9d",
+      "finding": "Fabric1 and Symbolic send a subject URN and suite to POST /api/v1/verify. Both require a data envelope."
+    },
+    "graph": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "src/server/verifier/operate_proof.ts and Operate convex/http.ts",
+      "revision": "06a8fa9 + 971d547",
+      "finding": "Operate can confirm an exact task occurrence with a current, independently scoped owner read."
+    },
+    "operations": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "Admetos / platform/docs/goal.md and admetoscloud/blueprints/admetos/ACTIVE.md",
+      "revision": "7b600ce + ebefe8e",
+      "finding": "Operate owns commitments. Cadre owns execution. Stored retains learned material. Poggle preserves context and verifies results."
+    },
+    "e20": {
+      "pass": "first",
+      "kind": "simulation",
+      "reference": "Pro / inquiry/connected-products/ecosystem/E20/README.md",
+      "revision": "72577a1",
+      "finding": "A flexible request can occupy the only slot that serves another job. The Pro study compares a protected assignment with direct priority on synthetic histories."
+    },
+    "missing": {
+      "pass": "deep",
+      "kind": "observation",
+      "reference": "Unauthenticated GET /app/spaces and POST authorization contract in Accounts",
+      "revision": "2026-12-26",
+      "finding": "The live redirect reached Admetos. Private data was not read.",
+      "challenges": "legacy",
+      "test": "Compare the deployed reader with the 36-tool manifest.",
+      "consequence": "Map availability per surface and keep authorizations independent."
+    },
+    "dispute": {
+      "pass": "deep",
+      "kind": "source",
+      "reference": "scripts/poggle-065-torn-acknowledgement-check.mts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "finding": "An ambiguous receipt blocks replay even after a successful request.",
+      "challenges": "gate",
+      "test": "Run the three torn acknowledgement cases.",
+      "consequence": "Keep observation, approval, charge and external effects separate."
+    },
+    "empty": {
+      "pass": "deep",
+      "kind": "observation",
+      "reference": "src/tests/integration/prisma_verification.test.ts",
+      "revision": "c78058c",
+      "finding": "The head can be unchecked while an earlier revision has failed evidence.",
+      "challenges": "gate",
+      "test": "Read revision two after a failure on revision one using disposable PostgreSQL.",
+      "consequence": "Mark the exact head and preserve all older decisions."
+    },
+    "phone": {
+      "pass": "deep",
+      "kind": "observation",
+      "reference": "Sidebar and sound review, public preview",
+      "revision": "390 x 844",
+      "finding": "The session project, agent and checkpoint columns collapse at phone width.",
+      "challenges": "surface",
+      "test": "Compare the same row at 1440 and 390 pixels.",
+      "consequence": "Provide a detail view that keeps the revision reachable after a narrow-screen return."
+    }
+  },
+  "operations": {
+    "agent/src/workspace_operator/__init__.py": {
+      "operation": "agent/src/workspace_operator/__init__.py",
+      "reference": "agent/src/workspace_operator/__init__.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/app.py": {
+      "operation": "agent/src/workspace_operator/app.py",
+      "reference": "agent/src/workspace_operator/app.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/approval_gate.py": {
+      "operation": "agent/src/workspace_operator/approval_gate.py",
+      "reference": "agent/src/workspace_operator/approval_gate.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/approval_overrides.py": {
+      "operation": "agent/src/workspace_operator/approval_overrides.py",
+      "reference": "agent/src/workspace_operator/approval_overrides.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/client.py": {
+      "operation": "agent/src/workspace_operator/client.py",
+      "reference": "agent/src/workspace_operator/client.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/hooks.py": {
+      "operation": "agent/src/workspace_operator/hooks.py",
+      "reference": "agent/src/workspace_operator/hooks.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/models.py": {
+      "operation": "agent/src/workspace_operator/models.py",
+      "reference": "agent/src/workspace_operator/models.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/operator.py": {
+      "operation": "agent/src/workspace_operator/operator.py",
+      "reference": "agent/src/workspace_operator/operator.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/persona.py": {
+      "operation": "agent/src/workspace_operator/persona.py",
+      "reference": "agent/src/workspace_operator/persona.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/sandbox.py": {
+      "operation": "agent/src/workspace_operator/sandbox.py",
+      "reference": "agent/src/workspace_operator/sandbox.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/settings.py": {
+      "operation": "agent/src/workspace_operator/settings.py",
+      "reference": "agent/src/workspace_operator/settings.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/steering.py": {
+      "operation": "agent/src/workspace_operator/steering.py",
+      "reference": "agent/src/workspace_operator/steering.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "agent/src/workspace_operator/tracing.py": {
+      "operation": "agent/src/workspace_operator/tracing.py",
+      "reference": "agent/src/workspace_operator/tracing.py",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "cli/poggle.mjs": {
+      "operation": "cli/poggle.mjs",
+      "reference": "cli/poggle.mjs",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/about/page.tsx": {
+      "operation": "(marketing)/about",
+      "reference": "src/app/(marketing)/about/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/changelog/page.tsx": {
+      "operation": "(marketing)/changelog",
+      "reference": "src/app/(marketing)/changelog/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/docs/page.tsx": {
+      "operation": "(marketing)/docs",
+      "reference": "src/app/(marketing)/docs/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/how-it-works/page.tsx": {
+      "operation": "(marketing)/how-it-works",
+      "reference": "src/app/(marketing)/how-it-works/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/page.tsx": {
+      "operation": "(marketing)",
+      "reference": "src/app/(marketing)/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/pricing/page.tsx": {
+      "operation": "(marketing)/pricing",
+      "reference": "src/app/(marketing)/pricing/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/privacy/page.tsx": {
+      "operation": "(marketing)/privacy",
+      "reference": "src/app/(marketing)/privacy/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/product/page.tsx": {
+      "operation": "(marketing)/product",
+      "reference": "src/app/(marketing)/product/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/security/page.tsx": {
+      "operation": "(marketing)/security",
+      "reference": "src/app/(marketing)/security/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/(marketing)/terms/page.tsx": {
+      "operation": "(marketing)/terms",
+      "reference": "src/app/(marketing)/terms/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/.well-known/mcp-server/route.ts": {
+      "operation": "GET /.well-known/mcp-server",
+      "reference": "src/app/.well-known/mcp-server/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/.well-known/oauth-authorization-server/route.ts": {
+      "operation": "GET /.well-known/oauth-authorization-server",
+      "reference": "src/app/.well-known/oauth-authorization-server/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/admin/page.tsx": {
+      "operation": "admin",
+      "reference": "src/app/admin/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/admin/subscriptions/page.tsx": {
+      "operation": "admin/subscriptions",
+      "reference": "src/app/admin/subscriptions/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/admin/users/page.tsx": {
+      "operation": "admin/users",
+      "reference": "src/app/admin/users/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/memories/[id]/route.ts": {
+      "operation": "PUT, DELETE /api/agent/memories/[id]",
+      "reference": "src/app/api/agent/memories/[id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/memories/route.ts": {
+      "operation": "GET, POST /api/agent/memories",
+      "reference": "src/app/api/agent/memories/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/personas/[id]/route.ts": {
+      "operation": "PUT, DELETE /api/agent/personas/[id]",
+      "reference": "src/app/api/agent/personas/[id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/personas/route.ts": {
+      "operation": "GET, POST /api/agent/personas",
+      "reference": "src/app/api/agent/personas/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/apply_template/route.ts": {
+      "operation": "POST /api/agent/tools/apply_template",
+      "reference": "src/app/api/agent/tools/apply_template/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/archive_note/route.ts": {
+      "operation": "POST /api/agent/tools/archive_note",
+      "reference": "src/app/api/agent/tools/archive_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/await_subagent/route.ts": {
+      "operation": "POST /api/agent/tools/await_subagent",
+      "reference": "src/app/api/agent/tools/await_subagent/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/browse_session_end/route.ts": {
+      "operation": "POST /api/agent/tools/browse_session_end",
+      "reference": "src/app/api/agent/tools/browse_session_end/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/browse_session_start/route.ts": {
+      "operation": "POST /api/agent/tools/browse_session_start",
+      "reference": "src/app/api/agent/tools/browse_session_start/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/browse_session_step/route.ts": {
+      "operation": "POST /api/agent/tools/browse_session_step",
+      "reference": "src/app/api/agent/tools/browse_session_step/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/deep_search/route.ts": {
+      "operation": "POST /api/agent/tools/deep_search",
+      "reference": "src/app/api/agent/tools/deep_search/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/draft_note/route.ts": {
+      "operation": "POST /api/agent/tools/draft_note",
+      "reference": "src/app/api/agent/tools/draft_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/edit_note/route.ts": {
+      "operation": "POST /api/agent/tools/edit_note",
+      "reference": "src/app/api/agent/tools/edit_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/execute_code/route.ts": {
+      "operation": "POST /api/agent/tools/execute_code",
+      "reference": "src/app/api/agent/tools/execute_code/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/inline_command_complete/route.ts": {
+      "operation": "POST /api/agent/tools/inline_command_complete",
+      "reference": "src/app/api/agent/tools/inline_command_complete/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/invoke_subagent/route.ts": {
+      "operation": "POST /api/agent/tools/invoke_subagent",
+      "reference": "src/app/api/agent/tools/invoke_subagent/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/link_notes/route.ts": {
+      "operation": "POST /api/agent/tools/link_notes",
+      "reference": "src/app/api/agent/tools/link_notes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/list_notes_in_box/route.ts": {
+      "operation": "POST /api/agent/tools/list_notes_in_box",
+      "reference": "src/app/api/agent/tools/list_notes_in_box/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/list_skills_plugins/route.ts": {
+      "operation": "POST /api/agent/tools/list_skills_plugins",
+      "reference": "src/app/api/agent/tools/list_skills_plugins/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/memories/route.ts": {
+      "operation": "POST /api/agent/tools/memories",
+      "reference": "src/app/api/agent/tools/memories/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/move_note/route.ts": {
+      "operation": "POST /api/agent/tools/move_note",
+      "reference": "src/app/api/agent/tools/move_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/persona/route.ts": {
+      "operation": "POST /api/agent/tools/persona",
+      "reference": "src/app/api/agent/tools/persona/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/progress/route.ts": {
+      "operation": "POST /api/agent/tools/progress",
+      "reference": "src/app/api/agent/tools/progress/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/propose_box_structure/route.ts": {
+      "operation": "POST /api/agent/tools/propose_box_structure",
+      "reference": "src/app/api/agent/tools/propose_box_structure/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/read_note/route.ts": {
+      "operation": "POST /api/agent/tools/read_note",
+      "reference": "src/app/api/agent/tools/read_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/rename_note/route.ts": {
+      "operation": "POST /api/agent/tools/rename_note",
+      "reference": "src/app/api/agent/tools/rename_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/run_memory/route.ts": {
+      "operation": "POST /api/agent/tools/run_memory",
+      "reference": "src/app/api/agent/tools/run_memory/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/search/route.ts": {
+      "operation": "POST /api/agent/tools/search",
+      "reference": "src/app/api/agent/tools/search/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/subagent_complete/route.ts": {
+      "operation": "POST /api/agent/tools/subagent_complete",
+      "reference": "src/app/api/agent/tools/subagent_complete/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/trace/route.ts": {
+      "operation": "POST /api/agent/tools/trace",
+      "reference": "src/app/api/agent/tools/trace/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/web_fetch/route.ts": {
+      "operation": "POST /api/agent/tools/web_fetch",
+      "reference": "src/app/api/agent/tools/web_fetch/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/web_search/route.ts": {
+      "operation": "POST /api/agent/tools/web_search",
+      "reference": "src/app/api/agent/tools/web_search/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/agent/tools/workspace_context/route.ts": {
+      "operation": "POST /api/agent/tools/workspace_context",
+      "reference": "src/app/api/agent/tools/workspace_context/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/admetos/backchannel-logout/route.ts": {
+      "operation": "POST /api/auth/admetos/backchannel-logout",
+      "reference": "src/app/api/auth/admetos/backchannel-logout/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/admetos/callback/route.ts": {
+      "operation": "GET /api/auth/admetos/callback",
+      "reference": "src/app/api/auth/admetos/callback/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/admetos/login/route.ts": {
+      "operation": "GET /api/auth/admetos/login",
+      "reference": "src/app/api/auth/admetos/login/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/admetos/logout/route.ts": {
+      "operation": "POST /api/auth/admetos/logout",
+      "reference": "src/app/api/auth/admetos/logout/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/admetos/token/route.ts": {
+      "operation": "GET /api/auth/admetos/token",
+      "reference": "src/app/api/auth/admetos/token/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/webauthn/authenticate/options/route.ts": {
+      "operation": "POST /api/auth/webauthn/authenticate/options",
+      "reference": "src/app/api/auth/webauthn/authenticate/options/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/webauthn/authenticate/verify/route.ts": {
+      "operation": "POST /api/auth/webauthn/authenticate/verify",
+      "reference": "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/webauthn/credentials/route.ts": {
+      "operation": "DELETE /api/auth/webauthn/credentials",
+      "reference": "src/app/api/auth/webauthn/credentials/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/webauthn/register/options/route.ts": {
+      "operation": "POST /api/auth/webauthn/register/options",
+      "reference": "src/app/api/auth/webauthn/register/options/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/auth/webauthn/register/verify/route.ts": {
+      "operation": "POST /api/auth/webauthn/register/verify",
+      "reference": "src/app/api/auth/webauthn/register/verify/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/billing/checkout/route.ts": {
+      "operation": "POST /api/billing/checkout",
+      "reference": "src/app/api/billing/checkout/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/billing/portal/route.ts": {
+      "operation": "POST /api/billing/portal",
+      "reference": "src/app/api/billing/portal/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/billing/webhook/route.ts": {
+      "operation": "POST /api/billing/webhook",
+      "reference": "src/app/api/billing/webhook/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/chat/route.ts": {
+      "operation": "POST /api/chat",
+      "reference": "src/app/api/chat/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/health/route.ts": {
+      "operation": "GET /api/health",
+      "reference": "src/app/api/health/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/inngest/route.ts": {
+      "operation": "handler /api/inngest",
+      "reference": "src/app/api/inngest/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/branch_cleanup/route.ts": {
+      "operation": "POST /api/internal/branch_cleanup",
+      "reference": "src/app/api/internal/branch_cleanup/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/cleanup/route.ts": {
+      "operation": "POST /api/internal/cleanup",
+      "reference": "src/app/api/internal/cleanup/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/diff/route.ts": {
+      "operation": "POST /api/internal/diff",
+      "reference": "src/app/api/internal/diff/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/email_digest/route.ts": {
+      "operation": "POST /api/internal/email_digest",
+      "reference": "src/app/api/internal/email_digest/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/embed/route.ts": {
+      "operation": "POST /api/internal/embed",
+      "reference": "src/app/api/internal/embed/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/partition_maintenance/route.ts": {
+      "operation": "POST /api/internal/partition_maintenance",
+      "reference": "src/app/api/internal/partition_maintenance/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/relay_embed/route.ts": {
+      "operation": "POST /api/internal/relay_embed",
+      "reference": "src/app/api/internal/relay_embed/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/relay_reap/route.ts": {
+      "operation": "POST /api/internal/relay_reap",
+      "reference": "src/app/api/internal/relay_reap/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/internal/webhook_retry/route.ts": {
+      "operation": "POST /api/internal/webhook_retry",
+      "reference": "src/app/api/internal/webhook_retry/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/mcp/route.ts": {
+      "operation": "POST, GET /api/mcp",
+      "reference": "src/app/api/mcp/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/oauth/register/route.ts": {
+      "operation": "POST /api/oauth/register",
+      "reference": "src/app/api/oauth/register/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/oauth/revoke/route.ts": {
+      "operation": "POST /api/oauth/revoke",
+      "reference": "src/app/api/oauth/revoke/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/oauth/token/route.ts": {
+      "operation": "POST /api/oauth/token",
+      "reference": "src/app/api/oauth/token/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/assurance/route.ts": {
+      "operation": "POST, GET /api/v1/assurance",
+      "reference": "src/app/api/v1/assurance/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/boxes/[box_id]/box_guide/route.ts": {
+      "operation": "GET /api/v1/boxes/[box_id]/box_guide",
+      "reference": "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/boxes/[box_id]/box_overview/route.ts": {
+      "operation": "GET /api/v1/boxes/[box_id]/box_overview",
+      "reference": "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts": {
+      "operation": "GET /api/v1/boxes/[box_id]/folder_contents",
+      "reference": "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/boxes/route.ts": {
+      "operation": "GET /api/v1/boxes",
+      "reference": "src/app/api/v1/boxes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/context_bundles/route.ts": {
+      "operation": "POST /api/v1/context_bundles",
+      "reference": "src/app/api/v1/context_bundles/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/context_records/[record_id]/check/route.ts": {
+      "operation": "POST /api/v1/context_records/[record_id]/check",
+      "reference": "src/app/api/v1/context_records/[record_id]/check/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/context_records/[record_id]/route.ts": {
+      "operation": "GET /api/v1/context_records/[record_id]",
+      "reference": "src/app/api/v1/context_records/[record_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/context_records/drift/route.ts": {
+      "operation": "GET /api/v1/context_records/drift",
+      "reference": "src/app/api/v1/context_records/drift/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/context_records/route.ts": {
+      "operation": "POST /api/v1/context_records",
+      "reference": "src/app/api/v1/context_records/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/eval_suites/route.ts": {
+      "operation": "GET, POST /api/v1/eval_suites",
+      "reference": "src/app/api/v1/eval_suites/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/export_box/route.ts": {
+      "operation": "POST /api/v1/export_box",
+      "reference": "src/app/api/v1/export_box/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/export_context_bundle/route.ts": {
+      "operation": "POST /api/v1/export_context_bundle",
+      "reference": "src/app/api/v1/export_context_bundle/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/export_folder/route.ts": {
+      "operation": "POST /api/v1/export_folder",
+      "reference": "src/app/api/v1/export_folder/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/export_note/route.ts": {
+      "operation": "POST /api/v1/export_note",
+      "reference": "src/app/api/v1/export_note/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/generated_notes/route.ts": {
+      "operation": "POST /api/v1/generated_notes",
+      "reference": "src/app/api/v1/generated_notes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/import_package/route.ts": {
+      "operation": "POST /api/v1/import_package",
+      "reference": "src/app/api/v1/import_package/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/notes/[note_id]/linked_notes/route.ts": {
+      "operation": "GET /api/v1/notes/[note_id]/linked_notes",
+      "reference": "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/notes/[note_id]/route.ts": {
+      "operation": "GET /api/v1/notes/[note_id]",
+      "reference": "src/app/api/v1/notes/[note_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/notes/[note_id]/versions/route.ts": {
+      "operation": "GET /api/v1/notes/[note_id]/versions",
+      "reference": "src/app/api/v1/notes/[note_id]/versions/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/promote_stream/route.ts": {
+      "operation": "POST /api/v1/promote_stream",
+      "reference": "src/app/api/v1/promote_stream/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/records/route.ts": {
+      "operation": "POST, GET /api/v1/records",
+      "reference": "src/app/api/v1/records/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/agents/route.ts": {
+      "operation": "GET /api/v1/relay/agents",
+      "reference": "src/app/api/v1/relay/agents/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/checkin/route.ts": {
+      "operation": "POST /api/v1/relay/checkin",
+      "reference": "src/app/api/v1/relay/checkin/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/checkpoints/route.ts": {
+      "operation": "POST /api/v1/relay/checkpoints",
+      "reference": "src/app/api/v1/relay/checkpoints/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/events/route.ts": {
+      "operation": "POST /api/v1/relay/events",
+      "reference": "src/app/api/v1/relay/events/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/file_notes/route.ts": {
+      "operation": "GET /api/v1/relay/file_notes",
+      "reference": "src/app/api/v1/relay/file_notes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/handoff/route.ts": {
+      "operation": "GET /api/v1/relay/handoff",
+      "reference": "src/app/api/v1/relay/handoff/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/notices/route.ts": {
+      "operation": "POST, GET /api/v1/relay/notices",
+      "reference": "src/app/api/v1/relay/notices/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/search/route.ts": {
+      "operation": "GET /api/v1/relay/search",
+      "reference": "src/app/api/v1/relay/search/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/sessions/[session_id]/route.ts": {
+      "operation": "GET, PATCH /api/v1/relay/sessions/[session_id]",
+      "reference": "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/sessions/route.ts": {
+      "operation": "POST, GET /api/v1/relay/sessions",
+      "reference": "src/app/api/v1/relay/sessions/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/stream/route.ts": {
+      "operation": "GET /api/v1/relay/stream",
+      "reference": "src/app/api/v1/relay/stream/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/transcripts/[session_id]/route.ts": {
+      "operation": "GET /api/v1/relay/transcripts/[session_id]",
+      "reference": "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/relay/transcripts/route.ts": {
+      "operation": "POST /api/v1/relay/transcripts",
+      "reference": "src/app/api/v1/relay/transcripts/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/search_notes/route.ts": {
+      "operation": "POST /api/v1/search_notes",
+      "reference": "src/app/api/v1/search_notes/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/semantic_search/route.ts": {
+      "operation": "POST /api/v1/semantic_search",
+      "reference": "src/app/api/v1/semantic_search/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/state_checks/[check_id]/route.ts": {
+      "operation": "GET /api/v1/state_checks/[check_id]",
+      "reference": "src/app/api/v1/state_checks/[check_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/system_guide/route.ts": {
+      "operation": "GET /api/v1/system_guide",
+      "reference": "src/app/api/v1/system_guide/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/verifications/[run_id]/route.ts": {
+      "operation": "GET /api/v1/verifications/[run_id]",
+      "reference": "src/app/api/v1/verifications/[run_id]/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/verify/route.ts": {
+      "operation": "POST, GET /api/v1/verify",
+      "reference": "src/app/api/v1/verify/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/verify_state/route.ts": {
+      "operation": "POST /api/v1/verify_state",
+      "reference": "src/app/api/v1/verify_state/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/workspace_export/route.ts": {
+      "operation": "GET /api/v1/workspace_export",
+      "reference": "src/app/api/v1/workspace_export/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/v1/write_proposals/route.ts": {
+      "operation": "POST, GET /api/v1/write_proposals",
+      "reference": "src/app/api/v1/write_proposals/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/voice/transcribe/route.ts": {
+      "operation": "POST /api/voice/transcribe",
+      "reference": "src/app/api/voice/transcribe/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/api/webhooks/admetos/route.ts": {
+      "operation": "POST /api/webhooks/admetos",
+      "reference": "src/app/api/webhooks/admetos/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/agents/page.tsx": {
+      "operation": "app/agents",
+      "reference": "src/app/app/agents/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/assurance/page.tsx": {
+      "operation": "app/assurance",
+      "reference": "src/app/app/assurance/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/briefs/page.tsx": {
+      "operation": "app/briefs",
+      "reference": "src/app/app/briefs/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/checks/[checkId]/page.tsx": {
+      "operation": "app/checks/[checkId]",
+      "reference": "src/app/app/checks/[checkId]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/checks/page.tsx": {
+      "operation": "app/checks",
+      "reference": "src/app/app/checks/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/drift/agents/[agent]/page.tsx": {
+      "operation": "app/drift/agents/[agent]",
+      "reference": "src/app/app/drift/agents/[agent]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/drift/page.tsx": {
+      "operation": "app/drift",
+      "reference": "src/app/app/drift/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/drift/records/[recordId]/page.tsx": {
+      "operation": "app/drift/records/[recordId]",
+      "reference": "src/app/app/drift/records/[recordId]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/evals/[slug]/page.tsx": {
+      "operation": "app/evals/[slug]",
+      "reference": "src/app/app/evals/[slug]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/evals/page.tsx": {
+      "operation": "app/evals",
+      "reference": "src/app/app/evals/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/evals/runs/[runId]/page.tsx": {
+      "operation": "app/evals/runs/[runId]",
+      "reference": "src/app/app/evals/runs/[runId]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/live/page.tsx": {
+      "operation": "app/live",
+      "reference": "src/app/app/live/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/o/[kind]/[id]/page.tsx": {
+      "operation": "app/o/[kind]/[id]",
+      "reference": "src/app/app/o/[kind]/[id]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/page.tsx": {
+      "operation": "app",
+      "reference": "src/app/app/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/projects/[slug]/page.tsx": {
+      "operation": "app/projects/[slug]",
+      "reference": "src/app/app/projects/[slug]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/projects/page.tsx": {
+      "operation": "app/projects",
+      "reference": "src/app/app/projects/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/records/page.tsx": {
+      "operation": "app/records",
+      "reference": "src/app/app/records/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/connected_apps/page.tsx": {
+      "operation": "app/settings/connected_apps",
+      "reference": "src/app/app/settings/connected_apps/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/oauth_clients/new/page.tsx": {
+      "operation": "app/settings/oauth_clients/new",
+      "reference": "src/app/app/settings/oauth_clients/new/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/oauth_clients/page.tsx": {
+      "operation": "app/settings/oauth_clients",
+      "reference": "src/app/app/settings/oauth_clients/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/page.tsx": {
+      "operation": "app/settings",
+      "reference": "src/app/app/settings/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/relay_keys/page.tsx": {
+      "operation": "app/settings/relay_keys",
+      "reference": "src/app/app/settings/relay_keys/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/security/passkeys/page.tsx": {
+      "operation": "app/settings/security/passkeys",
+      "reference": "src/app/app/settings/security/passkeys/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/workspace/export/page.tsx": {
+      "operation": "app/settings/workspace/export",
+      "reference": "src/app/app/settings/workspace/export/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/workspace/members/page.tsx": {
+      "operation": "app/settings/workspace/members",
+      "reference": "src/app/app/settings/workspace/members/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/app/settings/workspace/webhooks/page.tsx": {
+      "operation": "app/settings/workspace/webhooks",
+      "reference": "src/app/app/settings/workspace/webhooks/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/auth/callback/route.ts": {
+      "operation": "GET /auth/callback",
+      "reference": "src/app/auth/callback/route.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/invite/[token]/page.tsx": {
+      "operation": "invite/[token]",
+      "reference": "src/app/invite/[token]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/oauth/authorize/code/page.tsx": {
+      "operation": "oauth/authorize/code",
+      "reference": "src/app/oauth/authorize/code/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/oauth/authorize/page.tsx": {
+      "operation": "oauth/authorize",
+      "reference": "src/app/oauth/authorize/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/reset-password/page.tsx": {
+      "operation": "reset-password",
+      "reference": "src/app/reset-password/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/sign_in/page.tsx": {
+      "operation": "sign_in",
+      "reference": "src/app/sign_in/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/u/[workspaceSlug]/page.tsx": {
+      "operation": "u/[workspaceSlug]",
+      "reference": "src/app/u/[workspaceSlug]/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "src/app/welcome/page.tsx": {
+      "operation": "welcome",
+      "reference": "src/app/welcome/page.tsx",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "workers/bundle-cache-worker/src/index.ts": {
+      "operation": "workers/bundle-cache-worker/src/index.ts",
+      "reference": "workers/bundle-cache-worker/src/index.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "workers/diff-worker/src/index.ts": {
+      "operation": "workers/diff-worker/src/index.ts",
+      "reference": "workers/diff-worker/src/index.ts",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "workers/spaces/worker.mjs": {
+      "operation": "workers/spaces/worker.mjs",
+      "reference": "workers/spaces/worker.mjs",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "source"
+    },
+    "mcp.list_boxes": {
+      "operation": "list_boxes (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_box_overview": {
+      "operation": "get_box_overview (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_folder_contents": {
+      "operation": "list_folder_contents (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_note": {
+      "operation": "get_note (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_linked_notes": {
+      "operation": "get_linked_notes (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.search_workspace": {
+      "operation": "search_workspace (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.semantic_search": {
+      "operation": "semantic_search (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_context_bundle": {
+      "operation": "get_context_bundle (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.create_write_proposal": {
+      "operation": "create_write_proposal (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.create_generated_note": {
+      "operation": "create_generated_note (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.create_branch": {
+      "operation": "create_branch (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.write_to_branch": {
+      "operation": "write_to_branch (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_branch_diff": {
+      "operation": "get_branch_diff (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_branches": {
+      "operation": "list_branches (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_handoff_brief": {
+      "operation": "get_handoff_brief (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_agent_sessions": {
+      "operation": "list_agent_sessions (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.log_agent_event": {
+      "operation": "log_agent_event (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.search_agent_history": {
+      "operation": "search_agent_history (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.read_transcript_window": {
+      "operation": "read_transcript_window (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.check_in": {
+      "operation": "check_in (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_active_agents": {
+      "operation": "list_active_agents (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.post_notice": {
+      "operation": "post_notice (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_eval_suites": {
+      "operation": "list_eval_suites (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_eval_suite": {
+      "operation": "get_eval_suite (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.create_eval_suite": {
+      "operation": "create_eval_suite (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.add_eval_cases": {
+      "operation": "add_eval_cases (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.verify": {
+      "operation": "verify (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_verification": {
+      "operation": "get_verification (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.set_eval_baseline": {
+      "operation": "set_eval_baseline (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.record_context": {
+      "operation": "record_context (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.check_context_drift": {
+      "operation": "check_context_drift (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_context_record": {
+      "operation": "get_context_record (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.list_context_drift": {
+      "operation": "list_context_drift (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.verify_state": {
+      "operation": "verify_state (write)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.verify_url": {
+      "operation": "verify_url (external)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "mcp.get_state_check": {
+      "operation": "get_state_check (read)",
+      "reference": "public/.well-known/admetos-app.json",
+      "revision": "c78058ccfd22c43d2de57a7534351034f07eb7fe",
+      "state": "declared"
+    },
+    "platform.spaces": {
+      "operation": "Open private archive",
+      "reference": "pro / poggle/private-store/WORKSPACE.md",
+      "revision": "af9f541",
+      "state": "reader deployed"
+    },
+    "platform.work": {
+      "operation": "Bound, checkpoint and verify an assignment",
+      "reference": "Poggle platform request",
+      "revision": "2026-12-26",
+      "state": "planned"
+    },
+    "platform.authority": {
+      "operation": "Verify current membership",
+      "reference": "Admetos / platform/apps/accounts/src/app.ts",
+      "revision": "ca084c0",
+      "state": "planned"
+    },
+    "platform.monitor": {
+      "operation": "Inspect workspace health",
+      "reference": "Admetos / platform/docs/goal.md and admetoscloud/blueprints/admetos/ACTIVE.md",
+      "revision": "7b600ce + ebefe8e",
+      "state": "planned"
+    },
+    "platform.mcp": {
+      "operation": "Read bounded changes and issue guarded commands",
+      "reference": "Poggle platform request",
+      "revision": "2026-12-26",
+      "state": "planned"
+    }
+  },
+  "required_flows": [
+    "resume",
+    "write",
+    "delegate",
+    "review",
+    "respond",
+    "grade",
+    "protect",
+    "govern",
+    "exit"
+  ],
+  "required_nodes": [
+    "identity",
+    "access",
+    "space",
+    "note",
+    "brief",
+    "project",
+    "schedule",
+    "session",
+    "context",
+    "suite",
+    "proof",
+    "decision",
+    "graph",
+    "review",
+    "sync",
+    "activity",
+    "monitor",
+    "settings",
+    "connect",
+    "export"
+  ]
+}

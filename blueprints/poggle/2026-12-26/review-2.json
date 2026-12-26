@@ -1,0 +1,21 @@
+{
+  "status": "hold",
+  "next": "refine",
+  "issues": [
+    {
+      "code": "two_refinements_pending",
+      "subject": "blueprint"
+    },
+    {
+      "code": "owner_decision_pending",
+      "subject": "blueprint"
+    }
+  ],
+  "external_action_authorized": false,
+  "revision": 2,
+  "blueprint_sha256": "420adbbde7995e106a3732827b4d8be00774f8f2af43afcf85b0f59c2baf7cef",
+  "nodes": 20,
+  "flows": 9,
+  "facts": 14,
+  "operations": 215
+}

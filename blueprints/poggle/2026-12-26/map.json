@@ -1,0 +1,3331 @@
+{
+  "schema": "product.blueprint.v1",
+  "product": "poggle",
+  "history": [
+    {
+      "map": {
+        "parent": null,
+        "question": "Can a new reviewer trust this exact result and resume only the work that changed?",
+        "control": "Use the original reader and the editor directly, then check each product independently.",
+        "risk": "An outdated result is mistaken for permission to act, or private context crosses a workspace boundary.",
+        "nodes": {
+          "identity": {
+            "name": "Admetos account",
+            "owner": "Admetos",
+            "job": "Select a verified organization",
+            "acceptance": "Accounts confirms membership now",
+            "failure": "Return to sign-in without displaying the prior organization",
+            "needs": [],
+            "facts": [
+              "account",
+              "missing"
+            ],
+            "placement": "elsewhere",
+            "basis": "source"
+          },
+          "access": {
+            "name": "Access control",
+            "owner": "Poggle",
+            "job": "Apply current role and scopes",
+            "acceptance": "Only permitted operations are visible and callable",
+            "failure": "Deny the operation before reading its target",
+            "needs": [
+              "identity"
+            ],
+            "facts": [
+              "account"
+            ],
+            "placement": "automatic",
+            "basis": "proposed"
+          },
+          "space": {
+            "name": "Private archive",
+            "owner": "Poggle",
+            "job": "Find and read originals",
+            "acceptance": "The selected revision and page match",
+            "failure": "Retain the selection for authorized retry",
+            "needs": [
+              "identity"
+            ],
+            "facts": [
+              "store",
+              "missing"
+            ],
+            "placement": "direct",
+            "basis": "observed"
+          },
+          "note": {
+            "name": "Context",
+            "owner": "Poggle",
+            "job": "Save source and project notes",
+            "acceptance": "A versioned note opens at the selected revision",
+            "failure": "Compare against the latest head on conflict",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "operations"
+            ],
+            "placement": "direct",
+            "basis": "source"
+          },
+          "brief": {
+            "name": "Handoff",
+            "owner": "Poggle",
+            "job": "Resume from an exact checkpoint",
+            "acceptance": "The next step links to the existing work",
+            "failure": "Record an interruption without guessing an outcome",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "need"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "project": {
+            "name": "Project",
+            "owner": "Poggle",
+            "job": "Describe the result, dependencies and budget",
+            "acceptance": "Independent tasks stay available",
+            "failure": "Reject missing inputs and loops",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "need",
+              "operations"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "schedule": {
+            "name": "Dispatch",
+            "owner": "Poggle",
+            "job": "Assign eligible work to capacity",
+            "acceptance": "Each assignment has one owner and an expiry",
+            "failure": "Hold unavailable work and release expired reservations",
+            "needs": [
+              "project"
+            ],
+            "facts": [
+              "e20"
+            ],
+            "placement": "agent",
+            "basis": "proposed"
+          },
+          "session": {
+            "name": "Session",
+            "owner": "Poggle",
+            "job": "Record progress and evidence",
+            "acceptance": "A successor can recover the last checkpoint",
+            "failure": "Reject an old owner after a handoff",
+            "needs": [
+              "schedule"
+            ],
+            "facts": [
+              "surface",
+              "phone"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "context": {
+            "name": "Decision context",
+            "owner": "Poggle",
+            "job": "Link inputs at a specific revision",
+            "acceptance": "A changed source identifies dependent work",
+            "failure": "Retain previous evidence and request a new check",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "graph"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "suite": {
+            "name": "Standard",
+            "owner": "Poggle",
+            "job": "Version required cases and thresholds",
+            "acceptance": "The evaluation references one revision",
+            "failure": "Reject a malformed grader",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "gate",
+              "empty"
+            ],
+            "placement": "specialist",
+            "basis": "source"
+          },
+          "proof": {
+            "name": "Evaluation",
+            "owner": "Poggle",
+            "job": "Grade reported outputs",
+            "acceptance": "Required failures stop the gate",
+            "failure": "Missing proof holds the result",
+            "needs": [
+              "suite"
+            ],
+            "facts": [
+              "gate",
+              "siblings"
+            ],
+            "placement": "automatic",
+            "basis": "source"
+          },
+          "decision": {
+            "name": "Decision",
+            "owner": "Poggle",
+            "job": "Keep comparable evidence",
+            "acceptance": "Reopening a receipt shows the original inputs",
+            "failure": "Pause on a mismatched revision",
+            "needs": [
+              "proof"
+            ],
+            "facts": [
+              "dispute",
+              "gate"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "graph": {
+            "name": "Work graph",
+            "owner": "Poggle",
+            "job": "Trace dependent work and affected records",
+            "acceptance": "Only descendants are blocked",
+            "failure": "Do not infer proof from an external link",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "operations",
+              "graph"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "review": {
+            "name": "Independent review",
+            "owner": "Poggle",
+            "job": "Read the evidence and accept or return it",
+            "acceptance": "An independent person reviews this submission",
+            "failure": "Refuse self-approval",
+            "needs": [
+              "decision"
+            ],
+            "facts": [
+              "need",
+              "dispute"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "sync": {
+            "name": "Recovery",
+            "owner": "Poggle",
+            "job": "Reconcile an uncertain outcome",
+            "acceptance": "Replay of the same command returns one receipt",
+            "failure": "Conflicting reuse is rejected",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "dispute"
+            ],
+            "placement": "automatic",
+            "basis": "proposed"
+          },
+          "activity": {
+            "name": "Activity",
+            "owner": "Poggle",
+            "job": "Report committed changes",
+            "acceptance": "A reconnect resumes after the last cursor",
+            "failure": "Do not count a heartbeat as proof",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "surface",
+              "legacy"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "monitor": {
+            "name": "Monitoring",
+            "owner": "Poggle",
+            "job": "Measure latency, faults and usage",
+            "acceptance": "An operator can trace a failure without reading content",
+            "failure": "Show stale collection explicitly",
+            "needs": [
+              "activity"
+            ],
+            "facts": [
+              "need",
+              "operations"
+            ],
+            "placement": "specialist",
+            "basis": "proposed"
+          },
+          "settings": {
+            "name": "Preferences",
+            "owner": "Poggle",
+            "job": "Separate personal and team choices",
+            "acceptance": "Choices survive a new session",
+            "failure": "Deny unauthorized changes",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "surface",
+              "phone"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "connect": {
+            "name": "Product handoff",
+            "owner": "Poggle",
+            "job": "Keep external authority at its source",
+            "acceptance": "A linked result returns to the same subject",
+            "failure": "Hold unavailable external effects",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "siblings",
+              "graph",
+              "operations"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "export": {
+            "name": "Continuity",
+            "owner": "Poggle",
+            "job": "Carry authorized records forward",
+            "acceptance": "Export identifies workspace and revisions",
+            "failure": "Do not substitute partial history for a complete backup",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy"
+            ],
+            "placement": "specialist",
+            "basis": "proposed"
+          }
+        },
+        "flows": {
+          "resume": {
+            "role": "Returning owner",
+            "trigger": "A source is needed",
+            "goal": "Open the original selection",
+            "steps": [
+              "identity",
+              "space",
+              "brief"
+            ],
+            "proof": "Original source and revision agree",
+            "interruption": "Personal grant expired",
+            "stop": "Keep the archive closed",
+            "resume": "Authorize Personal again with the same selection",
+            "branches": {
+              "confirmed": {
+                "evidence": "Original source and revision agree",
+                "action": "Open the original selection"
+              },
+              "unconfirmed": {
+                "evidence": "Personal grant expired",
+                "action": "Keep the archive closed"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "resume selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "write": {
+            "role": "Writer",
+            "trigger": "New information",
+            "goal": "Preserve a useful note",
+            "steps": [
+              "identity",
+              "access",
+              "note",
+              "context"
+            ],
+            "proof": "Read back the exact revision",
+            "interruption": "Another writer saved",
+            "stop": "Preserve the draft and show both revisions",
+            "resume": "Apply the change against the new head",
+            "branches": {
+              "confirmed": {
+                "evidence": "Read back the exact revision",
+                "action": "Preserve a useful note"
+              },
+              "unconfirmed": {
+                "evidence": "Another writer saved",
+                "action": "Preserve the draft and show both revisions"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "write selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "delegate": {
+            "role": "Coordinator",
+            "trigger": "Delivery request",
+            "goal": "Return a usable result",
+            "steps": [
+              "identity",
+              "access",
+              "project",
+              "schedule",
+              "session",
+              "brief",
+              "proof",
+              "decision",
+              "review"
+            ],
+            "proof": "Independent confirmation on this output",
+            "interruption": "Executor disappeared",
+            "stop": "Let the assignment expire",
+            "resume": "Start from the most recent checkpoint",
+            "branches": {
+              "confirmed": {
+                "evidence": "Independent confirmation on this output",
+                "action": "Return a usable result"
+              },
+              "unconfirmed": {
+                "evidence": "Executor disappeared",
+                "action": "Let the assignment expire"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "delegate selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "review": {
+            "role": "Reviewer",
+            "trigger": "Submitted result",
+            "goal": "Accept the current evidence",
+            "steps": [
+              "context",
+              "suite",
+              "proof",
+              "decision",
+              "graph",
+              "review"
+            ],
+            "proof": "All required cases and a separate review agree",
+            "interruption": "The governing input changed",
+            "stop": "Hold the affected branch",
+            "resume": "Inspect the source and recheck that output",
+            "branches": {
+              "confirmed": {
+                "evidence": "All required cases and a separate review agree",
+                "action": "Accept the current evidence"
+              },
+              "unconfirmed": {
+                "evidence": "The governing input changed",
+                "action": "Hold the affected branch"
+              }
+            }
+          },
+          "respond": {
+            "role": "Operator",
+            "trigger": "A reported change",
+            "goal": "Recover a trustworthy state",
+            "steps": [
+              "activity",
+              "monitor",
+              "sync",
+              "graph"
+            ],
+            "proof": "The stored event matches the command",
+            "interruption": "The reply is missing",
+            "stop": "Do not assume that the write failed",
+            "resume": "Read the receipt with its original request ID",
+            "branches": {
+              "confirmed": {
+                "evidence": "The stored event matches the command",
+                "action": "Recover a trustworthy state"
+              },
+              "unconfirmed": {
+                "evidence": "The reply is missing",
+                "action": "Do not assume that the write failed"
+              }
+            }
+          },
+          "grade": {
+            "role": "Product client",
+            "trigger": "Build or replay report",
+            "goal": "Obtain the gate verdict",
+            "steps": [
+              "access",
+              "connect",
+              "suite",
+              "proof",
+              "decision"
+            ],
+            "proof": "The run points to the requested subject",
+            "interruption": "The service did not answer",
+            "stop": "The caller must keep the gate closed",
+            "resume": "Read the run or retry the same idempotent request",
+            "branches": {
+              "confirmed": {
+                "evidence": "The run points to the requested subject",
+                "action": "Obtain the gate verdict"
+              },
+              "unconfirmed": {
+                "evidence": "The service did not answer",
+                "action": "The caller must keep the gate closed"
+              }
+            }
+          },
+          "protect": {
+            "role": "Project lead",
+            "trigger": "Changed commitment",
+            "goal": "Locate dependent checks",
+            "steps": [
+              "graph",
+              "connect",
+              "context",
+              "sync"
+            ],
+            "proof": "Owner confirms the exact occurrence",
+            "interruption": "Only a title matches",
+            "stop": "Withhold completion",
+            "resume": "Ask the owner for its current reference",
+            "branches": {
+              "confirmed": {
+                "evidence": "Owner confirms the exact occurrence",
+                "action": "Locate dependent checks"
+              },
+              "unconfirmed": {
+                "evidence": "Only a title matches",
+                "action": "Withhold completion"
+              }
+            }
+          },
+          "govern": {
+            "role": "Workspace owner",
+            "trigger": "A new team or client joins",
+            "goal": "Set limits and preferences",
+            "steps": [
+              "identity",
+              "access",
+              "settings",
+              "monitor"
+            ],
+            "proof": "Fresh read shows the intended scope",
+            "interruption": "A former admin returns",
+            "stop": "Reauthorize each change",
+            "resume": "Ask the current owner",
+            "branches": {
+              "confirmed": {
+                "evidence": "Fresh read shows the intended scope",
+                "action": "Set limits and preferences"
+              },
+              "unconfirmed": {
+                "evidence": "A former admin returns",
+                "action": "Reauthorize each change"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "govern selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "exit": {
+            "role": "Member",
+            "trigger": "A transfer or departure",
+            "goal": "Carry out authorized history",
+            "steps": [
+              "identity",
+              "access",
+              "export"
+            ],
+            "proof": "Recorded boundaries match the workspace",
+            "interruption": "Export interrupted",
+            "stop": "Do not call an excerpt a full backup",
+            "resume": "Resume at a saved cursor",
+            "branches": {
+              "confirmed": {
+                "evidence": "Recorded boundaries match the workspace",
+                "action": "Carry out authorized history"
+              },
+              "unconfirmed": {
+                "evidence": "Export interrupted",
+                "action": "Do not call an excerpt a full backup"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "exit selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          }
+        },
+        "support": {
+          "identity": {
+            "role": "Workspace owner",
+            "owner": "Poggle",
+            "start": "A new team or client joins",
+            "finish": "Fresh read shows the intended scope",
+            "failure": "A former admin returns",
+            "resume": "Return to Accounts",
+            "reason": "Maintain correct identity, permissions, lifecycle and account services",
+            "flows": [
+              "govern",
+              "exit"
+            ],
+            "nodes": [
+              "access",
+              "settings",
+              "export"
+            ],
+            "operations": [
+              "agent/src/workspace_operator/settings.py",
+              "src/app/.well-known/mcp-server/route.ts",
+              "src/app/.well-known/oauth-authorization-server/route.ts",
+              "src/app/api/auth/admetos/backchannel-logout/route.ts",
+              "src/app/api/auth/admetos/callback/route.ts",
+              "src/app/api/auth/admetos/login/route.ts",
+              "src/app/api/auth/admetos/logout/route.ts",
+              "src/app/api/auth/admetos/token/route.ts",
+              "src/app/api/auth/webauthn/authenticate/options/route.ts",
+              "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+              "src/app/api/auth/webauthn/credentials/route.ts",
+              "src/app/api/auth/webauthn/register/options/route.ts",
+              "src/app/api/auth/webauthn/register/verify/route.ts",
+              "src/app/api/billing/checkout/route.ts",
+              "src/app/api/billing/portal/route.ts",
+              "src/app/api/billing/webhook/route.ts",
+              "src/app/api/health/route.ts",
+              "src/app/api/internal/webhook_retry/route.ts",
+              "src/app/api/oauth/register/route.ts",
+              "src/app/api/oauth/revoke/route.ts",
+              "src/app/api/oauth/token/route.ts",
+              "src/app/api/webhooks/admetos/route.ts",
+              "src/app/app/settings/connected_apps/page.tsx",
+              "src/app/app/settings/oauth_clients/new/page.tsx",
+              "src/app/app/settings/oauth_clients/page.tsx",
+              "src/app/app/settings/page.tsx",
+              "src/app/app/settings/relay_keys/page.tsx",
+              "src/app/app/settings/security/passkeys/page.tsx",
+              "src/app/app/settings/workspace/export/page.tsx",
+              "src/app/app/settings/workspace/members/page.tsx",
+              "src/app/app/settings/workspace/webhooks/page.tsx",
+              "src/app/auth/callback/route.ts",
+              "src/app/oauth/authorize/code/page.tsx",
+              "src/app/oauth/authorize/page.tsx",
+              "platform.authority"
+            ]
+          },
+          "delivery": {
+            "role": "Coordinator",
+            "owner": "Poggle",
+            "start": "Delivery request",
+            "finish": "Independent confirmation on this output",
+            "failure": "Executor disappeared",
+            "resume": "Resume from the last committed observation",
+            "reason": "Run authorized tools and inspect asynchronous execution",
+            "flows": [
+              "delegate",
+              "respond"
+            ],
+            "nodes": [
+              "project",
+              "session",
+              "monitor"
+            ],
+            "operations": [
+              "agent/src/workspace_operator/__init__.py",
+              "agent/src/workspace_operator/app.py",
+              "agent/src/workspace_operator/approval_gate.py",
+              "agent/src/workspace_operator/approval_overrides.py",
+              "agent/src/workspace_operator/client.py",
+              "agent/src/workspace_operator/hooks.py",
+              "agent/src/workspace_operator/models.py",
+              "agent/src/workspace_operator/operator.py",
+              "agent/src/workspace_operator/persona.py",
+              "agent/src/workspace_operator/sandbox.py",
+              "agent/src/workspace_operator/steering.py",
+              "agent/src/workspace_operator/tracing.py",
+              "src/app/api/agent/memories/[id]/route.ts",
+              "src/app/api/agent/memories/route.ts",
+              "src/app/api/agent/personas/[id]/route.ts",
+              "src/app/api/agent/personas/route.ts",
+              "src/app/api/agent/tools/apply_template/route.ts",
+              "src/app/api/agent/tools/archive_note/route.ts",
+              "src/app/api/agent/tools/await_subagent/route.ts",
+              "src/app/api/agent/tools/browse_session_end/route.ts",
+              "src/app/api/agent/tools/browse_session_start/route.ts",
+              "src/app/api/agent/tools/browse_session_step/route.ts",
+              "src/app/api/agent/tools/deep_search/route.ts",
+              "src/app/api/agent/tools/draft_note/route.ts",
+              "src/app/api/agent/tools/edit_note/route.ts",
+              "src/app/api/agent/tools/execute_code/route.ts",
+              "src/app/api/agent/tools/inline_command_complete/route.ts",
+              "src/app/api/agent/tools/invoke_subagent/route.ts",
+              "src/app/api/agent/tools/link_notes/route.ts",
+              "src/app/api/agent/tools/list_notes_in_box/route.ts",
+              "src/app/api/agent/tools/list_skills_plugins/route.ts",
+              "src/app/api/agent/tools/memories/route.ts",
+              "src/app/api/agent/tools/move_note/route.ts",
+              "src/app/api/agent/tools/persona/route.ts",
+              "src/app/api/agent/tools/progress/route.ts",
+              "src/app/api/agent/tools/propose_box_structure/route.ts",
+              "src/app/api/agent/tools/read_note/route.ts",
+              "src/app/api/agent/tools/rename_note/route.ts",
+              "src/app/api/agent/tools/run_memory/route.ts",
+              "src/app/api/agent/tools/search/route.ts",
+              "src/app/api/agent/tools/subagent_complete/route.ts",
+              "src/app/api/agent/tools/trace/route.ts",
+              "src/app/api/agent/tools/web_fetch/route.ts",
+              "src/app/api/agent/tools/web_search/route.ts",
+              "src/app/api/agent/tools/workspace_context/route.ts",
+              "src/app/api/chat/route.ts",
+              "src/app/api/inngest/route.ts",
+              "src/app/api/internal/branch_cleanup/route.ts",
+              "src/app/api/internal/cleanup/route.ts",
+              "src/app/api/internal/diff/route.ts",
+              "src/app/api/internal/email_digest/route.ts",
+              "src/app/api/internal/embed/route.ts",
+              "src/app/api/internal/partition_maintenance/route.ts",
+              "src/app/api/internal/relay_embed/route.ts",
+              "src/app/api/internal/relay_reap/route.ts",
+              "src/app/api/voice/transcribe/route.ts"
+            ]
+          },
+          "proof": {
+            "role": "Product client",
+            "owner": "Poggle",
+            "start": "Build or replay report",
+            "finish": "The run points to the requested subject",
+            "failure": "The service did not answer",
+            "resume": "Inspect the original revision and repeat its checks",
+            "reason": "Make conclusions repeatable and conditional on evidence",
+            "flows": [
+              "grade",
+              "review",
+              "protect"
+            ],
+            "nodes": [
+              "suite",
+              "proof",
+              "decision",
+              "review"
+            ],
+            "operations": [
+              "src/app/api/v1/assurance/route.ts",
+              "src/app/api/v1/context_records/[record_id]/check/route.ts",
+              "src/app/api/v1/context_records/[record_id]/route.ts",
+              "src/app/api/v1/context_records/drift/route.ts",
+              "src/app/api/v1/context_records/route.ts",
+              "src/app/api/v1/eval_suites/route.ts",
+              "src/app/api/v1/records/route.ts",
+              "src/app/api/v1/state_checks/[check_id]/route.ts",
+              "src/app/api/v1/verifications/[run_id]/route.ts",
+              "src/app/api/v1/verify/route.ts",
+              "src/app/api/v1/verify_state/route.ts",
+              "src/app/app/assurance/page.tsx",
+              "src/app/app/checks/[checkId]/page.tsx",
+              "src/app/app/checks/page.tsx",
+              "src/app/app/drift/agents/[agent]/page.tsx",
+              "src/app/app/drift/page.tsx",
+              "src/app/app/drift/records/[recordId]/page.tsx",
+              "src/app/app/evals/[slug]/page.tsx",
+              "src/app/app/evals/page.tsx",
+              "src/app/app/evals/runs/[runId]/page.tsx",
+              "src/app/app/records/page.tsx",
+              "mcp.list_eval_suites",
+              "mcp.get_eval_suite",
+              "mcp.create_eval_suite",
+              "mcp.add_eval_cases",
+              "mcp.verify",
+              "mcp.get_verification",
+              "mcp.set_eval_baseline",
+              "mcp.check_context_drift",
+              "mcp.get_context_record",
+              "mcp.list_context_drift",
+              "mcp.verify_state",
+              "mcp.verify_url",
+              "mcp.get_state_check"
+            ]
+          },
+          "relay": {
+            "role": "Coordinator",
+            "owner": "Poggle",
+            "start": "Delivery request",
+            "finish": "Independent confirmation on this output",
+            "failure": "Executor disappeared",
+            "resume": "Request a new lease and read the brief",
+            "reason": "Keep the exact working set through a transfer",
+            "flows": [
+              "delegate",
+              "resume",
+              "respond"
+            ],
+            "nodes": [
+              "session",
+              "brief",
+              "activity"
+            ],
+            "operations": [
+              "src/app/api/v1/relay/agents/route.ts",
+              "src/app/api/v1/relay/checkin/route.ts",
+              "src/app/api/v1/relay/checkpoints/route.ts",
+              "src/app/api/v1/relay/events/route.ts",
+              "src/app/api/v1/relay/file_notes/route.ts",
+              "src/app/api/v1/relay/handoff/route.ts",
+              "src/app/api/v1/relay/notices/route.ts",
+              "src/app/api/v1/relay/search/route.ts",
+              "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+              "src/app/api/v1/relay/sessions/route.ts",
+              "src/app/api/v1/relay/stream/route.ts",
+              "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+              "src/app/api/v1/relay/transcripts/route.ts",
+              "src/app/app/agents/page.tsx",
+              "src/app/app/briefs/page.tsx",
+              "src/app/app/live/page.tsx",
+              "src/app/app/projects/[slug]/page.tsx",
+              "src/app/app/projects/page.tsx",
+              "mcp.get_handoff_brief",
+              "mcp.list_agent_sessions",
+              "mcp.log_agent_event",
+              "mcp.search_agent_history",
+              "mcp.read_transcript_window",
+              "mcp.check_in",
+              "mcp.list_active_agents",
+              "mcp.post_notice"
+            ]
+          },
+          "context": {
+            "role": "Writer",
+            "owner": "Poggle",
+            "start": "New information",
+            "finish": "Read back the exact revision",
+            "failure": "Another writer saved",
+            "resume": "Reopen the current source, then compare revisions",
+            "reason": "Keep, locate, share and recover authorized material",
+            "flows": [
+              "write",
+              "resume",
+              "exit"
+            ],
+            "nodes": [
+              "note",
+              "space",
+              "graph",
+              "context"
+            ],
+            "operations": [
+              "cli/poggle.mjs",
+              "src/app/(marketing)/about/page.tsx",
+              "src/app/(marketing)/changelog/page.tsx",
+              "src/app/(marketing)/docs/page.tsx",
+              "src/app/(marketing)/how-it-works/page.tsx",
+              "src/app/(marketing)/page.tsx",
+              "src/app/(marketing)/pricing/page.tsx",
+              "src/app/(marketing)/privacy/page.tsx",
+              "src/app/(marketing)/product/page.tsx",
+              "src/app/(marketing)/security/page.tsx",
+              "src/app/(marketing)/terms/page.tsx",
+              "src/app/admin/page.tsx",
+              "src/app/admin/subscriptions/page.tsx",
+              "src/app/admin/users/page.tsx",
+              "src/app/api/mcp/route.ts",
+              "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+              "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+              "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+              "src/app/api/v1/boxes/route.ts",
+              "src/app/api/v1/context_bundles/route.ts",
+              "src/app/api/v1/export_box/route.ts",
+              "src/app/api/v1/export_context_bundle/route.ts",
+              "src/app/api/v1/export_folder/route.ts",
+              "src/app/api/v1/export_note/route.ts",
+              "src/app/api/v1/generated_notes/route.ts",
+              "src/app/api/v1/import_package/route.ts",
+              "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+              "src/app/api/v1/notes/[note_id]/route.ts",
+              "src/app/api/v1/notes/[note_id]/versions/route.ts",
+              "src/app/api/v1/promote_stream/route.ts",
+              "src/app/api/v1/search_notes/route.ts",
+              "src/app/api/v1/semantic_search/route.ts",
+              "src/app/api/v1/system_guide/route.ts",
+              "src/app/api/v1/workspace_export/route.ts",
+              "src/app/api/v1/write_proposals/route.ts",
+              "src/app/app/o/[kind]/[id]/page.tsx",
+              "src/app/app/page.tsx",
+              "src/app/invite/[token]/page.tsx",
+              "src/app/reset-password/page.tsx",
+              "src/app/sign_in/page.tsx",
+              "src/app/u/[workspaceSlug]/page.tsx",
+              "src/app/welcome/page.tsx",
+              "workers/bundle-cache-worker/src/index.ts",
+              "workers/diff-worker/src/index.ts",
+              "workers/spaces/worker.mjs",
+              "mcp.list_boxes",
+              "mcp.get_box_overview",
+              "mcp.list_folder_contents",
+              "mcp.get_note",
+              "mcp.get_linked_notes",
+              "mcp.search_workspace",
+              "mcp.semantic_search",
+              "mcp.get_context_bundle",
+              "mcp.create_write_proposal",
+              "mcp.create_generated_note",
+              "mcp.create_branch",
+              "mcp.write_to_branch",
+              "mcp.get_branch_diff",
+              "mcp.list_branches",
+              "mcp.record_context",
+              "platform.spaces",
+              "platform.work",
+              "platform.monitor",
+              "platform.mcp"
+            ]
+          }
+        },
+        "alternatives": {
+          "control": {
+            "flow": "review",
+            "mechanism": "Manual review in each owner product",
+            "tradeoff": "The reviewer reconstructs the run on every interruption",
+            "reject": "The original reviewer has left"
+          },
+          "inbox": {
+            "flow": "review",
+            "mechanism": "Review the latest notification",
+            "tradeoff": "Fast triage omits dependencies",
+            "reject": "The alert points to a superseded revision"
+          },
+          "attached": {
+            "flow": "review",
+            "mechanism": "Carry evidence with each revision and operation",
+            "tradeoff": "Requires explicit linkage and a recovery path",
+            "reject": "A stale check promotes a later operation"
+          }
+        },
+        "deferred": {},
+        "open": [],
+        "response": {}
+      },
+      "research": "83e4bc7a917c9486b705ca4dd6b097f8934fc5d4bad7696fccebf70e67564db7",
+      "operations": [
+        "agent/src/workspace_operator/__init__.py",
+        "agent/src/workspace_operator/app.py",
+        "agent/src/workspace_operator/approval_gate.py",
+        "agent/src/workspace_operator/approval_overrides.py",
+        "agent/src/workspace_operator/client.py",
+        "agent/src/workspace_operator/hooks.py",
+        "agent/src/workspace_operator/models.py",
+        "agent/src/workspace_operator/operator.py",
+        "agent/src/workspace_operator/persona.py",
+        "agent/src/workspace_operator/sandbox.py",
+        "agent/src/workspace_operator/settings.py",
+        "agent/src/workspace_operator/steering.py",
+        "agent/src/workspace_operator/tracing.py",
+        "cli/poggle.mjs",
+        "mcp.add_eval_cases",
+        "mcp.check_context_drift",
+        "mcp.check_in",
+        "mcp.create_branch",
+        "mcp.create_eval_suite",
+        "mcp.create_generated_note",
+        "mcp.create_write_proposal",
+        "mcp.get_box_overview",
+        "mcp.get_branch_diff",
+        "mcp.get_context_bundle",
+        "mcp.get_context_record",
+        "mcp.get_eval_suite",
+        "mcp.get_handoff_brief",
+        "mcp.get_linked_notes",
+        "mcp.get_note",
+        "mcp.get_state_check",
+        "mcp.get_verification",
+        "mcp.list_active_agents",
+        "mcp.list_agent_sessions",
+        "mcp.list_boxes",
+        "mcp.list_branches",
+        "mcp.list_context_drift",
+        "mcp.list_eval_suites",
+        "mcp.list_folder_contents",
+        "mcp.log_agent_event",
+        "mcp.post_notice",
+        "mcp.read_transcript_window",
+        "mcp.record_context",
+        "mcp.search_agent_history",
+        "mcp.search_workspace",
+        "mcp.semantic_search",
+        "mcp.set_eval_baseline",
+        "mcp.verify",
+        "mcp.verify_state",
+        "mcp.verify_url",
+        "mcp.write_to_branch",
+        "platform.authority",
+        "platform.mcp",
+        "platform.monitor",
+        "platform.spaces",
+        "platform.work",
+        "src/app/(marketing)/about/page.tsx",
+        "src/app/(marketing)/changelog/page.tsx",
+        "src/app/(marketing)/docs/page.tsx",
+        "src/app/(marketing)/how-it-works/page.tsx",
+        "src/app/(marketing)/page.tsx",
+        "src/app/(marketing)/pricing/page.tsx",
+        "src/app/(marketing)/privacy/page.tsx",
+        "src/app/(marketing)/product/page.tsx",
+        "src/app/(marketing)/security/page.tsx",
+        "src/app/(marketing)/terms/page.tsx",
+        "src/app/.well-known/mcp-server/route.ts",
+        "src/app/.well-known/oauth-authorization-server/route.ts",
+        "src/app/admin/page.tsx",
+        "src/app/admin/subscriptions/page.tsx",
+        "src/app/admin/users/page.tsx",
+        "src/app/api/agent/memories/[id]/route.ts",
+        "src/app/api/agent/memories/route.ts",
+        "src/app/api/agent/personas/[id]/route.ts",
+        "src/app/api/agent/personas/route.ts",
+        "src/app/api/agent/tools/apply_template/route.ts",
+        "src/app/api/agent/tools/archive_note/route.ts",
+        "src/app/api/agent/tools/await_subagent/route.ts",
+        "src/app/api/agent/tools/browse_session_end/route.ts",
+        "src/app/api/agent/tools/browse_session_start/route.ts",
+        "src/app/api/agent/tools/browse_session_step/route.ts",
+        "src/app/api/agent/tools/deep_search/route.ts",
+        "src/app/api/agent/tools/draft_note/route.ts",
+        "src/app/api/agent/tools/edit_note/route.ts",
+        "src/app/api/agent/tools/execute_code/route.ts",
+        "src/app/api/agent/tools/inline_command_complete/route.ts",
+        "src/app/api/agent/tools/invoke_subagent/route.ts",
+        "src/app/api/agent/tools/link_notes/route.ts",
+        "src/app/api/agent/tools/list_notes_in_box/route.ts",
+        "src/app/api/agent/tools/list_skills_plugins/route.ts",
+        "src/app/api/agent/tools/memories/route.ts",
+        "src/app/api/agent/tools/move_note/route.ts",
+        "src/app/api/agent/tools/persona/route.ts",
+        "src/app/api/agent/tools/progress/route.ts",
+        "src/app/api/agent/tools/propose_box_structure/route.ts",
+        "src/app/api/agent/tools/read_note/route.ts",
+        "src/app/api/agent/tools/rename_note/route.ts",
+        "src/app/api/agent/tools/run_memory/route.ts",
+        "src/app/api/agent/tools/search/route.ts",
+        "src/app/api/agent/tools/subagent_complete/route.ts",
+        "src/app/api/agent/tools/trace/route.ts",
+        "src/app/api/agent/tools/web_fetch/route.ts",
+        "src/app/api/agent/tools/web_search/route.ts",
+        "src/app/api/agent/tools/workspace_context/route.ts",
+        "src/app/api/auth/admetos/backchannel-logout/route.ts",
+        "src/app/api/auth/admetos/callback/route.ts",
+        "src/app/api/auth/admetos/login/route.ts",
+        "src/app/api/auth/admetos/logout/route.ts",
+        "src/app/api/auth/admetos/token/route.ts",
+        "src/app/api/auth/webauthn/authenticate/options/route.ts",
+        "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+        "src/app/api/auth/webauthn/credentials/route.ts",
+        "src/app/api/auth/webauthn/register/options/route.ts",
+        "src/app/api/auth/webauthn/register/verify/route.ts",
+        "src/app/api/billing/checkout/route.ts",
+        "src/app/api/billing/portal/route.ts",
+        "src/app/api/billing/webhook/route.ts",
+        "src/app/api/chat/route.ts",
+        "src/app/api/health/route.ts",
+        "src/app/api/inngest/route.ts",
+        "src/app/api/internal/branch_cleanup/route.ts",
+        "src/app/api/internal/cleanup/route.ts",
+        "src/app/api/internal/diff/route.ts",
+        "src/app/api/internal/email_digest/route.ts",
+        "src/app/api/internal/embed/route.ts",
+        "src/app/api/internal/partition_maintenance/route.ts",
+        "src/app/api/internal/relay_embed/route.ts",
+        "src/app/api/internal/relay_reap/route.ts",
+        "src/app/api/internal/webhook_retry/route.ts",
+        "src/app/api/mcp/route.ts",
+        "src/app/api/oauth/register/route.ts",
+        "src/app/api/oauth/revoke/route.ts",
+        "src/app/api/oauth/token/route.ts",
+        "src/app/api/v1/assurance/route.ts",
+        "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+        "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+        "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+        "src/app/api/v1/boxes/route.ts",
+        "src/app/api/v1/context_bundles/route.ts",
+        "src/app/api/v1/context_records/[record_id]/check/route.ts",
+        "src/app/api/v1/context_records/[record_id]/route.ts",
+        "src/app/api/v1/context_records/drift/route.ts",
+        "src/app/api/v1/context_records/route.ts",
+        "src/app/api/v1/eval_suites/route.ts",
+        "src/app/api/v1/export_box/route.ts",
+        "src/app/api/v1/export_context_bundle/route.ts",
+        "src/app/api/v1/export_folder/route.ts",
+        "src/app/api/v1/export_note/route.ts",
+        "src/app/api/v1/generated_notes/route.ts",
+        "src/app/api/v1/import_package/route.ts",
+        "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+        "src/app/api/v1/notes/[note_id]/route.ts",
+        "src/app/api/v1/notes/[note_id]/versions/route.ts",
+        "src/app/api/v1/promote_stream/route.ts",
+        "src/app/api/v1/records/route.ts",
+        "src/app/api/v1/relay/agents/route.ts",
+        "src/app/api/v1/relay/checkin/route.ts",
+        "src/app/api/v1/relay/checkpoints/route.ts",
+        "src/app/api/v1/relay/events/route.ts",
+        "src/app/api/v1/relay/file_notes/route.ts",
+        "src/app/api/v1/relay/handoff/route.ts",
+        "src/app/api/v1/relay/notices/route.ts",
+        "src/app/api/v1/relay/search/route.ts",
+        "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+        "src/app/api/v1/relay/sessions/route.ts",
+        "src/app/api/v1/relay/stream/route.ts",
+        "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+        "src/app/api/v1/relay/transcripts/route.ts",
+        "src/app/api/v1/search_notes/route.ts",
+        "src/app/api/v1/semantic_search/route.ts",
+        "src/app/api/v1/state_checks/[check_id]/route.ts",
+        "src/app/api/v1/system_guide/route.ts",
+        "src/app/api/v1/verifications/[run_id]/route.ts",
+        "src/app/api/v1/verify/route.ts",
+        "src/app/api/v1/verify_state/route.ts",
+        "src/app/api/v1/workspace_export/route.ts",
+        "src/app/api/v1/write_proposals/route.ts",
+        "src/app/api/voice/transcribe/route.ts",
+        "src/app/api/webhooks/admetos/route.ts",
+        "src/app/app/agents/page.tsx",
+        "src/app/app/assurance/page.tsx",
+        "src/app/app/briefs/page.tsx",
+        "src/app/app/checks/[checkId]/page.tsx",
+        "src/app/app/checks/page.tsx",
+        "src/app/app/drift/agents/[agent]/page.tsx",
+        "src/app/app/drift/page.tsx",
+        "src/app/app/drift/records/[recordId]/page.tsx",
+        "src/app/app/evals/[slug]/page.tsx",
+        "src/app/app/evals/page.tsx",
+        "src/app/app/evals/runs/[runId]/page.tsx",
+        "src/app/app/live/page.tsx",
+        "src/app/app/o/[kind]/[id]/page.tsx",
+        "src/app/app/page.tsx",
+        "src/app/app/projects/[slug]/page.tsx",
+        "src/app/app/projects/page.tsx",
+        "src/app/app/records/page.tsx",
+        "src/app/app/settings/connected_apps/page.tsx",
+        "src/app/app/settings/oauth_clients/new/page.tsx",
+        "src/app/app/settings/oauth_clients/page.tsx",
+        "src/app/app/settings/page.tsx",
+        "src/app/app/settings/relay_keys/page.tsx",
+        "src/app/app/settings/security/passkeys/page.tsx",
+        "src/app/app/settings/workspace/export/page.tsx",
+        "src/app/app/settings/workspace/members/page.tsx",
+        "src/app/app/settings/workspace/webhooks/page.tsx",
+        "src/app/auth/callback/route.ts",
+        "src/app/invite/[token]/page.tsx",
+        "src/app/oauth/authorize/code/page.tsx",
+        "src/app/oauth/authorize/page.tsx",
+        "src/app/reset-password/page.tsx",
+        "src/app/sign_in/page.tsx",
+        "src/app/u/[workspaceSlug]/page.tsx",
+        "src/app/welcome/page.tsx",
+        "workers/bundle-cache-worker/src/index.ts",
+        "workers/diff-worker/src/index.ts",
+        "workers/spaces/worker.mjs"
+      ],
+      "facts": [
+        "account",
+        "dispute",
+        "e20",
+        "empty",
+        "gate",
+        "graph",
+        "legacy",
+        "missing",
+        "need",
+        "operations",
+        "phone",
+        "siblings",
+        "store",
+        "surface"
+      ]
+    },
+    {
+      "map": {
+        "parent": "88a9f02eb585b8494154de58075d593cd4716d912b39208d7c67fbdbb48be77c",
+        "question": "Can a new reviewer trust this exact result and resume only the work that changed?",
+        "control": "Use the original reader and the editor directly, then check each product independently.",
+        "risk": "An outdated result is mistaken for permission to act, or private context crosses a workspace boundary.",
+        "nodes": {
+          "identity": {
+            "name": "Admetos account",
+            "owner": "Admetos",
+            "job": "Select a verified organization",
+            "acceptance": "Accounts confirms membership now",
+            "failure": "Return to sign-in without displaying the prior organization",
+            "needs": [],
+            "facts": [
+              "account",
+              "missing"
+            ],
+            "placement": "elsewhere",
+            "basis": "source"
+          },
+          "access": {
+            "name": "Access control",
+            "owner": "Poggle",
+            "job": "Apply current role and scopes",
+            "acceptance": "Only permitted operations are visible and callable",
+            "failure": "Deny the operation before reading its target",
+            "needs": [
+              "identity"
+            ],
+            "facts": [
+              "account"
+            ],
+            "placement": "automatic",
+            "basis": "proposed"
+          },
+          "space": {
+            "name": "Private archive",
+            "owner": "Poggle",
+            "job": "Find and read originals",
+            "acceptance": "The selected revision and page match",
+            "failure": "Retain the selection for authorized retry",
+            "needs": [
+              "identity"
+            ],
+            "facts": [
+              "store",
+              "missing"
+            ],
+            "placement": "direct",
+            "basis": "observed"
+          },
+          "note": {
+            "name": "Context",
+            "owner": "Poggle",
+            "job": "Save a private note by default or deliberately share a project revision",
+            "acceptance": "Another workspace member sees only material shared into an authorized project",
+            "failure": "Compare against the latest head on conflict",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "operations"
+            ],
+            "placement": "direct",
+            "basis": "source"
+          },
+          "brief": {
+            "name": "Handoff",
+            "owner": "Poggle",
+            "job": "Resume from an exact checkpoint",
+            "acceptance": "The next step links to the existing work",
+            "failure": "Show the remaining authorized sources and name the gap without exposing a private title",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "need"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "project": {
+            "name": "Project",
+            "owner": "Poggle",
+            "job": "Describe the result, dependencies and budget",
+            "acceptance": "Independent tasks stay available",
+            "failure": "Reject missing inputs and loops",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "need",
+              "operations"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "schedule": {
+            "name": "Dispatch",
+            "owner": "Poggle",
+            "job": "Assign eligible work to capacity",
+            "acceptance": "Each assignment has one owner and an expiry",
+            "failure": "Hold unavailable work and release expired reservations",
+            "needs": [
+              "project"
+            ],
+            "facts": [
+              "e20"
+            ],
+            "placement": "agent",
+            "basis": "proposed"
+          },
+          "session": {
+            "name": "Session",
+            "owner": "Poggle",
+            "job": "Record progress and evidence",
+            "acceptance": "A successor can recover the last checkpoint",
+            "failure": "Reject an old owner after a handoff",
+            "needs": [
+              "schedule"
+            ],
+            "facts": [
+              "surface",
+              "phone"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "context": {
+            "name": "Decision context",
+            "owner": "Poggle",
+            "job": "Link inputs at a specific revision",
+            "acceptance": "A changed source identifies dependent work",
+            "failure": "Retain previous evidence and request a new check",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy",
+              "graph"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "suite": {
+            "name": "Standard",
+            "owner": "Poggle",
+            "job": "Version required cases and thresholds",
+            "acceptance": "The evaluation references one revision",
+            "failure": "Reject a malformed grader",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "gate",
+              "empty"
+            ],
+            "placement": "specialist",
+            "basis": "source"
+          },
+          "proof": {
+            "name": "Evaluation",
+            "owner": "Poggle",
+            "job": "Grade reported outputs",
+            "acceptance": "Required failures stop the gate",
+            "failure": "Missing proof holds the result",
+            "needs": [
+              "suite"
+            ],
+            "facts": [
+              "gate",
+              "siblings"
+            ],
+            "placement": "automatic",
+            "basis": "source"
+          },
+          "decision": {
+            "name": "Decision",
+            "owner": "Poggle",
+            "job": "Keep comparable evidence",
+            "acceptance": "Reopening a receipt shows the original inputs",
+            "failure": "Pause on a mismatched revision",
+            "needs": [
+              "proof"
+            ],
+            "facts": [
+              "dispute",
+              "gate"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "graph": {
+            "name": "Work graph",
+            "owner": "Poggle",
+            "job": "Trace dependent work and affected records",
+            "acceptance": "Only descendants are blocked",
+            "failure": "Do not infer proof from an external link",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "operations",
+              "graph"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "review": {
+            "name": "Independent review",
+            "owner": "Poggle",
+            "job": "Read the evidence and accept or return it",
+            "acceptance": "An independent person reviews this submission",
+            "failure": "Refuse self-approval",
+            "needs": [
+              "decision"
+            ],
+            "facts": [
+              "need",
+              "dispute"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "sync": {
+            "name": "Recovery",
+            "owner": "Poggle",
+            "job": "Reconcile an uncertain outcome",
+            "acceptance": "Replay of the same command returns one receipt",
+            "failure": "Conflicting reuse is rejected",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "dispute"
+            ],
+            "placement": "automatic",
+            "basis": "proposed"
+          },
+          "activity": {
+            "name": "Activity",
+            "owner": "Poggle",
+            "job": "Report committed changes",
+            "acceptance": "A reconnect resumes after the last cursor",
+            "failure": "Do not count a heartbeat as proof",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "surface",
+              "legacy"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "monitor": {
+            "name": "Monitoring",
+            "owner": "Poggle",
+            "job": "Measure latency, faults and usage",
+            "acceptance": "An operator can trace a failure without reading content",
+            "failure": "Show stale collection explicitly",
+            "needs": [
+              "activity"
+            ],
+            "facts": [
+              "need",
+              "operations"
+            ],
+            "placement": "specialist",
+            "basis": "proposed"
+          },
+          "settings": {
+            "name": "Preferences",
+            "owner": "Poggle",
+            "job": "Separate personal and team choices",
+            "acceptance": "Choices survive a new session",
+            "failure": "Deny unauthorized changes",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "surface",
+              "phone"
+            ],
+            "placement": "direct",
+            "basis": "proposed"
+          },
+          "connect": {
+            "name": "Product handoff",
+            "owner": "Poggle",
+            "job": "Keep external authority at its source",
+            "acceptance": "A linked result returns to the same subject",
+            "failure": "Hold unavailable external effects",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "siblings",
+              "graph",
+              "operations"
+            ],
+            "placement": "context",
+            "basis": "proposed"
+          },
+          "export": {
+            "name": "Continuity",
+            "owner": "Poggle",
+            "job": "Carry authorized records forward",
+            "acceptance": "Export identifies workspace and revisions",
+            "failure": "Do not substitute partial history for a complete backup",
+            "needs": [
+              "access"
+            ],
+            "facts": [
+              "legacy"
+            ],
+            "placement": "specialist",
+            "basis": "proposed"
+          }
+        },
+        "flows": {
+          "resume": {
+            "role": "Returning owner",
+            "trigger": "A source is needed",
+            "goal": "Open the original selection",
+            "steps": [
+              "identity",
+              "space",
+              "brief"
+            ],
+            "proof": "Original source and revision agree",
+            "interruption": "Personal grant expired",
+            "stop": "Keep the archive closed",
+            "resume": "Authorize Personal again with the same selection",
+            "branches": {
+              "confirmed": {
+                "evidence": "Original source and revision agree",
+                "action": "Open the original selection"
+              },
+              "unconfirmed": {
+                "evidence": "Personal grant expired",
+                "action": "Keep the archive closed"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "resume selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "write": {
+            "role": "Writer",
+            "trigger": "New information",
+            "goal": "Keep private context or share a deliberate excerpt",
+            "steps": [
+              "identity",
+              "access",
+              "note",
+              "context",
+              "graph"
+            ],
+            "proof": "A second identity sees the shared excerpt only",
+            "interruption": "A link is opened by a different person",
+            "stop": "Keep the source private",
+            "resume": "Ask the owner for a scoped copy of the needed passage",
+            "branches": {
+              "confirmed": {
+                "evidence": "A second identity sees the shared excerpt only",
+                "action": "Keep private context or share a deliberate excerpt"
+              },
+              "unconfirmed": {
+                "evidence": "A link is opened by a different person",
+                "action": "Keep the source private"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "write selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "delegate": {
+            "role": "Coordinator",
+            "trigger": "Delivery request",
+            "goal": "Return a usable result",
+            "steps": [
+              "identity",
+              "access",
+              "project",
+              "schedule",
+              "session",
+              "brief",
+              "proof",
+              "decision",
+              "review"
+            ],
+            "proof": "Independent confirmation on this output",
+            "interruption": "Executor disappeared",
+            "stop": "Let the assignment expire",
+            "resume": "Start from the most recent checkpoint",
+            "branches": {
+              "confirmed": {
+                "evidence": "Independent confirmation on this output",
+                "action": "Return a usable result"
+              },
+              "unconfirmed": {
+                "evidence": "Executor disappeared",
+                "action": "Let the assignment expire"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "delegate selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "review": {
+            "role": "Reviewer",
+            "trigger": "Submitted result",
+            "goal": "Accept the current evidence",
+            "steps": [
+              "context",
+              "suite",
+              "proof",
+              "decision",
+              "graph",
+              "review"
+            ],
+            "proof": "All required cases and a separate review agree",
+            "interruption": "The governing input changed",
+            "stop": "Hold the affected branch",
+            "resume": "Inspect the source and recheck that output",
+            "branches": {
+              "confirmed": {
+                "evidence": "All required cases and a separate review agree",
+                "action": "Accept the current evidence"
+              },
+              "unconfirmed": {
+                "evidence": "The governing input changed",
+                "action": "Hold the affected branch"
+              }
+            }
+          },
+          "respond": {
+            "role": "Operator",
+            "trigger": "A reported change",
+            "goal": "Recover a trustworthy state",
+            "steps": [
+              "activity",
+              "monitor",
+              "sync",
+              "graph"
+            ],
+            "proof": "The stored event matches the command",
+            "interruption": "The reply is missing",
+            "stop": "Do not assume that the write failed",
+            "resume": "Read the receipt with its original request ID",
+            "branches": {
+              "confirmed": {
+                "evidence": "The stored event matches the command",
+                "action": "Recover a trustworthy state"
+              },
+              "unconfirmed": {
+                "evidence": "The reply is missing",
+                "action": "Do not assume that the write failed"
+              }
+            }
+          },
+          "grade": {
+            "role": "Product client",
+            "trigger": "Build or replay report",
+            "goal": "Obtain the gate verdict",
+            "steps": [
+              "access",
+              "connect",
+              "suite",
+              "proof",
+              "decision"
+            ],
+            "proof": "The run points to the requested subject",
+            "interruption": "The service did not answer",
+            "stop": "The caller must keep the gate closed",
+            "resume": "Read the run or retry the same idempotent request",
+            "branches": {
+              "confirmed": {
+                "evidence": "The run points to the requested subject",
+                "action": "Obtain the gate verdict"
+              },
+              "unconfirmed": {
+                "evidence": "The service did not answer",
+                "action": "The caller must keep the gate closed"
+              }
+            }
+          },
+          "protect": {
+            "role": "Project lead",
+            "trigger": "Changed commitment",
+            "goal": "Locate dependent checks",
+            "steps": [
+              "graph",
+              "connect",
+              "context",
+              "sync"
+            ],
+            "proof": "Owner confirms the exact occurrence",
+            "interruption": "Only a title matches",
+            "stop": "Withhold completion",
+            "resume": "Ask the owner for its current reference",
+            "branches": {
+              "confirmed": {
+                "evidence": "Owner confirms the exact occurrence",
+                "action": "Locate dependent checks"
+              },
+              "unconfirmed": {
+                "evidence": "Only a title matches",
+                "action": "Withhold completion"
+              }
+            }
+          },
+          "govern": {
+            "role": "Workspace owner",
+            "trigger": "A new team or client joins",
+            "goal": "Set limits and preferences",
+            "steps": [
+              "identity",
+              "access",
+              "settings",
+              "monitor"
+            ],
+            "proof": "Fresh read shows the intended scope",
+            "interruption": "A former admin returns",
+            "stop": "Reauthorize each change",
+            "resume": "Ask the current owner",
+            "branches": {
+              "confirmed": {
+                "evidence": "Fresh read shows the intended scope",
+                "action": "Set limits and preferences"
+              },
+              "unconfirmed": {
+                "evidence": "A former admin returns",
+                "action": "Reauthorize each change"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "govern selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          },
+          "exit": {
+            "role": "Member",
+            "trigger": "A transfer or departure",
+            "goal": "Carry out authorized history",
+            "steps": [
+              "identity",
+              "access",
+              "export"
+            ],
+            "proof": "Recorded boundaries match the workspace",
+            "interruption": "Export interrupted",
+            "stop": "Do not call an excerpt a full backup",
+            "resume": "Resume at a saved cursor",
+            "branches": {
+              "confirmed": {
+                "evidence": "Recorded boundaries match the workspace",
+                "action": "Carry out authorized history"
+              },
+              "unconfirmed": {
+                "evidence": "Export interrupted",
+                "action": "Do not call an excerpt a full backup"
+              }
+            },
+            "transfers": [
+              {
+                "step": "identity",
+                "owner": "Admetos",
+                "carry": "workspace hint, local destination and single-use authorization state",
+                "return_to": "exit selection in the confirmed workspace",
+                "fallback": "Keep the destination local and offer sign in again"
+              }
+            ]
+          }
+        },
+        "support": {
+          "identity": {
+            "role": "Workspace owner",
+            "owner": "Poggle",
+            "start": "A new team or client joins",
+            "finish": "Fresh read shows the intended scope",
+            "failure": "A former admin returns",
+            "resume": "Return to Accounts",
+            "reason": "Maintain correct identity, permissions, lifecycle and account services",
+            "flows": [
+              "govern",
+              "exit"
+            ],
+            "nodes": [
+              "access",
+              "settings",
+              "export"
+            ],
+            "operations": [
+              "agent/src/workspace_operator/settings.py",
+              "src/app/.well-known/mcp-server/route.ts",
+              "src/app/.well-known/oauth-authorization-server/route.ts",
+              "src/app/api/auth/admetos/backchannel-logout/route.ts",
+              "src/app/api/auth/admetos/callback/route.ts",
+              "src/app/api/auth/admetos/login/route.ts",
+              "src/app/api/auth/admetos/logout/route.ts",
+              "src/app/api/auth/admetos/token/route.ts",
+              "src/app/api/auth/webauthn/authenticate/options/route.ts",
+              "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+              "src/app/api/auth/webauthn/credentials/route.ts",
+              "src/app/api/auth/webauthn/register/options/route.ts",
+              "src/app/api/auth/webauthn/register/verify/route.ts",
+              "src/app/api/billing/checkout/route.ts",
+              "src/app/api/billing/portal/route.ts",
+              "src/app/api/billing/webhook/route.ts",
+              "src/app/api/health/route.ts",
+              "src/app/api/internal/webhook_retry/route.ts",
+              "src/app/api/oauth/register/route.ts",
+              "src/app/api/oauth/revoke/route.ts",
+              "src/app/api/oauth/token/route.ts",
+              "src/app/api/webhooks/admetos/route.ts",
+              "src/app/app/settings/connected_apps/page.tsx",
+              "src/app/app/settings/oauth_clients/new/page.tsx",
+              "src/app/app/settings/oauth_clients/page.tsx",
+              "src/app/app/settings/page.tsx",
+              "src/app/app/settings/relay_keys/page.tsx",
+              "src/app/app/settings/security/passkeys/page.tsx",
+              "src/app/app/settings/workspace/export/page.tsx",
+              "src/app/app/settings/workspace/members/page.tsx",
+              "src/app/app/settings/workspace/webhooks/page.tsx",
+              "src/app/auth/callback/route.ts",
+              "src/app/oauth/authorize/code/page.tsx",
+              "src/app/oauth/authorize/page.tsx",
+              "platform.authority"
+            ]
+          },
+          "delivery": {
+            "role": "Coordinator",
+            "owner": "Poggle",
+            "start": "Delivery request",
+            "finish": "Independent confirmation on this output",
+            "failure": "Executor disappeared",
+            "resume": "Resume from the last committed observation",
+            "reason": "Run authorized tools and inspect asynchronous execution",
+            "flows": [
+              "delegate",
+              "respond"
+            ],
+            "nodes": [
+              "project",
+              "session",
+              "monitor"
+            ],
+            "operations": [
+              "agent/src/workspace_operator/__init__.py",
+              "agent/src/workspace_operator/app.py",
+              "agent/src/workspace_operator/approval_gate.py",
+              "agent/src/workspace_operator/approval_overrides.py",
+              "agent/src/workspace_operator/client.py",
+              "agent/src/workspace_operator/hooks.py",
+              "agent/src/workspace_operator/models.py",
+              "agent/src/workspace_operator/operator.py",
+              "agent/src/workspace_operator/persona.py",
+              "agent/src/workspace_operator/sandbox.py",
+              "agent/src/workspace_operator/steering.py",
+              "agent/src/workspace_operator/tracing.py",
+              "src/app/api/agent/memories/[id]/route.ts",
+              "src/app/api/agent/memories/route.ts",
+              "src/app/api/agent/personas/[id]/route.ts",
+              "src/app/api/agent/personas/route.ts",
+              "src/app/api/agent/tools/apply_template/route.ts",
+              "src/app/api/agent/tools/archive_note/route.ts",
+              "src/app/api/agent/tools/await_subagent/route.ts",
+              "src/app/api/agent/tools/browse_session_end/route.ts",
+              "src/app/api/agent/tools/browse_session_start/route.ts",
+              "src/app/api/agent/tools/browse_session_step/route.ts",
+              "src/app/api/agent/tools/deep_search/route.ts",
+              "src/app/api/agent/tools/draft_note/route.ts",
+              "src/app/api/agent/tools/edit_note/route.ts",
+              "src/app/api/agent/tools/execute_code/route.ts",
+              "src/app/api/agent/tools/inline_command_complete/route.ts",
+              "src/app/api/agent/tools/invoke_subagent/route.ts",
+              "src/app/api/agent/tools/link_notes/route.ts",
+              "src/app/api/agent/tools/list_notes_in_box/route.ts",
+              "src/app/api/agent/tools/list_skills_plugins/route.ts",
+              "src/app/api/agent/tools/memories/route.ts",
+              "src/app/api/agent/tools/move_note/route.ts",
+              "src/app/api/agent/tools/persona/route.ts",
+              "src/app/api/agent/tools/progress/route.ts",
+              "src/app/api/agent/tools/propose_box_structure/route.ts",
+              "src/app/api/agent/tools/read_note/route.ts",
+              "src/app/api/agent/tools/rename_note/route.ts",
+              "src/app/api/agent/tools/run_memory/route.ts",
+              "src/app/api/agent/tools/search/route.ts",
+              "src/app/api/agent/tools/subagent_complete/route.ts",
+              "src/app/api/agent/tools/trace/route.ts",
+              "src/app/api/agent/tools/web_fetch/route.ts",
+              "src/app/api/agent/tools/web_search/route.ts",
+              "src/app/api/agent/tools/workspace_context/route.ts",
+              "src/app/api/chat/route.ts",
+              "src/app/api/inngest/route.ts",
+              "src/app/api/internal/branch_cleanup/route.ts",
+              "src/app/api/internal/cleanup/route.ts",
+              "src/app/api/internal/diff/route.ts",
+              "src/app/api/internal/email_digest/route.ts",
+              "src/app/api/internal/embed/route.ts",
+              "src/app/api/internal/partition_maintenance/route.ts",
+              "src/app/api/internal/relay_embed/route.ts",
+              "src/app/api/internal/relay_reap/route.ts",
+              "src/app/api/voice/transcribe/route.ts"
+            ]
+          },
+          "proof": {
+            "role": "Product client",
+            "owner": "Poggle",
+            "start": "Build or replay report",
+            "finish": "The run points to the requested subject",
+            "failure": "The service did not answer",
+            "resume": "Inspect the original revision and repeat its checks",
+            "reason": "Make conclusions repeatable and conditional on evidence",
+            "flows": [
+              "grade",
+              "review",
+              "protect"
+            ],
+            "nodes": [
+              "suite",
+              "proof",
+              "decision",
+              "review"
+            ],
+            "operations": [
+              "src/app/api/v1/assurance/route.ts",
+              "src/app/api/v1/context_records/[record_id]/check/route.ts",
+              "src/app/api/v1/context_records/[record_id]/route.ts",
+              "src/app/api/v1/context_records/drift/route.ts",
+              "src/app/api/v1/context_records/route.ts",
+              "src/app/api/v1/eval_suites/route.ts",
+              "src/app/api/v1/records/route.ts",
+              "src/app/api/v1/state_checks/[check_id]/route.ts",
+              "src/app/api/v1/verifications/[run_id]/route.ts",
+              "src/app/api/v1/verify/route.ts",
+              "src/app/api/v1/verify_state/route.ts",
+              "src/app/app/assurance/page.tsx",
+              "src/app/app/checks/[checkId]/page.tsx",
+              "src/app/app/checks/page.tsx",
+              "src/app/app/drift/agents/[agent]/page.tsx",
+              "src/app/app/drift/page.tsx",
+              "src/app/app/drift/records/[recordId]/page.tsx",
+              "src/app/app/evals/[slug]/page.tsx",
+              "src/app/app/evals/page.tsx",
+              "src/app/app/evals/runs/[runId]/page.tsx",
+              "src/app/app/records/page.tsx",
+              "mcp.list_eval_suites",
+              "mcp.get_eval_suite",
+              "mcp.create_eval_suite",
+              "mcp.add_eval_cases",
+              "mcp.verify",
+              "mcp.get_verification",
+              "mcp.set_eval_baseline",
+              "mcp.check_context_drift",
+              "mcp.get_context_record",
+              "mcp.list_context_drift",
+              "mcp.verify_state",
+              "mcp.verify_url",
+              "mcp.get_state_check"
+            ]
+          },
+          "relay": {
+            "role": "Coordinator",
+            "owner": "Poggle",
+            "start": "Delivery request",
+            "finish": "Independent confirmation on this output",
+            "failure": "Executor disappeared",
+            "resume": "Request a new lease and read the brief",
+            "reason": "Keep the exact working set through a transfer",
+            "flows": [
+              "delegate",
+              "resume",
+              "respond"
+            ],
+            "nodes": [
+              "session",
+              "brief",
+              "activity"
+            ],
+            "operations": [
+              "src/app/api/v1/relay/agents/route.ts",
+              "src/app/api/v1/relay/checkin/route.ts",
+              "src/app/api/v1/relay/checkpoints/route.ts",
+              "src/app/api/v1/relay/events/route.ts",
+              "src/app/api/v1/relay/file_notes/route.ts",
+              "src/app/api/v1/relay/handoff/route.ts",
+              "src/app/api/v1/relay/notices/route.ts",
+              "src/app/api/v1/relay/search/route.ts",
+              "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+              "src/app/api/v1/relay/sessions/route.ts",
+              "src/app/api/v1/relay/stream/route.ts",
+              "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+              "src/app/api/v1/relay/transcripts/route.ts",
+              "src/app/app/agents/page.tsx",
+              "src/app/app/briefs/page.tsx",
+              "src/app/app/live/page.tsx",
+              "src/app/app/projects/[slug]/page.tsx",
+              "src/app/app/projects/page.tsx",
+              "mcp.get_handoff_brief",
+              "mcp.list_agent_sessions",
+              "mcp.log_agent_event",
+              "mcp.search_agent_history",
+              "mcp.read_transcript_window",
+              "mcp.check_in",
+              "mcp.list_active_agents",
+              "mcp.post_notice"
+            ]
+          },
+          "context": {
+            "role": "Writer",
+            "owner": "Poggle",
+            "start": "New information",
+            "finish": "Read back the exact revision",
+            "failure": "Another writer saved",
+            "resume": "Reopen the current source, then compare revisions",
+            "reason": "Keep, locate, share and recover authorized material",
+            "flows": [
+              "write",
+              "resume",
+              "exit"
+            ],
+            "nodes": [
+              "note",
+              "space",
+              "graph",
+              "context"
+            ],
+            "operations": [
+              "cli/poggle.mjs",
+              "src/app/(marketing)/about/page.tsx",
+              "src/app/(marketing)/changelog/page.tsx",
+              "src/app/(marketing)/docs/page.tsx",
+              "src/app/(marketing)/how-it-works/page.tsx",
+              "src/app/(marketing)/page.tsx",
+              "src/app/(marketing)/pricing/page.tsx",
+              "src/app/(marketing)/privacy/page.tsx",
+              "src/app/(marketing)/product/page.tsx",
+              "src/app/(marketing)/security/page.tsx",
+              "src/app/(marketing)/terms/page.tsx",
+              "src/app/admin/page.tsx",
+              "src/app/admin/subscriptions/page.tsx",
+              "src/app/admin/users/page.tsx",
+              "src/app/api/mcp/route.ts",
+              "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+              "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+              "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+              "src/app/api/v1/boxes/route.ts",
+              "src/app/api/v1/context_bundles/route.ts",
+              "src/app/api/v1/export_box/route.ts",
+              "src/app/api/v1/export_context_bundle/route.ts",
+              "src/app/api/v1/export_folder/route.ts",
+              "src/app/api/v1/export_note/route.ts",
+              "src/app/api/v1/generated_notes/route.ts",
+              "src/app/api/v1/import_package/route.ts",
+              "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+              "src/app/api/v1/notes/[note_id]/route.ts",
+              "src/app/api/v1/notes/[note_id]/versions/route.ts",
+              "src/app/api/v1/promote_stream/route.ts",
+              "src/app/api/v1/search_notes/route.ts",
+              "src/app/api/v1/semantic_search/route.ts",
+              "src/app/api/v1/system_guide/route.ts",
+              "src/app/api/v1/workspace_export/route.ts",
+              "src/app/api/v1/write_proposals/route.ts",
+              "src/app/app/o/[kind]/[id]/page.tsx",
+              "src/app/app/page.tsx",
+              "src/app/invite/[token]/page.tsx",
+              "src/app/reset-password/page.tsx",
+              "src/app/sign_in/page.tsx",
+              "src/app/u/[workspaceSlug]/page.tsx",
+              "src/app/welcome/page.tsx",
+              "workers/bundle-cache-worker/src/index.ts",
+              "workers/diff-worker/src/index.ts",
+              "workers/spaces/worker.mjs",
+              "mcp.list_boxes",
+              "mcp.get_box_overview",
+              "mcp.list_folder_contents",
+              "mcp.get_note",
+              "mcp.get_linked_notes",
+              "mcp.search_workspace",
+              "mcp.semantic_search",
+              "mcp.get_context_bundle",
+              "mcp.create_write_proposal",
+              "mcp.create_generated_note",
+              "mcp.create_branch",
+              "mcp.write_to_branch",
+              "mcp.get_branch_diff",
+              "mcp.list_branches",
+              "mcp.record_context",
+              "platform.spaces",
+              "platform.work",
+              "platform.monitor",
+              "platform.mcp"
+            ]
+          }
+        },
+        "alternatives": {
+          "control": {
+            "flow": "review",
+            "mechanism": "Manual review in each owner product",
+            "tradeoff": "The reviewer reconstructs the run on every interruption",
+            "reject": "The original reviewer has left"
+          },
+          "inbox": {
+            "flow": "review",
+            "mechanism": "Review the latest notification",
+            "tradeoff": "Fast triage omits dependencies",
+            "reject": "The alert points to a superseded revision"
+          },
+          "attached": {
+            "flow": "review",
+            "mechanism": "Carry evidence with each revision and operation",
+            "tradeoff": "Requires explicit linkage and a recovery path",
+            "reject": "A stale check promotes a later operation"
+          }
+        },
+        "deferred": {},
+        "open": [],
+        "response": {
+          "critique": "Reading Personal is not a grant to share it with a project.",
+          "reference": "Admetos Accounts library guard and Pro private-store contract",
+          "change": "Separate private notes, explicit project sharing and grant checks. Keep the prepared brief local until shared.",
+          "recheck": "Open a shared project as a different member and check for private source content."
+        }
+      },
+      "research": "83e4bc7a917c9486b705ca4dd6b097f8934fc5d4bad7696fccebf70e67564db7",
+      "operations": [
+        "agent/src/workspace_operator/__init__.py",
+        "agent/src/workspace_operator/app.py",
+        "agent/src/workspace_operator/approval_gate.py",
+        "agent/src/workspace_operator/approval_overrides.py",
+        "agent/src/workspace_operator/client.py",
+        "agent/src/workspace_operator/hooks.py",
+        "agent/src/workspace_operator/models.py",
+        "agent/src/workspace_operator/operator.py",
+        "agent/src/workspace_operator/persona.py",
+        "agent/src/workspace_operator/sandbox.py",
+        "agent/src/workspace_operator/settings.py",
+        "agent/src/workspace_operator/steering.py",
+        "agent/src/workspace_operator/tracing.py",
+        "cli/poggle.mjs",
+        "mcp.add_eval_cases",
+        "mcp.check_context_drift",
+        "mcp.check_in",
+        "mcp.create_branch",
+        "mcp.create_eval_suite",
+        "mcp.create_generated_note",
+        "mcp.create_write_proposal",
+        "mcp.get_box_overview",
+        "mcp.get_branch_diff",
+        "mcp.get_context_bundle",
+        "mcp.get_context_record",
+        "mcp.get_eval_suite",
+        "mcp.get_handoff_brief",
+        "mcp.get_linked_notes",
+        "mcp.get_note",
+        "mcp.get_state_check",
+        "mcp.get_verification",
+        "mcp.list_active_agents",
+        "mcp.list_agent_sessions",
+        "mcp.list_boxes",
+        "mcp.list_branches",
+        "mcp.list_context_drift",
+        "mcp.list_eval_suites",
+        "mcp.list_folder_contents",
+        "mcp.log_agent_event",
+        "mcp.post_notice",
+        "mcp.read_transcript_window",
+        "mcp.record_context",
+        "mcp.search_agent_history",
+        "mcp.search_workspace",
+        "mcp.semantic_search",
+        "mcp.set_eval_baseline",
+        "mcp.verify",
+        "mcp.verify_state",
+        "mcp.verify_url",
+        "mcp.write_to_branch",
+        "platform.authority",
+        "platform.mcp",
+        "platform.monitor",
+        "platform.spaces",
+        "platform.work",
+        "src/app/(marketing)/about/page.tsx",
+        "src/app/(marketing)/changelog/page.tsx",
+        "src/app/(marketing)/docs/page.tsx",
+        "src/app/(marketing)/how-it-works/page.tsx",
+        "src/app/(marketing)/page.tsx",
+        "src/app/(marketing)/pricing/page.tsx",
+        "src/app/(marketing)/privacy/page.tsx",
+        "src/app/(marketing)/product/page.tsx",
+        "src/app/(marketing)/security/page.tsx",
+        "src/app/(marketing)/terms/page.tsx",
+        "src/app/.well-known/mcp-server/route.ts",
+        "src/app/.well-known/oauth-authorization-server/route.ts",
+        "src/app/admin/page.tsx",
+        "src/app/admin/subscriptions/page.tsx",
+        "src/app/admin/users/page.tsx",
+        "src/app/api/agent/memories/[id]/route.ts",
+        "src/app/api/agent/memories/route.ts",
+        "src/app/api/agent/personas/[id]/route.ts",
+        "src/app/api/agent/personas/route.ts",
+        "src/app/api/agent/tools/apply_template/route.ts",
+        "src/app/api/agent/tools/archive_note/route.ts",
+        "src/app/api/agent/tools/await_subagent/route.ts",
+        "src/app/api/agent/tools/browse_session_end/route.ts",
+        "src/app/api/agent/tools/browse_session_start/route.ts",
+        "src/app/api/agent/tools/browse_session_step/route.ts",
+        "src/app/api/agent/tools/deep_search/route.ts",
+        "src/app/api/agent/tools/draft_note/route.ts",
+        "src/app/api/agent/tools/edit_note/route.ts",
+        "src/app/api/agent/tools/execute_code/route.ts",
+        "src/app/api/agent/tools/inline_command_complete/route.ts",
+        "src/app/api/agent/tools/invoke_subagent/route.ts",
+        "src/app/api/agent/tools/link_notes/route.ts",
+        "src/app/api/agent/tools/list_notes_in_box/route.ts",
+        "src/app/api/agent/tools/list_skills_plugins/route.ts",
+        "src/app/api/agent/tools/memories/route.ts",
+        "src/app/api/agent/tools/move_note/route.ts",
+        "src/app/api/agent/tools/persona/route.ts",
+        "src/app/api/agent/tools/progress/route.ts",
+        "src/app/api/agent/tools/propose_box_structure/route.ts",
+        "src/app/api/agent/tools/read_note/route.ts",
+        "src/app/api/agent/tools/rename_note/route.ts",
+        "src/app/api/agent/tools/run_memory/route.ts",
+        "src/app/api/agent/tools/search/route.ts",
+        "src/app/api/agent/tools/subagent_complete/route.ts",
+        "src/app/api/agent/tools/trace/route.ts",
+        "src/app/api/agent/tools/web_fetch/route.ts",
+        "src/app/api/agent/tools/web_search/route.ts",
+        "src/app/api/agent/tools/workspace_context/route.ts",
+        "src/app/api/auth/admetos/backchannel-logout/route.ts",
+        "src/app/api/auth/admetos/callback/route.ts",
+        "src/app/api/auth/admetos/login/route.ts",
+        "src/app/api/auth/admetos/logout/route.ts",
+        "src/app/api/auth/admetos/token/route.ts",
+        "src/app/api/auth/webauthn/authenticate/options/route.ts",
+        "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+        "src/app/api/auth/webauthn/credentials/route.ts",
+        "src/app/api/auth/webauthn/register/options/route.ts",
+        "src/app/api/auth/webauthn/register/verify/route.ts",
+        "src/app/api/billing/checkout/route.ts",
+        "src/app/api/billing/portal/route.ts",
+        "src/app/api/billing/webhook/route.ts",
+        "src/app/api/chat/route.ts",
+        "src/app/api/health/route.ts",
+        "src/app/api/inngest/route.ts",
+        "src/app/api/internal/branch_cleanup/route.ts",
+        "src/app/api/internal/cleanup/route.ts",
+        "src/app/api/internal/diff/route.ts",
+        "src/app/api/internal/email_digest/route.ts",
+        "src/app/api/internal/embed/route.ts",
+        "src/app/api/internal/partition_maintenance/route.ts",
+        "src/app/api/internal/relay_embed/route.ts",
+        "src/app/api/internal/relay_reap/route.ts",
+        "src/app/api/internal/webhook_retry/route.ts",
+        "src/app/api/mcp/route.ts",
+        "src/app/api/oauth/register/route.ts",
+        "src/app/api/oauth/revoke/route.ts",
+        "src/app/api/oauth/token/route.ts",
+        "src/app/api/v1/assurance/route.ts",
+        "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+        "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+        "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+        "src/app/api/v1/boxes/route.ts",
+        "src/app/api/v1/context_bundles/route.ts",
+        "src/app/api/v1/context_records/[record_id]/check/route.ts",
+        "src/app/api/v1/context_records/[record_id]/route.ts",
+        "src/app/api/v1/context_records/drift/route.ts",
+        "src/app/api/v1/context_records/route.ts",
+        "src/app/api/v1/eval_suites/route.ts",
+        "src/app/api/v1/export_box/route.ts",
+        "src/app/api/v1/export_context_bundle/route.ts",
+        "src/app/api/v1/export_folder/route.ts",
+        "src/app/api/v1/export_note/route.ts",
+        "src/app/api/v1/generated_notes/route.ts",
+        "src/app/api/v1/import_package/route.ts",
+        "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+        "src/app/api/v1/notes/[note_id]/route.ts",
+        "src/app/api/v1/notes/[note_id]/versions/route.ts",
+        "src/app/api/v1/promote_stream/route.ts",
+        "src/app/api/v1/records/route.ts",
+        "src/app/api/v1/relay/agents/route.ts",
+        "src/app/api/v1/relay/checkin/route.ts",
+        "src/app/api/v1/relay/checkpoints/route.ts",
+        "src/app/api/v1/relay/events/route.ts",
+        "src/app/api/v1/relay/file_notes/route.ts",
+        "src/app/api/v1/relay/handoff/route.ts",
+        "src/app/api/v1/relay/notices/route.ts",
+        "src/app/api/v1/relay/search/route.ts",
+        "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+        "src/app/api/v1/relay/sessions/route.ts",
+        "src/app/api/v1/relay/stream/route.ts",
+        "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+        "src/app/api/v1/relay/transcripts/route.ts",
+        "src/app/api/v1/search_notes/route.ts",
+        "src/app/api/v1/semantic_search/route.ts",
+        "src/app/api/v1/state_checks/[check_id]/route.ts",
+        "src/app/api/v1/system_guide/route.ts",
+        "src/app/api/v1/verifications/[run_id]/route.ts",
+        "src/app/api/v1/verify/route.ts",
+        "src/app/api/v1/verify_state/route.ts",
+        "src/app/api/v1/workspace_export/route.ts",
+        "src/app/api/v1/write_proposals/route.ts",
+        "src/app/api/voice/transcribe/route.ts",
+        "src/app/api/webhooks/admetos/route.ts",
+        "src/app/app/agents/page.tsx",
+        "src/app/app/assurance/page.tsx",
+        "src/app/app/briefs/page.tsx",
+        "src/app/app/checks/[checkId]/page.tsx",
+        "src/app/app/checks/page.tsx",
+        "src/app/app/drift/agents/[agent]/page.tsx",
+        "src/app/app/drift/page.tsx",
+        "src/app/app/drift/records/[recordId]/page.tsx",
+        "src/app/app/evals/[slug]/page.tsx",
+        "src/app/app/evals/page.tsx",
+        "src/app/app/evals/runs/[runId]/page.tsx",
+        "src/app/app/live/page.tsx",
+        "src/app/app/o/[kind]/[id]/page.tsx",
+        "src/app/app/page.tsx",
+        "src/app/app/projects/[slug]/page.tsx",
+        "src/app/app/projects/page.tsx",
+        "src/app/app/records/page.tsx",
+        "src/app/app/settings/connected_apps/page.tsx",
+        "src/app/app/settings/oauth_clients/new/page.tsx",
+        "src/app/app/settings/oauth_clients/page.tsx",
+        "src/app/app/settings/page.tsx",
+        "src/app/app/settings/relay_keys/page.tsx",
+        "src/app/app/settings/security/passkeys/page.tsx",
+        "src/app/app/settings/workspace/export/page.tsx",
+        "src/app/app/settings/workspace/members/page.tsx",
+        "src/app/app/settings/workspace/webhooks/page.tsx",
+        "src/app/auth/callback/route.ts",
+        "src/app/invite/[token]/page.tsx",
+        "src/app/oauth/authorize/code/page.tsx",
+        "src/app/oauth/authorize/page.tsx",
+        "src/app/reset-password/page.tsx",
+        "src/app/sign_in/page.tsx",
+        "src/app/u/[workspaceSlug]/page.tsx",
+        "src/app/welcome/page.tsx",
+        "workers/bundle-cache-worker/src/index.ts",
+        "workers/diff-worker/src/index.ts",
+        "workers/spaces/worker.mjs"
+      ],
+      "facts": [
+        "account",
+        "dispute",
+        "e20",
+        "empty",
+        "gate",
+        "graph",
+        "legacy",
+        "missing",
+        "need",
+        "operations",
+        "phone",
+        "siblings",
+        "store",
+        "surface"
+      ]
+    }
+  ],
+  "current": {
+    "parent": "46f5b5fe918b726fd20a14aa308c8dd3375974414d99baa493e2c6cc50e0628b",
+    "question": "Can a new reviewer trust this exact result and resume only the work that changed?",
+    "control": "Use the original reader and the editor directly, then check each product independently.",
+    "risk": "An outdated result is mistaken for permission to act, or private context crosses a workspace boundary.",
+    "nodes": {
+      "identity": {
+        "name": "Admetos account",
+        "owner": "Admetos",
+        "job": "Select a verified organization",
+        "acceptance": "Accounts confirms membership now",
+        "failure": "Return to sign-in without displaying the prior organization",
+        "needs": [],
+        "facts": [
+          "account",
+          "missing"
+        ],
+        "placement": "elsewhere",
+        "basis": "source"
+      },
+      "access": {
+        "name": "Access control",
+        "owner": "Poggle",
+        "job": "Apply current role and scopes",
+        "acceptance": "Only permitted operations are visible and callable",
+        "failure": "Deny the operation before reading its target",
+        "needs": [
+          "identity"
+        ],
+        "facts": [
+          "account"
+        ],
+        "placement": "automatic",
+        "basis": "proposed"
+      },
+      "space": {
+        "name": "Private archive",
+        "owner": "Poggle",
+        "job": "Find and read originals",
+        "acceptance": "The selected revision and page match",
+        "failure": "Retain the selection for authorized retry",
+        "needs": [
+          "identity"
+        ],
+        "facts": [
+          "store",
+          "missing"
+        ],
+        "placement": "direct",
+        "basis": "observed"
+      },
+      "note": {
+        "name": "Context",
+        "owner": "Poggle",
+        "job": "Save a private note by default or deliberately share a project revision",
+        "acceptance": "Another workspace member sees only material shared into an authorized project",
+        "failure": "Compare against the latest head on conflict",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "legacy",
+          "operations"
+        ],
+        "placement": "direct",
+        "basis": "source"
+      },
+      "brief": {
+        "name": "Handoff",
+        "owner": "Poggle",
+        "job": "Resume from an exact checkpoint",
+        "acceptance": "The next step links to the existing work",
+        "failure": "Show the remaining authorized sources and name the gap without exposing a private title",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "legacy",
+          "need"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "project": {
+        "name": "Project",
+        "owner": "Poggle",
+        "job": "Describe the result, dependencies and budget",
+        "acceptance": "Independent tasks stay available",
+        "failure": "Reject missing inputs and loops",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "need",
+          "operations"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "schedule": {
+        "name": "Dispatch",
+        "owner": "Poggle",
+        "job": "Assign eligible work to capacity",
+        "acceptance": "Each assignment has one owner and an expiry",
+        "failure": "Hold unavailable work and release expired reservations",
+        "needs": [
+          "project"
+        ],
+        "facts": [
+          "e20"
+        ],
+        "placement": "agent",
+        "basis": "proposed"
+      },
+      "session": {
+        "name": "Session",
+        "owner": "Poggle",
+        "job": "Record progress and evidence",
+        "acceptance": "A successor can recover the last checkpoint",
+        "failure": "Reject an old owner after a handoff",
+        "needs": [
+          "schedule"
+        ],
+        "facts": [
+          "surface",
+          "phone"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "context": {
+        "name": "Decision context",
+        "owner": "Poggle",
+        "job": "Link inputs at a specific revision",
+        "acceptance": "A changed source identifies dependent work",
+        "failure": "Retain previous evidence and request a new check",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "legacy",
+          "graph"
+        ],
+        "placement": "context",
+        "basis": "proposed"
+      },
+      "suite": {
+        "name": "Standard",
+        "owner": "Poggle",
+        "job": "Version required cases and thresholds",
+        "acceptance": "The evaluation references one revision",
+        "failure": "Reject a malformed grader",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "gate",
+          "empty"
+        ],
+        "placement": "specialist",
+        "basis": "source"
+      },
+      "proof": {
+        "name": "Evaluation",
+        "owner": "Poggle",
+        "job": "Grade reported outputs",
+        "acceptance": "Required failures stop the gate",
+        "failure": "Missing proof holds the result",
+        "needs": [
+          "suite"
+        ],
+        "facts": [
+          "gate",
+          "siblings"
+        ],
+        "placement": "automatic",
+        "basis": "source"
+      },
+      "decision": {
+        "name": "Decision",
+        "owner": "Poggle",
+        "job": "Keep comparable evidence",
+        "acceptance": "Reopening a receipt shows the original inputs",
+        "failure": "Pause on a mismatched revision",
+        "needs": [
+          "proof"
+        ],
+        "facts": [
+          "dispute",
+          "gate"
+        ],
+        "placement": "context",
+        "basis": "proposed"
+      },
+      "graph": {
+        "name": "Work graph",
+        "owner": "Poggle",
+        "job": "Identify impact from changed input editions and invalidate only downstream claims",
+        "acceptance": "Only descendants are blocked",
+        "failure": "Do not infer proof from an external link",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "operations",
+          "graph"
+        ],
+        "placement": "context",
+        "basis": "proposed"
+      },
+      "review": {
+        "name": "Independent review",
+        "owner": "Poggle",
+        "job": "Read the evidence and accept or return it",
+        "acceptance": "Different authorized person confirms this submission against current dependencies",
+        "failure": "Preserve the prior receipt, withhold acceptance and require a fresh check",
+        "needs": [
+          "decision"
+        ],
+        "facts": [
+          "need",
+          "dispute"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "sync": {
+        "name": "Recovery",
+        "owner": "Poggle",
+        "job": "Match actor, operation, workspace and canonical request before returning a prior result",
+        "acceptance": "Replay of the same command returns one receipt",
+        "failure": "Conflicting reuse is rejected",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "dispute"
+        ],
+        "placement": "automatic",
+        "basis": "proposed"
+      },
+      "activity": {
+        "name": "Activity",
+        "owner": "Poggle",
+        "job": "Report committed changes",
+        "acceptance": "A reconnect resumes after the last cursor",
+        "failure": "Do not count a heartbeat as proof",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "surface",
+          "legacy"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "monitor": {
+        "name": "Monitoring",
+        "owner": "Poggle",
+        "job": "Measure latency, faults and usage",
+        "acceptance": "An operator can trace a failure without reading content",
+        "failure": "Show stale collection explicitly",
+        "needs": [
+          "activity"
+        ],
+        "facts": [
+          "need",
+          "operations"
+        ],
+        "placement": "specialist",
+        "basis": "proposed"
+      },
+      "settings": {
+        "name": "Preferences",
+        "owner": "Poggle",
+        "job": "Separate personal and team choices",
+        "acceptance": "Choices survive a new session",
+        "failure": "Deny unauthorized changes",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "surface",
+          "phone"
+        ],
+        "placement": "direct",
+        "basis": "proposed"
+      },
+      "connect": {
+        "name": "Product handoff",
+        "owner": "Poggle",
+        "job": "Keep external authority at its source",
+        "acceptance": "A linked result returns to the same subject",
+        "failure": "Hold unavailable external effects",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "siblings",
+          "graph",
+          "operations"
+        ],
+        "placement": "context",
+        "basis": "proposed"
+      },
+      "export": {
+        "name": "Continuity",
+        "owner": "Poggle",
+        "job": "Carry authorized records forward",
+        "acceptance": "Export identifies workspace and revisions",
+        "failure": "Do not substitute partial history for a complete backup",
+        "needs": [
+          "access"
+        ],
+        "facts": [
+          "legacy"
+        ],
+        "placement": "specialist",
+        "basis": "proposed"
+      }
+    },
+    "flows": {
+      "resume": {
+        "role": "Returning owner",
+        "trigger": "A source is needed",
+        "goal": "Open the original selection",
+        "steps": [
+          "identity",
+          "space",
+          "brief"
+        ],
+        "proof": "Original source and revision agree",
+        "interruption": "Personal grant expired",
+        "stop": "Keep the archive closed",
+        "resume": "Authorize Personal again with the same selection",
+        "branches": {
+          "confirmed": {
+            "evidence": "Original source and revision agree",
+            "action": "Open the original selection"
+          },
+          "unconfirmed": {
+            "evidence": "Personal grant expired",
+            "action": "Keep the archive closed"
+          }
+        },
+        "transfers": [
+          {
+            "step": "identity",
+            "owner": "Admetos",
+            "carry": "workspace hint, local destination and single-use authorization state",
+            "return_to": "resume selection in the confirmed workspace",
+            "fallback": "Keep the destination local and offer sign in again"
+          }
+        ]
+      },
+      "write": {
+        "role": "Writer",
+        "trigger": "New information",
+        "goal": "Keep private context or share a deliberate excerpt",
+        "steps": [
+          "identity",
+          "access",
+          "note",
+          "context",
+          "graph"
+        ],
+        "proof": "A second identity sees the shared excerpt only",
+        "interruption": "A link is opened by a different person",
+        "stop": "Keep the source private",
+        "resume": "Ask the owner for a scoped copy of the needed passage",
+        "branches": {
+          "confirmed": {
+            "evidence": "A second identity sees the shared excerpt only",
+            "action": "Keep private context or share a deliberate excerpt"
+          },
+          "unconfirmed": {
+            "evidence": "A link is opened by a different person",
+            "action": "Keep the source private"
+          }
+        },
+        "transfers": [
+          {
+            "step": "identity",
+            "owner": "Admetos",
+            "carry": "workspace hint, local destination and single-use authorization state",
+            "return_to": "write selection in the confirmed workspace",
+            "fallback": "Keep the destination local and offer sign in again"
+          }
+        ]
+      },
+      "delegate": {
+        "role": "Coordinator",
+        "trigger": "A project needs multiple independent outputs",
+        "goal": "Accept a reviewed result with current prerequisites",
+        "steps": [
+          "identity",
+          "access",
+          "project",
+          "graph",
+          "schedule",
+          "session",
+          "brief",
+          "sync",
+          "proof",
+          "decision",
+          "review",
+          "activity"
+        ],
+        "proof": "Current lease, exact input editions, passing checks and separate approval",
+        "interruption": "The old executor returns after a handoff",
+        "stop": "Reject its stale submission without erasing the new checkpoint",
+        "resume": "Compare the current lease and receipt, then continue only the affected branch",
+        "branches": {
+          "confirmed": {
+            "evidence": "Current lease, exact input editions, passing checks and separate approval",
+            "action": "Accept a reviewed result with current prerequisites"
+          },
+          "unconfirmed": {
+            "evidence": "The old executor returns after a handoff",
+            "action": "Reject its stale submission without erasing the new checkpoint"
+          }
+        },
+        "transfers": [
+          {
+            "step": "identity",
+            "owner": "Admetos",
+            "carry": "workspace hint, local destination and single-use authorization state",
+            "return_to": "delegate selection in the confirmed workspace",
+            "fallback": "Keep the destination local and offer sign in again"
+          }
+        ]
+      },
+      "review": {
+        "role": "Reviewer",
+        "trigger": "Submitted result",
+        "goal": "Accept the current evidence",
+        "steps": [
+          "context",
+          "suite",
+          "proof",
+          "decision",
+          "graph",
+          "review"
+        ],
+        "proof": "All required cases and a separate review agree",
+        "interruption": "The governing input changed",
+        "stop": "Hold the affected branch",
+        "resume": "Inspect the source and recheck that output",
+        "branches": {
+          "confirmed": {
+            "evidence": "All required cases and a separate review agree",
+            "action": "Accept the current evidence"
+          },
+          "unconfirmed": {
+            "evidence": "The governing input changed",
+            "action": "Hold the affected branch"
+          }
+        }
+      },
+      "respond": {
+        "role": "Operator",
+        "trigger": "A reported change",
+        "goal": "Recover a trustworthy state",
+        "steps": [
+          "activity",
+          "monitor",
+          "sync",
+          "graph"
+        ],
+        "proof": "The stored event matches the command",
+        "interruption": "The reply is missing",
+        "stop": "Do not assume that the write failed",
+        "resume": "Read the receipt with its original request ID",
+        "branches": {
+          "confirmed": {
+            "evidence": "The stored event matches the command",
+            "action": "Recover a trustworthy state"
+          },
+          "unconfirmed": {
+            "evidence": "The reply is missing",
+            "action": "Do not assume that the write failed"
+          }
+        }
+      },
+      "grade": {
+        "role": "Product client",
+        "trigger": "Build or replay report",
+        "goal": "Obtain the gate verdict",
+        "steps": [
+          "access",
+          "connect",
+          "suite",
+          "proof",
+          "decision"
+        ],
+        "proof": "The run points to the requested subject",
+        "interruption": "The service did not answer",
+        "stop": "The caller must keep the gate closed",
+        "resume": "Read the run or retry the same idempotent request",
+        "branches": {
+          "confirmed": {
+            "evidence": "The run points to the requested subject",
+            "action": "Obtain the gate verdict"
+          },
+          "unconfirmed": {
+            "evidence": "The service did not answer",
+            "action": "The caller must keep the gate closed"
+          }
+        }
+      },
+      "protect": {
+        "role": "Project lead",
+        "trigger": "Changed commitment",
+        "goal": "Locate dependent checks",
+        "steps": [
+          "graph",
+          "connect",
+          "context",
+          "sync"
+        ],
+        "proof": "Owner confirms the exact occurrence",
+        "interruption": "Only a title matches",
+        "stop": "Withhold completion",
+        "resume": "Ask the owner for its current reference",
+        "branches": {
+          "confirmed": {
+            "evidence": "Owner confirms the exact occurrence",
+            "action": "Locate dependent checks"
+          },
+          "unconfirmed": {
+            "evidence": "Only a title matches",
+            "action": "Withhold completion"
+          }
+        }
+      },
+      "govern": {
+        "role": "Workspace owner",
+        "trigger": "A new team or client joins",
+        "goal": "Set limits and preferences",
+        "steps": [
+          "identity",
+          "access",
+          "settings",
+          "monitor"
+        ],
+        "proof": "Fresh read shows the intended scope",
+        "interruption": "A former admin returns",
+        "stop": "Reauthorize each change",
+        "resume": "Ask the current owner",
+        "branches": {
+          "confirmed": {
+            "evidence": "Fresh read shows the intended scope",
+            "action": "Set limits and preferences"
+          },
+          "unconfirmed": {
+            "evidence": "A former admin returns",
+            "action": "Reauthorize each change"
+          }
+        },
+        "transfers": [
+          {
+            "step": "identity",
+            "owner": "Admetos",
+            "carry": "workspace hint, local destination and single-use authorization state",
+            "return_to": "govern selection in the confirmed workspace",
+            "fallback": "Keep the destination local and offer sign in again"
+          }
+        ]
+      },
+      "exit": {
+        "role": "Member",
+        "trigger": "A transfer or departure",
+        "goal": "Carry out authorized history",
+        "steps": [
+          "identity",
+          "access",
+          "export"
+        ],
+        "proof": "Recorded boundaries match the workspace",
+        "interruption": "Export interrupted",
+        "stop": "Do not call an excerpt a full backup",
+        "resume": "Resume at a saved cursor",
+        "branches": {
+          "confirmed": {
+            "evidence": "Recorded boundaries match the workspace",
+            "action": "Carry out authorized history"
+          },
+          "unconfirmed": {
+            "evidence": "Export interrupted",
+            "action": "Do not call an excerpt a full backup"
+          }
+        },
+        "transfers": [
+          {
+            "step": "identity",
+            "owner": "Admetos",
+            "carry": "workspace hint, local destination and single-use authorization state",
+            "return_to": "exit selection in the confirmed workspace",
+            "fallback": "Keep the destination local and offer sign in again"
+          }
+        ]
+      }
+    },
+    "support": {
+      "identity": {
+        "role": "Workspace owner",
+        "owner": "Poggle",
+        "start": "A new team or client joins",
+        "finish": "Fresh read shows the intended scope",
+        "failure": "A former admin returns",
+        "resume": "Return to Accounts",
+        "reason": "Maintain correct identity, permissions, lifecycle and account services",
+        "flows": [
+          "govern",
+          "exit"
+        ],
+        "nodes": [
+          "access",
+          "settings",
+          "export"
+        ],
+        "operations": [
+          "agent/src/workspace_operator/settings.py",
+          "src/app/.well-known/mcp-server/route.ts",
+          "src/app/.well-known/oauth-authorization-server/route.ts",
+          "src/app/api/auth/admetos/backchannel-logout/route.ts",
+          "src/app/api/auth/admetos/callback/route.ts",
+          "src/app/api/auth/admetos/login/route.ts",
+          "src/app/api/auth/admetos/logout/route.ts",
+          "src/app/api/auth/admetos/token/route.ts",
+          "src/app/api/auth/webauthn/authenticate/options/route.ts",
+          "src/app/api/auth/webauthn/authenticate/verify/route.ts",
+          "src/app/api/auth/webauthn/credentials/route.ts",
+          "src/app/api/auth/webauthn/register/options/route.ts",
+          "src/app/api/auth/webauthn/register/verify/route.ts",
+          "src/app/api/billing/checkout/route.ts",
+          "src/app/api/billing/portal/route.ts",
+          "src/app/api/billing/webhook/route.ts",
+          "src/app/api/health/route.ts",
+          "src/app/api/internal/webhook_retry/route.ts",
+          "src/app/api/oauth/register/route.ts",
+          "src/app/api/oauth/revoke/route.ts",
+          "src/app/api/oauth/token/route.ts",
+          "src/app/api/webhooks/admetos/route.ts",
+          "src/app/app/settings/connected_apps/page.tsx",
+          "src/app/app/settings/oauth_clients/new/page.tsx",
+          "src/app/app/settings/oauth_clients/page.tsx",
+          "src/app/app/settings/page.tsx",
+          "src/app/app/settings/relay_keys/page.tsx",
+          "src/app/app/settings/security/passkeys/page.tsx",
+          "src/app/app/settings/workspace/export/page.tsx",
+          "src/app/app/settings/workspace/members/page.tsx",
+          "src/app/app/settings/workspace/webhooks/page.tsx",
+          "src/app/auth/callback/route.ts",
+          "src/app/oauth/authorize/code/page.tsx",
+          "src/app/oauth/authorize/page.tsx",
+          "platform.authority"
+        ]
+      },
+      "delivery": {
+        "role": "Coordinator",
+        "owner": "Poggle",
+        "start": "Delivery request",
+        "finish": "Independent confirmation on this output",
+        "failure": "Executor disappeared",
+        "resume": "Resume from the last committed observation",
+        "reason": "Run authorized tools and inspect asynchronous execution",
+        "flows": [
+          "delegate",
+          "respond"
+        ],
+        "nodes": [
+          "project",
+          "session",
+          "monitor"
+        ],
+        "operations": [
+          "agent/src/workspace_operator/__init__.py",
+          "agent/src/workspace_operator/app.py",
+          "agent/src/workspace_operator/approval_gate.py",
+          "agent/src/workspace_operator/approval_overrides.py",
+          "agent/src/workspace_operator/client.py",
+          "agent/src/workspace_operator/hooks.py",
+          "agent/src/workspace_operator/models.py",
+          "agent/src/workspace_operator/operator.py",
+          "agent/src/workspace_operator/persona.py",
+          "agent/src/workspace_operator/sandbox.py",
+          "agent/src/workspace_operator/steering.py",
+          "agent/src/workspace_operator/tracing.py",
+          "src/app/api/agent/memories/[id]/route.ts",
+          "src/app/api/agent/memories/route.ts",
+          "src/app/api/agent/personas/[id]/route.ts",
+          "src/app/api/agent/personas/route.ts",
+          "src/app/api/agent/tools/apply_template/route.ts",
+          "src/app/api/agent/tools/archive_note/route.ts",
+          "src/app/api/agent/tools/await_subagent/route.ts",
+          "src/app/api/agent/tools/browse_session_end/route.ts",
+          "src/app/api/agent/tools/browse_session_start/route.ts",
+          "src/app/api/agent/tools/browse_session_step/route.ts",
+          "src/app/api/agent/tools/deep_search/route.ts",
+          "src/app/api/agent/tools/draft_note/route.ts",
+          "src/app/api/agent/tools/edit_note/route.ts",
+          "src/app/api/agent/tools/execute_code/route.ts",
+          "src/app/api/agent/tools/inline_command_complete/route.ts",
+          "src/app/api/agent/tools/invoke_subagent/route.ts",
+          "src/app/api/agent/tools/link_notes/route.ts",
+          "src/app/api/agent/tools/list_notes_in_box/route.ts",
+          "src/app/api/agent/tools/list_skills_plugins/route.ts",
+          "src/app/api/agent/tools/memories/route.ts",
+          "src/app/api/agent/tools/move_note/route.ts",
+          "src/app/api/agent/tools/persona/route.ts",
+          "src/app/api/agent/tools/progress/route.ts",
+          "src/app/api/agent/tools/propose_box_structure/route.ts",
+          "src/app/api/agent/tools/read_note/route.ts",
+          "src/app/api/agent/tools/rename_note/route.ts",
+          "src/app/api/agent/tools/run_memory/route.ts",
+          "src/app/api/agent/tools/search/route.ts",
+          "src/app/api/agent/tools/subagent_complete/route.ts",
+          "src/app/api/agent/tools/trace/route.ts",
+          "src/app/api/agent/tools/web_fetch/route.ts",
+          "src/app/api/agent/tools/web_search/route.ts",
+          "src/app/api/agent/tools/workspace_context/route.ts",
+          "src/app/api/chat/route.ts",
+          "src/app/api/inngest/route.ts",
+          "src/app/api/internal/branch_cleanup/route.ts",
+          "src/app/api/internal/cleanup/route.ts",
+          "src/app/api/internal/diff/route.ts",
+          "src/app/api/internal/email_digest/route.ts",
+          "src/app/api/internal/embed/route.ts",
+          "src/app/api/internal/partition_maintenance/route.ts",
+          "src/app/api/internal/relay_embed/route.ts",
+          "src/app/api/internal/relay_reap/route.ts",
+          "src/app/api/voice/transcribe/route.ts"
+        ]
+      },
+      "proof": {
+        "role": "Product client",
+        "owner": "Poggle",
+        "start": "Build or replay report",
+        "finish": "The run points to the requested subject",
+        "failure": "The service did not answer",
+        "resume": "Inspect the original revision and repeat its checks",
+        "reason": "Make conclusions repeatable and conditional on evidence",
+        "flows": [
+          "grade",
+          "review",
+          "protect"
+        ],
+        "nodes": [
+          "suite",
+          "proof",
+          "decision",
+          "review"
+        ],
+        "operations": [
+          "src/app/api/v1/assurance/route.ts",
+          "src/app/api/v1/context_records/[record_id]/check/route.ts",
+          "src/app/api/v1/context_records/[record_id]/route.ts",
+          "src/app/api/v1/context_records/drift/route.ts",
+          "src/app/api/v1/context_records/route.ts",
+          "src/app/api/v1/eval_suites/route.ts",
+          "src/app/api/v1/records/route.ts",
+          "src/app/api/v1/state_checks/[check_id]/route.ts",
+          "src/app/api/v1/verifications/[run_id]/route.ts",
+          "src/app/api/v1/verify/route.ts",
+          "src/app/api/v1/verify_state/route.ts",
+          "src/app/app/assurance/page.tsx",
+          "src/app/app/checks/[checkId]/page.tsx",
+          "src/app/app/checks/page.tsx",
+          "src/app/app/drift/agents/[agent]/page.tsx",
+          "src/app/app/drift/page.tsx",
+          "src/app/app/drift/records/[recordId]/page.tsx",
+          "src/app/app/evals/[slug]/page.tsx",
+          "src/app/app/evals/page.tsx",
+          "src/app/app/evals/runs/[runId]/page.tsx",
+          "src/app/app/records/page.tsx",
+          "mcp.list_eval_suites",
+          "mcp.get_eval_suite",
+          "mcp.create_eval_suite",
+          "mcp.add_eval_cases",
+          "mcp.verify",
+          "mcp.get_verification",
+          "mcp.set_eval_baseline",
+          "mcp.check_context_drift",
+          "mcp.get_context_record",
+          "mcp.list_context_drift",
+          "mcp.verify_state",
+          "mcp.verify_url",
+          "mcp.get_state_check"
+        ]
+      },
+      "relay": {
+        "role": "Coordinator",
+        "owner": "Poggle",
+        "start": "Delivery request",
+        "finish": "Independent confirmation on this output",
+        "failure": "Executor disappeared",
+        "resume": "Request a new lease and read the brief",
+        "reason": "Keep the exact working set through a transfer",
+        "flows": [
+          "delegate",
+          "resume",
+          "respond"
+        ],
+        "nodes": [
+          "session",
+          "brief",
+          "activity"
+        ],
+        "operations": [
+          "src/app/api/v1/relay/agents/route.ts",
+          "src/app/api/v1/relay/checkin/route.ts",
+          "src/app/api/v1/relay/checkpoints/route.ts",
+          "src/app/api/v1/relay/events/route.ts",
+          "src/app/api/v1/relay/file_notes/route.ts",
+          "src/app/api/v1/relay/handoff/route.ts",
+          "src/app/api/v1/relay/notices/route.ts",
+          "src/app/api/v1/relay/search/route.ts",
+          "src/app/api/v1/relay/sessions/[session_id]/route.ts",
+          "src/app/api/v1/relay/sessions/route.ts",
+          "src/app/api/v1/relay/stream/route.ts",
+          "src/app/api/v1/relay/transcripts/[session_id]/route.ts",
+          "src/app/api/v1/relay/transcripts/route.ts",
+          "src/app/app/agents/page.tsx",
+          "src/app/app/briefs/page.tsx",
+          "src/app/app/live/page.tsx",
+          "src/app/app/projects/[slug]/page.tsx",
+          "src/app/app/projects/page.tsx",
+          "mcp.get_handoff_brief",
+          "mcp.list_agent_sessions",
+          "mcp.log_agent_event",
+          "mcp.search_agent_history",
+          "mcp.read_transcript_window",
+          "mcp.check_in",
+          "mcp.list_active_agents",
+          "mcp.post_notice"
+        ]
+      },
+      "context": {
+        "role": "Writer",
+        "owner": "Poggle",
+        "start": "New information",
+        "finish": "Read back the exact revision",
+        "failure": "Another writer saved",
+        "resume": "Reopen the current source, then compare revisions",
+        "reason": "Keep, locate, share and recover authorized material",
+        "flows": [
+          "write",
+          "resume",
+          "exit"
+        ],
+        "nodes": [
+          "note",
+          "space",
+          "graph",
+          "context"
+        ],
+        "operations": [
+          "cli/poggle.mjs",
+          "src/app/(marketing)/about/page.tsx",
+          "src/app/(marketing)/changelog/page.tsx",
+          "src/app/(marketing)/docs/page.tsx",
+          "src/app/(marketing)/how-it-works/page.tsx",
+          "src/app/(marketing)/page.tsx",
+          "src/app/(marketing)/pricing/page.tsx",
+          "src/app/(marketing)/privacy/page.tsx",
+          "src/app/(marketing)/product/page.tsx",
+          "src/app/(marketing)/security/page.tsx",
+          "src/app/(marketing)/terms/page.tsx",
+          "src/app/admin/page.tsx",
+          "src/app/admin/subscriptions/page.tsx",
+          "src/app/admin/users/page.tsx",
+          "src/app/api/mcp/route.ts",
+          "src/app/api/v1/boxes/[box_id]/box_guide/route.ts",
+          "src/app/api/v1/boxes/[box_id]/box_overview/route.ts",
+          "src/app/api/v1/boxes/[box_id]/folder_contents/route.ts",
+          "src/app/api/v1/boxes/route.ts",
+          "src/app/api/v1/context_bundles/route.ts",
+          "src/app/api/v1/export_box/route.ts",
+          "src/app/api/v1/export_context_bundle/route.ts",
+          "src/app/api/v1/export_folder/route.ts",
+          "src/app/api/v1/export_note/route.ts",
+          "src/app/api/v1/generated_notes/route.ts",
+          "src/app/api/v1/import_package/route.ts",
+          "src/app/api/v1/notes/[note_id]/linked_notes/route.ts",
+          "src/app/api/v1/notes/[note_id]/route.ts",
+          "src/app/api/v1/notes/[note_id]/versions/route.ts",
+          "src/app/api/v1/promote_stream/route.ts",
+          "src/app/api/v1/search_notes/route.ts",
+          "src/app/api/v1/semantic_search/route.ts",
+          "src/app/api/v1/system_guide/route.ts",
+          "src/app/api/v1/workspace_export/route.ts",
+          "src/app/api/v1/write_proposals/route.ts",
+          "src/app/app/o/[kind]/[id]/page.tsx",
+          "src/app/app/page.tsx",
+          "src/app/invite/[token]/page.tsx",
+          "src/app/reset-password/page.tsx",
+          "src/app/sign_in/page.tsx",
+          "src/app/u/[workspaceSlug]/page.tsx",
+          "src/app/welcome/page.tsx",
+          "workers/bundle-cache-worker/src/index.ts",
+          "workers/diff-worker/src/index.ts",
+          "workers/spaces/worker.mjs",
+          "mcp.list_boxes",
+          "mcp.get_box_overview",
+          "mcp.list_folder_contents",
+          "mcp.get_note",
+          "mcp.get_linked_notes",
+          "mcp.search_workspace",
+          "mcp.semantic_search",
+          "mcp.get_context_bundle",
+          "mcp.create_write_proposal",
+          "mcp.create_generated_note",
+          "mcp.create_branch",
+          "mcp.write_to_branch",
+          "mcp.get_branch_diff",
+          "mcp.list_branches",
+          "mcp.record_context",
+          "platform.spaces",
+          "platform.work",
+          "platform.monitor",
+          "platform.mcp"
+        ]
+      }
+    },
+    "alternatives": {
+      "control": {
+        "flow": "review",
+        "mechanism": "Manual review in each owner product",
+        "tradeoff": "The reviewer reconstructs the run on every interruption",
+        "reject": "The original reviewer has left"
+      },
+      "inbox": {
+        "flow": "review",
+        "mechanism": "Review the latest notification",
+        "tradeoff": "Fast triage omits dependencies",
+        "reject": "The alert points to a superseded revision"
+      },
+      "attached": {
+        "flow": "review",
+        "mechanism": "Carry evidence with each revision and operation",
+        "tradeoff": "Requires explicit linkage and a recovery path",
+        "reject": "A stale check promotes a later operation"
+      }
+    },
+    "deferred": {},
+    "open": [],
+    "response": {
+      "critique": "A prior approval can outlive a changed dependency, worker or standard.",
+      "reference": "Operate occurrence proof, protected consumer checks 065 to 070 and native suite readback",
+      "change": "Recheck current inputs at completion, fence the previous lease, preserve unaffected results and separate external authority.",
+      "recheck": "Change one prerequisite during review, retry a lost reply and prove an unrelated branch remains available."
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "blueprint": {
+    "status": "hold",
+    "next": "owner_review",
+    "issues": [
+      {
+        "code": "owner_decision_pending",
+        "subject": "blueprint"
+      }
+    ],
+    "external_action_authorized": false,
+    "revision": 3,
+    "blueprint_sha256": "2521207cad7ebdd18d35971981319512a74bf02d5ad38df29fa411cece015fb9",
+    "nodes": 20,
+    "flows": 9,
+    "facts": 14,
+    "operations": 215
+  },
+  "attempts": {
+    "node": 20,
+    "flow": 9,
+    "recovery": 9,
+    "contradiction": 9,
+    "handoff": 5,
+    "return_context": 4,
+    "operation": 215
+  },
+  "misses": [],
+  "external_action_authorized": false
+}
