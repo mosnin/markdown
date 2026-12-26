@@ -1,0 +1,27 @@
+{
+  "local": true,
+  "count": 4096,
+  "fanout": 32,
+  "baseline": {
+    "ms": 5971,
+    "changes": 59698
+  },
+  "publishing": {
+    "ms": 7743,
+    "changes": 59732,
+    "wakes": 32,
+    "extraChanges": 34
+  },
+  "delivery": {
+    "batches": 8192,
+    "acks": 131072,
+    "retries": 769,
+    "repliesLost": 282,
+    "redelivered": 12304,
+    "duplicatesApplied": 0,
+    "missing": 0,
+    "seconds": 15.83040941,
+    "rowsChanged": 53045,
+    "confirmedPerSecond": 8280
+  }
+}

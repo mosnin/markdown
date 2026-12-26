@@ -1,4 +1,4 @@
-# poggle · blueprint 7
+# poggle · blueprint 8
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -566,6 +566,80 @@ flowchart TD
 
 **unconfirmed** · A branch fails, a decision expires or a source changes → Withhold completion and surface the unresolved step
 
+## Submit a reproducible answer supported by a fresh, scoped observation · Verifier
+
+**attest** · An answer depends on real state in another record
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Effect approval"]
+  n2 --> n3
+  n4["Poggle · Session"]
+  n3 --> n4
+  n5["Poggle · Signed observation"]
+  n4 --> n5
+  n6["Poggle · Standard"]
+  n5 --> n6
+  n7["Poggle · Evaluation"]
+  n6 --> n7
+  n8["Poggle · Decision"]
+  n7 --> n8
+  n8 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Submit a reproducible answer supported by a fresh, scoped observation"]
+  q -->|"unconfirmed"| b1["Collect the actual source response before relying on the answer"]
+~~~
+
+**Interruption** · The service is unavailable or denies the claim Collect the actual source response before relying on the answer Check the approved source again under the same assignment if still active
+
+**Proof** · Check the signed observation and run, including the approved condition digest and final judgment
+
+**confirmed** · Check the signed observation and run, including the approved condition digest and final judgment → Submit a reproducible answer supported by a fresh, scoped observation
+
+**unconfirmed** · The service is unavailable or denies the claim → Collect the actual source response before relying on the answer
+
+**Admetos** · one scoped graph read only for an installed project expectation → condition result and source time available to the verifier. Use unknown until source-owner confirmation arrives
+
+## Deliver new events in sequence and reconcile confirmed IDs with the recipient · Project operator
+
+**notify** · A receiver needs approved project updates
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Project subscription"]
+  n2 --> n3
+  n4["Poggle · Runner"]
+  n3 --> n4
+  n5["Poggle · Ordered receipts"]
+  n4 --> n5
+  n6["Poggle · Activity"]
+  n5 --> n6
+  n7["Poggle · Monitoring"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Deliver new events in sequence and reconcile confirmed IDs with the recipient"]
+  q -->|"unconfirmed"| b1["Pause publication and preserve the batch"]
+~~~
+
+**Interruption** · A response is lost, permission is revoked or the recipient sends a mismatch Pause publication and preserve the batch Inspect the recipient ledger, restore authorization and resume with the same event IDs
+
+**Proof** · A durable receiver commit matches the receipt chain and the resulting cursor
+
+**confirmed** · A durable receiver commit matches the receipt chain and the resulting cursor → Deliver new events in sequence and reconcile confirmed IDs with the recipient
+
+**unconfirmed** · A response is lost, permission is revoked or the recipient sends a mismatch → Pause publication and preserve the batch
+
+**Admetos** · organization and the approved permission of the registered Poggle application → subscription selection for the confirmed project. Leave publication off until product registration and installation are active
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -688,7 +762,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate, join · 13 entries
+**product.assurance** · review, witness, grade, operate, join, attest · 13 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -703,7 +777,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join · 11 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest · 12 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -718,7 +792,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond · 8 entries
+**product.access** · govern, respond, notify · 8 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -733,7 +807,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond · 28 entries
+**edge.route** · govern, discover, respond, notify · 29 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -748,7 +822,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness, repeat · 36 entries
+**edge.command** · delegate, publish, grade, respond, witness, repeat, notify, attest · 40 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -763,7 +837,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join · 49 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest · 54 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -778,7 +852,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.tool** · discover, delegate, grade, publish, witness, repeat · 12 entries
+**edge.tool** · discover, delegate, grade, publish, witness, repeat · 14 entries
 
 MCP tools require the matching capability and project scope. Installed gateway approval is separate.
 
@@ -793,7 +867,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat · 35 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest · 37 entries
 
 Workspace links open the current record after identity checks.
 

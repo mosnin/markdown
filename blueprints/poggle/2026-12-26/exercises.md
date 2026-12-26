@@ -82,3 +82,18 @@ The initial instrumented 1,024-task ledger took 45,802 SQLite changes. The index
 On local workerd, two short wire trials of the indexed implementation at 32 runners × 4 slots reached 61.48 and 73.20 accepted tasks/s. Matched runs before the telemetry change reached 48.39 and 71.90. The ranges overlap. In the 4,096-task, 32 × 8 trial the indexed implementation reached 119.75/s and the first instrumented implementation 85.05/s. Every final result was audited. The 4,096-task trial ran before a final eligibility filter on the minute enrollment trigger. Neither the simulations nor CPU time on this host predict production SLAs.
 
 See the [capacity study](capacity/README.md) for the independent evidence, shared-reviewer calendar and late-arrival scenarios. The price assumptions are synthetic. The live console uses the workspace’s own usage reports and a locally entered labor cost.
+
+## Project delivery and effect observation
+
+Run `node --import tsx scripts/stream-bench.ts 4096 32` from `workers/platform`. The in-process SQLite trial uses a synthetic clock and 32 project grants. It checks each payload digest and the entire sequence of confirmed record IDs against 4,096 distinct project writes. It injects uncertainty every 19th batch, expiry every 23rd and replayed confirmations every 29th. The receiver commits each ID once. The test checks every position, receipt digest and chain link. One project wake per recipient was sufficient until the journal drained. That count comes from an update trigger. SQLite total changes also includes unrelated indexing.
+
+| Local delivery path | Confirmations | Confirmation replies lost | Batch retries | Events redelivered | Missed or applied twice | Delivery time |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Indexed lookup per event kind](evidence/delivery-slow.json) | 131,072 | 282 | 769 | 12,304 | 0 | 57.93 s |
+| [Short range then indexed fallback](evidence/delivery-fast.json) | 131,072 | 282 | 769 | 12,304 | 0 | 15.83 s |
+
+One run per variant on a shared host. Times exclude generation of notes. These numbers do not measure network delivery, production throughput, Cloudflare metering or exactly-once execution of external work. The tests in `test/streams.test.ts` separately insert other projects, private records and unrelated event types across the boundaries of the fast path. `test/stream-edge.test.mjs` checks receiver storage across a restart, stable retransmissions, alarms and scoped grants.
+
+The compiled service integration at [Admetos 2c7d3e2](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/test/worker.test.ts) uses local Accounts, Events and Poggle bindings. A suite verdict crossed the two workers, entered the event service and returned through a separately scoped graph read. The test rejects private task and output content in that projection. The known public document adapter checks a response or bounded phrase. A controlled transition at Operate additionally needs confirmation of the precise occurrence. Live data exchange requires approval at the owning services.
+
+The signed observation test attaches a session-specific receipt to one case while a blind witness reproduces the original answer. Substituted organization, definition, task or session fails verification. The browser test covers owner publication, member restrictions, retirement and the evidence download. Negative and unavailable observations remain distinguishable.

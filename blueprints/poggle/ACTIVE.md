@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 7 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 8 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -23,13 +23,15 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Context | [Selections](../../workers/platform/src/memory.ts), [project search](../../workers/platform/src/discovery.ts) and [optional meaning index](../../workers/platform/src/semantic.ts) | Short, authorized selections expire. Text search is local. Workers AI needs administrator consent for shared notes, a daily input ceiling and separate permission for connected agents. |
 | Supervision | [Guidance](../../workers/platform/src/control.ts), [dispatch](../../workers/platform/src/tool-calls.ts) and [runner](../../workers/platform/sdk/client.mjs) | A host must observe instructions and cancel its own external work. A single-use approval and a missing reply require reconciliation at the provider. |
 | Release | [Client checks](../../workers/platform/src/delivery.ts), [observations](../../workers/platform/src/observations.ts) and [rollouts](../../workers/platform/src/rollouts.ts) | Check independent seals, assumptions, approvals and measurement intervals. The receiving owner controls actual exposure. |
+| Source checks | [Conditions](../../workers/platform/src/effects.ts), [signatures](../../workers/platform/shared/attest.ts) and [the verifier skill](../../skills/poggle-effects/SKILL.md) | Verify one approved source. Keep an answer reproducible with observation pointers outside its bytes. Expired and unknown evidence cannot pass. A graph check requires a separate read permission. |
+| Event subscriptions | [Journal](../../workers/platform/src/streams.ts), [receiver](../../workers/platform/sdk/inbox.mjs) and [Admetos adapter](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/src/event-link.ts) | Project grants receive ordered batches. An installed Admetos application can opt in to verification signals. A receiver report is separate from a source confirmation. The private binding is deployed. Live machine identity and installation are pending. |
 | Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
 | Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
 | Graph | Project ledger and [optional Neo4j exporter](../../workers/platform/scripts/graph.mjs) | Authorized edges are live in the project ledger. Neo4j tests use a local database. A managed remote graph needs an approved destination and separate configuration. |
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 38 nodes, 19 decision paths and 433 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 42 nodes, 21 decision paths and 448 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -123,6 +125,8 @@ flowchart TD
 4. Distinguish deployed interfaces from an approved connection. Check each record shape against Admetos. Lead an isolated witness to a different result. Race two approved edits against the same base. Recheck the owner repository before relying on an external effect.
 
 5. Distinguish source retrieval from proof. A selected summary expires, a paused runner cannot submit and an uncertain action needs the receiving owner's confirmation. Recheck each published decision against its inputs and the latest observations.
+
+6. Check current project conditions separately from task output. Verify the actual source read, rule digest, session, result, freshness and authorization. Reconcile a missing delivery response by event ID. Keep receipts independently. An approved project subscription cannot serve as an Events installation.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 
