@@ -6,6 +6,8 @@ These runs used synthetic records, isolated identities and a controlled clock wh
 
 | Exercise | What was checked | Evidence |
 | --- | --- | --- |
+| Source transfer | 3,333 shared sources in a 9,999-record package used 15,651,664 bytes and 100 pages. Staging took 1.939 s, project creation and restore 0.910 s, then export and readback 3.770 s. Each source digest matched. The original project grant could not read the copy. | [Library results](evidence/library.json) |
+| Dictation | Whisper returned the three expected sentences of a 16.5 s synthetic note. It also returned the exact first sentence in the 5.4 s browser sample. Six racing requests with one recording ID used the allowance once in a separate local test. This does not estimate general recognition accuracy. | [Voice tests](../../../workers/platform/test/voice-edge.test.mjs) |
 | 50,000 coordinated tasks | 625 simulated actors with 8 slots reached 5,000 simultaneous leases. 55,974 leases finished 50,000 tasks. The test checked all 1,725 stale submissions, 3,642 repeated writes, 1,557 interruptions, 636 returns, 1,086 failed checks, 970 holds and 5,636 reviews. | [Fleet results](evidence/fleet.json) |
 | Shared resources | 5,000 tasks from 64 actors contended for 128 targets across 51 rounds. Active assignments peaked at 128. Every expired assignment was rejected on reuse. Independent SQL counts checked readiness. | [Reservation results](evidence/reservations.json) |
 | Broad changes | 100,000 tasks in groups of five depend on one note and standard. Changing the standard took 6.109 s, the note 2.760 s and the goal 1.632 s. The test checked inactive leases, 100,000 reopened rows, 20,000 ready roots and a largest SQL input of 7,001 bytes. | [Impact results](evidence/impact.json) |

@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 5 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 6 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -18,6 +18,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
 | Assurance | [Standards](../../workers/platform/src/verification.ts), [blind reproduction](../../workers/platform/src/witness.ts), [change review](../../workers/platform/src/changes.ts), [signatures](../../workers/platform/src/proof.ts) | Require the exact input versions, current grading policy, independent approvals and any mandatory reproduction. External effects require a receiving record. |
+| Library | [Shared sources](../../workers/platform/src/library.ts), [portable copies](../../workers/platform/src/transfer.ts) and [dictation](../../workers/platform/src/voice.ts) | Folders reference versioned UTF-8 content. A project transfer creates fresh identities after the administrator reviews the selection. Voice use needs a workspace allowance and a separate confirmation per recording. |
 | Context | [Selections](../../workers/platform/src/memory.ts), [project search](../../workers/platform/src/discovery.ts) and [optional meaning index](../../workers/platform/src/semantic.ts) | Short, authorized selections expire. Text search is local. Workers AI needs administrator consent for shared notes, a daily input ceiling and separate permission for connected agents. |
 | Supervision | [Guidance](../../workers/platform/src/control.ts), [dispatch](../../workers/platform/src/tool-calls.ts) and [runner](../../workers/platform/sdk/client.mjs) | A host must observe instructions and cancel its own external work. A single-use approval and a missing reply require reconciliation at the provider. |
 | Release | [Client checks](../../workers/platform/src/delivery.ts), [observations](../../workers/platform/src/observations.ts) and [rollouts](../../workers/platform/src/rollouts.ts) | Check independent seals, assumptions, approvals and measurement intervals. The receiving owner controls actual exposure. |
@@ -27,7 +28,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 32 nodes, 15 decision paths and 410 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 35 nodes, 17 decision paths and 422 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -54,6 +55,11 @@ flowchart TD
     B -->|Personal| P["Private notes and authorized originals"]
     B -->|Project| J["Scope, dependency graph, limits and definition of done"]
     P -->|Deliberate excerpt| J
+    B -->|Shared sources| L["Library, versions and relationships"]
+    L -->|Pin input| J
+    L -->|Review and transfer| Y["New project with fresh IDs"]
+    P -->|Local recording| DA["Send, review, then insert text"]
+    DA --> P
     J --> C["Ready work and expiring leases"]
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
     X --> C

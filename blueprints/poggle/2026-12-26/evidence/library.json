@@ -1,0 +1,40 @@
+{
+  "revision": "b55b42aec7e5657310cdb6df804d65ac4f86c581",
+  "environment": "local Cloudflare workerd, compiled Worker, synthetic data",
+  "command": "EDGE_BUNDLE=dist/index.js POGGLE_TRANSFER_BODY=4350 POGGLE_TRANSFER_SIZE=3333 node --import tsx --test test/library-edge.test.mjs",
+  "transfer": {
+    "size": 4350,
+    "rows": 9999,
+    "pages": 100,
+    "sources": 3333,
+    "bytes": 15651664,
+    "stageMs": 1939,
+    "commitMs": 910,
+    "readbackMs": 3770
+  },
+  "assertions": [
+    "fresh project",
+    "old grant denied",
+    "page SHA-256 matched",
+    "all source digests matched",
+    "directed relationship resolved",
+    "only notes eligible for optional meaning search"
+  ],
+  "voice": {
+    "source": "Synthetic English work note. No user audio.",
+    "model": "@cf/openai/whisper-large-v3-turbo",
+    "reference": {
+      "ok": true,
+      "errors": [],
+      "text": "Review the checkout change before the next release. Compare the receipt with the original order and check the total twice. If the numbers do not match, stop and ask for a second review.",
+      "duration": 16.5
+    },
+    "chromiumFirstSentence": {
+      "ok": true,
+      "errors": [],
+      "text": "Review the checkout change before the next release.",
+      "duration": 5.4
+    },
+    "path": "Short browser sample captured in local Chromium with a synthetic microphone, then sent separately to Workers AI through its API. Browser integration tests use an offline model fixture."
+  }
+}

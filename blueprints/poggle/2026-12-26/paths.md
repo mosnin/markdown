@@ -1,4 +1,4 @@
-# poggle · blueprint 5
+# poggle · blueprint 6
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -450,6 +450,56 @@ flowchart TD
 
 **unconfirmed** · A required observation is late or contradictory → Hold further exposure
 
+## Compare a restored source against the original · Workspace administrator
+
+**restore** · Two teams need an approved copy
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Shared library"]
+  n1 --> n2
+  n3["Poggle · Library transfer"]
+  n2 --> n3
+  n3 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Compare a restored source against the original"]
+  q -->|"unconfirmed"| b1["Reject the package"]
+~~~
+
+**Interruption** · Source changed or checksum failed Reject the package Start a new export and review omissions
+
+**Proof** · The expected source hashes match in a fresh project
+
+**confirmed** · The expected source hashes match in a fresh project → Compare a restored source against the original
+
+**unconfirmed** · Source changed or checksum failed → Reject the package
+
+## Insert only reviewed text into the intended note · Project contributor
+
+**dictate** · A person wants to speak a draft
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Dictation"]
+  n0 --> n1
+  n2["Poggle · Context"]
+  n1 --> n2
+  n2 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Insert only reviewed text into the intended note"]
+  q -->|"unconfirmed"| b1["Keep the original draft unchanged"]
+~~~
+
+**Interruption** · Recording stopped or allowance exhausted Keep the original draft unchanged Edit by hand or try a fresh recording with permission
+
+**Proof** · The person saved the intended text for the chosen audience
+
+**confirmed** · The person saved the intended text for the chosen audience → Insert only reviewed text into the intended note
+
+**unconfirmed** · Recording stopped or allowance exhausted → Keep the original draft unchanged
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -542,7 +592,7 @@ flowchart TD
 
 ## New information · Writer
 
-**product.sources** · write, resume, exit, retrieve · 12 entries
+**product.sources** · write, resume, exit, retrieve, restore, dictate · 12 entries
 
 Locate notes and context by capability ID and inspect the current delivery boundary.
 
@@ -617,7 +667,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond · 27 entries
+**edge.route** · govern, discover, respond · 28 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -632,7 +682,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness · 27 entries
+**edge.command** · delegate, publish, grade, respond, witness · 32 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -647,7 +697,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover · 41 entries
+**edge.view** · review, respond, delegate, discover · 46 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -677,7 +727,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review · 30 entries
+**edge.page** · govern, delegate, write, publish, review · 31 entries
 
 Workspace links open the current record after identity checks.
 
