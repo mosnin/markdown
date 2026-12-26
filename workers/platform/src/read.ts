@@ -284,10 +284,13 @@ export function read(c: Context, op: string, input: unknown): Row | undefined {
       })
       return {
         project,
+        org: c.actor.org,
+        actor: c.actor.actor,
+        expires: c.actor.expires,
         active: p.status === 'active' && !c.policy.pause,
         permissions: c.actor.permissions,
         assigned,
-        ready: pending.n,
+        ready: p.status === 'active' && !c.policy.pause ? pending.n : 0,
         cursor: a.after === undefined ? (h.items[0]?.seq ?? 0) : h.cursor,
         more: h.more,
         changes: h.items.map((x) => [x.seq, x.kind, x.ref]),

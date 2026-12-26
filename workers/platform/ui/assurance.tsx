@@ -450,8 +450,8 @@ export function AccessDialog({ data }: { data: Row }) {
           <div className="full flex-column">
             <b>MCP endpoint</b>
             <div className="inline wrap">
-              <code>https://admetos.si/mcp/poggle</code>
-              <Copy compact value="https://admetos.si/mcp/poggle" />
+              <code>https://admetos.si/mcp/apps/poggle</code>
+              <Copy compact value="https://admetos.si/mcp/apps/poggle" />
             </div>
           </div>
         </div>

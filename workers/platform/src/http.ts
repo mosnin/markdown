@@ -133,7 +133,7 @@ export function secure(res: Response, trace: string, request: Request) {
   h.set('x-request-id', trace)
   const path = new URL(request.url).pathname
   if (res.status === 401) h.set('www-authenticate', 'Bearer realm="Poggle", error="invalid_token"')
-  if (['/mcp', '/api/mcp', '/mcp/poggle'].includes(path)) {
+  if (['/mcp', '/api/mcp', '/mcp/apps/poggle'].includes(path)) {
     const from = request.headers.get('origin')
     if (from && [origin, 'https://admetos.si', 'https://chatgpt.com', 'https://claude.ai'].includes(from)) {
       h.set('access-control-allow-origin', from)

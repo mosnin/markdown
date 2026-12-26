@@ -838,7 +838,7 @@ function Policy() {
     </form>
   )
 }
-const endpoint = 'https://admetos.si/mcp/poggle'
+const endpoint = 'https://admetos.si/mcp/apps/poggle'
 function AgentSetup() {
   const { ws, go, open } = useApp()
   const admin = admins(ws.actor)

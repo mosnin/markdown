@@ -44,9 +44,16 @@ test('Cloudflare · session, origin, workspace and cookie boundaries', async () 
   const app = await m.dispatchFetch(origin + '/app/work', { redirect: 'manual' })
   assert.equal(app.status, 303)
   assert.equal(app.headers.get('location'), '/auth/start?next=%2Fapp%2Fwork')
-  const detail = await m.dispatchFetch(origin + '/app/suite/report?version=2&project=pr_a&q=ephemeral', {redirect:'manual'})
-  assert.equal(decodeURIComponent(detail.headers.get('location')),'/auth/start?next=/app/suite/report?project=pr_a&version=2')
-  const archive = await m.dispatchFetch(origin + '/app/spaces?page=decision&query=secret',{redirect:'manual'})
+  const detail = await m.dispatchFetch(origin + '/app/suite/report?version=2&project=pr_a&q=ephemeral', {
+    redirect: 'manual',
+  })
+  assert.equal(
+    decodeURIComponent(detail.headers.get('location')),
+    '/auth/start?next=/app/suite/report?project=pr_a&version=2',
+  )
+  const archive = await m.dispatchFetch(origin + '/app/spaces?page=decision&query=secret', {
+    redirect: 'manual',
+  })
   assert.equal(decodeURIComponent(archive.headers.get('location')), '/auth/start?next=/app/spaces')
   const r = await m.dispatchFetch(origin + '/')
   assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/)
@@ -146,7 +153,7 @@ test('Cloudflare · deterministic grades, JSON Schema, RE2 and native unknown ha
   assert.equal((await read.json()).data.current, true)
 })
 test('Cloudflare · Admetos MCP route, scopes, compact focus, cursor recovery and report', async () => {
-  const url = 'https://admetos.si/mcp/poggle'
+  const url = 'https://admetos.si/mcp/apps/poggle'
   const invoke = async (method, params, token = grant.secret) => {
     const r = await m.dispatchFetch(url, {
       method: 'POST',
@@ -163,11 +170,18 @@ test('Cloudflare · Admetos MCP route, scopes, compact focus, cursor recovery an
     tools.map((t) => t.name),
     ['view', 'claim', 'report', 'verify', 'guide'],
   )
+  assert.deepEqual(tools.find((t) => t.name === 'claim')._meta['com.admetos/scopes'], [
+    'context:read',
+    'context:write',
+  ])
   const denied = await invoke('tools/call', { name: 'plan', arguments: {} })
   assert.equal(denied.isError, true)
   const call = async (name, args) =>
     JSON.parse((await invoke('tools/call', { name, arguments: args })).content[0].text)
   const before = await call('view', { view: 'focus' })
+  assert.equal(before.org, org)
+  assert.equal(before.actor, grant.grant.actor)
+  assert.equal(before.project, project)
   const id = (
     await api.send('work.plan', {
       project,

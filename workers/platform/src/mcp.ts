@@ -266,6 +266,7 @@ export async function rpc(body: Row, actor: Principal, run: (cmd: Command) => Pr
             name,
             description,
             inputSchema,
+            _meta: { 'com.admetos/scopes': records ? ['context:read', 'context:write'] : ['context:read'] },
             annotations: {
               readOnlyHint: !records,
               destructiveHint: false,

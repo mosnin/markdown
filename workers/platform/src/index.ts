@@ -20,7 +20,7 @@ import { failure } from './workspace'
 export { Workspace } from './workspace'
 
 const appHost = 'poggle.admetos.si'
-const mcpPaths = ['/mcp', '/api/mcp', '/mcp/poggle']
+const mcpPaths = ['/mcp', '/api/mcp', '/mcp/apps/poggle']
 const success = (data: unknown, status = 200) => Response.json({ data }, { status })
 const html = (text: string) =>
   new Response(text, { headers: { 'content-type': 'text/html; charset=utf-8' } })
@@ -108,7 +108,7 @@ type Timed = {
 async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   const url = new URL(r.url),
     p = url.pathname
-  const gateway = url.hostname === 'admetos.si' && p === '/mcp/poggle'
+  const gateway = url.hostname === 'admetos.si' && p === '/mcp/apps/poggle'
   check(
     url.protocol === 'https:' && (url.hostname === appHost || gateway),
     404,
