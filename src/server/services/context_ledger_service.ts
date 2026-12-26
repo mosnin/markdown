@@ -1,5 +1,6 @@
 import {isPrismaVerificationEnabled} from "@/server/prisma-postgres/db";
 import {prismaContext} from "@/server/prisma-postgres/context";
+import { operateProof } from "@/server/verifier/operate_proof";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { OBJECT_URN_PATTERN } from "@/lib/admetos/objects";
@@ -133,7 +134,10 @@ export async function graphForWorkspace(admin: SupabaseClient, workspaceId: stri
   if (!cfg) return unavailableGraph("Admetos is not configured");
   const org = isPrismaVerificationEnabled() ? await prismaContext().organization(workspaceId) : await admetosOrgForWorkspace(admin, workspaceId);
   if (!org) return unavailableGraph("the workspace is not in an Admetos org");
-  return httpGraphReader(cfg, org, { fetch: admetosFetch, now: Date.now });
+  return {
+    ...httpGraphReader(cfg, org, { fetch: admetosFetch, now: Date.now }),
+    confirmOperate: operateProof(org),
+  };
 }
 
 export async function requireRecord(admin: SupabaseClient, actor: EvalActor, recordId: string): Promise<ContextRecord> {
