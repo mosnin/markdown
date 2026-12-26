@@ -5,6 +5,8 @@ import { checkAttestation, digestJson } from '../shared/attest.ts'
 export { checkAttestation, digestJson }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'search',
+  'search.status',
   'catalog',
   'rollouts',
   'rollout',
@@ -56,6 +58,8 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'search',
+  'search.status',
   'memory.policy',
   'file.notes',
   'rollouts',
@@ -965,6 +969,8 @@ async function executeLease(client, job, perform, options) {
       ? {
           transcript: (window = {}) =>
             client.read('transcript', { ...window, session: job.session }, { signal }),
+          search: (q, options = {}) =>
+            client.read('search', { limit: 3, budget: 480, ...options, q }, { signal }),
           recall: (path, budget) =>
             client.read(
               'file.notes',

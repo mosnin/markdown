@@ -280,6 +280,11 @@ function Collection({ view }: { view: Catalog }) {
   return (
     <>
       <PageTitle title={sections[view]} meta={subtitle[view]}>
+        {view === 'notes' && ws.projects.length > 0 && (
+          <Button icon={Search} onClick={() => go('find')}>
+            Project search
+          </Button>
+        )}
         {view === 'sessions' && ws.projects.length > 0 && (
           <Button icon={Search} onClick={() => open('recall', { project: project?.id })}>
             Find by file

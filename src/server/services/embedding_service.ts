@@ -1,6 +1,7 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { logger } from "@/lib/logger";
+import { hybridScore } from "./hybrid_rank";
 
 /**
  * Embedding service — vector-based semantic search for notes.
@@ -351,7 +352,7 @@ export async function hybridSearch(
     snippet: r.snippet,
     similarity: r.similarity,
     keywordScore: r.keywordScore,
-    combinedScore: r.keywordScore * 0.3 + r.similarity * 0.7,
+    combinedScore: hybridScore(r.keywordScore, r.similarity),
     matchType:
       r.fromSemantic && r.fromKeyword
         ? "both"

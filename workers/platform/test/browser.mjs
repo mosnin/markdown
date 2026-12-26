@@ -1,5 +1,6 @@
 // End-to-end checks against the bundled UI, application Worker, HTTPS, a real
-// workerd SQLite object and its live WebSocket. Only identity is a local fixture.
+// workerd SQLite object and its live WebSocket. Identity and inference use offline fixtures.
+import { pairs } from './search-fixture.mjs'
 import { chromium, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -16,7 +17,7 @@ await once(listener, 'close')
 const origin = 'https://127.0.0.1:' + port
 const app = origin + '/app/'
 const child = spawn(process.execPath, ['test/ui-server.mjs'], {
-  env: { ...process.env, UI_PORT: String(port) },
+  env: { ...process.env, UI_PORT: String(port), POGGLE_TEST_AI: '1' },
   stdio: ['ignore', 'pipe', 'inherit'],
 })
 const errors = []
@@ -133,6 +134,11 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
+  if (process.env.POGGLE_FLOW === 'search') {
+    await checkSearch(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'memory') {
     await checkMemory(seeded)
     assert.deepEqual(errors, [])
@@ -538,6 +544,7 @@ async function exercise() {
   stage('15 mobile routes, drawer and create')
   await checkMap()
   await checkMemory(seeded)
+  await checkSearch(seeded)
   await checkTools(seeded)
   await checkClients(seeded)
   await checkRollout(seeded)
@@ -794,6 +801,66 @@ async function checkClients({ tasks, project }) {
   stage('web, API and MCP records through HTTPS, missing readbacks, duplicate charge and full agreement')
 }
 
+async function checkSearch({ second }) {
+  const project = second.id
+  const p = await newPage('owner')
+  const headers = { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' }
+  for (const [title, body] of pairs.slice(0, 10)) {
+    const res = await p.request.post(origin + '/api/v1/command', {
+      headers,
+      data: { op: 'note.save', key: crypto.randomUUID(), input: { project, expected: 0, title, body } },
+    })
+    assert.equal(res.status(), 200, await res.text())
+  }
+  await go(p, 'notes?project=' + project)
+  await click(p, 'Project search')
+  await show(p, 'Project search')
+  const search = async (page, text) => {
+    await page.getByPlaceholder('Search this project').fill(text)
+    await page.locator('.search-filters button[type="submit"]').click()
+    await expect(page.locator('.discovery-result').first()).toBeVisible()
+  }
+  await search(p, 'incident')
+  await expect(p.locator('.discovery-result').first()).toContainText('Weekend coverage')
+  await click(p, 'Project context')
+  await show(p, 'Session history')
+  await click(p, 'Search settings')
+  await field(dialog(p), 'Enable meaning search').check()
+  await field(dialog(p), 'Daily input limit').fill('35')
+  await dialog(p).getByLabel('I authorize this processing', { exact: false }).check()
+  await shot(p, 'search-consent')
+  await formSubmit(p, 'Save settings')
+  await expect(p.getByText('10 of 10', { exact: true })).toBeVisible({ timeout: 12000 })
+  await shot(p, 'context-settings')
+  await click(p, 'Project search')
+  await field(p, 'Match').selectOption('hybrid')
+  await search(p, pairs[0][2])
+  await expect(p.locator('.discovery-result').first()).toContainText(pairs[0][0])
+  await fit(p, 'meaning search')
+  await shot(p, 'meaning-search')
+  await p.locator('.discovery-result').first().click()
+  await show(p, pairs[0][0])
+  const phone = await newPage('reviewer', 375, 800)
+  await go(phone, 'find?project=' + project)
+  await field(phone, 'Match').selectOption('hybrid')
+  await search(phone, pairs[4][2])
+  await expect(phone.locator('.discovery-result').first()).toContainText(pairs[4][0])
+  await fit(phone, 'mobile semantic')
+  await shot(phone, 'mobile-meaning')
+  await click(phone, 'Project context')
+  await show(phone, 'Session history')
+  await expect(button(phone, 'Search settings')).toHaveCount(0)
+  await fit(phone, 'mobile context')
+  await shot(phone, 'mobile-context')
+  await go(p, 'settings/context?scope=' + project)
+  await click(p, 'Search settings')
+  await field(dialog(p), 'Enable meaning search').uncheck()
+  await formSubmit(p, 'Save settings')
+  await expect(p.getByText('0 of 10', { exact: true })).toBeVisible()
+  await p.context().close()
+  await phone.context().close()
+  stage('scoped project search, offline vector readback, mobile settings and opt-out')
+}
 async function checkMemory({ tasks, project }) {
   const p = await newPage('owner', 1350, 830),
     phone = await newPage('reviewer', 390, 850)

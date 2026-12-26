@@ -51,6 +51,7 @@ export interface Feed {
   request: string
 }
 export type View =
+  | 'find'
   | 'transcript'
   | 'tools'
   | 'tool'
@@ -82,6 +83,7 @@ export type View =
   | 'suite'
 export type Route = { view: View; id?: string; params: Record<string, string> }
 export type Modal =
+  | 'meaningSettings'
   | 'historyPolicy'
   | 'recall'
   | 'record'
@@ -126,6 +128,7 @@ export const admins = (actor: Principal) => ['owner', 'admin'].includes(actor.ro
 export const managed = (project: Project | undefined, actor: Principal) =>
   !!project && (admins(actor) || project.author === actor.actor)
 export const sections: Record<View, string> = {
+  find: 'Project search',
   tools: 'Tool calls',
   transcript: 'Session history',
   tool: 'Tool calls',

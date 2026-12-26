@@ -1,3 +1,4 @@
+import { searchTables, startSearch } from './search-schema'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cues, defaultSounds } from '../shared/cues'
@@ -399,6 +400,7 @@ export const tables = [
 export function migrate(db: Sql, org: string) {
   db.transaction(() => {
     for (const stmt of tables) db.query(stmt)
+    for (const stmt of searchTables) db.query(stmt)
     // Older workspaces always released resources at lease loss. Preserve
     // reservations until any in-flight tool has been reconciled instead.
     db.query('DROP TRIGGER IF EXISTS release_resources')
@@ -409,6 +411,7 @@ export function migrate(db: Sql, org: string) {
       'wrong_workspace',
       'Workspace is unavailable.',
     )
+    startSearch(db)
     if (!db.query("SELECT 1 FROM meta WHERE id='ready_totals_v1'")[0]) {
       db.query(`INSERT INTO ready_totals SELECT t.project,coalesce(r.resources,'[]'),count(*),max(t.ready_at)
          FROM tasks t LEFT JOIN task_resources r ON r.task=t.id WHERE ${eligible('t')}

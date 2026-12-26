@@ -1,3 +1,5 @@
+import { discover } from './discovery'
+import { searchStatus, type Meaning } from './semantic'
 import { readMemoryRules, transcript, recall } from './memory'
 import { toolCalls, toolCall } from './tool-calls'
 import { sessionControl } from './control'
@@ -271,8 +273,12 @@ export function history(c: Context, input: unknown, compact = false) {
     .map((r) => (compact ? r : { ...r, detail: JSON.parse(r.detail) }))
   return { items, cursor: items.at(-1)?.seq ?? a.after ?? 0, more: rows.length > a.limit }
 }
-export function read(c: Context, op: string, input: unknown): Row | undefined {
+export function read(c: Context, op: string, input: unknown, meaning?: Meaning): Row | undefined {
   switch (op) {
+    case 'search':
+      return discover(c, input, meaning)
+    case 'search.status':
+      return searchStatus(c, input)
     case 'memory.policy':
       return readMemoryRules(c, input)
     case 'transcript':

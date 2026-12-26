@@ -21,6 +21,7 @@ import { api, useApp, useDebounce, useRemote, interested } from './use'
 import { admins, managed, sections, type View, type Row, type Modal } from './types'
 import { Button, Empty, Failure, ModalFrame, SearchBox, Segments, Wait } from './parts'
 import { HistoryPolicy, RecallDialog, EntryDialog, EraseDialog } from './memory-dialogs'
+import { MeaningSettings } from './search-settings'
 import { ToolDialog, SteerDialog } from './controls'
 import { OpenRollout, RolloutAction } from './rollout-dialogs'
 import { ProposalDialog, RulesDialog, VoteDialog } from './change-dialogs'
@@ -41,6 +42,8 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'meaningSettings':
+      return <MeaningSettings current={d.r} />
     case 'historyPolicy':
       return <HistoryPolicy project={d.project} />
     case 'recall':
@@ -149,7 +152,7 @@ function Create() {
 }
 type Choice = { id: string; title: string; info: string; icon: LucideIcon; action: () => void }
 function Finder() {
-  const { catalog, go, open, ws } = useApp()
+  const { catalog, go, open, ws, queryDraft } = useApp()
   const [text, set] = useState(''),
     [active, setActive] = useState(0)
   const q = useDebounce(text.trim(), 150)
@@ -212,6 +215,20 @@ function Finder() {
   const choices: Choice[] = [
     ...(q && q === text.trim() ? remote.data || [] : []),
     { id: 'new', title: 'Create', icon: Plus, info: 'C', action: () => open('new') },
+    ...(ws.projects.length
+      ? [
+          {
+            id: 'find',
+            title: 'Project search',
+            icon: ArrowRight,
+            info: text.trim() ? 'Search in project' : 'Go to',
+            action: () => {
+              queryDraft.current = text.trim()
+              go('find')
+            },
+          },
+        ]
+      : []),
     ...routes
       .filter((v) => sections[v].toLowerCase().includes(lower))
       .map((v) => ({ id: v, title: sections[v], icon: ArrowRight, info: 'Go to', action: () => go(v) })),

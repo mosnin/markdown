@@ -17,6 +17,7 @@ import {
   RefreshCcw,
   RefreshCw,
   ShieldCheck,
+  Search,
   SlidersHorizontal,
   Terminal,
   UserRound,
@@ -62,6 +63,7 @@ import { cues, defaultSounds, topics, type Topic } from '../shared/cues'
 import { explain } from './client'
 import { downloadJson } from './lists'
 import Monitoring from './monitoring'
+import { ProjectPreferences } from './search-settings'
 
 const pages: [string, string, LucideIcon][] = [
   ['account', 'Account', UserRound],
@@ -69,6 +71,7 @@ const pages: [string, string, LucideIcon][] = [
   ['defaults', 'Defaults', SlidersHorizontal],
   ['notifications', 'Notifications', Bell],
   ['workspace', 'Workspace', Building2],
+  ['context', 'Project context', Search],
   ['agents', 'Agent setup', Terminal],
   ['access', 'Agent access', KeyRound],
   ['audit', 'Access history', ShieldCheck],
@@ -121,6 +124,8 @@ export default function Settings() {
             <Personal panel={section} />
           ) : section === 'workspace' ? (
             <Policy />
+          ) : section === 'context' ? (
+            <ProjectPreferences />
           ) : section === 'agents' ? (
             <AgentSetup />
           ) : admin ? (

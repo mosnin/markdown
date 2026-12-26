@@ -75,6 +75,7 @@ export interface Env {
       fence(actor: Principal, project: string, agent: string): Promise<void>
     }
   }
+  AI?: import('./semantic').EmbeddingService
   PROOF_WRAPPER: string
   PROOF_WRAPPER_PREVIOUS?: string
   ACCESS: AccessBinding
@@ -111,6 +112,7 @@ export function operation(name: string): Operation {
     case 'change.propose':
     case 'note.save':
       return 'plan'
+    case 'search.configure':
     case 'session.erase':
     case 'memory.rules':
     case 'change.rules':

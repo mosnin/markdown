@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { WebSocketServer } from 'ws'
 import { origin, runtime } from './runtime.mjs'
 import { seed } from './seed.mjs'
+import { model } from './search-fixture.mjs'
 import { mkdirSync } from 'node:fs'
 const port = Number(process.env.UI_PORT || 4457)
 const dir = 'generated/localhost' + (port === 4457 ? '' : '/' + port)
@@ -30,7 +31,10 @@ execFileSync(
   { stdio: 'ignore' },
 )
 const local = 'https://127.0.0.1:' + port
-const m = await runtime({ artifact: process.env.EDGE_BUNDLE })
+const m = await runtime({
+  artifact: process.env.EDGE_BUNDLE,
+  model: process.env.POGGLE_TEST_AI ? model : undefined,
+})
 if (!process.env.EMPTY) {
   const { project, first, second, third, shared, tasks } = await seed(m)
   writeFileSync(dir + '/test-data.json', JSON.stringify({ project, first, second, third, shared, tasks }))

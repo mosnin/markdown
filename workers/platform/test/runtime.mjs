@@ -5,7 +5,7 @@ import { resolve, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 export const origin = 'https://poggle.admetos.si'
 export const org = 'org_acme'
-export async function runtime({ persist, artifact, access, extra = [], secrets = {} } = {}) {
+export async function runtime({ persist, artifact, access, extra = [], secrets = {}, model } = {}) {
   const ms = artifact
     ? readFileSync(artifact, 'utf8')
     : (
@@ -40,6 +40,7 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
           bindings: { PROOF_WRAPPER: Buffer.alloc(32, 0x33).toString('base64'), ...secrets },
           durableObjects: { WORKSPACES: { className: 'Workspace', useSQLite: true } },
           serviceBindings: {
+            ...(model ? { AI: { name: 'test-embedding', entrypoint: 'Inference' } } : {}),
             ACCESS: { name: 'access', entrypoint: access ? 'PoggleAccess' : 'Fixture' },
             ASSETS: async (req) => {
               const root = resolve(fileURLToPath(new URL('../generated/site/', import.meta.url)))
@@ -55,8 +56,8 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
                 '.mp3': 'audio/mpeg',
                 '.svg': 'image/svg+xml',
                 '.md': 'text/markdown',
-                '.toml':'text/plain',
-                '.zip':'application/zip',
+                '.toml': 'text/plain',
+                '.zip': 'application/zip',
                 '.mjs': 'application/javascript',
               }
               return new Response(readFileSync(path), {
@@ -66,6 +67,7 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
           },
         },
         { ...config, name: 'access', ...(access || { scriptPath: 'test/fixture-access.mjs' }) },
+        ...(model ? [{ ...config, name: 'test-embedding', script: model }] : []),
         ...extra,
       ],
     }),

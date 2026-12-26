@@ -72,6 +72,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))
 const Tools = lazy(() => import('./tools'))
 const Rollouts = lazy(() => import('./rollouts'))
@@ -85,6 +86,7 @@ const Dialogs = lazy(() => import('./dialogs'))
 const Graph = lazy(() => import('./graph'))
 const Verify = lazy(() => import('./verify'))
 const Content = ({ view }: { view: View }) => {
+  if (view === 'find') return <Discover />
   if (view === 'spaces') return <Spaces />
   if (view === 'transcript') return <History />
   if (view === 'tools' || view === 'tool') return <Tools />
@@ -443,7 +445,9 @@ function Shell({ initial }: { initial: Workspace }) {
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   })
+  const queryDraft = useRef('')
   const ctx: Context = {
+    queryDraft,
     ws,
     route,
     go,

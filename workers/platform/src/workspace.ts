@@ -1,7 +1,10 @@
+import { SemanticIndex, type Meaning } from './semantic'
+import { querySchema } from './discovery'
+import { parse } from './model'
 import { DurableObject } from 'cloudflare:workers'
 import { ObservationKey } from './observation-key'
 import { ProofSigner } from './proof'
-import { Engine, type Notice } from './engine'
+import { Engine, mutation, type Notice } from './engine'
 import { Problem, type Principal, type Sql, type Atom, type Row } from './model'
 import { Telemetry } from './telemetry'
 import type { Env, Observation, Outcome } from './interfaces'
@@ -31,6 +34,7 @@ export class Workspace extends DurableObject<Env> {
   private db: Sql
   private engine?: Engine
   private telemetry?: Telemetry
+  private search: SemanticIndex
   private org?: string
   private nextAlarm: number | null = null
   constructor(ctx: DurableObjectState, env: Env) {
@@ -40,6 +44,7 @@ export class Workspace extends DurableObject<Env> {
         ctx.storage.sql.exec(q, ...args).toArray() as T[],
       transaction: <T>(f: () => T) => ctx.storage.transactionSync(f),
     }
+    this.search = new SemanticIndex(this.db, this.env.AI)
     const exists = this.db.query("SELECT 1 FROM sqlite_master WHERE name='meta'")[0]
     if (exists) {
       const current = this.db.query("SELECT value FROM meta WHERE id='org'")[0]
@@ -59,6 +64,7 @@ export class Workspace extends DurableObject<Env> {
       )
       this.org = org
       this.telemetry = new Telemetry(this.db, org)
+      if (this.db.query('SELECT 1 FROM search_scan LIMIT 1')[0]) this.schedule(Date.now() + 100)
     }
     if (this.org !== org) throw new Problem(403, 'wrong_workspace', 'Choose another workspace.')
     return this.engine
@@ -109,12 +115,36 @@ export class Workspace extends DurableObject<Env> {
   async commands(actor: Principal, items: unknown[]): Promise<Outcome[]> {
     const engine = this.open(actor.org)
     const updates: Notice[] = []
+    const hybrid = (item: unknown) =>
+      (item as Row)?.op === 'search' && (item as Row)?.input?.mode === 'hybrid'
+    const requested = items.filter(hybrid)
+    let meaning: Meaning | undefined, searchFailure: Outcome | undefined
+    // One opt-in inference per envelope. Reauthorize when resolving the
+    // hits after I/O. Non-search traffic stays on the synchronous path.
+    if (requested.length) {
+      try {
+        if (requested.length > 1 || items.some((it) => mutation((it as Row)?.op)))
+          throw new Problem(400, 'standalone_required', 'Run one semantic query outside of any writes.')
+        const a = parse(querySchema, (requested[0] as Row).input)
+        if (a.kind === 'all' || a.kind === 'note') {
+          const status = engine.execute(actor, { op: 'search.status', input: { project: a.project } }).data
+          meaning = await this.search.query(status, a, Date.now())
+        }
+      } catch (e) {
+        searchFailure = failure(e)
+      }
+    }
     const result = items.map((item): Outcome => {
       try {
         const take = (item as Row)?.op === 'tool.call' && (item as Row)?.input?.action === 'take'
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
-        const reply = engine.execute(actor, item)
+        if (hybrid(item) && searchFailure) return searchFailure
+        if ((item as Row)?.op === 'search.configure' && (item as Row).input?.enabled && !this.env.AI)
+          throw new Problem(503, 'service_unavailable', 'The embedding service is unavailable.')
+        const reply = engine.execute(actor, item, Date.now(), hybrid(item) ? meaning : undefined)
+        if ((item as Row)?.op === 'search.configure' && !reply.replayed)
+          this.search.drop(reply.data.project)
         // The durable receipt describes what already happened. A replay or
         // receipt lookup can never issue another dispatch instruction.
         if (take) reply.data.authorizedOnce = !reply.replayed
@@ -221,6 +251,19 @@ export class Workspace extends DurableObject<Env> {
     if (!this.engine || !this.telemetry) return
     const now = Date.now()
     this.signal(this.engine.maintain(now))
+    // Inference is on a separate asynchronous path. It cannot delay the
+    // clock for a lease, a canary gate or delivery of an audit window.
+    if (this.db.query('SELECT 1 FROM semantic_projects WHERE due<=? LIMIT 1', now)[0]) {
+      this.ctx.waitUntil(
+        this.search
+          .update(now)
+          .then((inference) => {
+            if (inference) this.signal([{ project: inference.project, privateTo: null, seq: 0 }])
+            this.schedule(this.engine!.nextExpiry())
+          })
+          .catch(() => this.schedule(Date.now() + 60000)),
+      )
+    }
     let earliest = this.engine.nextExpiry()
     for (const ws of this.ctx.getWebSockets()) {
       const who = ws.deserializeAttachment() as Subscriber

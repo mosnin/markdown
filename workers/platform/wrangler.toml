@@ -13,6 +13,9 @@ enabled = true
 enabled = true
 invocation_logs = false
 
+[ai]
+binding = "AI"
+
 [assets]
 directory = "./generated/site"
 binding = "ASSETS"

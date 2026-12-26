@@ -23,6 +23,7 @@ export type Go = (
   replace?: boolean,
 ) => void
 export type Context = {
+  queryDraft: { current: string }
   ws: Workspace
   route: Route
   go: Go
@@ -157,6 +158,7 @@ export const eventName: Record<string, string> = {
   'tool.no_effect': 'No tool effect',
   'tool.expired': 'Tool approval expired',
   'tool.cancelled': 'Tool request cancelled',
+  'search.policy': 'Search settings updated',
   'history.appended': 'Session entry shared',
   'history.erased': 'Session history erased',
   'history.policy': 'History settings updated',

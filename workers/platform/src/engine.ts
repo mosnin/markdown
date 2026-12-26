@@ -1,3 +1,5 @@
+import { configureSearch, type Meaning } from './semantic'
+import { scanSearch } from './search-schema'
 import { record as recordMemory, erase, setMemoryRules, expireMemory } from './memory'
 import { handleTool, decideTool, expireTools } from './tool-calls'
 import { steer } from './control'
@@ -88,6 +90,7 @@ function seen(c: Context, input: unknown) {
   return { cursor: next }
 }
 const writes: Record<string, (c: Context, body: unknown) => Row> = {
+  'search.configure': configureSearch,
   'session.record': recordMemory,
   'session.erase': erase,
   'memory.rules': setMemoryRules,
@@ -126,7 +129,7 @@ export class Engine {
   ) {
     migrate(db, org)
   }
-  execute(actor: Principal, body: unknown, now = Date.now()): Result {
+  execute(actor: Principal, body: unknown, now = Date.now(), meaning?: Meaning): Result {
     check(
       actor.org === this.org && actor.expires > now,
       401,
@@ -193,7 +196,7 @@ export class Engine {
         )
         return { data: { result: JSON.parse(row.response), at: row.created }, changes: [], replayed: false }
       }
-      const result = read(c, op, input)
+      const result = read(c, op, input, meaning)
       check(result, 400, 'unknown_operation', 'Unknown operation. Request the operation guide.')
       return { data: result, changes: [], replayed: false }
     }
@@ -288,9 +291,18 @@ export class Engine {
     return c.changes
   }
   nextExpiry() {
-    return this.db.query(
-      "SELECT min(t) due FROM (SELECT min(expires) t FROM sessions WHERE state='active' UNION ALL SELECT min(due) t FROM rollouts WHERE due IS NOT NULL UNION ALL SELECT min(expires) t FROM tool_calls WHERE state IN ('pending','approved') UNION ALL SELECT min(expires) t FROM log_segments UNION ALL SELECT 1 WHERE EXISTS(SELECT 1 FROM tool_alerts))",
-    )[0]!.due as number | null
+    // workerd restricts compound SELECTs to five terms. One scalar seek per
+    // queue also makes adding a queue independent of that limit.
+    const times = this.db.query(`SELECT
+     (SELECT min(expires) FROM sessions WHERE state='active') lease,
+     (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
+     (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
+     (SELECT min(expires) FROM log_segments) history,
+     (SELECT min(due) FROM semantic_projects WHERE due IS NOT NULL) embedding,
+     (SELECT 1 FROM search_scan LIMIT 1) scan,
+     (SELECT 1 FROM tool_alerts LIMIT 1) reconcile`)[0]!
+    const live = Object.values(times).filter((t): t is number => typeof t === 'number')
+    return live.length ? Math.min(...live) : null
   }
   maintain(now = Date.now()) {
     const system: Principal = {
@@ -310,6 +322,7 @@ export class Engine {
       sweepRollouts(c)
       expireTools(c)
       expireMemory(c)
+      scanSearch(this.db)
       const cutoff = now - c.policy.retentionDays * 86400000
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.
