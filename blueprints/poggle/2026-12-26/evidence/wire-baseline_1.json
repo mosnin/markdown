@@ -1,0 +1,77 @@
+{
+  "system": "Local workerd HTTP, SQLite Durable Object, fixture identity and reviews, real JSON calculations and ES256 receipts. No model or production traffic. Timed SDK traffic excludes provisioning and final audit.",
+  "runners": 32,
+  "width": 4,
+  "total": 1024,
+  "peak": 128,
+  "waves": 9,
+  "executions": 1060,
+  "dropped": 15,
+  "rejected": 36,
+  "reviewed": 61,
+  "confirmed": 1060,
+  "accepted": 1024,
+  "audited": 1024,
+  "elapsedMs": 22548,
+  "acceptedPerSecond": 45.41,
+  "wire": {
+    "focus": {
+      "requests": 288,
+      "tx": 23904,
+      "rx": 105728,
+      "p50": 151.95,
+      "p95": 759.68,
+      "p99": 788.04
+    },
+    "work.claim": {
+      "requests": 288,
+      "tx": 59040,
+      "rx": 622173,
+      "p50": 272.08,
+      "p95": 451.32,
+      "p99": 462.22
+    },
+    "note": {
+      "requests": 1060,
+      "tx": 84800,
+      "rx": 728085,
+      "p50": 423.65,
+      "p95": 612.44,
+      "p99": 699.47
+    },
+    "work.step": {
+      "requests": 1131,
+      "tx": 322435,
+      "rx": 342026,
+      "p50": 617.22,
+      "p95": 1334.8,
+      "p99": 1388.45
+    },
+    "evidence": {
+      "requests": 1060,
+      "tx": 190800,
+      "rx": 4276082,
+      "p50": 493.81,
+      "p95": 943.82,
+      "p99": 1370.43
+    }
+  },
+  "tokenizer": "o200k_base",
+  "context": {
+    "lease": {
+      "n": 40,
+      "medianBytes": 567,
+      "medianTokens": 221
+    },
+    "brief": {
+      "n": 40,
+      "medianBytes": 822,
+      "medianTokens": 329
+    },
+    "task": {
+      "n": 40,
+      "medianBytes": 1811,
+      "medianTokens": 700
+    }
+  }
+}

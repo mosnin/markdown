@@ -2,7 +2,7 @@
 
 26 December 2026 · Local release exercises
 
-These runs used synthetic records, isolated identities and a controlled clock where noted. No customer workspace, model output, provider charge or production concurrency is represented. Times are single observations with local hardware and concurrent work. Use the programs to measure your own workload. A passing exercise describes its stated boundary only.
+These runs used synthetic records, isolated identities and a controlled clock where noted. No customer workspace or production load is represented. The fleet exercises ran without a model. A separate retrieval exercise uses synthetic content and recorded model outputs. Times are single observations with local hardware and concurrent work. Use the programs to measure your own workload. A passing exercise describes its stated boundary only.
 
 | Exercise | What was checked | Evidence |
 | --- | --- | --- |
@@ -28,8 +28,29 @@ node --import tsx scripts/reads.ts 16000
 EDGE_BUNDLE=dist/index.js npm run benchmark -- 1024 32 4
 ~~~
 
+## Context and runner release
+
+These are local exercises on the implementation at `a5dd670` with the revision 5 inventory. In each HTTP exercise the client sends actual requests to an isolated Worker. It signs receipts and checks results against known integer computations. The harness provides the identities, deliberate faults and independent reviews. The timed segment excludes provisioning and the final audit. Rates vary with local contention and are unsuitable as a production service objective.
+
+| Exercise | Result | Evidence |
+| --- | --- | --- |
+| Previous client | Two 1,024-task runs took 3,827 observed SDK requests each. The runs accepted 45.41 and 55.75 tasks per second. | [First](evidence/wire-baseline_1.json) · [Second](evidence/wire-baseline_2.json) |
+| Batched client | The same 32 hosts with four slots each used 1,498 requests per run, including independent receipts. Rates were 99.44 and 88.55 per second. Both rejected 36 deliberately wrong outputs, recovered 15 interrupted replies and audited 1,024 accepted results. | [First](evidence/wire-release5_1.json) · [Second](evidence/wire-release5_2.json) |
+| Wider hosts | 32 hosts with eight slots each completed 4,096 tasks. Of 4,238 executions, 142 wrong answers were rejected. The client recovered 57 interrupted replies. The harness reviewed 241 tasks and audited all 4,096 final results. Peak observed active work in this run was 46. | [Wider run](evidence/wire-release5_4k.json) |
+| Search | On 100,000 synthetic tasks and 8,400 notes, a common term took 174.525 ms in the initial full ranking experiment and 1.620 ms in the bounded version. The latter ranks recent matches and independently looks up exact titles. An uncached question took 14.57 ms at the median with synthetic vectors, excluding inference and network time. | [Initial](evidence/retrieve0.json) · [Bounded](evidence/retrieve3.json) |
+| Relevance | Real Cloudflare Qwen outputs for 42 synthetic note and question pairs and 14 unrelated questions were quantized and replayed against the Worker. The intended source ranked first 38 times and within three all 42 times. None of the unrelated questions returned a match in this set. These examples shaped the tuning. Validate on independent project examples before relying on a ranking. | [Fixture](../../../workers/platform/test/fixtures/search-corpus.json) · [Checks](../../../workers/platform/test/search-edge.test.mjs) |
+
+On the first batched run, a 40-example sample using o200k_base gave a median 43 tokens for the model-facing assignment, 258 for a host lease, 330 for a brief and 704 for a full task. This compares different projections of the same records. Required source text, tools, instructions and generated answers cost additional tokens. The shorter projection depends on a host that retains the full lease and enforces it.
+
+~~~sh
+EDGE_BUNDLE=dist/index.js npm run benchmark -- 4096 32 8
+node --import tsx scripts/retrieval.ts 100000 8400
+EDGE_BUNDLE=dist/index.js node --import tsx --test test/search-edge.test.mjs
+~~~
+
 ## Integration checks
 
+- At `a5dd670` the compiled Worker passed 102 checks and the Admetos integration passed 9. The browser covered 19 workflows, including expiry, control, protected changes, mobile scope, project search and the required second-person checks.
 - Project services at `1d752bf` passed 55 checks, including a real loopback Neo4j projection. A later revision can add cases. The graph test needs `NEO4J_TEST=1` and its own disposable database. It skips the integration when that flag is absent.
 - The cross-repository exercise at Admetos `8974b8e` used local Accounts, Govern, the workspace MCP gateway, the private access Worker and the project Worker. It passed nine tests. It does not install a production app.
 - The original Fabric1 client from Pipes `e194e7b` and Symbolic client `26cee9d` processed passing, held and failed outcomes. The integration program also checks a permission denial. Their releases, credentials and target systems remain independently managed.

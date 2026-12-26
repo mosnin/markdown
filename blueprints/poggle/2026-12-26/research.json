@@ -167,6 +167,41 @@
       "reference": "blueprints/poggle/catalog.json and workers/platform/shared/catalog.ts",
       "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
       "finding": "One inventory feeds the public JSON map, authenticated app and bounded agent lookup."
+    },
+    "retrieval": {
+      "pass": "first",
+      "kind": "simulation",
+      "reference": "workers/platform/test/search-edge.test.mjs and scripts/retrieval.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "finding": "All 42 synthetic questions put the intended note in the first three. A 100,000 task exercise also tested broad queries and caching. Real model outputs replayed locally are distinct from synthetic timing vectors."
+    },
+    "selection": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "workers/platform/src/memory.ts and test/memory.test.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "finding": "Only an authorized active assignee can share selected entries. Expiry or erasure removes them from active queries."
+    },
+    "control": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "workers/platform/src/control.ts and src/tool-calls.ts",
+      "revision": "cc76bd1",
+      "finding": "Only one caller can take an approved operation. Ambiguous replies retain the hold until an authorized reconciliation."
+    },
+    "receipts": {
+      "pass": "first",
+      "kind": "source",
+      "reference": "workers/platform/src/delivery.ts and src/rollouts.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "finding": "Different clients have independent seals. Current revisions and observed intervals govern staged release."
+    },
+    "host": {
+      "pass": "first",
+      "kind": "simulation",
+      "reference": "workers/platform/scripts/wire.mjs and sdk/client.mjs",
+      "revision": "9418468",
+      "finding": "Coalesced reports, input reads and receipts preserve per-operation results. Local synthetic traffic exercised dropped replies and independent decisions."
     }
   },
   "operations": {
@@ -1463,967 +1498,1171 @@
     "catalog.01": {
       "operation": "Find the original",
       "reference": "workers/platform/ui/spaces.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Personal Spaces"
     },
     "catalog.02": {
       "operation": "Compare revisions",
       "reference": "workers/platform/ui/note.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.03": {
       "operation": "Hand off an assignment",
       "reference": "workers/platform/src/work.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.04": {
       "operation": "Follow a session",
       "reference": "workers/platform/src/workspace.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.05": {
       "operation": "Coordinate a fleet",
       "reference": "workers/platform/src/work.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.06": {
       "operation": "Version a standard",
       "reference": "workers/platform/src/verification.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.07": {
       "operation": "Evaluate a revision",
       "reference": "workers/platform/src/verification.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.08": {
       "operation": "Check an assumption",
-      "reference": "src/lib/ledger/drift.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/observations.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.09": {
       "operation": "Verify an external effect",
       "reference": "src/lib/verifier/effects.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.10": {
       "operation": "Review a result",
       "reference": "workers/platform/src/work.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.11": {
       "operation": "Watch a rollout",
-      "reference": "src/lib/assurance/process.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/rollouts.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.12": {
       "operation": "Recover a write",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.13": {
       "operation": "Compare multiple clients",
-      "reference": "src/lib/evals/eng01-evidence.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/delivery.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.14": {
       "operation": "Carry a decision",
       "reference": "workers/platform/shared/attest.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.15": {
       "operation": "Create and link notes",
       "reference": "workers/platform/src/planning.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.16": {
       "operation": "Organize reusable work",
       "reference": "src/server/services/box_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.17": {
       "operation": "Store files and skills",
       "reference": "src/server/services/file_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.18": {
-      "operation": "Find by meaning",
-      "reference": "src/server/services/embedding_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "operation": "Find by words or meaning",
+      "reference": "workers/platform/src/discovery.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.19": {
       "operation": "Explore relationships",
       "reference": "workers/platform/ui/graph.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.20": {
       "operation": "Assemble context",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.21": {
       "operation": "Collaborate on a note",
       "reference": "workers/platform/src/changes.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.22": {
       "operation": "Record a project session",
       "reference": "workers/platform/src/work.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.23": {
-      "operation": "Retrieve a transcript",
-      "reference": "src/server/services/transcript_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "operation": "Retrieve a session window",
+      "reference": "workers/platform/src/memory.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.24": {
       "operation": "Recall decisions by file",
-      "reference": "src/server/services/file_notes_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/memory.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.25": {
       "operation": "Capture terminal progress",
       "reference": "workers/platform/sdk/poggle.mjs",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.26": {
       "operation": "Compare a branch",
       "reference": "workers/platform/ui/changes.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.27": {
       "operation": "Propose a write",
       "reference": "workers/platform/src/changes.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.28": {
       "operation": "Gate publication",
       "reference": "workers/platform/src/changes.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.29": {
       "operation": "Undo a publication",
       "reference": "workers/platform/src/changes.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.30": {
       "operation": "Restore content",
       "reference": "workers/platform/ui/note.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.31": {
       "operation": "Move the library",
       "reference": "src/server/services/workspace_export_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.32": {
       "operation": "Run an operator",
       "reference": "workers/platform/sdk/client.mjs",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "External setup"
     },
     "catalog.33": {
       "operation": "Delegate subtasks",
       "reference": "workers/platform/src/planning.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.34": {
       "operation": "Review tool use",
-      "reference": "src/server/services/tool_call_approvals_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/tool-calls.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.35": {
       "operation": "Guide an agent",
-      "reference": "agent/src/workspace_operator/steering.py",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
-      "state": "Source only"
+      "reference": "workers/platform/src/control.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
     },
     "catalog.36": {
       "operation": "Use external tools",
       "reference": "workers/platform/sdk/client.mjs",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "External setup"
     },
     "catalog.37": {
       "operation": "Repeat a workflow",
       "reference": "src/lib/inngest/functions/execute_workflow.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.38": {
       "operation": "Apply a grader",
       "reference": "workers/platform/src/verification.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.39": {
       "operation": "Recover a verdict",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.40": {
       "operation": "Inspect authority",
       "reference": "workers/platform/ui/settings.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.41": {
       "operation": "Retain delivery proof",
       "reference": "workers/platform/src/proof.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.42": {
       "operation": "Observe a change",
       "reference": "workers/platform/src/workspace.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.43": {
       "operation": "Connect agent clients",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.44": {
       "operation": "Notify connected work",
       "reference": "src/server/services/content_webhook_service.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.45": {
       "operation": "Manage access",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.46": {
       "operation": "Inspect usage",
-      "reference": "workers/platform/ui/assurance.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "reference": "workers/platform/ui/overview.tsx",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.47": {
       "operation": "Audit changes",
       "reference": "workers/platform/src/context.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.48": {
       "operation": "Administer usage limits",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.49": {
       "operation": "Dictate a note",
       "reference": "src/app/api/voice/transcribe/route.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Source only"
     },
     "catalog.50": {
       "operation": "Inspect activity charts",
       "reference": "workers/platform/ui/overview.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.51": {
       "operation": "Reproduce a result",
       "reference": "workers/platform/src/witness.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.52": {
       "operation": "Monitor platform health",
       "reference": "workers/platform/src/telemetry.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.53": {
       "operation": "Use the shared Admetos gateway",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Approval required"
     },
     "catalog.54": {
       "operation": "Project the graph into Neo4j",
       "reference": "workers/platform/scripts/graph.mjs",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "External setup"
     },
     "catalog.55": {
       "operation": "Customize your workspace",
       "reference": "workers/platform/ui/settings.tsx",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.56": {
       "operation": "Follow Admetos references",
       "reference": "workers/platform/src/objects.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "catalog.57": {
       "operation": "Protect a shared target",
       "reference": "workers/platform/src/model.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "Workspace"
     },
     "route./": {
       "operation": "/",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./.well-known/admetos-app.json": {
       "operation": "/.well-known/admetos-app.json",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./.well-known/mcp-server": {
       "operation": "/.well-known/mcp-server",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./.well-known/poggle-map.json": {
       "operation": "/.well-known/poggle-map.json",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/health": {
       "operation": "/api/health",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/mcp": {
       "operation": "/api/mcp",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/ready": {
       "operation": "/api/ready",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/batch": {
       "operation": "/api/v1/batch",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/command": {
       "operation": "/api/v1/command",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/events": {
       "operation": "/api/v1/events",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/grants": {
       "operation": "/api/v1/grants",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/library": {
       "operation": "/api/v1/library",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/monitor": {
       "operation": "/api/v1/monitor",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/proof-key": {
       "operation": "/api/v1/proof-key",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/proofs/:id": {
       "operation": "/api/v1/proofs/:id",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/verifications/:id": {
       "operation": "/api/v1/verifications/:id",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/verify": {
       "operation": "/api/v1/verify",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./api/v1/workspaces": {
       "operation": "/api/v1/workspaces",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./app": {
       "operation": "/app",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./auth/callback": {
       "operation": "/auth/callback",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./auth/logout": {
       "operation": "/auth/logout",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./auth/start": {
       "operation": "/auth/start",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./healthz": {
       "operation": "/healthz",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./live": {
       "operation": "/live",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./login": {
       "operation": "/login",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./mcp": {
       "operation": "/mcp",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "route./mcp/apps/poggle": {
       "operation": "/mcp/apps/poggle",
       "reference": "workers/platform/src/index.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.change.decide": {
       "operation": "change.decide",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.change.propose": {
       "operation": "change.propose",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.change.rules": {
       "operation": "change.rules",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.events.seen": {
       "operation": "events.seen",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.note.save": {
       "operation": "note.save",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.policy.save": {
       "operation": "policy.save",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.preferences.save": {
       "operation": "preferences.save",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.project.create": {
       "operation": "project.create",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.project.edit": {
       "operation": "project.edit",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.suite.publish": {
       "operation": "suite.publish",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.verify": {
       "operation": "verify",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.witness": {
       "operation": "witness",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.work.claim": {
       "operation": "work.claim",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.work.plan": {
       "operation": "work.plan",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.work.review": {
       "operation": "work.review",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.work.revise": {
       "operation": "work.revise",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "command.work.step": {
       "operation": "work.step",
       "reference": "workers/platform/src/engine.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.agents": {
       "operation": "agents",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.analytics": {
       "operation": "analytics",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.brief": {
       "operation": "brief",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.catalog": {
       "operation": "catalog",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.change": {
       "operation": "change",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.change.policy": {
       "operation": "change.policy",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.changes": {
       "operation": "changes",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.events": {
       "operation": "events",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.focus": {
       "operation": "focus",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.graph": {
       "operation": "graph",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.handoffs": {
       "operation": "handoffs",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.note": {
       "operation": "note",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.notes": {
       "operation": "notes",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.object": {
       "operation": "object",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.projects": {
       "operation": "projects",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.proof": {
       "operation": "proof",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.proof.key": {
       "operation": "proof.key",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.receipt": {
       "operation": "receipt",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.run": {
       "operation": "run",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.runs": {
       "operation": "runs",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.sessions": {
       "operation": "sessions",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.suite": {
       "operation": "suite",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.suites": {
       "operation": "suites",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.task": {
       "operation": "task",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.witness.read": {
       "operation": "witness.read",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.work": {
       "operation": "work",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "view.workspace": {
       "operation": "workspace",
       "reference": "workers/platform/src/read.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.claim": {
       "operation": "claim",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.guide": {
       "operation": "guide",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.plan": {
       "operation": "plan",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.propose": {
       "operation": "propose",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.report": {
       "operation": "report",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.verify": {
       "operation": "verify",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.view": {
       "operation": "view",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.witness": {
       "operation": "witness",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "tool.witness_read": {
       "operation": "witness_read",
       "reference": "workers/platform/src/mcp.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.activity": {
       "operation": "activity",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.agents": {
       "operation": "agents",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.analytics": {
       "operation": "analytics",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.change": {
       "operation": "change",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.changes": {
       "operation": "changes",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.graph": {
       "operation": "graph",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.handoffs": {
       "operation": "handoffs",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.map": {
       "operation": "map",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.monitor": {
       "operation": "monitor",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.note": {
       "operation": "note",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.notes": {
       "operation": "notes",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.overview": {
       "operation": "overview",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.project": {
       "operation": "project",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.projects": {
       "operation": "projects",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.review": {
       "operation": "review",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.run": {
       "operation": "run",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.runs": {
       "operation": "runs",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.sessions": {
       "operation": "sessions",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.settings": {
       "operation": "settings",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.spaces": {
       "operation": "spaces",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.standards": {
       "operation": "standards",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.suite": {
       "operation": "suite",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.task": {
       "operation": "task",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     },
     "page.work": {
       "operation": "work",
       "reference": "workers/platform/ui/types.ts",
-      "revision": "1d752bf6411741cb7eb6f8b41fc3b92bb187b3b7",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "catalog.58": {
+      "operation": "Minimize runner context",
+      "reference": "workers/platform/sdk/client.mjs",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "Workspace"
+    },
+    "command.memory.rules": {
+      "operation": "memory.rules",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.rollout.open": {
+      "operation": "rollout.open",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.rollout.sample": {
+      "operation": "rollout.sample",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.rollout.update": {
+      "operation": "rollout.update",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.search.configure": {
+      "operation": "search.configure",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.session.erase": {
+      "operation": "session.erase",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.session.record": {
+      "operation": "session.record",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.session.steer": {
+      "operation": "session.steer",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.tool.call": {
+      "operation": "tool.call",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "command.tool.decide": {
+      "operation": "tool.decide",
+      "reference": "workers/platform/src/engine.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.assumptions": {
+      "operation": "assumptions",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.attestation": {
+      "operation": "attestation",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.delivery": {
+      "operation": "delivery",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.file.notes": {
+      "operation": "file.notes",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.memory.policy": {
+      "operation": "memory.policy",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.reconcile": {
+      "operation": "reconcile",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.rollout": {
+      "operation": "rollout",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.rollouts": {
+      "operation": "rollouts",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.search": {
+      "operation": "search",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.search.status": {
+      "operation": "search.status",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.session.control": {
+      "operation": "session.control",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.tool": {
+      "operation": "tool",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.tools": {
+      "operation": "tools",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "view.transcript": {
+      "operation": "transcript",
+      "reference": "workers/platform/src/read.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "tool.record": {
+      "operation": "record",
+      "reference": "workers/platform/src/mcp.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "tool.sample": {
+      "operation": "sample",
+      "reference": "workers/platform/src/mcp.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "tool.tool_call": {
+      "operation": "tool_call",
+      "reference": "workers/platform/src/mcp.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.find": {
+      "operation": "find",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.rollout": {
+      "operation": "rollout",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.rollouts": {
+      "operation": "rollouts",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.tool": {
+      "operation": "tool",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.tools": {
+      "operation": "tools",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
+      "state": "implementation"
+    },
+    "page.transcript": {
+      "operation": "transcript",
+      "reference": "workers/platform/ui/types.ts",
+      "revision": "a5dd670d55a634ee969782f25200726fb037030f",
       "state": "implementation"
     }
   },
@@ -2439,7 +2678,10 @@
     "exit",
     "discover",
     "publish",
-    "witness"
+    "witness",
+    "retrieve",
+    "supervise",
+    "operate"
   ],
   "required_nodes": [
     "identity",
@@ -2466,6 +2708,13 @@
     "branch",
     "recompute",
     "reservation",
-    "record"
+    "record",
+    "selection",
+    "lookup",
+    "host",
+    "steer",
+    "dispatch",
+    "delivery",
+    "rollout"
   ]
 }

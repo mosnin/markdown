@@ -1,4 +1,4 @@
-# poggle · blueprint 4
+# poggle · blueprint 5
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -356,6 +356,100 @@ flowchart TD
 
 **unconfirmed** · Evidence differs or cannot be obtained → Block acceptance
 
+## Reuse only current authorized evidence · Project contributor
+
+**retrieve** · A worker needs a prior decision
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Selected history"]
+  n1 --> n2
+  n3["Poggle · Project search"]
+  n2 --> n3
+  n4["Poggle · Decision context"]
+  n3 --> n4
+  n5["Poggle · Handoff"]
+  n4 --> n5
+  n5 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Reuse only current authorized evidence"]
+  q -->|"unconfirmed"| b1["Withhold stale content"]
+~~~
+
+**Interruption** · Entry expired or input changed Withhold stale content Read the current source or seek a new decision
+
+**Proof** · The source and pinned version match
+
+**confirmed** · The source and pinned version match → Reuse only current authorized evidence
+
+**unconfirmed** · Entry expired or input changed → Withhold stale content
+
+## Reconcile an approved action · Runner operator
+
+**supervise** · A host needs to change another system
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Dispatch"]
+  n0 --> n1
+  n2["Poggle · Session"]
+  n1 --> n2
+  n3["Poggle · Runner"]
+  n2 --> n3
+  n4["Poggle · Control"]
+  n3 --> n4
+  n5["Poggle · Tool call"]
+  n4 --> n5
+  n6["Poggle · Activity"]
+  n5 --> n6
+  n6 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Reconcile an approved action"]
+  q -->|"unconfirmed"| b1["Do not invoke again"]
+~~~
+
+**Interruption** · Reply lost after approval Do not invoke again Read back from the receiving product and reconcile under review
+
+**Proof** · The provider confirms the exact intended outcome
+
+**confirmed** · The provider confirms the exact intended outcome → Reconcile an approved action
+
+**unconfirmed** · Reply lost after approval → Do not invoke again
+
+## Check a measured rollout and its current evidence · Release operator
+
+**operate** · A decision is ready to stage
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Evaluation"]
+  n0 --> n1
+  n2["Poggle · Client checks"]
+  n1 --> n2
+  n3["Poggle · Independent review"]
+  n2 --> n3
+  n4["Poggle · Decision"]
+  n3 --> n4
+  n5["Poggle · Rollout"]
+  n4 --> n5
+  n6["Poggle · Monitoring"]
+  n5 --> n6
+  n6 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Check a measured rollout and its current evidence"]
+  q -->|"unconfirmed"| b1["Hold further exposure"]
+~~~
+
+**Interruption** · A required observation is late or contradictory Hold further exposure Inspect and correct the originating records before proposing another step
+
+**Proof** · Current seals agree and the latest interval meets agreed limits
+
+**confirmed** · Current seals agree and the latest interval meets agreed limits → Check a measured rollout and its current evidence
+
+**unconfirmed** · A required observation is late or contradictory → Hold further exposure
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -433,7 +527,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness · 9 entries
+**product.work** · delegate, respond, witness, supervise · 9 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -448,7 +542,7 @@ flowchart TD
 
 ## New information · Writer
 
-**product.sources** · write, resume, exit · 12 entries
+**product.sources** · write, resume, exit, retrieve · 12 entries
 
 Locate notes and context by capability ID and inspect the current delivery boundary.
 
@@ -478,7 +572,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade · 13 entries
+**product.assurance** · review, witness, grade, operate · 13 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -493,7 +587,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern · 10 entries
+**product.agents** · delegate, discover, govern, supervise · 11 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -538,7 +632,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness · 17 entries
+**edge.command** · delegate, publish, grade, respond, witness · 27 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -553,7 +647,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover · 27 entries
+**edge.view** · review, respond, delegate, discover · 41 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -568,7 +662,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.tool** · discover, delegate, grade, publish, witness · 9 entries
+**edge.tool** · discover, delegate, grade, publish, witness · 12 entries
 
 MCP tools require the matching capability and project scope. Installed gateway approval is separate.
 
@@ -583,7 +677,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review · 24 entries
+**edge.page** · govern, delegate, write, publish, review · 30 entries
 
 Workspace links open the current record after identity checks.
 

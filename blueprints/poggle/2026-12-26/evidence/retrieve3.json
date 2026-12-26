@@ -1,0 +1,70 @@
+{
+  "tasks": 100000,
+  "notes": 8400,
+  "label": "Local SQLite, ms. Synthetic vectors and deterministic queries. Excludes network.",
+  "seed": 47428.978,
+  "notesSetup": 3907.487,
+  "index": 2652.549,
+  "batches": 513,
+  "perBatch": {
+    "median": 5.084,
+    "p95": 7.897,
+    "max": 83.339
+  },
+  "final": 2.079,
+  "profiles": {
+    "terms key inc": {
+      "first": 8.984,
+      "median": 2.449,
+      "p95": 4.275,
+      "max": 4.872
+    },
+    "terms group g38": {
+      "first": 2.781,
+      "median": 2.686,
+      "p95": 4.573,
+      "max": 5.149
+    },
+    "phrase receipt number": {
+      "first": 3.744,
+      "median": 2.927,
+      "p95": 4.128,
+      "max": 8.494
+    },
+    "terms receipt": {
+      "first": 2.034,
+      "median": 1.62,
+      "p95": 2.006,
+      "max": 2.03
+    },
+    "terms a": {
+      "first": 3.197,
+      "median": 1.054,
+      "p95": 1.124,
+      "max": 1.248
+    },
+    "terms r": {
+      "first": 2.312,
+      "median": 2.506,
+      "p95": 2.999,
+      "max": 10.318
+    },
+    "hybrid Reopen a purchase": {
+      "first": 60.146,
+      "median": 3.991,
+      "p95": 4.979,
+      "max": 11.614
+    },
+    "hybrid receipt": {
+      "first": 14.637,
+      "median": 4.909,
+      "p95": 9.123,
+      "max": 13.823
+    },
+    "hybrid uncached": {
+      "median": 14.57,
+      "p95": 25.833,
+      "max": 32.159
+    }
+  }
+}

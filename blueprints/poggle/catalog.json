@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 4,
+  "revision": 5,
   "date": "2026-12-26",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -161,7 +161,7 @@
       "state": "project",
       "description": "Require a current passing result, independent approval and bounded measurements. Detect drift and missed intervals even with clients offline. The receiving product controls release.",
       "route": "rollouts",
-      "guide": "monitor",
+      "guide": "rollouts",
       "source": "workers/platform/src/rollouts.ts",
       "commands": [
         "rollouts",
@@ -191,7 +191,7 @@
       "state": "project",
       "description": "Reconcile supplied web, API and MCP readbacks with a committed submission and its final usage entry. Missing records stay on hold. Confirm external billing separately.",
       "route": "runs",
-      "guide": "recovery",
+      "guide": "clients",
       "source": "workers/platform/src/delivery.ts",
       "commands": [
         "delivery",
@@ -251,11 +251,17 @@
     {
       "id": "18",
       "group": "sources",
-      "title": "Find by meaning",
-      "state": "source",
-      "description": "The native search path uses an embedding service and vector storage. Text search is available in the workspace.",
-      "guide": "focus",
-      "source": "src/server/services/embedding_service.ts"
+      "title": "Find by words or meaning",
+      "state": "project",
+      "description": "Search current tasks, shared notes and unexpired session entries. An administrator can authorize optional Workers AI search for project notes and set an input budget.",
+      "route": "find",
+      "guide": "search",
+      "source": "workers/platform/src/discovery.ts",
+      "commands": [
+        "search",
+        "search.status",
+        "search.configure"
+      ]
     },
     {
       "id": "19",
@@ -317,20 +323,33 @@
     {
       "id": "23",
       "group": "work",
-      "title": "Retrieve a transcript",
-      "state": "source",
-      "description": "The native relay stores incremental segments and opens a bounded window. Project checkpoints hold explicit progress.",
-      "guide": "sessions",
-      "source": "src/server/services/transcript_service.ts"
+      "title": "Retrieve a session window",
+      "state": "project",
+      "description": "Open a bounded selection around an entry or cursor. Only approved summaries and visible excerpts shared by the active assignee enter the project. New projects start with sharing off.",
+      "route": "sessions",
+      "guide": "memory",
+      "source": "workers/platform/src/memory.ts",
+      "commands": [
+        "transcript",
+        "memory.policy",
+        "memory.rules",
+        "session.record",
+        "session.erase"
+      ]
     },
     {
       "id": "24",
       "group": "work",
       "title": "Recall decisions by file",
-      "state": "source",
-      "description": "The native service relates notes to file paths. Named resources already coordinate exclusive work.",
-      "guide": "resources",
-      "source": "src/server/services/file_notes_service.ts"
+      "state": "project",
+      "description": "Retrieve up to three recent project entries for a file or a related directory. Check the entry and the current input before relying on it.",
+      "route": "settings/context",
+      "guide": "memory",
+      "source": "workers/platform/src/memory.ts",
+      "commands": [
+        "file.notes",
+        "transcript"
+      ]
     },
     {
       "id": "25",
@@ -459,7 +478,7 @@
       "state": "project",
       "description": "Review the exact target and arguments, issue a single-use approval and reconcile missing replies. Runners need explicit work and tool grants and a provider adapter.",
       "route": "tools",
-      "guide": "mcp",
+      "guide": "tools",
       "source": "workers/platform/src/tool-calls.ts",
       "commands": [
         "tools",
@@ -475,7 +494,7 @@
       "state": "project",
       "description": "Give guidance on a live task. Require acknowledgement, pause, resume or stop its assignment. A host must stop its own external activity.",
       "route": "sessions",
-      "guide": "sessions",
+      "guide": "guidance",
       "source": "workers/platform/src/control.ts",
       "commands": [
         "session.control",
@@ -759,6 +778,22 @@
       "commands": [
         "work.plan",
         "work.claim"
+      ]
+    },
+    {
+      "id": "58",
+      "group": "agents",
+      "title": "Minimize runner context",
+      "state": "project",
+      "description": "Keep credentials, claims, budgets and evidence in a trusted host. Request pinned inputs by position and check each receipt in a batch independently.",
+      "route": "settings/agents",
+      "guide": "runner",
+      "source": "workers/platform/sdk/client.mjs",
+      "commands": [
+        "brief",
+        "note",
+        "attestation",
+        "receipt"
       ]
     }
   ]
