@@ -57,9 +57,9 @@ function buildLocalHeader(entry: ZipEntry): Buffer {
   writeUint16LE(buf, o, 0x0800); o += 2;
   // Compression method: DEFLATE = 8
   writeUint16LE(buf, o, 8); o += 2;
-  // Last mod time, last mod date (use 0 for deterministic output)
+  // Earliest valid DOS timestamp, Jan 1 1980. Keep archives deterministic.
   writeUint16LE(buf, o, 0); o += 2;
-  writeUint16LE(buf, o, 0); o += 2;
+  writeUint16LE(buf, o, 0x21); o += 2;
   // CRC-32
   writeUint32LE(buf, o, entry.crc32); o += 4;
   // Compressed size
@@ -85,7 +85,7 @@ function buildCentralEntry(entry: ZipEntry): Buffer {
 
   // Central directory file header signature
   writeUint32LE(buf, o, 0x02014b50); o += 4;
-  // Version made by (2.0, Unix = 0x031e)
+  // Version made by (3.0, Unix = 0x031e)
   writeUint16LE(buf, o, 0x031e); o += 2;
   // Version needed to extract
   writeUint16LE(buf, o, 20); o += 2;
@@ -93,9 +93,9 @@ function buildCentralEntry(entry: ZipEntry): Buffer {
   writeUint16LE(buf, o, 0x0800); o += 2;
   // Compression method
   writeUint16LE(buf, o, 8); o += 2;
-  // Last mod time, date
+  // Earliest valid DOS timestamp, Jan 1 1980. Keep archives deterministic.
   writeUint16LE(buf, o, 0); o += 2;
-  writeUint16LE(buf, o, 0); o += 2;
+  writeUint16LE(buf, o, 0x21); o += 2;
   // CRC-32
   writeUint32LE(buf, o, entry.crc32); o += 4;
   // Compressed size
@@ -112,8 +112,9 @@ function buildCentralEntry(entry: ZipEntry): Buffer {
   writeUint16LE(buf, o, 0); o += 2;
   // Internal file attributes
   writeUint16LE(buf, o, 0); o += 2;
-  // External file attributes
-  writeUint32LE(buf, o, 0); o += 4;
+  // With a Unix creator, unzip restores the high word as the file mode.
+  // Owner-only access keeps private exports readable without granting execute.
+  writeUint32LE(buf, o, 0o100600 << 16); o += 4;
   // Relative offset of local header
   writeUint32LE(buf, o, entry.localHeaderOffset); o += 4;
   // Filename
