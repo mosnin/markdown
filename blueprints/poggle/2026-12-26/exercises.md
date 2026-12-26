@@ -72,3 +72,13 @@ Run `EDGE_BUNDLE=dist/index.js npm run workflows -- 96 16 12` from the Worker di
 | Agent policy controls | 144 generated cases and 894 synthetic trials in each cost scenario. The higher handoff price missed the hypothetical target. These are controls for the five decision policies. They do not qualify a particular model, host or production deployment. | [Design, limits and audited results](agent-evaluation/README.md) |
 
 Production checks separately covered the authorization redirect, denied anonymous commands, Admetos MCP alias, readiness, catalog revision 7 and all 17 downloadable assets. The docs release at `dc1b9b3` matched 95 local resources with 40 topics. Human approval of the design remains open.
+
+## Outcome collection at bdb0bb6
+
+The private receiver at Admetos `0ea6fa5` accepts legacy request minutes and version 2 work counters. The worker release passed 129 tests, 10 cross-service and receiver tests with a real closed minute, and 23 browser scenarios. The full local test uses the Accounts app, its consent and installation paths, both compiled Workers, D1 and the workspace alarm. The browser test used local identity and speech fixtures.
+
+The initial instrumented 1,024-task ledger took 45,802 SQLite changes. The indexed outcome rollup took 38,600, compared with 38,602 on `3e22b17`. Run `node --import tsx scripts/meter-bench.ts 1024` in `workers/platform`. The counter includes SQLite internal changes. It excludes HTTP observations, browser polling and the final remote write. This is not a cost invoice. The rollup reads existing event and expense ranges and freezes the result once, moving most counting off the command path.
+
+On local workerd, two short wire trials of the indexed implementation at 32 runners × 4 slots reached 61.48 and 73.20 accepted tasks/s. Matched runs before the telemetry change reached 48.39 and 71.90. The ranges overlap. In the 4,096-task, 32 × 8 trial the indexed implementation reached 119.75/s and the first instrumented implementation 85.05/s. Every final result was audited. The 4,096-task trial ran before a final eligibility filter on the minute enrollment trigger. Neither the simulations nor CPU time on this host predict production SLAs.
+
+See the [capacity study](capacity/README.md) for the independent evidence, shared-reviewer calendar and late-arrival scenarios. The price assumptions are synthetic. The live console uses the workspace’s own usage reports and a locally entered labor cost.

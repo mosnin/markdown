@@ -1,0 +1,230 @@
+[
+  {
+    "floor": 0,
+    "objective": "cost",
+    "solution": "optimal",
+    "winner": {
+      "id": "12/8/6/1",
+      "direct": 12,
+      "reserve": 8,
+      "queue": 6,
+      "margin": 1,
+      "selection": {
+        "cost": 69631600,
+        "waiting": 6459,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 45,
+      "first": {
+        "index": 0,
+        "mask": 4,
+        "waiting": 22,
+        "cost": 266800,
+        "overWait": false
+      },
+      "waiting": 1818,
+      "cost": 21466800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 27,
+      "first": {
+        "index": 0,
+        "mask": 4,
+        "waiting": 24,
+        "cost": 266800,
+        "overWait": false
+      },
+      "waiting": 648,
+      "cost": 7275600
+    },
+    "sha256": "e54fc0a24f44c7c04b58cfd8ef75e210ca7343072b4763500ae0f13d76cbbb4b"
+  },
+  {
+    "floor": 14,
+    "objective": "cost",
+    "solution": "optimal",
+    "winner": {
+      "id": "14/8/4/1",
+      "direct": 14,
+      "reserve": 8,
+      "queue": 4,
+      "margin": 1,
+      "selection": {
+        "cost": 77061600,
+        "waiting": 6237,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 0,
+      "first": null,
+      "waiting": 1701,
+      "cost": 21016800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 27,
+      "first": {
+        "index": 0,
+        "mask": 4,
+        "waiting": 22,
+        "cost": 296800,
+        "overWait": false
+      },
+      "waiting": 594,
+      "cost": 8085600
+    },
+    "sha256": "5aa36d9c57b33497db6cde15d53b040be2f81e1439983d97bfdb13078bb5ae42"
+  },
+  {
+    "floor": 15,
+    "objective": "cost",
+    "solution": "optimal",
+    "winner": {
+      "id": "15/8/4/1",
+      "direct": 15,
+      "reserve": 8,
+      "queue": 4,
+      "margin": 1,
+      "selection": {
+        "cost": 81516600,
+        "waiting": 6237,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 0,
+      "first": null,
+      "waiting": 1701,
+      "cost": 22231800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 0,
+      "first": null,
+      "waiting": 567,
+      "cost": 7410600
+    },
+    "sha256": "221a73760f1a27595a96d58916cf3bd830e83cbcc8cebb157e94d49ca661438b"
+  },
+  {
+    "floor": 0,
+    "objective": "waiting",
+    "solution": "optimal",
+    "winner": {
+      "id": "13/8/4/1",
+      "direct": 13,
+      "reserve": 8,
+      "queue": 4,
+      "margin": 1,
+      "selection": {
+        "cost": 72606600,
+        "waiting": 6237,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 18,
+      "first": {
+        "index": 1,
+        "mask": 4,
+        "waiting": 22,
+        "cost": 281800,
+        "overWait": false
+      },
+      "waiting": 1746,
+      "cost": 21601800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 27,
+      "first": {
+        "index": 0,
+        "mask": 4,
+        "waiting": 23,
+        "cost": 281800,
+        "overWait": false
+      },
+      "waiting": 621,
+      "cost": 7680600
+    },
+    "sha256": "b91dd8df75968287132b6bc258af09862f892a7e3e0ca0f16978cfa846436773"
+  },
+  {
+    "floor": 14,
+    "objective": "waiting",
+    "solution": "optimal",
+    "winner": {
+      "id": "14/8/4/1",
+      "direct": 14,
+      "reserve": 8,
+      "queue": 4,
+      "margin": 1,
+      "selection": {
+        "cost": 77061600,
+        "waiting": 6237,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 0,
+      "first": null,
+      "waiting": 1701,
+      "cost": 21016800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 27,
+      "first": {
+        "index": 0,
+        "mask": 4,
+        "waiting": 22,
+        "cost": 296800,
+        "overWait": false
+      },
+      "waiting": 594,
+      "cost": 8085600
+    },
+    "sha256": "e1c85b496de066efb0d19bf9d79c78e99c68290c408cf7d6bf34318cc4d28366"
+  },
+  {
+    "floor": 15,
+    "objective": "waiting",
+    "solution": "optimal",
+    "winner": {
+      "id": "15/8/4/1",
+      "direct": 15,
+      "reserve": 8,
+      "queue": 4,
+      "margin": 1,
+      "selection": {
+        "cost": 81516600,
+        "waiting": 6237,
+        "failed": 0
+      }
+    },
+    "validation": {
+      "count": 81,
+      "failed": 0,
+      "first": null,
+      "waiting": 1701,
+      "cost": 22231800
+    },
+    "boundary": {
+      "count": 27,
+      "failed": 0,
+      "first": null,
+      "waiting": 567,
+      "cost": 7410600
+    },
+    "sha256": "633cbb6e74990ec468e48ffa7d0e8178cd2ec7c0f4284afc33c67776d434bf96"
+  }
+]
