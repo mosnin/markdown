@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 9 · Engineering inventory · Owner design review open**
+**26 December 2026 · Revision 10 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -28,11 +28,12 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Event subscriptions | [Journal](../../workers/platform/src/streams.ts), [receiver](../../workers/platform/sdk/inbox.mjs) and [Admetos adapter](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/src/event-link.ts) | Project grants receive ordered batches. An installed Admetos application can opt in to verification signals. A receiver report is separate from a source confirmation. The private binding is deployed. Live machine identity and installation are pending. |
 | Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
 | Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
+| Project runner | [API and MCP client](../../workers/platform/sdk/client.mjs), [team transport](../../workers/platform/sdk/mcp.mjs) and [Admetos scope tests](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) | Discover the approved route, verify caller pins and batch at most 16 reads. Every write has an individual key. The status command observes a pending or approved call without executing it. The shared team route still requires operator setup. |
 | Graph | Project ledger and [optional Neo4j exporter](../../workers/platform/scripts/graph.mjs) | Authorized edges are live in the project ledger. Neo4j tests use a local database. A managed remote graph needs an approved destination and separate configuration. |
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 45 nodes, 23 decision paths and 458 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 48 nodes, 24 decision paths and 474 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -74,7 +75,13 @@ flowchart TD
     ALW --> ALG
     J --> C["Ready work and expiring leases"]
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
-    X --> C
+    X --> TM{"Approved route?"}
+    TM -->|Project| CX["Verify grant, project and actor"]
+    TM -->|Team| GT["Discover installed tools and check policy"]
+    GT -->|Allowed| CX
+    GT -->|Held| GH["Check decision, key and trace without executing"]
+    GH -->|Separate authorization| GT
+    CX --> C
     C --> D["Reserve project resources"]
     D --> S["Sessions, checkpoints and handoffs"]
     J --> N["Proposed note changes"]

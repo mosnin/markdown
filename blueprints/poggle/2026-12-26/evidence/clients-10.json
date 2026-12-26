@@ -1,0 +1,42 @@
+{
+  "commits": {
+    "Admetos": "557e94df81a980dc83baede9451eec7e972910fc",
+    "symbolic": "26cee9d0527bc7e8d44132eb687fb3ff25701491",
+    "Pipes": "e194e7b4c697a6b0e830a4d9a3a296fdbbfd19b5",
+    "fabric1": "08b95d07099f39ac505ff599d35fff19ec7bbf14"
+  },
+  "manifestTools": 14,
+  "tested": [
+    {
+      "verdict": "pass",
+      "gate": "go",
+      "signed": 3,
+      "producers": [
+        "symbolic",
+        "pipes",
+        "fabric1"
+      ]
+    },
+    {
+      "verdict": "hold",
+      "gate": "hold",
+      "signed": 3,
+      "producers": [
+        "symbolic",
+        "pipes",
+        "fabric1"
+      ]
+    },
+    {
+      "verdict": "fail",
+      "gate": "stop",
+      "signed": 3,
+      "producers": [
+        "symbolic",
+        "pipes",
+        "fabric1"
+      ]
+    }
+  ],
+  "verificationOnly": true
+}

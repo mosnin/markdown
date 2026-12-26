@@ -1,4 +1,4 @@
-# poggle · blueprint 9
+# poggle · blueprint 10
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -726,6 +726,50 @@ flowchart TD
 
 **Admetos** · a read-only project grant or a distinct independently sponsored reproduction grant → scoped evidence inspection or blind assignment. Keep the evidence on hold when a separate reviewer cannot be established
 
+## Know which account executed each authorized command without bypassing a hold · Team operator
+
+**gateway** · A runner must work on an installed project under team policy
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Product handoff"]
+  n2 --> n3
+  n4["Poggle · Product map"]
+  n3 --> n4
+  n5["Poggle · Runner connection"]
+  n4 --> n5
+  n6["Poggle · Scoped read batch"]
+  n5 --> n6
+  n7["Poggle · Dispatch"]
+  n6 --> n7
+  n8["Poggle · Session"]
+  n7 --> n8
+  n9["Poggle · Team approval status"]
+  n8 --> n9
+  n10["Poggle · Evaluation"]
+  n9 --> n10
+  n11["Poggle · Decision"]
+  n10 --> n11
+  n11 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Know which account executed each authorized command without bypassing a hold"]
+  q -->|"unconfirmed"| b1["Stop the affected assignment. Keep all unrelated decisions. Do not try a different route."]
+~~~
+
+**Interruption** · Approval is pending, the project changed, or a submitted report lacks an answer Stop the affected assignment. Keep all unrelated decisions. Do not try a different route. Read approval state without running the call and reconcile the receipt with the original team principal before allowing continuation.
+
+**Proof** · One authorized subject matches the project. Each report has a corresponding key and decision. An approved call remains held until explicitly executed.
+
+**confirmed** · One authorized subject matches the project. Each report has a corresponding key and decision. An approved call remains held until explicitly executed. → Know which account executed each authorized command without bypassing a hold
+
+**unconfirmed** · Approval is pending, the project changed, or a submitted report lacks an answer → Stop the affected assignment. Keep all unrelated decisions. Do not try a different route.
+
+**Admetos** · team address, approved installation and subject-bound grant → pinned Poggle connection after authentication and authorization. Hold at the operator until the installation and principal can be verified.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -863,7 +907,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay · 12 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway · 13 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -878,7 +922,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify · 8 entries
+**product.access** · govern, respond, notify, gateway · 8 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -978,5 +1022,20 @@ flowchart TD
   b -->|"Confirmed"| c["An authorized run binds each accepted result to its sources, daily allowance and actual check"]
   b -->|"Interrupted"| d["An invalid row or an unavailable resource prevents the operation"]
   d --> e["Resume after a reservation clears or use a fresh approved revision for corrected data"]
+  e --> b
+~~~
+
+## A runner must work on an installed project under team policy · Team operator
+
+**edge.runner** · gateway, delegate, replay · 15 entries
+
+Command-line clients expose explicit transports and keep receipts and held decisions independent.
+
+~~~mermaid
+flowchart TD
+  a["A runner must work on an installed project under team policy"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["One authorized subject matches the project. Each report has a corresponding key and decision. An approved call remains held until explicitly executed."]
+  b -->|"Interrupted"| d["Approval is pending, the project changed, or a submitted report lacks an answer"]
+  d --> e["Read approval state without running the call and reconcile the receipt with the original team principal before allowing continuation."]
   e --> b
 ~~~

@@ -107,3 +107,19 @@ For a second check, run `data-pro relate "$NEW_DIR/study.json" --out "$NEW_DIR/s
 Run `npm run release` then `EDGE_BUNDLE=dist/index.js node scripts/processor-matrix.mjs 96 16`. The [isolated workerd trial](evidence/hosted-96.json) uses a local identity, the real alarm path and the distributed verification code. The trial repeated each start, checked and recalculated all 4,608 outputs, and finished in 52.823 s. At 16 concurrent runs, the 95th percentile was 9.914 s per 48-step run. For one run the verifier used 11 requests and 291,027 bytes. The separate calls used 192 requests and 2,688,590 bytes. These are transfer sizes. Neither trial invoked a model or measured production costs, answer quality on unstructured data or a service-level objective.
 
 [Architecture Pro `3c42e69`](evidence/architecture-9.json) found no cycles after separating pure calculations from the Worker and SDK. Its decision remains **hold** for the catalog JSON import at `shared/catalog.ts`. The inventory includes that JSON, TypeScript resolves it, and the catalog tests compare the generated and served files. The scan cannot resolve that relative JSON module.
+
+
+## Project history and the team connection
+
+Run `node --import tsx scripts/processor-bench.ts 50 250 128 "$NEW_DIR"` in `workers/platform` on each revision. Use a fresh output directory and repeat the independent Data Pro procedure above. Each trial covers 12,500 finite workflows, 50,000 receipts, 1,600,000 key comparisons, 2,500 repeated starts, 109 engine recreations against the existing store and zero model tokens.
+
+| Shared local SQLite host | Step rate | Elapsed | Median alarm | 95th percentile | Worst alarm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Baseline at fb590c7](evidence/reconciliation-12500.json) | 41.00/s | 1,219.618 s | 141.92 ms | 372.08 ms | 1,284.55 ms |
+| [Indexed at 1aa5bd1](evidence/reconciliation-indexed.json) | 65.12/s | 767.807 s | 69.99 ms | 256.65 ms | 1,398.11 ms |
+
+The [history tests](../../../workers/platform/test/history.test.ts) inspect the query plans and open a populated database twice. The deferred foreign key now locates deliveries by actor and request. Note and prerequisite lookups start with the assigned keys. The [baseline](evidence/data-pro-12500.json) and [indexed](evidence/data-pro-indexed.json) Data Pro checks report the same joined values and the same missing and duplicate blockers. Raw arrival order differs. Both joined CSVs hashed to `191412e09912b01103295487b4c3c255cc4d4fc05b3f099140282fd50e23aa12`. The single worst timing was higher in the indexed trial. Background load varied between trials. These results concern local scale and output equality.
+
+With the compiled edge release, run `node scripts/integrations.mjs` against the [recorded checkouts](evidence/clients-10.json). Fabric1, its earlier Pipes client and Symbolic returned the expected pass, hold and fail decisions. Poggle validated nine signed records with the producer URN and expected output digest. The read-only control stayed ungraded. This verifies the grading contract in isolation. It does not establish a live product connection.
+
+The [Admetos integration test](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) drives the packaged runner through Accounts, team discovery, token exchange, project readback and a submitted assignment. Two independent approvals leave the operation held after a status check. Grant withdrawal stops the next invocation. These tests use local principals and in-memory Govern decisions. [Architecture Pro](evidence/architecture-10.json) still reports the static catalog JSON resolution limitation, with zero cycles.

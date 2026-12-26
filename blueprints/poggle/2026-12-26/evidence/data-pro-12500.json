@@ -1,0 +1,259 @@
+{
+  "framework": "Data Pro",
+  "revision": "0d52c3b",
+  "subject": "processor-bench.ts synthetic cents, counts and independent expected values",
+  "sumOfTestValues": 11363166250,
+  "equalPairs": 50000,
+  "study": {
+    "artifact": {
+      "bytes": 913913,
+      "columns": [
+        "id",
+        "expected",
+        "actual"
+      ],
+      "file": "data.csv",
+      "rows": 50000,
+      "sha256": "191412e09912b01103295487b4c3c255cc4d4fc05b3f099140282fd50e23aa12"
+    },
+    "blockers": [],
+    "external_action_authorized": false,
+    "grain": "one_to_one",
+    "join": {
+      "inner_rows": 50000,
+      "left_duplicates": 0,
+      "left_join_rows": 50000,
+      "left_nulls": 0,
+      "matched_rows": 50000,
+      "right_duplicates": 0,
+      "right_nulls": 0
+    },
+    "left": {
+      "basis": "synthetic",
+      "rows": 50000,
+      "source_bytes": 601406,
+      "source_sha256": "a1d8728d083c157853c3ce80ba152ace4eb59472d99729425ad0db8512d64250"
+    },
+    "polars": "1.44.2",
+    "recipe_sha256": "19a396e1e1010873ae8881f417a66b19c9fa286622878932aed7e966875ebf66",
+    "right": {
+      "basis": "synthetic",
+      "rows": 50000,
+      "source_bytes": 601404,
+      "source_sha256": "e57afab5033e215ee7d7d36d4e7acaf6f9618afb30d39652ea8da2402924519a"
+    },
+    "schema": "data.relation_report.v1",
+    "selection": {
+      "false": 0,
+      "true": 50000,
+      "unknown": 0
+    },
+    "sets": {
+      "intersection": 50000,
+      "left": 50000,
+      "left_only": 0,
+      "right": 50000,
+      "right_only": 0,
+      "union": 50000
+    },
+    "sketches": {
+      "bloom": {
+        "bytes": 65536,
+        "candidates": 50000,
+        "definitely_absent": 0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "idealized_fraction": 0.006501284924499487,
+        "measured_fraction": null,
+        "negative_rows": 0,
+        "probes": 7,
+        "within_budget": null
+      },
+      "hll": {
+        "approximate_rse": 0.01625,
+        "register_bytes_per_set": 4096,
+        "sets": {
+          "left": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          },
+          "right": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          },
+          "union": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          }
+        },
+        "within_budget": true
+      }
+    },
+    "status": "review"
+  },
+  "missing": {
+    "blockers": [
+      "missing_reference"
+    ],
+    "external_action_authorized": false,
+    "grain": "one_to_one",
+    "join": {
+      "inner_rows": 49999,
+      "left_duplicates": 0,
+      "left_join_rows": 50000,
+      "left_nulls": 0,
+      "matched_rows": 49999,
+      "right_duplicates": 0,
+      "right_nulls": 0
+    },
+    "left": {
+      "basis": "synthetic",
+      "rows": 50000,
+      "source_bytes": 601406,
+      "source_sha256": "a1d8728d083c157853c3ce80ba152ace4eb59472d99729425ad0db8512d64250"
+    },
+    "polars": "1.44.2",
+    "recipe_sha256": "934029b650f62c68804aed79279b2c1408d0bef8ff6bab19a8c259ce776f215d",
+    "right": {
+      "basis": "synthetic",
+      "rows": 49999,
+      "source_bytes": 601391,
+      "source_sha256": "e3d17a23afdf24800716b6aded117067415991020610cfe15073c5ac45e3c416"
+    },
+    "schema": "data.relation_report.v1",
+    "selection": {
+      "false": 0,
+      "true": 50000,
+      "unknown": 0
+    },
+    "sets": {
+      "intersection": 49999,
+      "left": 50000,
+      "left_only": 1,
+      "right": 49999,
+      "right_only": 0,
+      "union": 50000
+    },
+    "sketches": {
+      "bloom": {
+        "bytes": 65536,
+        "candidates": 49999,
+        "definitely_absent": 1,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "idealized_fraction": 0.006500645019090329,
+        "measured_fraction": 0.0,
+        "negative_rows": 1,
+        "probes": 7,
+        "within_budget": true
+      },
+      "hll": {
+        "approximate_rse": 0.01625,
+        "register_bytes_per_set": 4096,
+        "sets": {
+          "left": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          },
+          "right": {
+            "estimate": 50785.93330478917,
+            "exact": 49999,
+            "relative_error": 0.015738980875400918
+          },
+          "union": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          }
+        },
+        "within_budget": true
+      }
+    },
+    "status": "hold"
+  },
+  "duplicate": {
+    "blockers": [
+      "duplicate_right_key"
+    ],
+    "external_action_authorized": false,
+    "grain": "one_to_one",
+    "join": {
+      "inner_rows": 50001,
+      "left_duplicates": 0,
+      "left_join_rows": 50001,
+      "left_nulls": 0,
+      "matched_rows": 50000,
+      "right_duplicates": 1,
+      "right_nulls": 0
+    },
+    "left": {
+      "basis": "synthetic",
+      "rows": 50000,
+      "source_bytes": 601406,
+      "source_sha256": "a1d8728d083c157853c3ce80ba152ace4eb59472d99729425ad0db8512d64250"
+    },
+    "polars": "1.44.2",
+    "recipe_sha256": "02ed75ba4f7310f8cb39ecf8bb58d3d24e3100e0ea890a72b9653f28cafe9879",
+    "right": {
+      "basis": "synthetic",
+      "rows": 50001,
+      "source_bytes": 601410,
+      "source_sha256": "2a0e4408653b742f7c779e033846fddc562e7fada27e0c65e37812a94c1b7db3"
+    },
+    "schema": "data.relation_report.v1",
+    "selection": {
+      "false": 0,
+      "true": 50000,
+      "unknown": 0
+    },
+    "sets": {
+      "intersection": 50000,
+      "left": 50000,
+      "left_only": 0,
+      "right": 50000,
+      "right_only": 0,
+      "union": 50000
+    },
+    "sketches": {
+      "bloom": {
+        "bytes": 65536,
+        "candidates": 50000,
+        "definitely_absent": 0,
+        "false_negatives": 0,
+        "false_positives": 0,
+        "idealized_fraction": 0.006501284924499487,
+        "measured_fraction": null,
+        "negative_rows": 0,
+        "probes": 7,
+        "within_budget": null
+      },
+      "hll": {
+        "approximate_rse": 0.01625,
+        "register_bytes_per_set": 4096,
+        "sets": {
+          "left": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          },
+          "right": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          },
+          "union": {
+            "estimate": 50785.93330478917,
+            "exact": 50000,
+            "relative_error": 0.01571866609578341
+          }
+        },
+        "within_budget": true
+      }
+    },
+    "status": "hold"
+  }
+}
