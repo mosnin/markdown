@@ -1,0 +1,17 @@
+{
+  "status": "hold",
+  "next": "owner_review",
+  "issues": [
+    {
+      "code": "owner_decision_pending",
+      "subject": "blueprint"
+    }
+  ],
+  "external_action_authorized": false,
+  "revision": 19,
+  "blueprint_sha256": "d86c7e58e8507e32858154d9570820fd2f3886a86f166bf7d501497dbcd9ac33",
+  "nodes": 70,
+  "flows": 36,
+  "facts": 90,
+  "operations": 608
+}

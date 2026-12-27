@@ -1,6 +1,6 @@
 {
   "product": "poggle",
-  "version": 18,
+  "version": 19,
   "revision": "2026-12-27",
   "active": "in_review",
   "map": "2026-12-26/map.json",
@@ -8,6 +8,6 @@
   "catalog": "catalog.json",
   "audit": "2026-12-26/audit.json",
   "scope": "verified engineering inventory",
-  "source": "0001cf1ae82c1ff381f7d9d50a445276ef4c624c",
+  "source": "7fda1e10c2285580b0e7c4fc7c13fb547fa6f684",
   "owner_decision": null
 }

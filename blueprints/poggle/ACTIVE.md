@@ -1,6 +1,6 @@
 # Poggle product map
 
-**27 December 2026 · Revision 18 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 19 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -20,6 +20,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
 | Repeated work | [Workflow revisions](../../workers/platform/src/workflows.ts), [scheduler](../../workers/platform/src/engine.ts), [graph verifier](../../workers/platform/shared/attest.ts) | Human approval covers a finite number of starts and an exact definition. Manual, interval and accepted-result triggers issue immutable graphs. Connected hosts execute steps. Reports distinguish automatic passes from human decisions. |
+| Hosted selections | [Model contract](../../workers/platform/shared/reading.ts), [assignments](../../workers/platform/src/readers.ts), [signed citations](../../workers/platform/shared/replay.ts), [agent procedure](../../skills/poggle-reader/SKILL.md) and [study](../../workers/platform/scripts/reader-study.mjs) | Off until a workspace administrator provides a daily allowance and an owner or administrator approves an exact workflow revision. A different person must judge each selection. Unconfirmed requests settle at the maximum reservation. |
 | Poggle calculations | [Approved inputs](../../workers/platform/src/builtin-config.ts), [alarm processor](../../workers/platform/src/processors.ts) and [graph replay](../../workers/platform/shared/replay.ts) | Eight deterministic operations. One daily allowance per workspace, disabled by default. Recalculation compares exact bytes. Independent reproduction needs another sponsor and a separate method. |
 | Assurance | [Standards](../../workers/platform/src/verification.ts), [blind reproduction](../../workers/platform/src/witness.ts), [change review](../../workers/platform/src/changes.ts), [signatures](../../workers/platform/src/proof.ts) | Require the exact input versions, current grading policy, independent approvals and any mandatory reproduction. External effects require a receiving record. |
 | Library | [Shared sources](../../workers/platform/src/library.ts), [portable copies](../../workers/platform/src/transfer.ts) and [dictation](../../workers/platform/src/voice.ts) | Folders reference versioned UTF-8 content. A project transfer creates fresh identities after the administrator reviews the selection. Voice use needs a workspace allowance and a separate confirmation per recording. |
@@ -43,7 +44,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 67 nodes, 35 decision paths, 83 evidence records and 596 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 70 nodes, 36 decision paths, 90 evidence records and 608 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -120,6 +121,16 @@ flowchart TD
     FP -->|Missing or inconsistent| R
     C --> D["Reserve project resources"]
     D --> S["Sessions, checkpoints and handoffs"]
+    D --> RA{"Daily limits and reading consent current?"}
+    RA -->|Yes| RP["Send numbered lines to Workers AI"]
+    RA -->|No| R
+    RP --> RK{"Returned distinct IDs and reported usage?"}
+    RK -->|Missing| RS["Settle once and stop"]
+    RS --> R
+    RK -->|Confirmed| RC["Rebuild exact quotations from approved revisions"]
+    RC --> E
+    RC --> RJ["Confirm sources and assess relevance"]
+    RJ --> Q
     J --> N["Proposed note changes"]
     N --> BQ["Pinned checks and peer approvals"]
     BQ -->|Publish together| J
@@ -208,6 +219,8 @@ The machine audit removed individual obligations from the draft and checked whet
 14. Check all catalog entries against the source register. Select work by job, role and permission through the same directory in the application, offline reader and kit. Verify that an outdated revision stops a partial query.
 
 15. Check a reconciliation against both an approved balance and an upstream decision. Inject a wrong total with enough other points to clear the percentage threshold. Stop propagation. Rebuild and regrade the private packet, then reopen the source and confirm the dependent checks no longer pass as current.
+
+16. Preview the exact text of a hosted reading request. Confirm an empty selection cannot advance. Interrupt a paid request, edit a source and recheck the budget on both sides of midnight. Inspect a citation with its surrounding lines, then require a separate reviewer to accept it. Verify the live counts without exposing the text.
 
 ## Maintain the map
 

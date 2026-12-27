@@ -1,4 +1,4 @@
-# poggle · blueprint 18
+# poggle · blueprint 19
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1174,6 +1174,54 @@ flowchart TD
 
 **Admetos** · an approved workspace and project with a read-only review grant → the selected task and signed verification record. Hold the review until project access and the independent key pin are confirmed.
 
+## Use reviewed citations and a current signed decision in downstream work. · Project lead and independent reviewer
+
+**selectevidence** · A project needs direct quotations supporting a fixed question.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Project"]
+  n2 --> n3
+  n4["Poggle · Standard"]
+  n3 --> n4
+  n5["Poggle · Workflow approval"]
+  n4 --> n5
+  n6["Poggle · Approve hosted reading"]
+  n5 --> n6
+  n7["Poggle · Workflow run"]
+  n6 --> n7
+  n8["Poggle · Dispatch"]
+  n7 --> n8
+  n9["Poggle · Shared target"]
+  n8 --> n9
+  n10["Poggle · Select supporting lines"]
+  n9 --> n10
+  n11["Poggle · Evaluation"]
+  n10 --> n11
+  n12["Poggle · Check quotations in context"]
+  n11 --> n12
+  n13["Poggle · Decision"]
+  n12 --> n13
+  n13 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Use reviewed citations and a current signed decision in downstream work."]
+  q -->|"unconfirmed"| b1["Hold downstream work. Settle the reservation and inspect the source context and monitoring window."]
+~~~
+
+**Interruption** · The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer. Hold downstream work. Settle the reservation and inspect the source context and monitoring window. Review the question, sources and costs. Authorize another attempt only for unchanged, approved inputs. Publish and approve a new revision for any changes.
+
+**Proof** · The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance.
+
+**confirmed** · The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance. → Use reviewed citations and a current signed decision in downstream work.
+
+**unconfirmed** · The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer. → Hold downstream work. Settle the reservation and inspect the source context and monitoring window.
+
+**Admetos** · a signed-in project owner or administrator and a different authorized reviewer → the selected project and workflow. Keep hosted reading disabled without verified access.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1251,7 +1299,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet · 12 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, selectevidence · 13 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -1296,7 +1344,7 @@ flowchart TD
 
 ## A task has a submitted result and an approved rubric. · Reviewer or verification agent
 
-**product.assurance** · score, review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit · 17 entries
+**product.assurance** · score, review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit, selectevidence · 17 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1431,7 +1479,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score · 26 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 27 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1521,7 +1569,7 @@ flowchart TD
 
 ## A service objective or quality condition needs a responsible person · Workspace administrator
 
-**edge.alert** · triage · 14 entries
+**edge.alert** · triage · 17 entries
 
 Operational objectives are advisory. They never replace the work decision.
 
@@ -1566,7 +1614,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 35 entries
+**edge.path** · discover · 36 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1591,5 +1639,35 @@ flowchart TD
   b -->|"Confirmed"| c["The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use."]
   b -->|"Interrupted"| d["An input changed, a required check failed, a judgment is unresolved or the decision is pending."]
   d --> e["Read the current task. Resolve the failed criterion or missing evidence, then verify the new run with approved pins."]
+  e --> b
+~~~
+
+## A project needs direct quotations supporting a fixed question. · Project lead and independent reviewer
+
+**edge.citations** · selectevidence · 1 entries
+
+Check the current signature and all pinned quotations on the host. A person judges relevance.
+
+~~~mermaid
+flowchart TD
+  a["A project needs direct quotations supporting a fixed question."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance."]
+  b -->|"Interrupted"| d["The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer."]
+  d --> e["Review the question, sources and costs. Authorize another attempt only for unchanged, approved inputs. Publish and approve a new revision for any changes."]
+  e --> b
+~~~
+
+## A project needs direct quotations supporting a fixed question. · Project lead and independent reviewer
+
+**edge.reading** · selectevidence · 5 entries
+
+Handle each reservation once. Retain the original decision after edits and require a new attempt to be authorized explicitly.
+
+~~~mermaid
+flowchart TD
+  a["A project needs direct quotations supporting a fixed question."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance."]
+  b -->|"Interrupted"| d["The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer."]
+  d --> e["Review the question, sources and costs. Authorize another attempt only for unchanged, approved inputs. Publish and approve a new revision for any changes."]
   e --> b
 ~~~
