@@ -54644,7 +54644,7 @@
     "open": [],
     "response": {
       "critique": "A signed decision establishes the recorded outcome. A reviewer also needs to reproduce the weighted calculation, distinguish a required failure from an optional loss and inspect the bound sources without sharing them with a model.",
-      "reference": "Poggle release 617f9d5497b62cf7195a90a4c434705b32f7ffe8 and mosnin/agent-core-pro 89032f3b99e2bc22b1795d90995b0d96d647a344",
+      "reference": "Poggle release 0001cf1ae82c1ff381f7d9d50a445276ef4c624c and mosnin/agent-core-pro 89032f3b99e2bc22b1795d90995b0d96d647a344",
       "change": "Make the evidence rubric mandatory. Compare the submitted output with pinned note revisions and prerequisite results. Rebuild packets on the host behind a summary. Separate an offline grade from the signed decision and live authority.",
       "recheck": "Compare calls to the deterministic Agent Core grader, run a scheduled reconciliation with missing and changed fields, verify the same review through the API and MCP, and confirm a private export has the recorded digest."
     }
