@@ -1,6 +1,6 @@
 # Poggle product map
 
-**27 December 2026 · Revision 17 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 18 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -35,6 +35,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Project runner | [API and MCP client](../../workers/platform/sdk/client.mjs), [team transport](../../workers/platform/sdk/mcp.mjs) and [Admetos scope tests](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) | Discover the approved route, verify caller pins and batch at most 16 reads. Every write has an individual key. The status command observes a pending or approved call without executing it. The shared team route still requires operator setup. |
 | Fleet | [Setup](../../workers/platform/ui/fleet.tsx), [host](../../workers/platform/sdk/fleet.mjs), [recovery](../../workers/platform/sdk/journal.mjs) and [operator guide](../../workers/platform/README.md) | Poggle serves the profile preview and agent kit. The operator supplies the executor, grant, checked signing key and private storage. A local run reached 512 assignments in flight and reconciled 16,384 signed results. Production team delegation requires installation and policy approval. |
 | Work graph | [Trace](../../workers/platform/src/work-graph.ts), [inspector](../../workers/platform/ui/trace.tsx), [bounded traversal](../../workers/platform/sdk/graph.mjs) and [signature checks](../../workers/platform/shared/chain.ts) | Inspect one task, result, shared note or standard. Follow a shortest path or verify every signed prerequisite. A partial traversal is insufficient for a decision. |
+| Weighted evidence | [Project checks](../../workers/platform/src/rubric.ts), [replay](../../workers/platform/shared/rubric-replay.ts), [agent skill](../../skills/poggle-evidence/SKILL.md) and [guide](https://docs.admetos.si/poggle/rubrics) | Require an output comparison and check it against pinned sources. Replay up to 64 signed results on a host. A weighted score cannot waive a mandatory failure or a required review. Export full-text packets only with explicit authority. |
 | Result archive | [Page construction](../../workers/platform/src/result-page.ts), [archive reader](../../workers/platform/shared/result-archive.ts), [agent skill](../../skills/poggle-results/SKILL.md) and [operator guide](https://docs.admetos.si/poggle/result-archive) | Save the decision chain for an accepted run. Check every prerequisite at one project cursor using an independent key. Only an authorized live check can establish whether that decision still matches. |
 | Optional projection | [Neo4j client](../../workers/platform/scripts/graph.mjs) and [readback tests](../../workers/platform/test/graph.test.mjs) | An operator host can verify every active fact and calculate dependency depth from metadata. A local database passed. A hosted graph still requires an approved destination. |
 
@@ -42,7 +43,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 65 nodes, 34 decision paths, 78 evidence records and 589 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 67 nodes, 35 decision paths, 83 evidence records and 596 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -203,6 +204,10 @@ The machine audit removed individual obligations from the draft and checked whet
 12. Test every combination of runner and service requirements. Withdraw a tool approval, change a workspace, deny an Events grant and compare a limited identity with a work grant. Recheck the selected path and project after sign-in. Reject a stale project without choosing a different one.
 
 13. Hand over a signed result file and verify it without a credential. Reopen the inputs from a second session. Confirm that the file can still be checked and the original result has lost its current status. Account for every prerequisite, partial read and manual review.
+
+14. Check all catalog entries against the source register. Select work by job, role and permission through the same directory in the application, offline reader and kit. Verify that an outdated revision stops a partial query.
+
+15. Check a reconciliation against both an approved balance and an upstream decision. Inject a wrong total with enough other points to clear the percentage threshold. Stop propagation. Rebuild and regrade the private packet, then reopen the source and confirm the dependent checks no longer pass as current.
 
 ## Maintain the map
 

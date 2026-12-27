@@ -1,4 +1,4 @@
-# poggle · blueprint 17
+# poggle · blueprint 18
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1138,6 +1138,42 @@ flowchart TD
 
 **unconfirmed** · An input, review, signing key or access path changed, or the host is offline → Keep only the historical finding. Hold any release and resolve the missing requirement.
 
+## Reproduce the grade and confirm the current decision. · Reviewer or verification agent
+
+**score** · A task has a submitted result and an approved rubric.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Standard"]
+  n2 --> n3
+  n4["Poggle · Evidence rubric"]
+  n3 --> n4
+  n5["Poggle · Evaluation"]
+  n4 --> n5
+  n6["Poggle · Recompute the score"]
+  n5 --> n6
+  n7["Poggle · Decision"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Reproduce the grade and confirm the current decision."]
+  q -->|"unconfirmed"| b1["Keep dependent work on hold. Keep full text on the verification host."]
+~~~
+
+**Interruption** · An input changed, a required check failed, a judgment is unresolved or the decision is pending. Keep dependent work on hold. Keep full text on the verification host. Read the current task. Resolve the failed criterion or missing evidence, then verify the new run with approved pins.
+
+**Proof** · The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use.
+
+**confirmed** · The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use. → Reproduce the grade and confirm the current decision.
+
+**unconfirmed** · An input changed, a required check failed, a judgment is unresolved or the decision is pending. → Keep dependent work on hold. Keep full text on the verification host.
+
+**Admetos** · an approved workspace and project with a read-only review grant → the selected task and signed verification record. Hold the review until project access and the independent key pin are confirmed.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1258,18 +1294,18 @@ flowchart TD
   e --> b
 ~~~
 
-## Submitted result · Reviewer
+## A task has a submitted result and an approved rubric. · Reviewer or verification agent
 
-**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit · 16 entries
+**product.assurance** · score, review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit · 17 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
 ~~~mermaid
 flowchart TD
-  a["Submitted result"] --> b{"Poggle"}
-  b -->|"Confirmed"| c["All required cases and a separate review agree"]
-  b -->|"Interrupted"| d["The governing input changed"]
-  d --> e["Inspect the source and recheck that output"]
+  a["A task has a submitted result and an approved rubric."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use."]
+  b -->|"Interrupted"| d["An input changed, a required check failed, a judgment is unresolved or the decision is pending."]
+  d --> e["Read the current task. Resolve the failed criterion or missing evidence, then verify the new run with approved pins."]
   e --> b
 ~~~
 
@@ -1395,7 +1431,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit · 23 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score · 26 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1530,7 +1566,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 34 entries
+**edge.path** · discover · 35 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1540,5 +1576,20 @@ flowchart TD
   b -->|"Confirmed"| c["A permitted project view resolves the original object"]
   b -->|"Interrupted"| d["Only the Personal archive is connected"]
   d --> e["Request a scoped project connection"]
+  e --> b
+~~~
+
+## A task has a submitted result and an approved rubric. · Reviewer or verification agent
+
+**edge.rubrics** · score · 2 entries
+
+Require independently approved inputs and key pin. Carry verified outcomes forward separately for each task.
+
+~~~mermaid
+flowchart TD
+  a["A task has a submitted result and an approved rubric."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use."]
+  b -->|"Interrupted"| d["An input changed, a required check failed, a judgment is unresolved or the decision is pending."]
+  d --> e["Read the current task. Resolve the failed criterion or missing evidence, then verify the new run with approved pins."]
   e --> b
 ~~~
