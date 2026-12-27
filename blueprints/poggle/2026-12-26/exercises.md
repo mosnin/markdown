@@ -354,3 +354,31 @@ Architecture Pro reported no cycles in the parsed sources. Its verdict remains o
 - Revision 17 passed 237 compiled Worker tests including local Neo4j, 33 browser flows and 16 access tests. The separate local test using the Accounts, product, incident and telemetry paths passed after 188 seconds. The clean checkout rebuilt the same public map and kit and passed 236 tests with only the optional database check skipped.
 - Cloudflare activated `fc48a5ce-032d-4cc3-b94e-863faf5782b8`. Public checks verified Admetos S256 sign-in, unauthenticated denials, readiness, 14 tool declarations and 26 matching kit resources. An initial kit download returned the preceding version during rollout. Subsequent reads and the public checksum confirmed `3230c9dba751282cdf225938a320823847e06b2d551b6b726e2eb88a245578ce`. Check the archive and its published checksum together before updating a runner.
 - [Documentation change 80](https://github.com/mosnin/zeroindex-theme/pull/80) published 57 guides and 37 help questions. All 138 checked public responses matched the build. The desktop, phone and no-script checks passed. The repository build and Poggle tests passed. The optional cross-product suite reported two unrelated differences between existing documentation and the later Glove `4fa5541` and Scalar `10cddad` sources. Poggle's integration checks against those product interfaces passed.
+
+
+## Evidence grading and independent calculation
+
+[Revision 18](https://github.com/mosnin/markdown/commit/0001cf1ae82c1ff381f7d9d50a445276ef4c624c) connects the [Agent Core Pro reference](https://github.com/mosnin/agent-core-pro/tree/89032f3b99e2bc22b1795d90995b0d96d647a344) with a required case in the existing standard. The [published procedure](https://docs.admetos.si/poggle/rubrics) distinguishes a grade from acceptance. The packet contains full-text material and requires explicit export.
+
+- Run `scripts/rubric-matrix.mjs` against the separate Python reference. One million synthetic packets yielded 586,633 passes, 327,805 failures and 85,562 reviews. The two implementations agreed on the decisions, fingerprints, 5,090,910 criterion results and 5,000,000 source locations. A failed mandatory check stopped 11,773 cases above the percentage threshold. These are generated calculation cases without model calls. They do not measure the factual accuracy of a model.
+- In `test/processors.test.ts` an alarm computed three balances. The approved input passed, a wrong value failed even at 90%, a missing field held the result, and the join remained queued. The telemetry window showed one pass, one failure and one hold. No material was added to the measurement.
+- Run `scripts/rubric-bench.mjs 4096 65` with a local compiled Worker and the distributed kit. Four identities with 16 slots each produced 4,096 task results from eight shared ledgers and a control result. API and MCP agreed on every signed calculation. The expected distribution was 3,328 accepted, 256 required failures, 256 unresolved judgments and 256 awaiting a reviewer. All four example files matched their packet digests and the Python CLI verdict. Revising one input reopened 512 tasks. The client withheld eight of the 64 sampled records. No model calls or live grants were used.
+
+### Matched read comparison
+
+These timings include 65 ms of simulated network delay per request, 64 records and up to 16 concurrent reviews. Each grouped run still verifies a fresh closing receipt for every result. Measurements are from local runs with other test jobs active. Reduced request volume was consistent. Latency depended on machine load.
+
+| Transport | Requests for 64 individual checks | Requests for 64 grouped checks | Response bytes, individual → grouped | First trial, individual → grouped | Final trial, individual → grouped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| API | 320 | 28 | 1,025,544 → 656,988 | 2,218 → 1,654 ms | 2,446 → 2,500 ms |
+| MCP | 320 | 28 | 1,128,688 → 703,856 | 2,467 → 1,825 ms | 2,562 → 2,153 ms |
+
+The 64-record exception summary occupied 57 tokens with o200k_base. The 886 path and capability reads on the two transports took 34 API and 37 MCP requests. A decision averaged 54.3 tokens, a first step 64.9, recovery 62 and a complete path 222.8. These numbers describe the response content. Client prompts and protocol framing will add cost.
+
+### Release checks
+
+- The Product Pro inventory covers 67 components, 35 decision paths, 83 evidence records and 596 implementation references. The owner design decision remains open. The offline reader resolved 233 source files, 853 records and 4,045 links at 1,440, 1,024, 375 and 320 pixels without a network request.
+- Architecture Pro 3c42e69 flagged two unresolved source JSON imports and an unsupported declaration extension. The separate ESM analysis matched 100 executable modules and 308 import references to the source build. It reported zero cycles, unresolved functions and policy violations. Six other source inputs are identified separately in the emitted inventory.
+- All 248 compiled Worker tests passed with local Neo4j. A fresh checkout passed 247 with the optional database test skipped. The final browser run covered 34 flows including canceling an export on navigation. All 16 private checks passed, as did the additional local Accounts, team product, incident and metrics integration. Live installation and workspace approval require separate authority.
+- Cloudflare activated `592147f6-4c51-4b43-8e3f-fb493a0c877d`. The live 72-action catalog, 14 tools, 20 skills and agent kit matched the release. The kit SHA-256 is `e812a745004b013460577d17dc8b40f068048fdc2f3747af9c09227da2e66c7a`. Sign-in redirected to Admetos with S256, unauthenticated calls were denied and the next central telemetry window included the checks.
+- [Docs change 84](https://github.com/mosnin/zeroindex-theme/pull/84) published 58 guides and 38 help questions. All 141 checked Poggle resources matched the build. The 39 documentation tests passed with the reviewed Scalar source. The newer Scalar checkout also asks for an unpublished skill.
