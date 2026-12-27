@@ -1,4 +1,4 @@
-# poggle · blueprint 12
+# poggle · blueprint 13
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -886,6 +886,90 @@ flowchart TD
 
 **unconfirmed** · The graph source changes or the readback fails → Hold analysis. Preserve the source ledger and any external history.
 
+## Compare the approved record and attach the independent observation to the correct assignment · Verification host
+
+**compare** · A handoff depends on a record held by another product
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Admetos object"]
+  n2 --> n3
+  n4["Poggle · Reviewed source plan"]
+  n3 --> n4
+  n5["Poggle · Runner connection"]
+  n4 --> n5
+  n6["Poggle · Product and graph comparison"]
+  n5 --> n6
+  n7["Poggle · Effect approval"]
+  n6 --> n7
+  n8["Poggle · Session"]
+  n7 --> n8
+  n9["Poggle · Signed observation"]
+  n8 --> n9
+  n10["Poggle · Evaluation"]
+  n9 --> n10
+  n11["Poggle · Decision"]
+  n10 --> n11
+  n11 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Compare the approved record and attach the independent observation to the correct assignment"]
+  q -->|"unconfirmed"| b1["Hold the handoff without issuing a completion. Preserve the reviewed file and reason code."]
+~~~
+
+**Interruption** · The record is stale, access changes, the gateway declines a read or the graph disagrees with the product Hold the handoff without issuing a completion. Preserve the reviewed file and reason code. Recheck the original authority, tool declaration and source age. Start a fresh comparison within budget.
+
+**Proof** · The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment.
+
+**confirmed** · The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment. → Compare the approved record and attach the independent observation to the correct assignment
+
+**unconfirmed** · The record is stale, access changes, the gateway declines a read or the graph disagrees with the product → Hold the handoff without issuing a completion. Preserve the reviewed file and reason code.
+
+**Admetos** · authorized organization and team principal → the approved project comparison. Stop without contacting the target.
+
+## Complete one reviewed read and preserve its actual outcome · Responsible operator
+
+**oneread** · A host needs human permission to read one field set
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Admetos object"]
+  n1 --> n2
+  n3["Poggle · Reviewed source plan"]
+  n2 --> n3
+  n4["Poggle · Runner connection"]
+  n3 --> n4
+  n5["Poggle · Session"]
+  n4 --> n5
+  n6["Poggle · Runner"]
+  n5 --> n6
+  n7["Poggle · Control"]
+  n6 --> n7
+  n8["Poggle · Tool call"]
+  n7 --> n8
+  n9["Poggle · One supervised read"]
+  n8 --> n9
+  n10["Poggle · Activity"]
+  n9 --> n10
+  n10 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Complete one reviewed read and preserve its actual outcome"]
+  q -->|"unconfirmed"| b1["Stop and reconcile the original tool call before any new attempt."]
+~~~
+
+**Interruption** · Approval was edited, expired or already taken, or the result was lost Stop and reconcile the original tool call before any new attempt. Review the pinned intent with the approver and inspect the existing receipt or interrupted state.
+
+**Proof** · A matching single-use authorization issued the selected read and recorded its outcome without claiming a provider change.
+
+**confirmed** · A matching single-use authorization issued the selected read and recorded its outcome without claiming a provider change. → Complete one reviewed read and preserve its actual outcome
+
+**unconfirmed** · Approval was edited, expired or already taken, or the result was lost → Stop and reconcile the original tool call before any new attempt.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -978,7 +1062,7 @@ flowchart TD
 
 ## New information · Writer
 
-**product.sources** · write, resume, exit, retrieve, restore, dictate, trace, projected · 12 entries
+**product.sources** · write, resume, exit, retrieve, restore, dictate, trace, projected, compare · 12 entries
 
 Locate notes and context by capability ID and inspect the current delivery boundary.
 
@@ -1008,7 +1092,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected · 15 entries
+**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected, compare · 15 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1023,7 +1107,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet · 14 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, oneread · 15 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1143,7 +1227,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace · 18 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare · 19 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1198,5 +1282,35 @@ flowchart TD
   b -->|"Confirmed"| c["All active graph facts match a live authorized snapshot. The analysis lists its scope and any truncation."]
   b -->|"Interrupted"| d["The graph source changes or the readback fails"]
   d --> e["Refresh the source and verify the projection after the database operator reconciles it."]
+  e --> b
+~~~
+
+## A handoff depends on a record held by another product · Verification host
+
+**edge.sources** · compare, oneread · 7 entries
+
+Review exact scope and field contracts. A host check is separate from a signed condition.
+
+~~~mermaid
+flowchart TD
+  a["A handoff depends on a record held by another product"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment."]
+  b -->|"Interrupted"| d["The record is stale, access changes, the gateway declines a read or the graph disagrees with the product"]
+  d --> e["Recheck the original authority, tool declaration and source age. Start a fresh comparison within budget."]
+  e --> b
+~~~
+
+## A handoff depends on a record held by another product · Verification host
+
+**edge.readers** · compare, oneread · 8 entries
+
+Named product reads require a matching installation, live conditional reads and current team permission.
+
+~~~mermaid
+flowchart TD
+  a["A handoff depends on a record held by another product"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment."]
+  b -->|"Interrupted"| d["The record is stale, access changes, the gateway declines a read or the graph disagrees with the product"]
+  d --> e["Recheck the original authority, tool declaration and source age. Start a fresh comparison within budget."]
   e --> b
 ~~~

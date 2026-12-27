@@ -1,0 +1,26 @@
+{
+  "pins": {
+    "admetos": "39252426c1881945c1633698cd5ed86b23a5adaa",
+    "operate": "971d547453a78386976b496272eb8ecbe5754c0b",
+    "fabric1": "68bde33e19ccf1c68e01448c5d178f2a53cd6335",
+    "glove": "2da60b84c8ef9773f360935958a507bfed9901f5",
+    "orbit": "3060e5fa468fec849bb59a207c36ff7456ed51fb",
+    "stored": "24ab8bda1c67cb8ff3b334b7056303165d58feaf",
+    "scalar": "5bf526cae5fcb82e1cf8b6c77f015b53e002c4f3",
+    "symbolic": "26cee9d0527bc7e8d44132eb687fb3ff25701491",
+    "cadre": "f2c5d744095723a7bca8ac6720bcc04a2a71baf5",
+    "heatray": "8f8bc839e4bc2672657315df9268d65540b0dba9"
+  },
+  "products": 10,
+  "kinds": 77,
+  "profiles": [
+    "operate.task",
+    "orbit.task",
+    "pipes.run",
+    "glove.demo_flow",
+    "stored.memory",
+    "scalar.company",
+    "overkill.task",
+    "cadre.bot"
+  ]
+}

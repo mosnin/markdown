@@ -1,6 +1,6 @@
 # Poggle product map
 
-**26 December 2026 · Revision 12 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 13 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -24,6 +24,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Context | [Selections](../../workers/platform/src/memory.ts), [project search](../../workers/platform/src/discovery.ts) and [optional meaning index](../../workers/platform/src/semantic.ts) | Short, authorized selections expire. Text search is local. Workers AI needs administrator consent for shared notes, a daily input ceiling and separate permission for connected agents. |
 | Supervision | [Guidance](../../workers/platform/src/control.ts), [dispatch](../../workers/platform/src/tool-calls.ts) and [runner](../../workers/platform/sdk/client.mjs) | A host must observe instructions and cancel its own external work. A single-use approval and a missing reply require reconciliation at the provider. |
 | Release | [Client checks](../../workers/platform/src/delivery.ts), [observations](../../workers/platform/src/observations.ts) and [rollouts](../../workers/platform/src/rollouts.ts) | Check independent seals, assumptions, approvals and measurement intervals. The receiving owner controls actual exposure. |
+| Product comparisons | [Record picker](../../workers/platform/ui/product-reference.tsx), [host](../../workers/platform/sdk/products.mjs), [Admetos read guard](https://github.com/mosnin/Admetos/blob/3925242/platform/apps/mcp/src/gateway.ts) and [comparison guide](https://docs.admetos.si/poggle/products) | The release kit supports 77 declared record kinds and eight direct product read profiles. Shared team routing and conditional reads require a separate Admetos gateway deployment and workspace installation. A match is a host observation. Only a separately approved rule produces signed task evidence. |
 | Source checks | [Conditions](../../workers/platform/src/effects.ts), [signatures](../../workers/platform/shared/attest.ts) and [the verifier skill](../../skills/poggle-effects/SKILL.md) | Verify one approved source. Keep an answer reproducible with observation pointers outside its bytes. Expired and unknown evidence cannot pass. A graph check requires a separate read permission. |
 | Event subscriptions | [Journal](../../workers/platform/src/streams.ts), [receiver](../../workers/platform/sdk/inbox.mjs) and [Admetos adapter](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/src/event-link.ts) | Project grants receive ordered batches. An installed Admetos application can opt in to verification signals. A receiver report is separate from a source confirmation. The private binding is deployed. Live machine identity and installation are pending. |
 | Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
@@ -35,7 +36,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 54 nodes, 27 decision paths and 495 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 57 nodes, 29 decision paths and 512 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -81,6 +82,14 @@ flowchart TD
     TM -->|Project| CX["Verify grant, project and actor"]
     TM -->|Team| GT["Discover installed tools and check policy"]
     GT -->|Allowed| CX
+    CX --> OP["Review team, project, URN, field and age"]
+    OP -->|Approval needed| OI["Pin intent and consume one exact read"]
+    OP -->|Batch allowed| OC{"Graph and requested product checks match?"}
+    OI -->|Read only| OC
+    OC -->|Different or unknown| R
+    OC -->|Evidence required| OS["Independently check the approved condition"]
+    OS -->|Signed and current| E
+    OS -->|Missing or stale| R
     GT -->|Held| GH["Check decision, key and trace without executing"]
     GH -->|Separate authorization| GT
     CX --> C
@@ -147,6 +156,10 @@ flowchart TD
 | Operate | Customer commitment, assignee, recurrence, completion | Require exact occurrence proof. A plan in Poggle cannot close it. |
 | Cadre and Burst | Runtime and device execution | A checkpoint can support a handoff. It does not prove the remote command ran. |
 | Fabric1 and Symbolic | Workflow replay and software delivery | Submit explicit evidence to the verification gate. Each product applies the answer. |
+| Orbit | Research task state and revision | A published card may trail a task change. Use the exact task ID for a current comparison. |
+| Glove | Demo flows | Verify the selected flow and requested fields without sharing a demo script. |
+| Scalar | Companies | Compare a named company and its status without forwarding customer details. |
+| Heat Ray | Workspace task history | Use the overkill application identifier and compare the exact task update time. |
 | Stored | Long-term knowledge and corrections | Share only explicitly authorized context. A personal note stays private by default. |
 | Govern, Drive and other producers | Permission, bytes and business records | Keep the original URN and current edition. Never infer an effect from the URL. |
 
@@ -167,6 +180,8 @@ flowchart TD
 8. Separate a never-started assignment from interrupted execution and a prepared report. Kill a real host before replies, restart it with the same profile and compare its decisions with the project ledger. Recheck the same inputs with missing and delayed signals.
 
 9. Follow a source across project pages. Compare every task, shortest distance and parent link with an independent graph implementation. Confirm the entire signed decision chain and reopen it on a source edit. Change one projected field at a stable pointer and require readback to fail.
+
+10. Compare published graph facts with an authorized product read. Test both the person and agent view of a task, a wrong ID, rate limits, a stale publication and changed approvals. Separate the host comparison from an independent signed condition.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 

@@ -1,0 +1,30 @@
+{
+    "rounds": 1,
+    "hosts": 1,
+    "width": 32,
+    "elapsedMs": 354,
+    "p95WindowMs": 354,
+    "checks": 128,
+    "match": 103,
+    "different": 9,
+    "unknown": 16,
+    "reasons": {
+        "read_stale": 4,
+        "read_identity": 2,
+        "rate_limited": 10
+    },
+    "rpc": 133,
+    "rateLimits": 10,
+    "exchanges": 1,
+    "catalogs": 60,
+    "listings": 59,
+    "data": 58,
+    "graph": 60,
+    "bytes": 21091,
+    "policyChecks": 29,
+    "modelCalls": 0,
+    "tokens": {
+        "summary": 37,
+        "oneSyntheticRecord": 700
+    }
+}

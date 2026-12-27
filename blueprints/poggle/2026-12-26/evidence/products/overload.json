@@ -1,0 +1,32 @@
+{
+    "rounds": 3,
+    "hosts": 5,
+    "width": 64,
+    "elapsedMs": 4023,
+    "p95WindowMs": 2053,
+    "checks": 3840,
+    "match": 3012,
+    "different": 274,
+    "unknown": 554,
+    "reasons": {
+        "read_stale": 162,
+        "read_identity": 92,
+        "rate_limited": 300
+    },
+    "afterSeconds": 1,
+    "matched": false,
+    "rpc": 1881,
+    "rateLimits": 36,
+    "exchanges": 15,
+    "catalogs": 915,
+    "listings": 900,
+    "data": 885,
+    "graph": 885,
+    "bytes": 632769,
+    "policyChecks": 885,
+    "modelCalls": 0,
+    "tokens": {
+        "summary": 48,
+        "oneSyntheticRecord": 701
+    }
+}
