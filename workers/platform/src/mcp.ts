@@ -444,6 +444,7 @@ const declared: Definition[] = [
           'recovery',
           'fleet',
           'graph',
+          'rubrics',
           'results',
           'products',
           'paths',
@@ -493,6 +494,8 @@ const guides: Record<string, string> = {
     'Use a supervisor-approved plan from Settings → Connections in poggle-products. The kit checks exact graph and product fields through the installed Admetos team gateway. Keep raw replies in the host. Match, different and unknown describe comparisons only. For a signed condition use guide effects. Stop on changed identity, withheld approval or stale data.',
   paths:
     'Read paths {q?,capability?,group?,id?,revision?,limit?,offset?} to find the role, evidence, stop conditions and skills for a job. Search with limit:2, then read one id at that revision. For a smaller reply add part (start, decision or recovery) to {id,revision}. Check one direct project tool with catalog {operation,revision}, or a capability with {id,bindings:true,revision}. Stop for missing scopes, unknown bindings or a null tool. Check focus and current policy. The map confers no grant. See /skills/poggle-map/SKILL.md.',
+  rubrics:
+    'For a required agent_core case, submit one artifact.output. Poggle reads pinned notes and accepted results. Use poggle-evidence with an approved run, task, key pin and suiteDigest. Run check-rubric on the host or check-rubrics for up to 64 distinct runs. Require a current pass and acceptance. A score alone is insufficient. Never put full packets in model context.',
   results:
     'Use poggle-results on the host with approved task, run and independent workspace key pin. export-results collects standalone result.page reads at one cursor. Keep pages and output out of context. verify-results checks history offline. extract-results writes included output privately. recheck-results needs the live chain. Require confirmed and unexpired, then check authority and external conditions separately.',
   graph:

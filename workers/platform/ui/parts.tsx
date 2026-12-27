@@ -626,7 +626,9 @@ export function Segments({
   change,
   options,
   label,
+  disabledOptions,
 }: {
+  disabledOptions?: string[]
   value: string
   change: (s: string) => void
   options: (string | [string, string])[]
@@ -637,7 +639,13 @@ export function Segments({
       {options.map((item) => {
         const [key, name] = Array.isArray(item) ? item : [item, capitalize(item)]
         return (
-          <button type="button" key={key} aria-pressed={value === key} onClick={() => change(key)}>
+          <button
+            type="button"
+            key={key}
+            disabled={disabledOptions?.includes(key)}
+            aria-pressed={value === key}
+            onClick={() => change(key)}
+          >
             {name}
           </button>
         )

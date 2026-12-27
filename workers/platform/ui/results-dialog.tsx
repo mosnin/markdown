@@ -1,3 +1,4 @@
+import { parseMaterial } from '../shared/material'
 import { useEffect, useRef, useState } from 'react'
 import { Archive, ArrowUpRight, CheckCircle2, Download, FileCheck2, RefreshCw, Upload } from 'lucide-react'
 import { byteLimit } from '../shared/result-format'
@@ -192,7 +193,7 @@ function Panel({ r, pin }: { r: Row; pin: string }) {
       const { inspectResultFile } = await import('../shared/result-archive')
       let value
       try {
-        value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
+        value = parseMaterial(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
       } catch {
         throw { code: 'invalid_archive' }
       }

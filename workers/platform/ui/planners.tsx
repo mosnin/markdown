@@ -242,7 +242,7 @@ export function TaskForm({ data = {} }: { data?: Row }) {
   const t = data.task
   const [project, select] = useProjectChoice(t?.project || data.project)
   const { send, done } = useSubmit()
-  const [standard, setStandard] = useState(t?.suite || '')
+  const [standard, setStandard] = useState(t ? t.suite || '' : data.suite || '')
   const role = managed(
     ws.projects.find((p) => p.id === project),
     ws.actor,
@@ -542,10 +542,11 @@ export function StepDialog({ task: t, action }: { task: Row; action: string }) {
         />
       </Field>
       {submit ? (
-        <>
+        t.suite ? (
+          <TaskEffects t={t} />
+        ) : (
           <CasesInput />
-          {t.suite && <TaskEffects t={t} />}
-        </>
+        )
       ) : (
         <Field wide label={action === 'block' ? 'What is blocking this?' : 'Next step'}>
           <textarea
@@ -939,6 +940,7 @@ function TaskEffects({ t }: { t: Row }) {
         const tests = s.definition.cases.filter((c: Row) => c.grader.kind === 'effect_evidence')
         return (
           <>
+            <CasesInput one={s.definition.cases.some((c: Row) => c.grader.kind === 'agent_core')} />
             <input type="hidden" name="standard-loaded" value={s.digest} />
             {tests.map((c: Row) => (
               <TaskCheck key={c.key} t={t} name={c.key} pin={c.grader.expected} />

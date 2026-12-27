@@ -9,6 +9,8 @@ import {
 import { checkChain } from '../shared/chain.ts'
 import { ProjectTransport } from './mcp.mjs'
 import { PoggleError, recoveryHints } from './errors.mjs'
+import { reviewRubrics } from './rubrics.mjs'
+import { replayRubric } from '../shared/rubric-replay.ts'
 import { replayBuiltin, replayVerified } from '../shared/replay.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -762,6 +764,21 @@ export class Poggle {
   }
   // Recalculate the operation on the host. Keep source bytes and derived
   // output out of model context.
+  async checkRubric(run, { pin = this.#pin, ...options } = {}) {
+    guard(
+      typeof pin === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(pin) && (!this.#pin || this.#pin === pin),
+      'proof_key_unconfirmed',
+    )
+    return replayRubric(this, run, { ...options, pin }, guard, () => Math.max(this.now(), Date.now()))
+  }
+  async checkRubrics(checks, { pin = this.#pin, signal, ...extra } = {}) {
+    guard(
+      typeof pin === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(pin) && (!this.#pin || this.#pin === pin),
+      'proof_key_unconfirmed',
+    )
+    guard(!Object.keys(extra).length, 'invalid_input')
+    return reviewRubrics(this, checks, { pin, signal })
+  }
   async replayBuiltin(run, options = {}) {
     return replayBuiltin(this, run, options, guard)
   }

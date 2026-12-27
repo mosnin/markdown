@@ -1,3 +1,5 @@
+import { gradeRubric, publishRubric } from './rubric'
+import type { EvidenceRubric } from '../shared/rubric'
 import { builtinActor } from '../shared/builtin'
 import { gradeObservation, pinEffect, type EffectEvidence } from './effects'
 import { clientEvidence, type ClientEvidence, gradeClients } from './delivery'
@@ -43,7 +45,11 @@ export const hasOutput = (a: Artifact) =>
 type Definition = {
   threshold: number
   baseline: number | null
-  cases: Array<{ key: string; must: boolean; grader: Grader | ClientEvidence | EffectEvidence }>
+  cases: Array<{
+    key: string
+    must: boolean
+    grader: Grader | ClientEvidence | EffectEvidence | EvidenceRubric
+  }>
 }
 
 export function publish(c: Context, body: unknown) {
@@ -69,7 +75,13 @@ export function publish(c: Context, body: unknown) {
     'Each case needs a unique key.',
   )
   let comparisons = 0
+  let rubrics = 0
   const cases = a.cases.map((x) => {
+    if ((x.grader as Row)?.kind === 'agent_core') {
+      check(++rubrics === 1, 400, 'rubric_limit', 'Use one evidence rubric per standard.')
+      check(x.must, 400, 'required_check', 'An evidence rubric must be required.')
+      return { key: x.key, must: true, grader: publishRubric(x.grader) }
+    }
     if ((x.grader as Row)?.kind === 'effect_evidence') {
       check(++comparisons <= 8, 400, 'comparison_limit', 'Use up to eight external checks per standard.')
       check(x.must, 400, 'required_check', 'Effect checks must be required.')
@@ -168,6 +180,15 @@ export function grade(
       'invalid_observation_case',
       'Attach observations only to approved effect cases.',
     )
+  const inputs = session ? JSON.parse(session.inputs) : null
+  const run_id = newId('run')
+  if (suite?.definition.cases.some((c) => c.grader.kind === 'agent_core'))
+    check(
+      artifact.outputs === undefined,
+      400,
+      'multiple_outputs',
+      'Submit one shared output for an evidence rubric.',
+    )
   const evidence = (suite?.definition.cases ?? []).map(({ key, must, grader }) => {
     const value =
       artifact.outputs && Object.hasOwn(artifact.outputs, key) ? artifact.outputs[key] : artifact.output
@@ -193,7 +214,9 @@ export function grade(
         ? readback!
         : grader.kind === 'client_evidence'
           ? gradeClients(c, project, grader, value)
-          : gradeDeterministic(grader, value)
+          : grader.kind === 'agent_core'
+            ? gradeRubric(c, project, grader, artifact.output, run_id, inputs, task)
+            : gradeDeterministic(grader, value)
     return {
       key,
       case: key,
@@ -201,6 +224,7 @@ export function grade(
       grader: grader.kind,
       result: checked.result,
       detail: checked.detail.slice(0, 500),
+      ...('assessment' in checked ? { assessment: checked.assessment } : {}),
       ...(readback?.observation ? { observation: readback.observation } : {}),
     }
   })
@@ -209,7 +233,6 @@ export function grade(
     threshold: suite?.definition.threshold ?? 1,
     baselinePassRate: suite?.definition.baseline,
   })
-  const run_id = newId('run')
   const flow = task
     ? c.one(
         `SELECT r.workflow,r.revision,r.id AS instance,r.number,r.occurrence,r.origin_run AS origin,r.total,v.digest,s.step,s.position
@@ -262,7 +285,7 @@ export function grade(
     evidence,
     ...(requirement ? { requirement, requirement_digest: digest(canonical(requirement)) } : {}),
     basis: suite ? 'submitted_output' : 'manual_review',
-    inputs: session ? JSON.parse(session.inputs) : null,
+    inputs,
     created: c.now,
   }
   // The source bytes for standalone product grades stay at their origin. For work

@@ -1,3 +1,6 @@
+import { parseMaterial, MaterialError } from '../shared/material'
+import { readExactDocument } from '../shared/builtin'
+import { coreEncode } from '../shared/rubric'
 import { RecordPicker } from './product-reference'
 import { useRef, useState } from 'react'
 import { Folder, Plus, X } from 'lucide-react'
@@ -27,8 +30,9 @@ export const val = (f: FormData, key: string) => defined(f.get(key))
 export const amount = (f: FormData, key: string) => Number(f.get(key))
 export function jsonValue(raw: string, label = 'value') {
   try {
-    return JSON.parse(raw)
-  } catch {
+    return parseMaterial(raw)
+  } catch (e) {
+    if (e instanceof MaterialError) throw e
     throw new Error('Enter valid JSON for ' + label + '.')
   }
 }
@@ -127,8 +131,17 @@ export function SourceField({ value, required = false }: { value?: string; requi
     />
   )
 }
-export function CasesInput({ name = 'artifact', required = true }: { name?: string; required?: boolean }) {
-  const [mode, setMode] = useState('text')
+export function CasesInput({
+  name = 'artifact',
+  required = true,
+  one = false,
+}: {
+  name?: string
+  required?: boolean
+  one?: boolean
+}) {
+  const [selected, setMode] = useState('text')
+  const mode = one && selected === 'cases' ? 'json' : selected
   return (
     <div className="full flex-column">
       <div className="flex wrap between">
@@ -139,12 +152,13 @@ export function CasesInput({ name = 'artifact', required = true }: { name?: stri
           options={[
             ['text', 'Text'],
             ['json', 'JSON'],
-            ['cases', 'By case'],
+            ...(one ? [] : [['cases', 'By case'] as [string, string]]),
           ]}
           label="Output format"
         />
       </div>
       <input type="hidden" name="format" value={mode} />
+      {one && <input type="hidden" name="exact" value="1" />}
       <textarea
         aria-label="Output"
         name={name}
@@ -166,7 +180,9 @@ export function CasesInput({ name = 'artifact', required = true }: { name?: stri
       <small>
         {mode === 'cases'
           ? 'Use a JSON object keyed by test ID. Missing values can put a check on hold.'
-          : 'The same output is checked against every test.'}
+          : one
+            ? 'Every test uses this output. For JSON, use unique keys and safe whole numbers. Write exact decimals as strings.'
+            : 'The same output is checked against every test.'}
       </small>
     </div>
   )
@@ -175,6 +191,15 @@ export function parseOutput(f: FormData, name = 'artifact') {
   const text = String(f.get(name) ?? '')
   const format = val(f, 'format')
   if (format === 'text') return { output: text }
+  if (f.has('exact')) {
+    try {
+      const output = readExactDocument(text)
+      coreEncode(output)
+      return { output }
+    } catch {
+      throw new Error('Enter JSON with unique keys and safe whole numbers. Write decimals as strings.')
+    }
+  }
   const value = jsonValue(text, 'the output')
   if (format === 'json') return { output: value }
   if (!value || Array.isArray(value) || typeof value !== 'object')

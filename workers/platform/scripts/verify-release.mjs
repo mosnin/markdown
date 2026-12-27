@@ -62,7 +62,7 @@ try {
       }),
     )
   }
-  assert.ok(skills >= 19)
+  assert.ok(skills >= 20)
   const snapshot = await readFile('generated/site/poggle-blueprint.bin')
   const file = await get('/product-map/poggle.html')
   assert.equal(file.status, 200)

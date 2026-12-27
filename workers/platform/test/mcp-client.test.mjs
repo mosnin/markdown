@@ -673,3 +673,205 @@ test('a read-only project client sees missing work scopes on both transports, wi
     assert.ok(!JSON.stringify([work, decision, claim, unknown, disabled]).includes(token))
   }
 })
+
+test('an independent rubric check binds notes, prior receipts, live review and suite on every connection', async (t) => {
+  const { readFile, stat } = await import('node:fs/promises')
+  const { coreEncode } = await import('../shared/rubric.ts')
+  const { createHash } = await import('node:crypto')
+  const folder = await mkdtemp(join(tmpdir(), 'rubric-'))
+  t.after(() => rm(folder, { recursive: true, force: true }))
+  const body = '{"internal":"Keep this only in the approved packet","data":{"number":42}}'
+  const n = await api.send('note.save', { project, title: 'Approved count', expected: 0, body })
+  const base = { weight: 10, description: 'Return the expected total', gate: true }
+  const match = { type: 'matches_input', source: 'output', pointer: '/total' }
+  const rubric = {
+    id: 'weekly',
+    name: 'Count',
+    version: 1,
+    threshold: 90,
+    criteria: [
+      { ...base, name: 'Source', id: 'source', check: { ...match, from: 'note', at: '/data/number' } },
+      { ...base, name: 'Prior', id: 'prior', check: { ...match, from: 'result', at: '' } },
+      {
+        ...base,
+        name: 'Report',
+        id: 'heading',
+        weight: 1,
+        gate: false,
+        check: { type: 'contains', source: 'output', value: 'Heading' },
+      },
+    ],
+  }
+  const edition = await api.send('suite.publish', {
+    project,
+    name: 'Agreement',
+    slug: 'input-check',
+    expected: 0,
+    cases: [{ key: 'agreement', grader: { kind: 'agent_core', rubric } }],
+  })
+  const suiteDigest = edition.digest
+  const child = { ...task, suite: 'input-check', requires: ['source'], notes: [n.id], review: false }
+  const nodes = (
+    await api.send('work.plan', {
+      project,
+      tasks: [{ ...task, ref: 'source', review: false }, child, child, { ...child, review: true }],
+    })
+  ).tasks
+  const pin = (await client().doctor()).fingerprint
+  const mcp = client({ pin }),
+    rest = client({ pin, transport: 'api' }),
+    { c: team } = teamClient({ pin })
+  const runs = []
+  for (const [i, { id }] of nodes.entries()) {
+    const {
+      leases: [l],
+    } = await mcp.claim({ task: id }, { key: key() })
+    const output = i === 0 ? 42 : { total: i === 2 ? 41 : 42, note: 'Private histogram' }
+    const r = await mcp.report(
+      { task: id, session: l.session, ...answer, artifact: { output } },
+      { key: key() },
+    )
+    runs.push(r)
+  }
+  assert.deepEqual(
+    runs.map((r) => r.state),
+    ['accepted', 'accepted', 'blocked', 'review'],
+  )
+  const { run, task: job } = runs[1],
+    opts = { task: job, suiteDigest }
+  const outputDigest = (await mcp.evidence(run)).claims.output_digest
+  const original = await mcp.checkRubric(run, opts)
+  assert.deepEqual(Object.keys(original), ['report'])
+  for (const c of [rest, mcp, team]) {
+    const { report } = await c.checkRubric(run, { ...opts, outputDigest })
+    assert.equal(report.inputs, 2)
+    assert.equal(report.score, 95.2)
+    assert.equal(report.packetDigest, original.report.packetDigest)
+    assert.equal(report.accepted, true)
+    assert.ok(report.expires > Date.now())
+    assert.ok(!/histogram|approved packet|internal/.test(JSON.stringify(report)))
+  }
+  const input = [JSON.stringify(opts)]
+  const expected = await runCommand(mcp, ['check-rubric', run], input)
+  assert.equal(expected.packetDigest, original.report.packetDigest)
+  const path = join(folder, 'case.json')
+  const exported = await runCommand(rest, ['export-rubric', run, path], input)
+  assert.equal(exported.packetDigest, expected.packetDigest)
+  assert.equal((await stat(path)).mode & 0o777, 0o600)
+  const packet = JSON.parse(await readFile(path, 'utf8'))
+  assert.equal(await readFile(path, 'utf8'), coreEncode(packet))
+  assert.equal(packet.evidence[0].text, body)
+  assert.equal(packet.evidence[1].text, '42')
+  assert.equal(packet.rubric.criteria[0].check.type, 'json_equals')
+  assert.equal(packet.rubric.criteria[0].check.value, 42)
+  assert.equal(createHash('sha256').update(coreEncode(packet)).digest('hex'), expected.packetDigest)
+  await assert.rejects(runCommand(rest, ['export-rubric', run, path], input), { code: 'archive_exists' })
+  await assert.rejects(
+    runCommand(rest, ['check-rubric', run], [JSON.stringify({ ...opts, includePacket: true })]),
+    { code: 'invalid_input' },
+  )
+  await assert.rejects(client().checkRubric(run, opts), { code: 'proof_key_unconfirmed' })
+  for (const o of [
+    { task: nodes[0].id },
+    { outputDigest: 'a'.repeat(64) },
+    { suiteDigest: 'a'.repeat(64) },
+  ])
+    await assert.rejects(mcp.checkRubric(run, { ...opts, ...o }), { code: 'evidence_mismatch' })
+  for (const i of [2, 3]) {
+    const item = runs[i]
+    const options = { task: item.task, suiteDigest }
+    await assert.rejects(mcp.checkRubric(item.run, options), { code: 'evidence_mismatch' })
+    const { report } = await mcp.checkRubric(item.run, { ...options, requireAccepted: false })
+    assert.equal(report.accepted, false)
+    assert.equal(report.assessment, i === 2 ? 'fail' : 'pass')
+    assert.equal(report.grade, i === 2 ? 'fail' : 'pass')
+  }
+  const checks = runs.slice(1).map(({ task, run }) => ({ task, run, suiteDigest, requireAccepted: false }))
+  checks.push({ task: job, run: runs[0].run, suiteDigest })
+  const args = [JSON.stringify({ checks })]
+  for (const c of [rest, mcp, team]) {
+    const inspected = await c.checkRubrics(checks)
+    assert.deepEqual(
+      inspected.map((r) =>
+        r.status === 'fulfilled' ? [r.value.assessment, r.value.accepted] : r.reason.code,
+      ),
+      [['pass', true], ['fail', false], ['pass', false], 'evidence_mismatch'],
+    )
+    const { expires, ...summary } = await runCommand(c, ['check-rubrics'], args)
+    assert.ok(expires > Date.now())
+    assert.deepEqual(summary, {
+      total: 4,
+      passed: 1,
+      failed: 1,
+      held: 0,
+      pending: 1,
+      unavailable: 1,
+      exceptions: [
+        [1, 'failed'],
+        [2, 'pending'],
+        [3, 'unavailable'],
+      ],
+    })
+  }
+  const grouped = client({ pin })
+  const collect = grouped.settleReads.bind(grouped)
+  const fetches = []
+  grouped.settleReads = async (page, options) => {
+    fetches.push(...page.map((q) => q.op))
+    return collect(page, options)
+  }
+  const actual = await grouped.checkRubrics(checks.slice(0, 3))
+  assert.deepEqual(fetches, ['suite', 'note'])
+  assert.deepEqual(
+    actual.map((r) => r.value.run),
+    checks.slice(0, 3).map((c) => c.run),
+  )
+  await assert.rejects(rest.checkRubrics([...checks, checks[0]]), { code: 'duplicate_run' })
+  await assert.rejects(rest.checkRubrics([{ ...checks[0], includePacket: true }]), {
+    code: 'invalid_input',
+  })
+  await assert.rejects(rest.checkRubrics(checks, { signal: AbortSignal.abort() }), {
+    code: 'check_cancelled',
+  })
+  await assert.rejects(rest.checkRubrics(Array(65).fill(checks[0])), { code: 'invalid_batch' })
+  await assert.rejects(client().checkRubrics(checks), { code: 'proof_key_unconfirmed' })
+  const malformed = await rest.checkRubrics([
+    { ...checks[0], task: '' },
+    checks[1],
+    { ...checks[2], suiteDigest: 'short' },
+  ])
+  assert.deepEqual(
+    malformed.map((r) => r.status),
+    ['rejected', 'fulfilled', 'rejected'],
+  )
+  const change = (f) => {
+    const v = client({ pin })
+    const batch = v.readMany.bind(v)
+    v.readMany = async (rows, options) => {
+      const items = await batch(rows, options)
+      await f(rows, items)
+      return items
+    }
+    return v
+  }
+  const replaced = change(([first], [item]) => {
+    if (first.op === 'note') item.body = '{"data":{"number":42}}'
+  })
+  await assert.rejects(replaced.checkRubric(run, opts), { code: 'inputs_changed' })
+  const replacedSuite = change(([first], [item]) => {
+    if (first.op === 'suite') item.definition.cases[0].grader.rubric.threshold = 22
+  })
+  await assert.rejects(replacedSuite.checkRubric(run, opts), { code: 'standard_changed' })
+  const updated = change(async ([first]) => {
+    if (first.op === 'note')
+      await api.send('note.save', {
+        project,
+        id: n.id,
+        expected: 1,
+        title: 'Approved count',
+        body: '{"data":{"number":52}}',
+      })
+  })
+  await assert.rejects(updated.checkRubric(run, opts), { code: 'evidence_mismatch' })
+  await assert.rejects(rest.checkRubric(run, opts), { code: 'evidence_mismatch' })
+})

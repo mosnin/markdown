@@ -109,6 +109,37 @@ npm run graph -- --analyze "$TASK_ID"
 
 Publication checks all returned facts inside the transaction, including a same-cursor retry. Verification deserializes only scoped metadata, compares the canonical snapshot with Poggle and rechecks the cursor. A source change can land after publication. Refresh it before using the projection. Historical relationships stay stored and are filtered by the project head. The operator controls database retention. Analysis reports a longest chain of unfinished upstream work and a bounded list of tasks with no unfinished prerequisites. It makes no timing, staffing or scheduling guarantee.
 
+### Recheck evidence against an approved standard
+
+An `agent_core` case uses one output and a required comparison. The project service reads the note revisions and approved prerequisite outputs pinned by the task. It compiles `matches_input` to an ordinary Agent Core `json_equals` check. Publication validates the rule shape. The [server](src/rubric.ts) and [verification host](shared/rubric-replay.ts) load the evidence independently. Names, source excerpts and quoted values stay out of the default runner summary.
+
+Use [poggle-evidence](../../skills/poggle-evidence/SKILL.md) with a workspace verification pin and a digest of the entire standard supplied independently of the submission. A score can clear its threshold while missing a required check. A passing case can coexist with a failing standard or a pending review. Subjective criteria remain unresolved. Never infer current acceptance from a downloaded file.
+
+```sh
+node poggle.mjs check-rubric RUN_ID < expectation.json
+node poggle.mjs check-rubrics < batch.json
+node poggle.mjs export-rubric RUN_ID NEW_PRIVATE_PATH < expectation.json
+python3 /approved/agent-core-pro/agent_core.py grade NEW_PRIVATE_PATH --sha256 PACKET_DIGEST --judge deterministic --ci
+```
+
+An expectation contains `task`, `suiteDigest` and optionally `outputDigest`. Acceptance is required unless `requireAccepted:false` is explicitly requested. A batch has `checks` with 1 to 64 distinct entries containing an expectation and `run`. Within groups of 16 the kit shares reads of identical sources, verifies every signed record, then checks the closing decision individually. `client.checkRubrics` returns an ordered settled array. The CLI lists four exceptions by zero-based position. Require exit 0, a live receipt, authorized release and any necessary independent decision. Exit 1 indicates a command error. Exit 2 includes unavailable batch entries, failed grades, unresolved checks and pending decisions. There is no atomic snapshot across the group.
+
+Keep packet exports on an approved host. A private file contains the full output, task instructions, applied checks and every referenced input in full. The browser and CLI write canonical UTF-8 matching `packetDigest`. Agent Core `--ci` reports 0 for a deterministic pass, 1 for a fail and 3 for review. This offline comparison has no access to Poggle's current authorization or signing keys.
+
+Requests and local expectation files require unique JSON keys, valid Unicode and decimal literals whose value survives a JSON number round trip. Rubric comparisons use safe whole numbers. Store exact decimals or long identifiers as strings.
+
+To reproduce both experiments with synthetic data, use the approved Agent Core Pro checkout and Python 3.12. Run the second command after the Worker build. The optional delay applies to the matched 64-result comparison only.
+
+```sh
+export AGENT_CORE_PRO=/approved/agent-core-pro
+node --import tsx scripts/rubric-matrix.mjs 10000
+EDGE_BUNDLE=dist/index.js node scripts/rubric-bench.mjs 128 65
+```
+
+### Check release module boundaries
+
+Run `node scripts/architecture.mjs NEW_SOURCE_DIRECTORY` for the source inventory and `node scripts/architecture.mjs NEW_MODULE_DIRECTORY --runtime` for the complementary module graph. Run Architecture Pro's `framework.py` on each directory. The source scanner cannot resolve the two JSON maps and a declaration extension. The second check emits ESM from the Worker and kit entry points, retains the source inputs separately, and fails if esbuild reports any changed module, dependency, external package or import kind. `modules.json` records the compared paths and digests. This check covers the first-party service and kit. Browser behavior and third-party packages require their own checks.
+
 ### Review a portable decision history
 
 Open **Verifications → Result archive** or use the [result skill](../../skills/poggle-results/SKILL.md). Use Node 24+ in the downloaded kit's `poggle/scripts` directory. Set `POGGLE_ORG`, `POGGLE_PROJECT` and `POGGLE_KEY_PIN` from a separate trusted source. Supply a reviewed `expect.json` with the intended `{"task":"TASK_ID","run":"RUN_ID","summary":true}`. Put `outputDigest` in the expectation when known. Use a read-only connection for the two online calls.

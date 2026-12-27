@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { RubricEditor, newRubric } from './rubric-editor'
 import { Plus, Trash2 } from 'lucide-react'
-import { api, useApp, useRead } from './use'
+import { sourceNames } from '../shared/rubric'
+import { api, useApp, useRead, useRemote } from './use'
 import { admins, managed, number, uniqueKey, type Row } from './types'
 import {
   Button,
@@ -47,15 +49,17 @@ function testCase(c?: Row): Test {
     kind: type,
     must: c?.must ?? true,
     value:
-      g.kind === 'regex'
-        ? g.pattern
-        : type === 'json' || type === 'client_evidence' || type === 'effect_evidence'
-          ? JSON.stringify(g.expected, null, 2)
-          : g.kind === 'json_schema'
-            ? JSON.stringify(g.schema, null, 2)
-            : g.kind === 'model'
-              ? g.rubric
-              : String(g.expected ?? ''),
+      g.kind === 'agent_core'
+        ? JSON.stringify(g.rubric, null, 2)
+        : g.kind === 'regex'
+          ? g.pattern
+          : type === 'json' || type === 'client_evidence' || type === 'effect_evidence'
+            ? JSON.stringify(g.expected, null, 2)
+            : g.kind === 'json_schema'
+              ? JSON.stringify(g.schema, null, 2)
+              : g.kind === 'model'
+                ? g.rubric
+                : String(g.expected ?? ''),
     modifier: !!(g.ignoreCase || g.relative),
     extra: g.flags || String(g.tolerance ?? ''),
   }
@@ -63,17 +67,19 @@ function testCase(c?: Row): Test {
 function serialize(c: Test) {
   const { kind, value, extra, modifier } = c
   const grader =
-    kind === 'numeric'
-      ? { kind, expected: Number(value), tolerance: Number(extra || 0), relative: modifier }
-      : kind === 'regex'
-        ? { kind, pattern: value, flags: extra || undefined }
-        : kind === 'json_schema'
-          ? { kind, schema: jsonValue(value, c.key) }
-          : kind === 'json' || kind === 'client_evidence' || kind === 'effect_evidence'
-            ? { kind: kind === 'json' ? 'equals' : kind, expected: jsonValue(value, c.key) }
-            : kind === 'model'
-              ? { kind, rubric: value }
-              : { kind, expected: value, ignoreCase: modifier }
+    kind === 'agent_core'
+      ? { kind, rubric: jsonValue(value, c.key) }
+      : kind === 'numeric'
+        ? { kind, expected: Number(value), tolerance: Number(extra || 0), relative: modifier }
+        : kind === 'regex'
+          ? { kind, pattern: value, flags: extra || undefined }
+          : kind === 'json_schema'
+            ? { kind, schema: jsonValue(value, c.key) }
+            : kind === 'json' || kind === 'client_evidence' || kind === 'effect_evidence'
+              ? { kind: kind === 'json' ? 'equals' : kind, expected: jsonValue(value, c.key) }
+              : kind === 'model'
+                ? { kind, rubric: value }
+                : { kind, expected: value, ignoreCase: modifier }
   return { key: c.key, must: c.must, grader }
 }
 const kinds = [
@@ -85,6 +91,7 @@ const kinds = [
   ['json_schema', 'JSON Schema'],
   ['client_evidence', 'UI, API and MCP records'],
   ['effect_evidence', 'Approved effect check'],
+  ['agent_core', 'Evidence rubric'],
   ['model', 'Model rubric (hold)'],
 ]
 export function SuiteDialog({ data }: { data: Row }) {
@@ -115,7 +122,7 @@ export function SuiteDialog({ data }: { data: Row }) {
           : 'All required tests must pass. Optional tests still count toward the overall passing score.'
       }
       action={suite ? 'Publish revision' : 'Publish standard'}
-      disabled={!project}
+      disabled={!project || cases.some((c) => c.kind === 'agent_core' && !c.value)}
       submit={async (f) => {
         if (suite && !confirm('Publish this revision and reopen work that depends on it?')) return
         const result = await send('suite.publish', {
@@ -209,21 +216,31 @@ export function SuiteDialog({ data }: { data: Row }) {
               onChange={(e) =>
                 change(c, {
                   kind: e.target.value,
-                  value: '',
+                  value: e.target.value === 'agent_core' ? JSON.stringify(newRubric(), null, 2) : '',
+                  key:
+                    !c.key && e.target.value === 'agent_core' && !cases.some((r) => r.key === 'evidence')
+                      ? 'evidence'
+                      : c.key,
                   extra: '',
                   modifier: false,
-                  must: e.target.value === 'effect_evidence' ? true : c.must,
+                  must: ['effect_evidence', 'agent_core'].includes(e.target.value) ? true : c.must,
                 })
               }
             >
               {kinds.map(([key, label]) => (
-                <option key={key} value={key}>
+                <option
+                  key={key}
+                  value={key}
+                  disabled={key === 'agent_core' && cases.some((r) => r !== c && r.kind === 'agent_core')}
+                >
                   {label}
                 </option>
               ))}
             </select>
           </Field>
-          {c.kind === 'effect_evidence' ? (
+          {c.kind === 'agent_core' ? (
+            <RubricEditor value={c.value} save={(value) => change(c, { value, must: true })} />
+          ) : c.kind === 'effect_evidence' ? (
             <EffectChoice
               project={project}
               value={c.value}
@@ -308,7 +325,7 @@ export function SuiteDialog({ data }: { data: Row }) {
             <input
               type="checkbox"
               checked={c.must}
-              disabled={c.kind === 'effect_evidence'}
+              disabled={c.kind === 'effect_evidence' || c.kind === 'agent_core'}
               onChange={(e) => change(c, { must: e.target.checked })}
             />
             Required
@@ -343,6 +360,19 @@ export function CheckDialog({ data }: { data: Row }) {
   const { send, done } = useSubmit()
   const [project, select] = useProjectChoice(data.project)
   const [suite, pick] = useState(data.slug || '')
+  const record = useRemote<Row | undefined>(
+    async () =>
+      !suite || !project
+        ? undefined
+        : data.definition
+          ? data
+          : api.read('suite', { project, slug: suite, version: data.version }),
+    JSON.stringify([project, suite, data.version]),
+    false,
+  )
+  const rubric = record.data?.definition?.cases.find((c: Row) => c.grader.kind === 'agent_core')?.grader
+    .rubric
+  const needs = rubric ? sourceNames(rubric) : []
   const canPublish = managed(
     ws.projects.find((p) => p.id === project),
     ws.actor,
@@ -352,13 +382,13 @@ export function CheckDialog({ data }: { data: Row }) {
       title="Check output"
       action="Run verification"
       wide
-      disabled={!project || !suite}
+      disabled={!project || !suite || !record.data || !!needs.length}
       description="Check a product result against a specific standard. Poggle stores the evidence and output digest. The original stays at its source."
       submit={async (f) => {
         const result = await send('verify', {
           project,
           suite,
-          version: data.version,
+          version: record.data?.version,
           urn: val(f, 'source'),
           revision: val(f, 'revision'),
           ...parseOutput(f, 'checkOutput'),
@@ -396,11 +426,38 @@ export function CheckDialog({ data }: { data: Row }) {
           </Button>
         </div>
       )}
-      <SourceField required value={data.source} />
-      <Field wide label="Source revision (optional)" hint="If omitted, Poggle uses the output digest.">
-        <input name="revision" maxLength={192} placeholder="Commit, version or immutable ID" />
-      </Field>
-      <CasesInput name="checkOutput" />
+      {record.error && (
+        <p role="alert" className="full warning">
+          {record.error}{' '}
+          <Button small onClick={record.reload}>
+            Retry
+          </Button>
+        </p>
+      )}
+      {needs.length ? (
+        <div className="full flex-column">
+          <b>Run this standard on a task</b>
+          <p>
+            The rubric compares one output with pinned inputs. Link the following records on the task before
+            claiming it.
+          </p>
+          <code className="code-block">{needs.join(', ')}</code>
+          <small>New tasks follow the latest published version of the standard.</small>
+          <div>
+            <Button small icon={Plus} onClick={() => open('task', { project, suite })}>
+              New task
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <SourceField required value={data.source} />
+          <Field wide label="Source revision (optional)" hint="If omitted, Poggle uses the output digest.">
+            <input name="revision" maxLength={192} placeholder="Commit, version or immutable ID" />
+          </Field>
+          <CasesInput name="checkOutput" one={!!rubric} />
+        </>
+      )}
     </ModalForm>
   )
 }

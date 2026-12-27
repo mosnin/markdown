@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+import { parseMaterial } from '../shared/material.ts'
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
 import { fromEnvironment, PoggleError, verifyResultFile, resultSummary } from './client.mjs'
-import { loadResultFile, saveResultFile } from './result-file.mjs'
+import { loadResultFile, saveResultFile, saveGradePacket } from './result-file.mjs'
+import { passedRubric, rubricSummary } from './rubrics.mjs'
 import { inspectFleet } from './fleet.mjs'
 export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
 import { compareSources, sourceSummary } from './products.mjs'
@@ -44,6 +46,9 @@ node poggle.mjs verify-results FILE < expectation.json
 node poggle.mjs extract-results FILE NEW_OUTPUT_FILE < expectation.json
 node poggle.mjs recheck-results FILE < expectation.json
 node poggle.mjs check-stream SUBSCRIPTION_ID
+node poggle.mjs check-rubric RUN_ID < expectation.json
+node poggle.mjs check-rubrics < batch.json
+node poggle.mjs export-rubric RUN_ID NEW_PACKET_FILE < expectation.json
 node poggle.mjs replay RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
 node poggle.mjs receipt WRITE_KEY
@@ -59,6 +64,9 @@ Result commands require an independent POGGLE_KEY_PIN and {"task":"TASK_ID","run
 verify-results and extract-results work offline with POGGLE_ORG and POGGLE_PROJECT, no token.
 extract-results verifies the entire file and saves the included final output as private JSON.
 A historical file cannot establish current approval. Use recheck-results before relying on it.
+Rubric expectation is {"task":"...","suiteDigest":"...","outputDigest":"..."} with optional outputDigest.
+A batch is {"checks":[{"run":"...",...expectation}]}, 1 to 64 distinct runs.
+Use requireAccepted:false only to inspect nonpassing or pending results. Exit 2 means stop.
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.
 Check verifies a record and prints its status. Expect verifies required claims and fails on mismatches.
@@ -74,7 +82,7 @@ async function jsonInput(input) {
     chunks.push(buf)
   }
   try {
-    const result = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)))
+    const result = parseMaterial(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)))
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error()
     return result
   } catch {
@@ -84,8 +92,8 @@ async function jsonInput(input) {
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
   if (
-    (verb === 'extract-results' ? rest.length !== 1 || !rest[0] : rest.length) ||
-    (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources'].includes(verb))
+    (['extract-results', 'export-rubric'].includes(verb) ? rest.length !== 1 || !rest[0] : rest.length) ||
+    (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources', 'check-rubrics'].includes(verb))
   )
     throw new PoggleError('usage')
   switch (verb) {
@@ -179,6 +187,27 @@ export async function runCommand(client, argv, stdin, options = {}) {
     }
     case 'brief':
       return client.read('brief', { id: arg })
+    case 'check-rubrics': {
+      const { checks, ...other } = await jsonInput(stdin)
+      if (arg || Object.keys(other).length) throw new PoggleError('invalid_input')
+      return rubricSummary(await client.checkRubrics(checks))
+    }
+    case 'export-rubric':
+    case 'check-rubric': {
+      const input = await jsonInput(stdin)
+      if (
+        Object.keys(input).some(
+          (k) => !['task', 'suiteDigest', 'outputDigest', 'requireAccepted'].includes(k),
+        )
+      )
+        throw new PoggleError('invalid_input')
+      const { packet, report } = await client.checkRubric(arg, {
+        ...input,
+        includePacket: verb === 'export-rubric',
+      })
+      if (verb === 'export-rubric') await saveGradePacket(rest[0], packet)
+      return report
+    }
     case 'replay': {
       const { digest, task, requireAccepted } = await jsonInput(stdin)
       return client.replayBuiltin(arg, { digest, task, requireAccepted })
@@ -289,6 +318,8 @@ if (
         gatewayToken: process.env.ADMETOS_MCP_TOKEN,
       })
       console.log(JSON.stringify(result))
+      if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
+      if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
       if (argv[0] === 'compare-sources' && !result.matched) process.exitCode = 2
     } catch (e) {
       const { code, status, key, request, afterSeconds, approval, trace, expiresAt } =

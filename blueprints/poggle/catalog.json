@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 17,
+  "revision": 18,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1040,6 +1040,24 @@
         "task",
         "work.revise",
         "graph.trace"
+      ]
+    },
+    {
+      "id": "72",
+      "group": "assurance",
+      "title": "Grade work against pinned evidence",
+      "state": "project",
+      "description": "Apply required checks and weights to one output. Replay signed decisions in batches and save a private Agent Core packet for a separate calculation.",
+      "route": "standards",
+      "guide": "rubrics",
+      "source": "workers/platform/src/rubric.ts",
+      "commands": [
+        "suite.publish",
+        "suite",
+        "work.step",
+        "verify",
+        "attestation",
+        "note"
       ]
     }
   ]

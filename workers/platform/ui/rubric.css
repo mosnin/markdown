@@ -1,0 +1,228 @@
+/* Reuse the workspace's control sizing, status, type and contrast tokens. */
+.rb-editor,
+.rb-trial,
+.rb-review,
+.rb-confirm {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.rb-editor {
+  border-top: 1px solid var(--strong);
+  padding-top: 14px;
+}
+.rb-editor p,
+.rb-review p {
+  margin: 0;
+  line-height: 1.55;
+}
+.rb-editor small,
+.rb-review small {
+  line-height: 1.5;
+}
+.rb-head,
+.rb-meta,
+.rb-ref,
+.rb-line,
+.rb-title,
+.rb-title button:first-child,
+.rb-summary summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.rb-head,
+.rb-meta {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.rb-id summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rb-id[open] > div {
+  margin-block: 12px 4px;
+}
+.rb-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  min-width: 0;
+}
+.rb-wide,
+.rb-fields > .full {
+  grid-column: 1/-1;
+}
+.rb-gate {
+  align-self: end;
+  min-height: 34px;
+}
+.rb-rows,
+.rb-summary {
+  border: 1px solid var(--strong);
+  border-radius: var(--radius);
+  overflow: clip;
+}
+.rb-title {
+  padding-inline-end: 5px;
+  background: var(--soft);
+}
+.rb-title button:first-child {
+  flex: 1;
+  min-height: 37px;
+  padding: 7px 10px;
+  font-weight: 510;
+  text-align: start;
+  color: var(--text);
+}
+.rb-title button:first-child:focus-visible,
+.rb-summary summary:focus-visible {
+  outline-offset: -2px;
+}
+.rb-title button:first-child > span,
+.rb-line > span:first-child,
+.rb-summary summary > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rb-title small,
+.rb-line small,
+.rb-summary summary small {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  max-width: 56%;
+}
+.rb-title svg,
+.rb-summary summary svg {
+  flex: none;
+  color: var(--muted);
+}
+.rb-rows .rb-fields {
+  padding: 13px;
+}
+.rb-row + .rb-row,
+.rb-summary > * + * {
+  border-top: 1px solid var(--strong);
+}
+.rb-summary summary {
+  list-style: none;
+  cursor: pointer;
+}
+.rb-summary summary::-webkit-details-marker {
+  display: none;
+}
+.rb-summary summary:hover {
+  background: var(--hover);
+}
+.rb-summary details[open] summary > svg:first-child {
+  transform: rotate(90deg);
+}
+.rb-summary summary span small {
+  display: block;
+  max-width: none;
+}
+.rb-summary summary,
+.rb-line,
+.rb-meta {
+  padding: 9px 11px;
+  min-height: var(--row);
+}
+.rb-summary .rb-meta {
+  background: var(--soft);
+  color: var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.rb-summary details > p,
+.rb-summary details > code,
+.rb-summary details > small {
+  display: block;
+  margin: 6px 12px 12px;
+  overflow-wrap: anywhere;
+}
+.rb-summary details > code {
+  white-space: pre-wrap;
+  font-size: 12px;
+  background: var(--input);
+  padding: 9px;
+  border-radius: 5px;
+}
+.case-item > .rb-summary,
+.rb-review {
+  margin-top: 10px;
+}
+.rb-review {
+  gap: 10px;
+}
+.rb-ref,
+.rb-confirmed {
+  color: var(--body);
+  font-size: 12px;
+}
+.rb-ref {
+  flex-wrap: wrap;
+}
+.rb-confirmed {
+  display: grid;
+  gap: 4px;
+}
+.rb-confirmed > div {
+  color: var(--text);
+}
+.rb-confirm {
+  padding: 13px;
+  border: 1px solid var(--strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--body-size);
+}
+.rb-confirm > .flex {
+  justify-content: flex-end;
+}
+.rb-summary {
+  container-type: inline-size;
+}
+@container (max-width:350px) {
+  .rb-summary .rb-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 6px;
+  }
+  .rb-summary .rb-line > small {
+    grid-row: 2;
+    max-width: none;
+  }
+  .rb-summary .rb-line > span:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .rb-summary summary > small {
+    max-width: 36%;
+  }
+}
+@media (max-width: 550px) {
+  .rb-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .rb-rows .rb-fields {
+    padding: 11px;
+  }
+  .rb-title {
+    gap: 3px;
+  }
+  .rb-title button:first-child {
+    font-size: 12px;
+    padding-inline: 6px 2px;
+    gap: 6px;
+  }
+  .rb-title small {
+    font-size: 11px;
+  }
+  .rb-gate {
+    min-height: 30px;
+  }
+}

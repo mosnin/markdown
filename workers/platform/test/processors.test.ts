@@ -373,3 +373,93 @@ test('blind recalculation must opt in by operation, never sees the first answer,
   assert.equal(done.outcome, 'matched')
   assert.equal(run(a.id).state, 'complete')
 })
+
+test('alarms reconcile sums to approved fields and stop a mismatched partition without model usage', () => {
+  const { send, owner, project, note, spec, edit, start, save, engine, run, db } = setup()
+  edit({ builtinsPerDay: 32, humanReview: false })
+  const good = note('{"confirmed":42,"rows":[{"value":40},{"value":2}]}')
+  const different = note('{"confirmed":41,"rows":[{"value":40},{"value":2}]}')
+  const unknown = note('{"requested":42,"rows":[{"value":40},{"value":2}]}')
+  const rubric = {
+    id: 'settle',
+    name: 'Reconcile',
+    threshold: 10,
+    version: 1,
+    criteria: [
+      {
+        id: 'total',
+        name: 'Approved sum',
+        description: 'Require an exact sum.',
+        gate: true,
+        weight: 1,
+        check: { type: 'matches_input', source: 'output', pointer: '', from: 'note', at: '/confirmed' },
+      },
+      {
+        id: 'ledger',
+        name: 'Ledger',
+        description: 'Check the rows.',
+        gate: false,
+        weight: 9,
+        check: { type: 'contains', source: 'note', value: '"rows"' },
+      },
+    ],
+  }
+  send(owner, 'suite.publish', {
+    project,
+    expected: 0,
+    slug: 'settle',
+    name: 'Reconciliation',
+    cases: [{ key: 'sum', must: true, grader: { kind: 'agent_core', rubric } }],
+  })
+  const partition = (ref: string, n: Row) =>
+    spec(ref, [n.id], {
+      suite: 'settle',
+      builtin: { v: 1, kind: 'sum', input: 'sources', path: '/rows', field: '/value' },
+    })
+  const def = save({
+    steps: [
+      partition('good', good),
+      partition('wrong', different),
+      partition('unknown', unknown),
+      spec('join', [], {
+        suite: 'total',
+        requires: ['good', 'wrong', 'unknown'],
+        builtin: { v: 1, kind: 'sum', input: 'results' },
+      }),
+    ],
+  })
+  const occurrence = start(def)
+  engine.maintain(base + 6000)
+  const actual = run(occurrence.id)
+  const [pass, failed, held, join] = actual.items
+  assert.deepEqual({ ...actual.usage }, { tokens: 0, cents: 0 })
+  assert.equal(pass.state, 'accepted')
+  assert.equal(failed.state, 'blocked')
+  assert.notEqual(held.state, 'accepted')
+  assert.equal(join.sessions, 0)
+  const outcomes = db.query('SELECT id FROM runs').map((row) => send(owner, 'run', { id: row.id }))
+  assert.equal(outcomes.length, 3)
+  for (const item of outcomes) {
+    assert.equal(item.artifact.output, 42)
+    assert.equal(item.requirement.agent, builtinActor)
+    assert.equal(item.requirement.processor.rule.kind, 'sum')
+    const assessment = item.evidence[0].assessment
+    if (item.task === pass.id) {
+      assert.equal(item.verdict, 'pass')
+      assert.equal(assessment.score, 100)
+    } else if (item.task === failed.id) {
+      assert.equal(item.verdict, 'fail')
+      assert.equal(assessment.score, 90)
+      assert.deepEqual(assessment.failed_gates, ['total'])
+    } else {
+      assert.equal(item.task, held.id)
+      assert.equal(item.verdict, 'hold')
+      assert.equal(assessment.problem, 'field_missing')
+    }
+  }
+  const counts = windowFacts(db, base)
+  assert.deepEqual([counts.passed, counts.failed, counts.held], [1, 1, 1])
+  engine.maintain(base + 12000)
+  assert.equal(db.query('SELECT COUNT(*) n FROM runs')[0]!.n, 3)
+  assert.equal(run(occurrence.id).items[3].sessions, 0)
+})

@@ -1,18 +1,26 @@
+import { parseMaterial } from '../shared/material.ts'
 // File paths come from the local command line only. The proof never names a
 // file, a host or a credential. Never replace an existing reviewer's copy.
 import { constants } from 'node:fs'
 import { open, link, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { coreEncode } from '../shared/rubric.ts'
 import { byteLimit } from '../shared/result-format.ts'
 import { PoggleError } from './errors.mjs'
 
 export async function saveResultFile(path, file) {
+  return savePrivate(path, () => JSON.stringify(file))
+}
+export async function saveGradePacket(path, packet) {
+  return savePrivate(path, () => coreEncode(packet))
+}
+async function savePrivate(path, encode) {
   const temp = join(dirname(path), '.poggle-' + randomUUID() + '.tmp')
   let handle,
     created = false
   try {
-    const bytes = Buffer.from(JSON.stringify(file))
+    const bytes = Buffer.from(encode())
     if (bytes.length > byteLimit) throw new PoggleError('archive_limit')
     handle = await open(temp, 'wx', 0o600)
     created = true
@@ -45,7 +53,7 @@ export async function loadResultFile(path) {
       offset += bytesRead
     }
     if (offset !== stat.size) throw new PoggleError('archive_changed')
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset)))
+    return parseMaterial(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset)))
   } catch (e) {
     if (e instanceof PoggleError) throw e
     throw new PoggleError('archive_read_failed')

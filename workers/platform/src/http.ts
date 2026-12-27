@@ -1,3 +1,4 @@
+import { MaterialError, parseMaterial } from '../shared/material'
 import { check, Problem, type Row } from './model'
 import type { Auth, Env, Reply } from './interfaces'
 
@@ -98,7 +99,7 @@ export async function readBody(request: Request, limit = 512 * 1024): Promise<Ro
       }
       content += decoder.decode(value, { stream: true })
     }
-    const result = JSON.parse(content + decoder.decode())
+    const result = parseMaterial(content + decoder.decode())
     check(
       result && typeof result === 'object' && !Array.isArray(result),
       400,
@@ -108,6 +109,7 @@ export async function readBody(request: Request, limit = 512 * 1024): Promise<Ro
     return result
   } catch (e) {
     if (e instanceof Problem) throw e
+    if (e instanceof MaterialError) throw new Problem(400, 'invalid_json', e.message)
     throw new Problem(400, 'invalid_json', 'Send valid UTF-8 JSON.')
   }
 }

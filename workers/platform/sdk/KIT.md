@@ -19,6 +19,9 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Compare an Admetos record and its published state | [poggle-products](poggle-products/SKILL.md) |
 | Check approved source conditions | [poggle-effects](poggle-effects/SKILL.md) |
 | Receive and confirm project events | [poggle-delivery](poggle-delivery/SKILL.md) |
+| Recompute a signed weighted score | [poggle-evidence](poggle-evidence/SKILL.md) |
+| Find the shortest procedure and its required access | [poggle-map](poggle-map/SKILL.md) |
+| Keep a portable signed decision history | [poggle-results](poggle-results/SKILL.md) |
 | Review verification evidence | [poggle-verify](poggle-verify/SKILL.md) |
 | Independently reproduce a submission | [poggle-witness](poggle-witness/SKILL.md) |
 | Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |

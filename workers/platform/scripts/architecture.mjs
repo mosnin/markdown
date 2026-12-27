@@ -2,6 +2,7 @@
 // secrets, generated files or dependencies. The native files imported by the
 // Worker and the checked-in product map belong to the measured surface.
 import ts from 'typescript'
+import { emitModules } from './module-graph.mjs'
 import { readFileSync, existsSync, statSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs'
 import { resolve, join, dirname, relative, extname } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -9,6 +10,7 @@ import { strict as assert } from 'node:assert'
 const root = resolve('../..')
 const out = resolve(process.argv[2] || 'generated/architecture')
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+const runtime = process.argv[3] === '--runtime'
 const written = new Set()
 const paths = ['src', 'shared', 'sdk']
 const names = new Set(['.js', '.ts', '.mjs', '.json', '.mts', '.tsx', '.jsx'])
@@ -30,7 +32,7 @@ while (queue.length) {
   assert(/^(workers\/platform\/(src|shared|sdk)|src|blueprints\/poggle)\//.test(name), name)
   const body = readFileSync(file, 'utf8')
   written.add(file)
-  put(join('tree', name), body)
+  put(join(runtime ? 'sources' : 'tree', name), body)
   if (extname(file) === '.json') continue
   for (const { fileName } of ts.preProcessFile(body, true, true).importedFiles) {
     const parent = fileName.startsWith('@/')
@@ -56,7 +58,8 @@ const policy = {
   ].map((pair) => pair.map((x) => p + x)),
   entrypoints: [p + 'src/index.ts', p + 'sdk/poggle.mjs'],
 }
-put('tree/architecture.json', JSON.stringify(policy))
+const rules = runtime ? await emitModules({ root, out, head, policy, written, put }) : policy
+put('tree/architecture.json', JSON.stringify(rules))
 put(
   'framework.json',
   JSON.stringify({

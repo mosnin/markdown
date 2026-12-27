@@ -76,6 +76,7 @@ import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
 import './map-reader.css'
+import './rubric.css'
 const Library = lazy(() => import('./library'))
 const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))

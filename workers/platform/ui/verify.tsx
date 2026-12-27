@@ -1,3 +1,5 @@
+import { EvidenceScore } from './rubric-review'
+import { RubricSummary } from './rubric-editor'
 import { Waypoints } from 'lucide-react'
 import { Replay } from './processor'
 import { Delivery } from './delivery'
@@ -44,6 +46,7 @@ const names: Record<string, string> = {
   json_schema: 'JSON Schema',
   regex: 'Regular expression',
   model: 'Model rubric',
+  agent_core: 'Evidence rubric',
   client_evidence: 'UI, API and MCP records',
   effect_evidence: 'Approved effect check',
   equals: 'Exact match',
@@ -190,9 +193,13 @@ function StandardView({ head, version }: { head: Row; version?: number }) {
               )}
               <small>{c.must ? 'Required' : 'Optional'}</small>
             </div>
-            <div className="case-value">
-              <code>{JSON.stringify(c.grader, null, 2)}</code>
-            </div>
+            {c.grader.kind === 'agent_core' ? (
+              <RubricSummary r={c.grader.rubric} />
+            ) : (
+              <div className="case-value">
+                <code>{JSON.stringify(c.grader, null, 2)}</code>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -314,6 +321,15 @@ export function Grading({ record: r, withTitle = true }: { record: Row; withTitl
                 />
               </div>
               <p className="muted">{c.detail}</p>
+              {c.grader === 'agent_core' && (
+                <EvidenceScore
+                  key={[r.run_id, r.current, r.accepted, r.decision_digest, r.reproduction?.outcome].join(
+                    '|',
+                  )}
+                  record={r}
+                  test={c}
+                />
+              )}
               {c.observation && (
                 <Button
                   small

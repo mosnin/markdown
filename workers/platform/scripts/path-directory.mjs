@@ -23,6 +23,7 @@ export const directory = {
     operate: ['Check a rollout against its limits', '11 08 13 39 41 52', 'observe verify'],
   },
   assurance: {
+    score: ['Grade work against pinned evidence', '72 06 07 14 10 64', 'evidence verify graph'],
     review: ['Review evidence and decide', '10 07 06 51 64 14', 'verify graph witness'],
     grade: ['Verify an output against a standard', '07 06 38 39 14', 'verify'],
     witness: ['Reproduce a result independently', '51 57 10 07', 'witness verify'],
@@ -130,4 +131,9 @@ export const titles = {
   blueprintBuild: 'Inventory consistency',
   blueprintRead: 'Compact path discovery',
   blueprintView: 'Product map navigation',
+  rubricRules: 'Grading rules and limits',
+  rubricPins: 'Task and input bindings',
+  rubricReplay: 'Signed replay and batch review',
+  rubricReview: 'Authoring and inspection',
+  rubricTrial: 'Reference grade comparisons',
 }

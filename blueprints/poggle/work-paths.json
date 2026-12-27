@@ -489,6 +489,41 @@
     ]
   },
   {
+    "id": "score",
+    "title": "Grade work against pinned evidence",
+    "group": "assurance",
+    "role": "Reviewer or verification agent",
+    "trigger": "A task has a submitted result and an approved rubric.",
+    "goal": "Reproduce the grade and confirm the current decision.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Standard",
+      "Evidence rubric",
+      "Evaluation",
+      "Recompute the score",
+      "Decision"
+    ],
+    "proof": "The whole standard digest, pinned sources, grade, citations and current signed decision agree. Require acceptance before use.",
+    "interruption": "An input changed, a required check failed, a judgment is unresolved or the decision is pending.",
+    "stop": "Keep dependent work on hold. Keep full text on the verification host.",
+    "resume": "Read the current task. Resolve the failed criterion or missing evidence, then verify the new run with approved pins.",
+    "capabilities": [
+      "72",
+      "06",
+      "07",
+      "14",
+      "10",
+      "64"
+    ],
+    "skills": [
+      "poggle-evidence",
+      "poggle-verify",
+      "poggle-graph"
+    ]
+  },
+  {
     "id": "review",
     "title": "Review evidence and decide",
     "group": "assurance",

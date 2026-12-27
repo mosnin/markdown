@@ -3,6 +3,7 @@
 import { pairs } from './search-fixture.mjs'
 import { chromium, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync, mkdirSync, existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -239,6 +240,7 @@ async function exercise() {
   }
   if (process.env.POGGLE_FLOW === 'incidents') {
     await checkIncidents(seeded)
+    await checkRubric()
     assert.deepEqual(errors, [])
     return
   }
@@ -311,6 +313,11 @@ async function exercise() {
   }
   if (process.env.POGGLE_FLOW === 'rollout') {
     await checkRollout(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
+  if (process.env.POGGLE_FLOW === 'rubric') {
+    await checkRubric()
     assert.deepEqual(errors, [])
     return
   }
@@ -2689,4 +2696,193 @@ async function checkArchive(project, run) {
       'signed historical files, private output, independent live comparison and two-screen invalidation',
     )
   }
+}
+
+async function checkRubric() {
+  const p = await newPage('owner', 1350, 938)
+  const command = async (op, input) => {
+    const res = await p.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, key: crypto.randomUUID() },
+    })
+    const body = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  const { id: project } = await command('project.create', {
+    name: 'Settlement review',
+    goal: 'Release one exact reconciliation.',
+  })
+  await go(p, 'project/' + project)
+  await p.locator('.tabs').getByText('Standards').click()
+  await click(p, 'New standard')
+  const d = dialog(p)
+  await d.locator('[name=name]').fill('Approved totals')
+  await d.locator('[name=slug]').fill('approved-totals')
+  await field(d, 'Check').selectOption('agent_core')
+  await expect(field(d, 'Test ID')).toHaveValue('evidence')
+  const edit = d.locator('.rb-editor')
+  await field(d, 'Input field').fill('/confirmed')
+  await field(d, 'Weight').fill('9')
+  await field(d, 'Rubric threshold (%)').fill('90')
+  await field(d, 'Reviewer instructions').fill('Match the authorized total on the month-end statement.')
+  await field(d, 'Weight').scrollIntoViewIfNeeded()
+  await shot(p, 'rubric-edit')
+  await click(d, 'Add criterion')
+  await expect(button(edit, 'Test')).toBeDisabled()
+  await expect(button(edit, 'JSON')).toBeDisabled()
+  await field(d, 'Criterion name').fill('Final status')
+  await field(d, 'Reviewer instructions').fill('Omit the word draft in a final report.')
+  await field(d, 'Condition').selectOption('excludes')
+  await field(d, 'Literal text').fill('draft')
+  await field(d, 'Required to pass').uncheck()
+  await click(edit, 'Test')
+  await field(d, 'Sample output').fill('{"total":41}')
+  await field(d, 'Sample note').fill('{"confirmed":42}')
+  await click(d, 'Test sample')
+  await expect(edit.locator('[role=status]')).toContainText('10%')
+  await field(d, 'Sample output').fill('{"total":42,"note":"draft"}')
+  await expect(edit.locator('[role=status]')).toHaveCount(0)
+  await click(d, 'Test sample')
+  await expect(edit.locator('[role=status]')).toContainText('90%')
+  await edit.locator('[role=status]').scrollIntoViewIfNeeded()
+  await shot(p, 'rubric-try')
+  await click(edit, 'JSON')
+  const raw = await field(d, 'Rubric JSON').inputValue()
+  await field(d, 'Rubric JSON').fill('{')
+  await expect(button(d, 'Publish standard')).toBeDisabled()
+  await field(d, 'Rubric JSON').fill(raw)
+  await click(edit, 'Rules')
+  await formSubmit(p, 'Publish standard')
+  await show(p, 'Approved totals')
+  await expect(p.locator('.rb-summary')).toContainText('Weight 9')
+  await shot(p, 'rubric-summary')
+  await click(p, 'Check output')
+  await expect(d).toContainText('Run this standard on a task')
+  await expect(button(d, 'Run verification')).toBeDisabled()
+  await expect(button(d, 'By case')).toHaveCount(0)
+  await click(d, 'New task')
+  await expect(d.locator('select[name=suite]')).toHaveValue('approved-totals')
+  await click(d, 'Cancel')
+  const note = await command('note.save', {
+    project,
+    expected: 0,
+    title: 'August settlement',
+    body: '{"confirmed":42,"internal":"Private amount"}',
+  })
+  const {
+    tasks: [{ id: task }],
+  } = await command('work.plan', {
+    project,
+    tasks: [
+      {
+        title: 'Reconcile August',
+        acceptance: 'Release the approved total.',
+        suite: 'approved-totals',
+        notes: [note.id],
+      },
+    ],
+  })
+  const {
+    leases: [{ session }],
+  } = await command('work.claim', { project, task })
+  const { run } = await command('work.step', {
+    task,
+    session,
+    action: 'submit',
+    progress: 'Compared with the ledger',
+    artifact: { output: { total: 42, summary: 'August settlement' } },
+    usage: { tokens: 0, cents: 0 },
+  })
+  const phone = await newPage('reviewer', 375, 832)
+  for (const [page, key] of [
+    [p, 'rubric-record'],
+    [phone, 'mobile-rubric-record'],
+  ]) {
+    await go(page, 'run/' + run + '?project=' + project)
+    await waitLive(page)
+    const scope = page.locator('.rb-review')
+    await expect(scope).toContainText('10 of 10 points')
+    await expect(button(page, 'Export packet')).toHaveCount(0)
+    await click(scope, 'Recheck evidence')
+    await expect(scope).toContainText('Score matches the signed run')
+    await scope.locator('details').first().locator('summary').click()
+    await expect(scope).toContainText('Source preview')
+    await expect(scope).not.toContainText('Private amount')
+    await fit(page, key)
+    await scope.getByText('Weighted result').scrollIntoViewIfNeeded()
+    await shot(page, key)
+    await click(scope, 'Export packet')
+    await expect(scope).toContainText('full text')
+    await click(scope, 'Cancel')
+    await expect(button(scope, 'Recheck and save')).toHaveCount(0)
+  }
+  await click(p.locator('.rb-review'), 'Export packet')
+  const [f] = await Promise.all([p.waitForEvent('download'), click(p, 'Recheck and save')])
+  const bytes = readFileSync(await f.path())
+  assert.equal(
+    createHash('sha256').update(bytes).digest('hex'),
+    await p.locator('.rb-review .rb-ref .identifier').getAttribute('title'),
+  )
+  const file = JSON.parse(bytes)
+  assert.equal(file.schema, 'agent-core.grade.v1')
+  assert.equal(file.task.id, task)
+  assert.equal(file.rubric.criteria[0].check.value, 42)
+  assert.equal(JSON.parse(file.evidence[0].text).internal, 'Private amount')
+  // Leave the view with a valid closing receipt in flight. It must not
+  // download an export the user can no longer see or cancel.
+  const closing = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const downloads = []
+  p.on('download', (f) => downloads.push(f.suggestedFilename()))
+  let receipts = 0
+  const intercept = async (route) => {
+    if (!route.request().postData()?.includes('"attestation"') || ++receipts !== 2) return route.continue()
+    const response = await route.fetch()
+    closing.resolve()
+    await release.promise
+    await route.fulfill({ response })
+  }
+  const pattern = '**/api/v1/{command,batch}'
+  await p.route(pattern, intercept)
+  await click(p.locator('.rb-review'), 'Export packet')
+  await click(p, 'Recheck and save')
+  await expect.poll(() => receipts, { timeout: 7500 }).toBe(2)
+  await closing.promise
+  await click(p, 'Open task')
+  await expect(p).toHaveURL(/\/task\//)
+  const finished = p.waitForResponse((r) => r.request().postData()?.includes('"attestation"'))
+  release.resolve()
+  await finished
+  await p.unroute(pattern, intercept)
+  await waitLive(p)
+  await expect(p.locator('#workspace-content h1').first()).toHaveText(/Reconcile August/)
+  assert.deepEqual(downloads, [])
+  await go(p, 'suite/approved-totals?project=' + project)
+  await p.setViewportSize({ width: 375, height: 832 })
+  await click(p, 'New revision')
+  await expect(field(d, 'Input field')).toHaveValue('/confirmed')
+  await field(d, 'Input field').scrollIntoViewIfNeeded()
+  await shot(p, 'mobile-rubric-edit')
+  assert.ok(
+    await d.evaluate(
+      (e) =>
+        e.scrollWidth <= e.clientWidth + 1 &&
+        e.querySelector('.rb-editor').scrollWidth <= e.querySelector('.rb-editor').clientWidth + 1,
+    ),
+  )
+  await click(d, 'Cancel')
+  await command('note.save', {
+    id: note.id,
+    project,
+    title: 'August settlement',
+    expected: 1,
+    body: '{"confirmed":52}',
+  })
+  await expect(phone.locator('.rb-review')).toContainText('Open the current result')
+  await expect(button(phone, 'Export packet')).toHaveCount(0)
+  for (const page of [p, phone]) await page.context().close()
+  stage(
+    'weighted evidence authoring, local trial, signed score replay, explicit file export and phone invalidation',
+  )
 }
