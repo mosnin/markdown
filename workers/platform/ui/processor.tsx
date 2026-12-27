@@ -1,3 +1,4 @@
+import { Citations, ReadingFields, readerStep } from './reading'
 import { useState } from 'react'
 import { Button, Field } from './parts'
 import { api, useApp } from './use'
@@ -146,12 +147,21 @@ export function ProcessorEditor({
   const { ws } = useApp()
   const b = s.builtin as Builtin | undefined
   const count = s.requires.length || (trigger ? 1 : 0)
-  const choose = (kind: BuiltinKind | '') => {
+  const choose = (kind: BuiltinKind | '' | 'reader') => {
+    if (kind === 'reader') return change(readerStep())
     if (!kind)
-      return change({ builtin: undefined, filterText: undefined, tokens: 12000, cents: 100, attempts: 3 })
+      return change({
+        reader: undefined,
+        builtin: undefined,
+        filterText: undefined,
+        tokens: 12000,
+        cents: 100,
+        attempts: 3,
+      })
     const inputs =
       kind === 'passages' ? 'sources' : (b?.input ?? (count && !s.notes.length ? 'results' : 'sources'))
     change({
+      reader: undefined,
       builtin: { v: 1, kind, input: inputs, ...(kind === 'passages' ? { query: '', limit: 3 } : {}) },
       filterText: undefined,
       tokens: 0,
@@ -167,10 +177,20 @@ export function ProcessorEditor({
       <Field
         label="Executor"
         wide
-        hint={b ? hints[b.kind] : 'A person or connected agent claims this step.'}
+        hint={
+          s.reader
+            ? 'Select direct quotations for independent review.'
+            : b
+              ? hints[b.kind]
+              : 'A person or connected agent claims this step.'
+        }
       >
-        <select value={b?.kind ?? ''} onChange={(e) => choose(e.target.value as BuiltinKind | '')}>
+        <select
+          value={s.reader ? 'reader' : (b?.kind ?? '')}
+          onChange={(e) => choose(e.target.value as BuiltinKind | '' | 'reader')}
+        >
           <option value="">Assigned worker</option>
+          <option value="reader">Evidence reader · Workers AI</option>
           <optgroup label="Built into Poggle">
             {Object.entries(builtins).map(([id, label]) => (
               <option key={id} value={id}>
@@ -180,6 +200,7 @@ export function ProcessorEditor({
           </optgroup>
         </select>
       </Field>
+      {s.reader && <ReadingFields s={s} change={change} />}
       {b && (
         <>
           <Field
@@ -374,16 +395,17 @@ export function Replay({ record: r }: { record: Row }) {
   const { ws, play } = useApp()
   const [result, save] = useState<Row>()
   const [busy, pending] = useState(false)
-  if (!r.requirement?.processor) return null
+  const reading = !!r.requirement?.reading
+  if (!r.requirement?.processor && !reading) return null
   const calculate = async () => {
     pending(true)
     save(undefined)
     try {
-      const [{ replayBuiltin }, host] = await Promise.all([
+      const [{ replayBuiltin, checkReading }, host] = await Promise.all([
         import('../shared/replay'),
         replayReader(r.project, ws.actor.org, r),
       ])
-      const replay = await replayBuiltin(
+      const replay = await (reading ? checkReading : replayBuiltin)(
         host,
         r.run_id,
         { task: r.task, digest: r.requirement.workflow.digest, requireAccepted: false },
@@ -397,6 +419,26 @@ export function Replay({ record: r }: { record: Row }) {
       pending(false)
     }
   }
+  if (reading)
+    return (
+      <>
+        <Citations r={r} />
+        <div className="processor-replay">
+          <Button small disabled={busy || !r.current} onClick={calculate}>
+            {busy ? 'Checking…' : 'Verify citations'}
+          </Button>
+          <small role="status">
+            {!r.current
+              ? 'A newer record replaced this result.'
+              : result?.failed
+                ? 'Unable to confirm this evidence. Refresh the source revisions and decision.'
+                : result?.sourceChecked
+                  ? 'All citations match the approved source revisions. Judge relevance separately.'
+                  : 'Compare the signed result with the original lines without calling the model.'}
+          </small>
+        </div>
+      </>
+    )
   return (
     <div className="processor-replay">
       <Button small onClick={calculate} disabled={busy || !r.current}>

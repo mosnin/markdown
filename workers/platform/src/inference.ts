@@ -9,3 +9,10 @@ export interface SpeechService {
 export interface EmbeddingService {
   run(model: string, input: { text: string[] }): Promise<unknown>
 }
+
+export interface ReadingService {
+  run(
+    model: typeof import('../shared/reading').readerModel,
+    input: ReturnType<typeof import('../shared/reading').readerRequest>,
+  ): Promise<unknown>
+}

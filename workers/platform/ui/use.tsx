@@ -121,6 +121,10 @@ export const eventName: Record<string, string> = {
   'work.planned': 'Work planned',
   'work.handoff': 'Handoff ready',
   'work.review': 'Review requested',
+  'reader.reserved': 'Evidence reading started',
+  'reader.completed': 'Evidence ready for review',
+  'reader.blocked': 'Evidence reader stopped',
+  'reader.timeout': 'Evidence reader timed out',
   'work.accepted': 'Work accepted',
   'work.blocked': 'Work blocked',
   'work.cancel': 'Work cancelled',
@@ -290,6 +294,8 @@ export function category(e: Feed): Prefs['notify'][number] | null {
     case 'rollout.halted':
     case 'reproduction.mismatch':
     case 'reproduction.unresolved':
+    case 'reader.timeout':
+    case 'reader.blocked':
     case 'work.blocked':
     case 'session.expired':
     case 'verification.fail':

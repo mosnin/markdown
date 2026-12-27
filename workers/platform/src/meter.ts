@@ -43,6 +43,10 @@ const eventNames = {
   'effect.refuted': 'effectsRefuted',
   'processor.finished': 'builtinsFinished',
   'processor.blocked': 'builtinsBlocked',
+  'reader.reserved': 'readerStarted',
+  'reader.completed': 'readerCompleted',
+  'reader.blocked': 'readerBlocked',
+  'reader.timeout': 'readerTimeouts',
   'effect.unknown': 'effectsUnknown',
 } as const
 // Keep write amplification constant per minute on the normal path.
@@ -75,8 +79,9 @@ const account = (at: string, name: string, n = '1') =>
 export const metricTriggers = [
   'DROP TRIGGER IF EXISTS meter_enroll_events',
   'DROP TRIGGER IF EXISTS meter_enroll_events_v2',
+  'DROP TRIGGER IF EXISTS meter_enroll_events_v3',
   enroll(
-    'events_v3',
+    'events_v4',
     'events',
     'NEW.created',
     `NEW.project IS NOT NULL AND NEW.private_to IS NULL AND NEW.kind IN (${Object.keys(eventNames)
@@ -95,6 +100,14 @@ export function measure(
   db: Sql,
   now: number,
   name:
+    | 'readerNoMatch'
+    | 'readerUnknown'
+    | 'readerApproved'
+    | 'readerReturned'
+    | 'readerInputTokens'
+    | 'readerOutputTokens'
+    | 'readerMicros'
+    | 'readerElapsedMs'
     | 'indexInputs'
     | 'queryInputs'
     | 'embeddingErrors'

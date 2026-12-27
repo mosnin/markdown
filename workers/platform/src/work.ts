@@ -1,3 +1,5 @@
+import { measure } from './meter'
+import { readerActor, readerSkill } from '../shared/reading'
 import { builtinActor, builtinSkill } from '../shared/builtin'
 import { progress } from './control'
 import { held } from './tool-calls'
@@ -14,6 +16,7 @@ import {
   type Row,
   json,
   canonical,
+  digest,
 } from './model'
 import type { Context } from './context'
 import { artifactSchema, grade, hasOutput, resolveSuite } from './verification'
@@ -143,9 +146,9 @@ function retireRequest(c: Context, input: unknown) {
 function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
   // A reserved name outside the project skill grammar. Only the internal
   // processor can claim it, and only by exact task inside its transaction.
-  if (c.actor.actor === builtinActor) {
+  if (c.actor.actor === builtinActor || c.actor.actor === readerActor) {
     check(a.task && a.slots.length === 1, 400, 'task_required', 'Choose one managed step.')
-    a.slots[0]!.skills = [builtinSkill]
+    a.slots[0]!.skills = [c.actor.actor === readerActor ? readerSkill : builtinSkill]
   }
   const p = c.project(a.project, true)
   let run: Row | undefined
@@ -325,7 +328,8 @@ export function claim(c: Context, input: unknown) {
     const t = c.task(choice.id)
     const { pinned, digest, ready } = c.inputs(t)
     check(
-      (t.skill === builtinSkill) === (c.actor.actor === builtinActor),
+      (t.skill === builtinSkill) === (c.actor.actor === builtinActor) &&
+        (t.skill === readerSkill) === (c.actor.actor === readerActor),
       403,
       'assignment_mismatch',
       'Use the approved executor.',
@@ -541,6 +545,10 @@ export function review(c: Context, body: unknown) {
       expected: version,
       run: id,
       decision: z.enum(['accept', 'return']),
+      confirmedSelection: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
       reason: description,
     }),
     body,
@@ -570,7 +578,9 @@ export function review(c: Context, body: unknown) {
     c.actor.actor,
   )
   check(
-    !contributor,
+    !contributor &&
+      (t.skill !== readerSkill ||
+        !c.one('SELECT 1 FROM reader_sponsors WHERE task=? AND actor=?', t.id, c.actor.actor)),
     403,
     'independent_required',
     'A contributor or their delegator cannot review this work.',
@@ -582,6 +592,16 @@ export function review(c: Context, body: unknown) {
     'inputs_changed',
     'An input changed. Run the checks again.',
   )
+  if (t.skill === readerSkill && a.decision === 'accept') {
+    check(
+      a.confirmedSelection &&
+        a.confirmedSelection === JSON.parse(r.body).output_digest &&
+        digest(canonical(JSON.parse(r.artifact))) === a.confirmedSelection,
+      409,
+      'citation_required',
+      'Verify the exact citations and review their relevance first.',
+    )
+  }
   if (a.decision === 'accept' && r.suite)
     check(r.verdict === 'pass', 409, 'gate_closed', 'The required gate has not passed.')
   if (a.decision === 'return') {
@@ -608,6 +628,15 @@ export function review(c: Context, body: unknown) {
     c.now,
     t.id,
   )
-  c.event('review.' + a.decision, t.id, t.project, { run: a.run, review, state })
+  if (t.skill === readerSkill)
+    measure(c.db, c.now, a.decision === 'accept' ? 'readerApproved' : 'readerReturned')
+  c.event('review.' + a.decision, t.id, t.project, {
+    run: a.run,
+    review,
+    state,
+    ...(t.skill === readerSkill && a.confirmedSelection
+      ? { confirmedSelection: a.confirmedSelection }
+      : {}),
+  })
   return { id: review, task: t.id, state, version: t.version + 1, run: a.run }
 }

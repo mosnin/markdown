@@ -36,7 +36,7 @@ test('catalog ties capabilities to source, current routes and real commands', ()
         op,
       )
   }
-  for (let i = 1; i <= 72; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 73; i++) assert.ok(names.has(String(i).padStart(2, '0')))
   assert.equal(
     findCapabilities({ q: 'service access' }).some((r) => r.id === '67'),
     true,
@@ -97,9 +97,11 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
     offset = r.next
   } while (offset)
   assert.equal(ids.size, first.total)
-  assert.ok(ids.size >= 35)
+  assert.ok(ids.size >= 36)
   assert.equal(caps.size, catalog.records.length)
-  assert.equal(skills.size, 20)
+  assert.equal(skills.size, 21)
+  assert.equal(page({ q: 'hosted reader quotations', limit: 1 }).items[0].id, 'selectevidence')
+  assert.equal(page({ id: 'selectevidence' }).items[0].skills[0], 'poggle-reader')
   assert.equal(page({ q: 'weighted rubric', limit: 1 }).items[0].id, 'score')
   assert.equal(page({ id: 'score' }).items[0].skills[0], 'poggle-evidence')
   assert.equal(page({ q: 'Verify dependency' }).items[0].id, 'trace')

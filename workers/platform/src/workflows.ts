@@ -1,3 +1,4 @@
+import { reader, readerEnabled, readerPins, validateReaderInputs, validateReader } from './reader-config'
 import { processor, validateProcessor } from './builtin-config'
 import { z } from 'zod'
 import {
@@ -34,14 +35,13 @@ const trigger = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('accepted'), suite: slug, match: rule.optional() }),
 ])
-const step = taskDef
-  .omit({ deadline: true })
-  .extend({
-    ref: slug,
-    builtin: processor.optional(),
-    tokens: z.number().int().min(0).max(10000000).default(12000),
-    dueMinutes: z.number().int().min(1).max(525600).optional(),
-  })
+const step = taskDef.omit({ deadline: true }).extend({
+  ref: slug,
+  builtin: processor.optional(),
+  reader: reader.optional(),
+  tokens: z.number().int().min(0).max(10000000).default(12000),
+  dueMinutes: z.number().int().min(1).max(525600).optional(),
+})
 const definition = z.strictObject({
   name: title,
   description: z.string().trim().max(2000).default(''),
@@ -63,6 +63,7 @@ const state = z.strictObject({
   id,
   expected: version,
   action: z.enum(['activate', 'pause', 'archive']),
+  approveReading: z.literal(true).optional(),
   confirm: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -163,7 +164,8 @@ function validate(d: Definition) {
       'invalid_template',
       'Shorten this title or brief to leave room for the run values.',
     )
-    validateProcessor(step, d.trigger.kind === 'accepted')
+    if (step.reader) validateReader(step)
+    else validateProcessor(step, d.trigger.kind === 'accepted')
     refs.add(step.ref)
   }
 }
@@ -173,6 +175,7 @@ function bounds(d: Definition) {
     perRun: { tokens: sum('tokens'), cents: sum('cents') },
     steps: d.steps.length,
     builtinCount: d.steps.filter((s) => !!s.builtin).length,
+    ...(d.steps.some((s) => s.reader) ? { readerCount: d.steps.filter((s) => s.reader).length } : {}),
     requiresInput: d.steps.some((step) => step.brief.includes('{{input}}')),
   }
 }
@@ -216,7 +219,12 @@ function pins(c: Context, project: string, d: Definition) {
     'unknown_standard',
     'Publish each standard in this project before saving.',
   )
-  return { project: digest(canonical({ id: p.id, goal: p.goal, source: p.source })), suites, notes }
+  return {
+    project: digest(canonical({ id: p.id, goal: p.goal, source: p.source })),
+    suites,
+    notes,
+    ...(d.steps.some((s) => s.reader) ? { reader: readerPins(c) } : {}),
+  }
 }
 function current(c: Context, flow: Row, v: Version) {
   const r = pins(c, flow.project, v.definition)
@@ -245,8 +253,16 @@ export function saveWorkflow(c: Context, input: unknown) {
     'Pause an active workflow before publishing a replacement.',
   )
   validate(d)
+  check(
+    !d.steps.some((s) => s.reader) || !c.policy.reproduction,
+    409,
+    'reader_reproduction',
+    'Use a separate worker for independent reproduction.',
+  )
+  const pinned = pins(c, a.project, d)
+  for (const s of d.steps) if (s.reader) validateReaderInputs(c, a.project, pinned.notes, s)
   const fixed = {
-    ...pins(c, a.project, d),
+    ...pinned,
     policy: { humanReview: c.policy.humanReview, reproduction: c.policy.reproduction },
   }
   const hash = digest(canonical({ definition: d, pins: fixed }))
@@ -338,6 +354,12 @@ export function updateWorkflow(c: Context, input: unknown) {
       'Review this exact revision before activating it.',
     )
     confirmCurrent(c, f, v)
+    check(
+      !v.pins.reader || (a.approveReading === true && c.human),
+      409,
+      'reader_consent',
+      'Review and approve sending the selected revisions and fixed questions to Workers AI.',
+    )
     processorAccess(c, v.definition)
     check(
       c.must("SELECT count(*) n FROM workflows WHERE state='active'").n < 512,
@@ -377,6 +399,12 @@ export function updateWorkflow(c: Context, input: unknown) {
 }
 function processorAccess(c: Context, d: Definition) {
   check(
+    !d.steps.some((s) => s.reader) || readerEnabled(c),
+    409,
+    'reader_disabled',
+    'Check the daily allowance, agent access and reproduction policy.',
+  )
+  check(
     !d.steps.some((s) => s.builtin) || (c.policy.builtinsPerDay > 0 && c.policy.allowAgents),
     409,
     'processors_disabled',
@@ -413,7 +441,8 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
       .replaceAll('{{run}}', String(number))
       .replaceAll('{{input}}', () => params.input)
   const processorRefs = new Set(d.steps.filter((s) => s.builtin).map((s) => s.ref))
-  const steps = d.steps.map(({ dueMinutes, builtin, ...s }) => ({
+  const readerRefs = new Set(d.steps.filter((s) => s.reader).map((s) => s.ref))
+  const steps = d.steps.map(({ dueMinutes, builtin, reader: _reader, ...s }) => ({
     ...s,
     tokens: builtin ? 1 : s.tokens,
     title: expand(s.title),
@@ -423,7 +452,13 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
     ...(dueMinutes ? { deadline: c.now + dueMinutes * 60000 } : {}),
     ...(params.origin && !s.requires.length ? { requires: [params.origin.task] } : {}),
   }))
-  const plan = materialize(c, parse(planSchema, { project: f.project, tasks: steps }), true, processorRefs)
+  const plan = materialize(
+    c,
+    parse(planSchema, { project: f.project, tasks: steps }),
+    true,
+    processorRefs,
+    readerRefs,
+  )
   const id = newId('wfr')
   const end = number >= d.limit
   const next = end
@@ -451,6 +486,24 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
   )
   for (const [i, t] of plan.tasks.entries()) {
     c.query('INSERT INTO workflow_steps VALUES(?,?,?,?)', t.id, id, t.ref, i)
+    const r = d.steps[i]!.reader
+    if (r) {
+      c.query(
+        `INSERT INTO reader_jobs(task,project,rule,generation,due)
+       SELECT id,project,?,?,CASE WHEN unmet=0 THEN ready_at END FROM tasks WHERE id=?`,
+        canonical(r),
+        v.pins.reader.generation,
+        t.id,
+      )
+      c.query(
+        `INSERT OR IGNORE INTO reader_sponsors
+        SELECT ?,author FROM workflow_versions WHERE workflow=? AND revision=?`,
+        t.id,
+        f.id,
+        f.revision,
+      )
+      c.query('INSERT OR IGNORE INTO reader_sponsors VALUES(?,?)', t.id, f.activated_by)
+    }
     const b = d.steps[i]!.builtin
     if (b)
       c.query(
@@ -716,7 +769,8 @@ export function workflow(c: Context, input: unknown) {
   )
   const now = !a.revision || f.revision === a.revision
   const processorsEnabled =
-    !d.steps.some((s) => s.builtin) || (c.policy.builtinsPerDay > 0 && c.policy.allowAgents)
+    (!d.steps.some((s) => s.builtin) || (c.policy.builtinsPerDay > 0 && c.policy.allowAgents)) &&
+    (!d.steps.some((s) => s.reader) || readerEnabled(c))
   const available =
     processorsEnabled && now && f.state === 'active' && !stale && p.status === 'active' && !c.policy.pause
   const running = c.must(
@@ -786,15 +840,14 @@ export function workflowRun(c: Context, input: unknown) {
     canStop: r.state === 'running' && (c.manager || (c.human && p.author === c.actor.actor)),
     counts: Object.fromEntries(counts.map(({ state, n }) => [state, n])),
     usage: totals,
-    items: list
-      .slice(0, a.limit)
-      .map((s) => ({
-        ...s,
-        requires: v.definition.steps[s.position]!.requires,
-        ...(v.definition.steps[s.position]!.builtin
-          ? { builtin: v.definition.steps[s.position]!.builtin!.kind }
-          : {}),
-      })),
+    items: list.slice(0, a.limit).map((s) => ({
+      ...s,
+      requires: v.definition.steps[s.position]!.requires,
+      ...(v.definition.steps[s.position]!.reader ? { reader: true } : {}),
+      ...(v.definition.steps[s.position]!.builtin
+        ? { builtin: v.definition.steps[s.position]!.builtin!.kind }
+        : {}),
+    })),
     next: list.length > a.limit ? a.offset + a.limit : null,
   }
 }

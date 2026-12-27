@@ -544,7 +544,14 @@ function RunView({ record: r }: { record: Row }) {
             </Block>
           )}
           {r.artifact ? (
-            <Output artifact={r.artifact} />
+            r.requirement?.reading ? (
+              <details className="reader-data">
+                <summary>Raw selection</summary>
+                <Output artifact={r.artifact} />
+              </details>
+            ) : (
+              <Output artifact={r.artifact} />
+            )
           ) : (
             <p className="muted">
               Standalone verification retains the digest and evidence. Retrieve the original bytes from the

@@ -1,3 +1,4 @@
+import { readerActor } from '../shared/reading'
 import { gradeRubric, publishRubric } from './rubric'
 import type { EvidenceRubric } from '../shared/rubric'
 import { builtinActor } from '../shared/builtin'
@@ -251,6 +252,14 @@ export function grade(
         source: task.source,
         project_goal: c.project(project).goal,
         ...(flow ? { workflow: flow } : {}),
+        ...(c.actor.actor === readerActor
+          ? {
+              reading: JSON.parse(
+                c.must('SELECT summary FROM reader_jobs WHERE task=? AND last=?', task.id, session!.id)
+                  .summary,
+              ),
+            }
+          : {}),
         ...(c.actor.actor === builtinActor
           ? {
               processor: JSON.parse(

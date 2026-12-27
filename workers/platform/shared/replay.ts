@@ -1,3 +1,11 @@
+import {
+  readerActor,
+  readerModel,
+  readerBudget,
+  readLines,
+  readSelection,
+  readingUsage,
+} from './reading.ts'
 import { builtinActor, computeBuiltin, type Material } from './builtin.ts'
 import { digestJson, reviewWorkflowPlan } from './attest.ts'
 type RecordData = Record<string, any>
@@ -20,28 +28,37 @@ type ReplayHost = {
 // The host verifies signatures and scope on every receipt. Bind one
 // exact operation to the workflow and the available parent attestations.
 // Re-read the current decision at the end to detect concurrent invalidation.
-export async function replayBuiltin(
+type Options = {
+  digest: string
+  task?: string
+  requireAccepted?: boolean
+  pin?: string
+  signal?: AbortSignal
+}
+type Guard = (value: any, code: string) => void
+export function replayBuiltin(host: ReplayHost, run: string, options: Options, guard: Guard) {
+  return inspectHosted('builtin', host, run, options, guard)
+}
+export function checkReading(host: ReplayHost, run: string, options: Options, guard: Guard) {
+  return inspectHosted('reading', host, run, options, guard)
+}
+async function inspectHosted(
+  kind: 'builtin' | 'reading',
   host: ReplayHost,
   run: string,
-  {
-    digest,
-    task,
-    requireAccepted = true,
-    pin,
-    signal,
-  }: { digest: string; task?: string; requireAccepted?: boolean; pin?: string; signal?: AbortSignal },
+  { digest, task, requireAccepted = true, pin, signal }: Options,
   guard: (value: any, code: string) => void,
 ) {
   guard(/^[0-9a-f]{64}$/.test(digest) && typeof requireAccepted === 'boolean', 'expectation_required')
   const expect = {
-    agent: builtinActor,
+    agent: kind === 'reading' ? readerActor : builtinActor,
     current: true,
-    ...(requireAccepted ? { accepted: true } : {}),
+    ...(requireAccepted ? { accepted: true, ...(kind === 'reading' ? { independent: true } : {}) } : {}),
     ...(task ? { task } : {}),
   }
   const first = await host.evidence(run, { expect, pin, signal })
   const { requirement: r, inputs, project } = first.record
-  const { rule } = r.processor ?? {}
+  const { rule } = (kind === 'reading' ? r.reading : r.processor) ?? {}
   const w = r.workflow
   guard(rule && w && w.digest === digest && project === host.project, 'workflow_mismatch')
   const [instance, version] = await host.readMany(
@@ -88,8 +105,9 @@ export async function replayBuiltin(
     task: claims.task,
     instance: w.instance,
     digest,
-    kind: rule.kind,
-    replayed: true,
+    ...(kind === 'reading'
+      ? { kind, sourceChecked: true, model: readerModel }
+      : { kind: rule.kind, replayed: true }),
     outputDigest: claims.output_digest,
     grade: claims.grade,
     current: claims.current,
@@ -113,11 +131,16 @@ export async function replayVerified(
   const docs = new Map<string, RecordData>()
   const signed = new Map(records.map((r) => [r.claims.run, r]))
   const missing = new Map<string, string>()
-  const operators = records.filter(({ record }) => record.requirement.processor)
+  const operators = records.filter(
+    ({ record }) => record.requirement.processor || record.requirement.reading,
+  )
   for (const { record } of operators) {
     const { inputs, requirement: r } = record
-    guard(r.agent === builtinActor && record.project === project, 'workflow_mismatch')
-    if (r.processor.rule.input === 'sources') {
+    guard(
+      r.agent === (r.reading ? readerActor : builtinActor) && record.project === project,
+      'workflow_mismatch',
+    )
+    if (r.reading || r.processor.rule.input === 'sources') {
       guard(inputs.notes.length > 0 && inputs.notes.length <= 8, 'inputs_changed')
       for (const n of inputs.notes) {
         const old = docs.get(n.id)
@@ -174,6 +197,44 @@ export async function replayVerified(
   const answers: RecordData[] = []
   for (const { record, claims } of operators) {
     const { inputs, requirement: r } = record
+    if (r.reading) {
+      const src = inputs.notes.map(({ id }: RecordData) => docs.get(id))
+      const { rule, examined, selected, usage, elapsedMs } = r.reading
+      const measured = readingUsage({
+        usage: {
+          prompt_tokens: usage?.input,
+          completion_tokens: usage?.output,
+          total_tokens: usage?.tokens,
+        },
+      })
+      guard(
+        measured &&
+          measured.micros === usage.micros &&
+          Number.isInteger(elapsedMs) &&
+          elapsedMs >= 0 &&
+          elapsedMs < readerBudget.ms,
+        'reader_usage',
+      )
+      let output, records
+      try {
+        const approved = readLines(rule, src)
+        records = approved.records.length
+        const chosen = record.artifact.output.passages.map((p: RecordData) => p.record)
+        output = readSelection(approved, chosen)
+      } catch {
+        guard(false, 'citation_unconfirmed')
+        throw Error('citation_unconfirmed')
+      }
+      guard(
+        records === examined &&
+          output.passages.length === selected &&
+          (await digestJson({ output })) === claims.output_digest &&
+          (await digestJson(record.artifact)) === claims.output_digest,
+        'citation_mismatch',
+      )
+      answers.push({ citations: selected, examined, usage: measured })
+      continue
+    }
     const { rule } = r.processor
     const documents: Material['documents'] = [],
       results: Material['results'] = []
@@ -213,4 +274,15 @@ export async function replayVerified(
     answers.push(stats)
   }
   return answers
+}
+
+export function hostedTotals(stats: RecordData[]) {
+  const readings = stats.filter((s) => s.citations !== undefined)
+  return readings.length
+    ? {
+        replayed: stats.length - readings.length,
+        readings: readings.length,
+        citations: readings.reduce((n, s) => n + s.citations, 0),
+      }
+    : stats.length
 }

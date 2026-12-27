@@ -1,3 +1,4 @@
+import { ReadingConsent } from './reading'
 import { useRef } from 'react'
 import { Facts, Field, ModalForm } from './parts'
 import { useSubmit, val } from './forms'
@@ -83,6 +84,7 @@ export function WorkflowDialog({ data }: { data: Row }) {
             expected: r.version,
             action,
             ...(activate ? { confirm: r.digest } : {}),
+            ...(activate && r.pins.reader && val(f, 'approveReading') ? { approveReading: true } : {}),
           })
           done(
             state.state === 'active'
@@ -121,6 +123,7 @@ export function WorkflowDialog({ data }: { data: Row }) {
             The estimate includes all configured attempts. Manual retries can use more. Current workspace
             and project limits still apply.
           </p>
+          {r.pins.reader && <ReadingConsent steps={r.definition.steps} starts={r.allowed - r.started} />}
           {r.kind === 'interval' && (
             <p className="full muted">
               Intervals use UTC. If Poggle wakes late, it runs the most recent interval only. If every slot

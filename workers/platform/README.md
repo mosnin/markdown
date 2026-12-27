@@ -24,8 +24,19 @@ npm run verify:release
 | Fleet | `npm run fleet -- 512 4 8 210` for 512 jobs, four grants, eight slots per host and occasional 210 ms delays. Set `FLEET_MODE=waves` for grouped claims. Use `npm run fleet -- 4096 8 16 210` for the larger exercise. |
 | Decisions | `INFORMATION_PRO=/path/to/information-pro npm run recovery` writes deterministic cases and verified reports under `generated/recovery`. It checks an explicit finite policy. It cannot approve an action. |
 | Workflows and fixed processors | `EDGE_BUNDLE=dist/index.js npm run workflows` and `EDGE_BUNDLE=dist/index.js npm run processor-matrix`. See the [exercise record](../../blueprints/poggle/2026-12-26/exercises.md) for exact versions and limits. |
+| Hosted reader | `npm run readers` drives 5,120 synthetic assignments through SQLite without calling a provider. `npm run reader:study -- --score test/fixtures/reading-validation.json --validation` scores recorded synthetic replies. Only the provider trials described below used a live model. |
 | Product contracts | `npm run clients` uses `PRODUCT_SOURCES` containing approved Fabric1, Pipes and Symbolic checkouts and `ADMETOS_PLATFORM` pointing at the private platform tree. Check each emitted revision before relying on it. |
 | Accounts service | Set `POGGLE_RUNTIME` to this directory's absolute path in the [Poggle access package](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access). Run its tests with the dry-run bundle in place. Set `POGGLE_METRICS_E2E=1` for the aggregate delivery round trip. |
+
+## Hosted evidence reader
+
+Use [the reader procedure](../../skills/poggle-reader/SKILL.md) to verify a task. The workspace limit is zero by default. Activating a revision requires a human to approve sending specific note bodies and a fixed question to Workers AI. Select only shared material appropriate for that service. The deployed AI binding also serves embedding search and opt-in dictation. The reader requests no tools and sets `store:false`. Check the provider's data-processing terms for the workspace before enabling it.
+
+The reader allows four in-flight calls, one automatic attempt per step and a maximum of 5,000 starts per UTC day. Other workspace, project, token and resource limits still apply. A separate person must judge the result. A missing answer, unsupported selection, unavailable provider, changed input or 25-second timeout cannot release a dependent task. Check the signed result and every quoted line again before acceptance.
+
+Each attempt reserves 8,192 tokens and one cent. At the pinned GLM-4.7 Flash prices of $0.0605 per million input and $0.40 per million output tokens the host rounds a measured request up to a microdollar, then rounds the aggregate up to cents per project per UTC day. Unknown charges consume the full reservation, including after a restart. The usage ledger estimates spend. Reconcile the provider invoice separately. Update the versioned contract and reapprove before changing the model, its input instructions, parameters, limits or rates.
+
+`scripts/reader-study.mjs --requests --validation` emits the 48 synthetic validation payloads. The recorded file keeps just elapsed time, finish status, reply IDs and token counts. Its test pins the payload digest and scores the selections offline. Across 16 questions in three arrangements, 44 of 48 matched the complete expected set. All 45 selected passages were verbatim. Three were irrelevant and three expected lines were missed. This small trial measures the specified cases only. Run the private access Worker test with `POGGLE_READER_E2E=1` and the compiled bundle to test the aggregate report, time window and exclusions with a local provider fixture.
 
 ## Find a work path
 

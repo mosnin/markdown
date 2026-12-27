@@ -1,3 +1,6 @@
+import { readerModel } from '../shared/reading'
+import { readerClock } from './reader-schema'
+import type { Dispatch, ReadingResult } from './readers'
 import { monitorAudience } from './incident-schema'
 import { acquireCheck, type ObservationInput } from './effects'
 import { reserveVoice } from './voice'
@@ -207,6 +210,12 @@ export class Workspace extends DurableObject<Env> {
           !this.env.AI
         )
           throw new Problem(503, 'service_unavailable', 'Transcription is unavailable.')
+        if (
+          (item as Row)?.op === 'policy.save' &&
+          (item as Row).input?.values?.readersPerDay &&
+          !this.env.AI
+        )
+          throw new Problem(503, 'service_unavailable', 'Hosted reading is unavailable.')
         if ((item as Row)?.op === 'search.configure' && (item as Row).input?.enabled && !this.env.AI)
           throw new Problem(503, 'service_unavailable', 'The embedding service is unavailable.')
         const reply = engine.execute(
@@ -385,6 +394,39 @@ export class Workspace extends DurableObject<Env> {
       Math.min(this.engine!.nextExpiry() ?? Infinity, (Math.floor(Date.now() / minute) + 1) * minute),
     )
   }
+  private async readPassages({ session, deadline }: Dispatch) {
+    let result: ReadingResult,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      sent = false
+    try {
+      // commit the reservation and recovery alarm before transmitting any
+      // input. Always recheck the active approval after the asynchronous gap.
+      await this.ctx.storage.sync()
+      if (!this.env.AI) result = { problem: 'reader_unavailable', sent: false }
+      else {
+        const input = this.engine!.prepareReading(session)
+        const left = deadline - Date.now()
+        if (left <= 0) result = { problem: 'reader_timeout', sent: false }
+        else {
+          sent = true
+          result = await Promise.race([
+            this.env.AI.run(readerModel, input).then((reply) => ({ reply })),
+            new Promise<ReadingResult>((resolve) => {
+              timer = setTimeout(() => resolve({ problem: 'reader_timeout', sent: true }), left)
+            }),
+          ])
+        }
+      }
+    } catch {
+      result = { problem: sent ? 'reader_unavailable' : 'reader_changed', sent }
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+    this.signal(this.engine!.finishReading(session, result))
+    this.schedule(
+      Math.min(this.engine!.nextExpiry() ?? Infinity, (Math.floor(Date.now() / minute) + 1) * minute),
+    )
+  }
   async alarm() {
     this.nextAlarm = null
     if (!this.engine || !this.telemetry) return
@@ -399,6 +441,23 @@ export class Workspace extends DurableObject<Env> {
       const { delivery, changes } = this.engine.reserve(now)
       this.signal(changes)
       if (delivery) this.ctx.waitUntil(this.send(delivery).catch(() => this.schedule(Date.now() + 60000)))
+    }
+    if (this.db.query(`SELECT 1 WHERE ${readerClock}<=?`, now)[0]) {
+      const dispatches: Dispatch[] = []
+      for (let i = 0; i < 4; i++) {
+        const { dispatch, changes } = this.engine.reserveReading()
+        this.signal(changes)
+        if (!dispatch) break
+        dispatches.push(dispatch)
+      }
+      if (dispatches.length) {
+        const by = this.engine.nextExpiry()!
+        const scheduled = await this.ctx.storage.getAlarm()
+        if (scheduled === null || scheduled > by)
+          await this.ctx.storage.setAlarm(Math.max(by, Date.now() + 50))
+        for (const d of dispatches)
+          this.ctx.waitUntil(this.readPassages(d).catch(() => this.schedule(d.deadline)))
+      }
     }
     // Inference is on a separate asynchronous path. It cannot delay the
     // clock for a lease, a canary gate or delivery of an audit window.

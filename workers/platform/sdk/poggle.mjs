@@ -50,6 +50,7 @@ node poggle.mjs check-rubric RUN_ID < expectation.json
 node poggle.mjs check-rubrics < batch.json
 node poggle.mjs export-rubric RUN_ID NEW_PACKET_FILE < expectation.json
 node poggle.mjs replay RUN_ID < expectation.json
+node poggle.mjs check-reading RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
 node poggle.mjs receipt WRITE_KEY
 node poggle.mjs approval HANDLE
@@ -208,8 +209,12 @@ export async function runCommand(client, argv, stdin, options = {}) {
       if (verb === 'export-rubric') await saveGradePacket(rest[0], packet)
       return report
     }
+    case 'check-reading':
     case 'replay': {
-      const { digest, task, requireAccepted } = await jsonInput(stdin)
+      const { digest, task, requireAccepted, ...other } = await jsonInput(stdin)
+      if (Object.keys(other).length) throw Error('Use digest, task and requireAccepted only.')
+      if (verb === 'check-reading')
+        return client.checkReading(arg, { digest, task, requireAccepted, pin: options.pin })
       return client.replayBuiltin(arg, { digest, task, requireAccepted })
     }
     case 'check-effect': {

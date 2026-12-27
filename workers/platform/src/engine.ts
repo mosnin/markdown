@@ -1,3 +1,6 @@
+import { reserveReading, prepareReading, finishReading, reapReadings, type ReadingResult } from './readers'
+import { readerActor } from '../shared/reading'
+import { readerClock } from './reader-schema'
 import { checkFrame, checkGauges, answerIncident, saveRule as saveObjective } from './incidents'
 import { monitorAudience } from './incident-schema'
 import type { Bucket } from '../shared/objectives'
@@ -75,6 +78,11 @@ function govern(c: Context, input: unknown) {
   c.query(
     'UPDATE processor_gate SET resume=? WHERE id=1',
     a.values.builtinsPerDay && a.values.allowAgents && !a.values.pause ? 0 : null,
+  )
+  c.query(
+    'UPDATE reader_gate SET generation=generation+?,resume=? WHERE id=1',
+    c.policy.readersPerDay && !a.values.readersPerDay ? 1 : 0,
+    a.values.readersPerDay && a.values.allowAgents && !a.values.pause && !a.values.reproduction ? 0 : null,
   )
   c.event('policy.changed', 'policy', null, { before: c.policy, after: a.values, version: result.version })
   if (!a.values.allowAgents && c.policy.allowAgents) {
@@ -182,7 +190,7 @@ export class Engine {
       'Confirm your current workspace in Admetos.',
     )
     check(
-      actor.actor !== builtinActor && actor.actor !== monitorAudience,
+      actor.actor !== builtinActor && actor.actor !== readerActor && actor.actor !== monitorAudience,
       403,
       'reserved_agent',
       'Use a current project grant.',
@@ -359,6 +367,8 @@ export class Engine {
      (SELECT min(due) FROM streams WHERE destination='admetos' AND state='active' AND due IS NOT NULL) bus,
      (SELECT min(due) FROM streams WHERE destination='consumer' AND attempts>=8 AND state='active' AND due IS NOT NULL) unattended,
      ${processorClock} processors,
+     ${readerClock} readers,
+     (SELECT min(deadline) FROM reader_pending) reading,
      (SELECT min(due) FROM workflows WHERE due IS NOT NULL) workflow,
      (SELECT min(due) FROM objective_rules WHERE enabled=1 AND due IS NOT NULL) monitoring,
      (SELECT ? FROM objective_rules WHERE enabled=1 AND family='gauge' LIMIT 1) refresh,
@@ -382,6 +392,19 @@ export class Engine {
     const { key, input } = parse(envelope, body)
     if (key && c.one('SELECT 1 FROM requests WHERE actor=? AND key=?', actor.actor, key)) return null
     return activation(c, input)
+  }
+  reserveReading(now = Date.now()) {
+    const c = this.system(now)
+    const dispatch = reserveReading(c)
+    return { dispatch, changes: c.changes }
+  }
+  prepareReading(session: string, now = Date.now()) {
+    return prepareReading(this.system(now), session)
+  }
+  finishReading(session: string, result: ReadingResult, now = Date.now()) {
+    const c = this.system(now)
+    finishReading(c, session, result)
+    return c.changes
   }
   reserve(now = Date.now()) {
     const c = this.system(now)
@@ -424,6 +447,7 @@ export class Engine {
   }
   maintain(now = Date.now()) {
     const c = this.system(now)
+    reapReadings(c)
     this.db.transaction(() => {
       c.expire(100)
       sweepRollouts(c)
@@ -441,6 +465,11 @@ export class Engine {
         'DELETE FROM incidents WHERE seq IN (SELECT seq FROM incidents WHERE ended<? LIMIT 100)',
         cutoff,
       )
+      c.query(
+        'DELETE FROM reader_usage WHERE rowid IN (SELECT rowid FROM reader_usage WHERE day<? AND complete+stopped=started LIMIT 250)',
+        new Date(cutoff).toISOString().slice(0, 10),
+      )
+      c.query('DELETE FROM reader_daily WHERE day<?', new Date(cutoff).toISOString().slice(0, 10))
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.
       c.query(

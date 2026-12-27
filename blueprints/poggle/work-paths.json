@@ -185,6 +185,48 @@
     ]
   },
   {
+    "id": "selectevidence",
+    "title": "Read approved notes and verify quotations",
+    "group": "work",
+    "role": "Project lead and independent reviewer",
+    "trigger": "A project needs direct quotations supporting a fixed question.",
+    "goal": "Use reviewed citations and a current signed decision in downstream work.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Project",
+      "Standard",
+      "Workflow approval",
+      "Approve hosted reading",
+      "Workflow run",
+      "Dispatch",
+      "Shared target",
+      "Select supporting lines",
+      "Evaluation",
+      "Check quotations in context",
+      "Decision"
+    ],
+    "proof": "The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance.",
+    "interruption": "The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer.",
+    "stop": "Hold downstream work. Settle the reservation and inspect the source context and monitoring window.",
+    "resume": "Review the question, sources and costs. Authorize another attempt only for unchanged, approved inputs. Publish and approve a new revision for any changes.",
+    "capabilities": [
+      "73",
+      "37",
+      "48",
+      "16",
+      "10",
+      "14",
+      "66"
+    ],
+    "skills": [
+      "poggle-reader",
+      "poggle-workflows",
+      "poggle-verify"
+    ]
+  },
+  {
     "id": "calculate",
     "title": "Run a built-in calculation",
     "group": "work",

@@ -1,3 +1,4 @@
+import { ReadingPreview } from './reading'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -172,7 +173,9 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
             ? 'Pause this workflow, then save a new revision.'
             : 'Review the inputs and save a new revision.')
         : r.processorsEnabled === false
-          ? 'Built-in steps are off. Check agent access and the daily limit under Settings → Workspace.'
+          ? pins.reader
+            ? 'Check the evidence reader allowance, agent access and reproduction policy in workspace settings.'
+            : 'Built-in steps are off. Check agent access and the daily limit under Settings → Workspace.'
           : !available || ws.policy.pause
             ? 'Dispatch is paused. Check the project and workspace.'
             : r.state === 'exhausted'
@@ -299,7 +302,12 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
                             : t.kind === 'accepted'
                               ? 'After trigger result'
                               : 'Independent'}{' '}
-                          · {s.builtin ? builtinName(s.builtin.kind) + ' · ' : ''}
+                          ·{' '}
+                          {s.reader
+                            ? 'Evidence reader · '
+                            : s.builtin
+                              ? builtinName(s.builtin.kind) + ' · '
+                              : ''}
                           {s.suite || 'Human review'}
                           {s.suite && (s.review || pins.policy.humanReview || ws.policy.humanReview)
                             ? ' · Human review'
@@ -316,7 +324,9 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
                       {s.brief && <p>{s.brief}</p>}
                       <b>Acceptance criteria</b>
                       <p>{s.acceptance}</p>
-                      {s.builtin ? (
+                      {s.reader ? (
+                        <ReadingPreview s={s} project={project} pins={pins} />
+                      ) : s.builtin ? (
                         <>
                           <Operation rule={s.builtin} />
                           <Preview s={s} project={project} pins={pins} />
@@ -475,7 +485,13 @@ function Run({ r }: { r: Row }) {
                             ? ' · After ' + s.requires.join(', ')
                             : ''}
                         {s.assignee ? ' · ' + member(s.assignee) : ''}
-                        {s.sessions ? ' · ' + s.attempts + ' of ' + s.max_attempts + ' attempts' : ''}
+                        {s.sessions
+                          ? ' · ' +
+                            s.attempts +
+                            ' of ' +
+                            s.max_attempts +
+                            (s.max_attempts === 1 ? ' attempt' : ' attempts')
+                          : ''}
                       </small>
                     </span>
                     <Status state={s.state} />
@@ -548,7 +564,7 @@ function WorkflowProof({ r }: { r: Row }) {
     set(undefined)
     show('')
     try {
-      const [{ checkWorkflowGraph }, { replayVerified }, host] = await Promise.all([
+      const [{ checkWorkflowGraph }, { replayVerified, hostedTotals }, host] = await Promise.all([
         import('../shared/attest'),
         import('../shared/replay'),
         replayReader(r.project, ws.actor.org),
@@ -571,7 +587,7 @@ function WorkflowProof({ r }: { r: Row }) {
         },
         (run) => api.read('workflow', { id: run.workflow, revision: run.revision, full: true, limit: 1 }),
         undefined,
-        async (records, run) => (await replayVerified(host, records, run, confirmed)).length,
+        async (records, run) => hostedTotals(await replayVerified(host, records, run, confirmed)),
       )
       set(result)
       play('confirmation')
@@ -602,6 +618,13 @@ function WorkflowProof({ r }: { r: Row }) {
           <p role="status">
             Verified {proof.accepted} signed {proof.accepted === 1 ? 'result and its' : 'results and their'}{' '}
             prerequisites.
+            {proof.readings > 0 &&
+              ' Verified ' +
+                number(proof.citations) +
+                (proof.citations === 1 ? ' citation' : ' citations') +
+                ' across ' +
+                number(proof.readings) +
+                (proof.readings === 1 ? ' reader step.' : ' reader steps.')}
             {proof.replayed > 0 &&
               ' Recalculated ' +
                 proof.replayed +

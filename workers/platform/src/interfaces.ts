@@ -122,7 +122,9 @@ export interface Env {
       fence(actor: Principal, project: string, agent: string): Promise<void>
     }
   }
-  AI?: import('./inference').EmbeddingService & import('./inference').SpeechService
+  AI?: import('./inference').EmbeddingService &
+    import('./inference').SpeechService &
+    import('./inference').ReadingService
   PROOF_WRAPPER: string
   PROOF_WRAPPER_PREVIOUS?: string
   ACCESS: AccessBinding

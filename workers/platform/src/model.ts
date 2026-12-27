@@ -1,5 +1,7 @@
 import { incidentTables } from './incident-schema'
 import { builtinSkill } from '../shared/builtin'
+import { readerTables } from './reader-schema'
+import { readerSkill } from '../shared/reading'
 import { builtinTables } from './builtin-schema'
 import { metricTables, metricTriggers } from './meter'
 import { effectTables } from './effect-schema'
@@ -172,6 +174,7 @@ export const policy = z.strictObject({
   humanReview: z.boolean().default(true),
   allowAgents: z.boolean().default(true),
   allowPlanning: z.boolean().default(false),
+  readersPerDay: z.number().int().min(0).max(5000).default(0),
   builtinsPerDay: z.number().int().min(0).max(50000).default(0),
   voiceMinutes: z.number().int().min(0).max(480).default(0),
   dailyTokens: z.number().int().min(0).max(1_000_000_000).default(0),
@@ -184,7 +187,7 @@ export type Policy = z.infer<typeof policy>
 // This is a read projection only. Dispatch checks the actual tasks, dependency
 // versions and exclusive locks atomically, regardless of the projection.
 const eligible = (p: string) =>
-  `${p}.skill IS NOT '${builtinSkill}' AND ${p}.state='queued' AND ${p}.unmet=0 AND ${p}.attempts<${p}.max_attempts`
+  `${p}.skill IS NOT '${builtinSkill}' AND ${p}.skill IS NOT '${readerSkill}' AND ${p}.state='queued' AND ${p}.unmet=0 AND ${p}.attempts<${p}.max_attempts`
 const keysFor = (p: string) => `coalesce((SELECT resources FROM task_resources WHERE task=${p}.id),'[]')`
 const addReady = (project: string, resources: string, at: string) => `
  INSERT INTO ready_totals VALUES(${project},${resources},1,${at})
@@ -247,6 +250,7 @@ export const tables = [
   ...availability,
   ...workflowTables,
   ...builtinTables,
+  ...readerTables,
   `CREATE TABLE IF NOT EXISTS inputs(task TEXT REFERENCES tasks(id), note TEXT NOT NULL, PRIMARY KEY(task,note))`,
   `CREATE INDEX IF NOT EXISTS consumers ON inputs(note,task)`,
   `CREATE TABLE IF NOT EXISTS sessions(
@@ -437,9 +441,9 @@ export const tables = [
 export function migrate(db: Sql, org: string) {
   db.transaction(() => {
     for (const stmt of tables) db.query(stmt)
-    // Existing queues contain no reserved skills. Upgrade availability
-    // triggers before assigning a built-in task, without rebuilding rows.
-    if (!db.query("SELECT 1 FROM meta WHERE id='processor_clock_v1'")[0]) {
+    // Refresh older availability triggers before creating the first reader.
+    // Existing rows cannot use this new reserved skill.
+    if (!db.query("SELECT 1 FROM meta WHERE id='reader_clock_v1'")[0]) {
       for (const sql of availability) {
         const trigger = /CREATE TRIGGER IF NOT EXISTS (queue_[a-z_]+)/.exec(sql)?.[1]
         if (trigger) {
@@ -447,7 +451,7 @@ export function migrate(db: Sql, org: string) {
           db.query(sql)
         }
       }
-      db.query("INSERT INTO meta(id,value) VALUES('processor_clock_v1','true')")
+      db.query("INSERT INTO meta(id,value) VALUES('reader_clock_v1','true')")
     }
     startLibrary(db)
     for (const stmt of searchTables) db.query(stmt)

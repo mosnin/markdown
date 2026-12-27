@@ -1,3 +1,4 @@
+import { ReadingPreview, readerConfig } from './reading'
 import { RecordPicker } from './product-reference'
 import { ProcessorEditor, Preview, processorConfig, builtinName } from './processor'
 import { useEffect, useRef, useState } from 'react'
@@ -290,6 +291,7 @@ export default function Builder({ current }: { current?: Row }) {
         const { resourceText, filterText: _filter, ...fields } = row
         return {
           ...fields,
+          reader: readerConfig(row, ws.policy.reproduction),
           builtin: processorConfig(row, t.kind === 'accepted'),
           review: !!(ws.policy.humanReview || fields.review),
           reproduce: !!(ws.policy.reproduction || fields.reproduce),
@@ -665,6 +667,7 @@ export default function Builder({ current }: { current?: Row }) {
                           disabled={
                             !!(
                               ws.policy.humanReview ||
+                              s.reader ||
                               s.builtin?.kind === 'passages' ||
                               t.agents ||
                               s.brief.includes('{{input}}')
@@ -674,6 +677,7 @@ export default function Builder({ current }: { current?: Row }) {
                             !!(
                               ws.policy.humanReview ||
                               s.review ||
+                              s.reader ||
                               s.builtin?.kind === 'passages' ||
                               t.agents ||
                               s.brief.includes('{{input}}')
@@ -688,7 +692,7 @@ export default function Builder({ current }: { current?: Row }) {
                     <label className="check-line full">
                       <input
                         type="checkbox"
-                        disabled={ws.policy.reproduction}
+                        disabled={!!s.reader || ws.policy.reproduction}
                         checked={!!(s.reproduce || ws.policy.reproduction)}
                         onChange={(e) => updateStep({ reproduce: e.target.checked })}
                       />
@@ -708,9 +712,12 @@ export default function Builder({ current }: { current?: Row }) {
                     />
                   </>
                 )}
-                {s.builtin && p ? (
+                {s.reader && p ? (
+                  <ReadingPreview s={s} project={p} />
+                ) : s.builtin && p ? (
                   <Preview s={s} project={p} />
                 ) : (
+                  !s.reader &&
                   !s.builtin && (
                     <Field label="Worker skill">
                       <input
@@ -751,7 +758,7 @@ export default function Builder({ current }: { current?: Row }) {
                   value={s.source || ''}
                   change={(value) => updateStep({ source: value || undefined })}
                 />
-                {!s.builtin && (
+                {!s.reader && !s.builtin && (
                   <>
                     <Numeric
                       label="Tokens per attempt"
@@ -795,6 +802,14 @@ export default function Builder({ current }: { current?: Row }) {
                   ['Starts', d.limit + ' · ' + d.parallel + ' at once'],
                   ['Input', hasInput ? 'Run text required' : 'Fixed brief'],
                   ['Built-in steps per run', number(steps.filter((x) => x.builtin).length)],
+                  ...(steps.some((x) => x.reader)
+                    ? [
+                        ['Reader calls per run', number(steps.filter((x) => x.reader).length)] as [
+                          string,
+                          string,
+                        ],
+                      ]
+                    : []),
                   ['Per run', number(budget('tokens')) + ' tokens · ' + money(budget('cents'))],
                   [
                     'All starts',
@@ -818,7 +833,11 @@ export default function Builder({ current }: { current?: Row }) {
                         <b>{row.title || 'Untitled step'}</b>
                         <small>
                           {row.requires.length ? 'After ' + row.requires.join(', ') : 'Independent'} ·{' '}
-                          {row.builtin ? builtinName(row.builtin.kind) + ' · ' : ''}
+                          {row.reader
+                            ? 'Evidence reader · '
+                            : row.builtin
+                              ? builtinName(row.builtin.kind) + ' · '
+                              : ''}
                           {row.suite || 'Human review'}
                           {row.suite && (row.review || ws.policy.humanReview) ? ' · Human review' : ''}
                           {row.reproduce || ws.policy.reproduction ? ' · Reproduction' : ''}

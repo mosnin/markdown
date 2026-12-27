@@ -38,6 +38,15 @@ export const objectives = {
   expired: count('Expired assignments', 'A work lease expired before handoff or submission.', 3),
   deliveryHolds: count('Stopped subscriptions', 'A subscriber stopped receiving work.'),
   paused: count('Held workflows', 'A workflow could not issue a scheduled run.'),
+  readerTimeouts: count(
+    'Reader timeouts',
+    'A hosted selection did not finish before the assignment deadline.',
+  ),
+  readerUnknown: count(
+    'Unknown reader usage',
+    'A hosted request was charged at its full reservation because usage could not be confirmed.',
+  ),
+  readerReturned: count('Returned evidence', 'A reviewer requested changes to a hosted selection.'),
   reviews: gauge('Review wait', 'Age of the oldest task waiting for a decision.', 'minutes', 60, 43200),
   unknown: gauge(
     'Uncertain tool calls',

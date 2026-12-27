@@ -11,7 +11,7 @@ import { ProjectTransport } from './mcp.mjs'
 import { PoggleError, recoveryHints } from './errors.mjs'
 import { reviewRubrics } from './rubrics.mjs'
 import { replayRubric } from '../shared/rubric-replay.ts'
-import { replayBuiltin, replayVerified } from '../shared/replay.ts'
+import { checkReading, hostedTotals, replayBuiltin, replayVerified } from '../shared/replay.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   checkAttestation,
@@ -779,6 +779,11 @@ export class Poggle {
     guard(!Object.keys(extra).length, 'invalid_input')
     return reviewRubrics(this, checks, { pin, signal })
   }
+  // Rebuild all citations from exact approved source revisions. Relevance
+  // remains a decision for the independent reviewer.
+  async checkReading(run, options = {}) {
+    return checkReading(this, run, options, guard)
+  }
   async replayBuiltin(run, options = {}) {
     return replayBuiltin(this, run, options, guard)
   }
@@ -803,7 +808,8 @@ export class Poggle {
         ),
       guard,
       replay
-        ? async (records, run) => (await replayVerified(this, records, run, guard, { pin, signal })).length
+        ? async (records, run) =>
+            hostedTotals(await replayVerified(this, records, run, guard, { pin, signal }))
         : undefined,
     )
   }
@@ -1362,7 +1368,12 @@ export async function runWorkflow(
     )
   }
   const jobs = new Map(
-    run.items.filter((t) => !approved.definition.steps[t.position].builtin).map((t) => [t.id, t.step]),
+    run.items
+      .filter((t) => {
+        const step = approved.definition.steps[t.position]
+        return !step.builtin && !step.reader
+      })
+      .map((t) => [t.id, t.step]),
   )
   guard(
     [...jobs.values()].every((ref) => Object.hasOwn(steps, ref) && typeof steps[ref] === 'function'),
@@ -1380,7 +1391,16 @@ export async function runWorkflow(
   })
   while (run.state === 'running' && waves.length < maxWaves) {
     const ready = run.items.filter((t) => t.state === 'queued' && !t.unmet)
-    if (ready.length && ready.every((t) => !jobs.has(t.id))) return summary('processor', 5)
+    if (ready.length && ready.every((t) => !jobs.has(t.id)))
+      return summary(ready.some((t) => t.reader) ? 'reader' : 'processor', 5)
+    if (
+      !ready.length &&
+      run.items.every((t) => !jobs.has(t.id) || ['blocked', 'review', 'accepted'].includes(t.state))
+    ) {
+      if (run.counts.blocked) return summary('blocked')
+      if (run.counts.review) return summary('review', 15)
+      if (run.items.some((t) => t.reader && t.state === 'active')) return summary('reader', 5)
+    }
     signal?.throwIfAborted()
     const remaining = deadline - Date.now()
     if (remaining < 1000) return summary('deadline')
@@ -1435,6 +1455,10 @@ export async function runWorkflow(
     memo.evidence,
     () => Promise.resolve(approved),
     guard,
+    approved.pins.reader
+      ? async (records, instance) =>
+          hostedTotals(await replayVerified(client, records, instance, guard, { pin, signal }))
+      : undefined,
   )
   return { ...summary('complete'), proof }
 }

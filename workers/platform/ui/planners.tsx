@@ -451,12 +451,17 @@ export function RevisionDialog({ task: t, action }: { task: Row; action: string 
       title={stop ? 'Cancel task' : 'Reopen task'}
       action={stop ? 'Cancel task' : 'Reopen task'}
       danger={stop}
-      description="This ends the current session, clears the active decision and reopens downstream tasks. History is retained."
+      description={
+        t.reader
+          ? 'Retry the approved question on the same source revisions. This reserves another 8,192 tokens and $0.01.'
+          : 'This ends the current session, clears the active decision and reopens downstream tasks. History is retained.'
+      }
       submit={async (f) => {
         const result = await send('work.revise', {
           id: t.id,
           expected: t.version,
           action,
+          ...(t.reader && val(f, 'approveReading') ? { approveReading: true } : {}),
           reason: val(f, 'reason'),
         })
         done(
@@ -467,6 +472,15 @@ export function RevisionDialog({ task: t, action }: { task: Row; action: string 
       }}
     >
       <b className="full">{t.title}</b>
+      {t.reader && (
+        <>
+          <p className="full">{t.reader.rule.question}</p>
+          <label className="full check-line">
+            <input name="approveReading" required type="checkbox" />I approve one more call to Cloudflare
+            Workers AI using these sources.
+          </label>
+        </>
+      )}
       <Field wide label="Reason">
         <textarea name="reason" rows={3} required maxLength={4000} />
       </Field>
@@ -583,6 +597,7 @@ export function StepDialog({ task: t, action }: { task: Row; action: string }) {
 }
 export function DecisionDialog({ task: t, decision }: { task: Row; decision: string }) {
   const { send, done } = useSubmit()
+  const { ws } = useApp()
   const accept = decision === 'accept'
   const label = accept ? 'Accept work' : 'Request changes'
   return (
@@ -597,7 +612,29 @@ export function DecisionDialog({ task: t, decision }: { task: Row; decision: str
         '. If the requirements or evidence change, you will need to review again.'
       }
       submit={async (f) => {
+        let confirmedSelection: string | undefined
+        if (accept && t.reader) {
+          const [{ checkReading }, { replayReader, confirmed }] = await Promise.all([
+            import('../shared/replay'),
+            import('./processor'),
+          ])
+          const host = await replayReader(t.project, ws.actor.org)
+          try {
+            const inspection = await checkReading(
+              host,
+              t.result,
+              { task: t.id, digest: t.reader.summary.workflow, requireAccepted: false },
+              confirmed,
+            )
+            confirmedSelection = inspection.outputDigest
+          } catch {
+            throw Error(
+              'The current citations could not be verified. Refresh the submission before deciding.',
+            )
+          }
+        }
         const r = await send('work.review', {
+          ...(confirmedSelection ? { confirmedSelection } : {}),
           task: t.id,
           expected: t.version,
           run: t.result,
@@ -619,7 +656,10 @@ export function DecisionDialog({ task: t, decision }: { task: Row; decision: str
         <textarea name="reason" rows={5} required maxLength={4000} />
       </Field>
       <label className="check-line full">
-        <input type="checkbox" required />I reviewed the submitted output and acceptance criteria.
+        <input type="checkbox" required />
+        {accept && t.reader
+          ? 'I checked the sources in context. The selected lines answer the question and meet the acceptance criteria.'
+          : 'I reviewed the submitted output and acceptance criteria.'}
       </label>
     </ModalForm>
   )

@@ -679,6 +679,7 @@ function Policy() {
   const dictation = useRead('voice.status')
   const b = ws.budget
   const danger =
+    f.readersPerDay !== ws.policy.readersPerDay ||
     f.builtinsPerDay !== ws.policy.builtinsPerDay ||
     f.voiceMinutes > ws.policy.voiceMinutes ||
     (!f.humanReview && ws.policy.humanReview) ||
@@ -696,6 +697,15 @@ function Policy() {
       danger &&
       !confirm(
         [
+          ...(f.readersPerDay !== ws.policy.readersPerDay
+            ? [
+                f.readersPerDay
+                  ? 'Allow approved evidence readers to send selected source text to Cloudflare Workers AI up to ' +
+                    number(f.readersPerDay) +
+                    ' times per UTC day. Reconcile costs with the Cloudflare invoice.'
+                  : 'Turn off hosted reading and invalidate existing reading approvals. A new workflow revision will be required.',
+              ]
+            : []),
           ...(f.builtinsPerDay !== ws.policy.builtinsPerDay
             ? [
                 f.builtinsPerDay
@@ -763,6 +773,7 @@ function Policy() {
               ['Sessions per worker', number(f.maxPerActor)],
               ['Assignment length', f.leaseSeconds + ' seconds'],
               ['Daily budget', f.dailyCents ? money(f.dailyCents) : 'Uncapped'],
+              ['Evidence reader', f.readersPerDay ? number(f.readersPerDay) + ' starts per day' : 'Off'],
               ['Dictation', f.voiceMinutes ? number(f.voiceMinutes) + ' minutes per day' : 'Off'],
               ['Daily tokens', f.dailyTokens ? number(f.dailyTokens) : 'Uncapped'],
               ['Activity retention', f.retentionDays + ' days for checkpoint and preference events'],
@@ -900,6 +911,52 @@ function Policy() {
         </p>
         {!!f.builtinsPerDay && (!f.allowAgents || f.pause) && (
           <p className="banner warning">Resume dispatch and agent access to process approved steps.</p>
+        )}
+      </Block>
+      <Block
+        title="Evidence reader"
+        description="Allow project owners and administrators to approve questions and shared source text for Cloudflare Workers AI. Every result requires review by a different person."
+      >
+        <div className="modal-grid">
+          {integer(
+            'readersPerDay',
+            'Reader calls per day',
+            0,
+            5000,
+            '0 turns reading off and invalidates existing approvals. Up to 5,000 per UTC day.',
+          )}
+          <Facts
+            items={[
+              [
+                'Started today',
+                number(ws.readers?.started ?? 0) + ' · ' + number(ws.readers?.pending ?? 0) + ' active',
+              ],
+              [
+                'Outcomes',
+                number(ws.readers?.complete ?? 0) +
+                  ' submitted · ' +
+                  number(ws.readers?.stopped ?? 0) +
+                  ' stopped',
+              ],
+              ['Measured tokens', number((ws.readers?.input ?? 0) + (ws.readers?.output ?? 0))],
+              ['Estimated cost', '$' + ((ws.readers?.micros ?? 0) / 1000000).toFixed(6)],
+              ['Unconfirmed usage', number(ws.readers?.unknown ?? 0) + ' calls'],
+            ]}
+          />
+        </div>
+        <p className="meta-note muted">
+          GLM-4.7 Flash selects up to eight quotations. Each attempt reserves 8,192 tokens and $0.01. Costs
+          use catalog rates and exclude unconfirmed calls, which count at the full reservation. No automatic
+          retries.
+        </p>
+        {!!f.readersPerDay && f.dailyTokens > 0 && f.dailyTokens < 8192 && (
+          <p className="banner warning">The daily token budget cannot cover a reader reservation.</p>
+        )}
+        {!!f.readersPerDay && (!f.allowAgents || f.pause || f.reproduction) && (
+          <p className="banner warning">
+            Reading needs agent access and active dispatch. Use an assigned worker if independent
+            reproduction is required.
+          </p>
         )}
       </Block>
       <Block

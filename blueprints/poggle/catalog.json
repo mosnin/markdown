@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 18,
+  "revision": 19,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1056,6 +1056,24 @@
         "suite",
         "work.step",
         "verify",
+        "attestation",
+        "note"
+      ]
+    },
+    {
+      "id": "73",
+      "group": "work",
+      "title": "Select and verify evidence from notes",
+      "state": "project",
+      "description": "Approve a fixed question and specific revisions for a hosted evidence reader. Check each quotation against its source, record usage and require a separate human decision.",
+      "route": "workflows",
+      "guide": "readers",
+      "source": "workers/platform/src/readers.ts",
+      "commands": [
+        "workflow",
+        "workflow.run",
+        "workflow.start",
+        "task",
         "attestation",
         "note"
       ]

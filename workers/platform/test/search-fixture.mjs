@@ -1,3 +1,4 @@
+import { model as reading } from './reading-fixture.mjs'
 import { readFileSync } from 'node:fs'
 const corpus = JSON.parse(readFileSync(new URL('fixtures/search-corpus.json', import.meta.url), 'utf8'))
 const { pairs, other, vectors } = corpus
@@ -7,11 +8,13 @@ const prompt = 'Instruct: Given a project question, retrieve the most relevant s
 const inputs = notes.concat(questions.map((s) => prompt + s))
 // Real synthetic fixture, offline provider. No traffic or credentials.
 // Only the retained vector prefix is needed for a ranking reproduction.
-const model = `import {WorkerEntrypoint} from 'cloudflare:workers'
+const model = `${reading.replace('export class Inference extends WorkerEntrypoint', 'class Reader')}
 const inputs=${JSON.stringify(inputs)}
 const vectors=${JSON.stringify(vectors)}
 export class Inference extends WorkerEntrypoint{
- async run(name,{text,audio,task,vad_filter}){
+ async run(name,input){
+   if(name==='@cf/zai-org/glm-4.7-flash')return new Reader().run(name,input)
+   const {text,audio,task,vad_filter}=input
    if(name==='@cf/openai/whisper-large-v3-turbo'){
      const a=atob(audio)
      if(task!=='transcribe'||!vad_filter||a.slice(0,4)!=='RIFF'||a.length<32044||a.length>960044)throw Error('Unexpected voice input')

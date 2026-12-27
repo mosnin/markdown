@@ -266,6 +266,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
       [
         ['Run and verify a workflow', 'workflows'],
         ['Recalculate a built-in result', 'processors'],
+        ['Verify an evidence selection', 'reader'],
         ['Receive project events', 'delivery'],
         ['Work with pinned sources', 'library'],
         ['Recall file decisions', 'memory'],

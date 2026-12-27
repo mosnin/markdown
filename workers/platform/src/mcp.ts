@@ -452,6 +452,7 @@ const declared: Definition[] = [
           'planning',
           'effects',
           'processors',
+          'readers',
           'delivery',
           'workflows',
           'limits',
@@ -471,6 +472,8 @@ const declared: Definition[] = [
   },
 ]
 const guides: Record<string, string> = {
+  readers:
+    'Read workflow.run {id,limit:48}. Wait for reader steps, then review. Never claim or retry them. Keep the approved digest and key pin on the host. Use client.checkReading(run,{task,digest,pin}) to verify the signed decision and exact source lines, or checkWorkflow(id,{digest,replay:true,pin}) for all steps. A match verifies the citation only. A separate person judges relevance. Stop for changed inputs, blocked work, missing approval or uncertain usage.',
   processors:
     'Poggle runs built-in steps while authorized, no worker claim. Read workflow {id,revision,full:true} and workflow.run {id}. Check the approved digest. Sources are pinned revisions. Results are accepted single outputs. Check usage in workspace. Verify via client.replayBuiltin(run,{digest,pin,task}). Recalculation does not grant acceptance. For independent reproduction use a separately sponsored witness with processors:[kind], pinned inputs and an independent implementation. Never guess, retry a mismatch or supply an answer to the witness.',
   library:

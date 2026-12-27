@@ -1,3 +1,4 @@
+import { readerActor, readerContract, readerBudget } from './reading.ts'
 // Shared by the browser and the optional Node integration. Keys must be read
 // via the authenticated Poggle origin or pinned separately, never from the JWT.
 import { builtinActor } from './builtin.ts'
@@ -292,6 +293,16 @@ export async function reviewWorkflowPlan(
       (d.trigger.kind === 'accepted') === !!(run.origin_task && run.origin_run),
     'workflow_revision_mismatch',
   )
+  if (d.steps.some((s: RecordData) => s.reader)) {
+    guard(
+      pins.reader &&
+        pins.reader.model === readerContract.model &&
+        Number.isSafeInteger(pins.reader.generation) &&
+        pins.reader.generation >= 1 &&
+        pins.reader.terms === (await digestJson(readerContract)),
+      'reader_terms_changed',
+    )
+  }
   const expand = (s: string) =>
     s
       .replaceAll('{{date}}', new Date(run.nominal).toISOString().slice(0, 10))
@@ -330,11 +341,27 @@ export async function reviewWorkflowPlan(
     const { s, dependencies, notes, suite } = slot!
     const standard = job.standard
     guard(
-      (s.builtin
-        ? job.agent === builtinActor &&
-          job.processor &&
-          canonical(job.processor.rule) === canonical(s.builtin)
-        : !job.processor && job.agent !== builtinActor) &&
+      (s.reader
+        ? !s.builtin &&
+          s.review &&
+          !s.reproduce &&
+          s.attempts === 1 &&
+          s.tokens === readerBudget.tokens &&
+          s.cents === readerBudget.cents &&
+          job.agent === readerActor &&
+          job.reading &&
+          job.review &&
+          !job.reproduce &&
+          job.reading.workflow === run.digest &&
+          job.reading.model === pins.reader.model &&
+          job.reading.terms === pins.reader.terms &&
+          canonical(job.reading.rule) === canonical(s.reader)
+        : !job.reading && job.agent !== readerActor) &&
+        (s.builtin
+          ? job.agent === builtinActor &&
+            job.processor &&
+            canonical(job.processor.rule) === canonical(s.builtin)
+          : !job.processor && job.agent !== builtinActor) &&
         job.title === expand(s.title) &&
         job.brief === expand(s.brief) &&
         job.acceptance === s.acceptance &&
@@ -369,7 +396,10 @@ export async function checkWorkflowGraph(
   evidence: (rows: RecordData[]) => Promise<PromiseSettledResult<RecordData>[]>,
   revision: (run: RecordData) => Promise<RecordData>,
   guard: Check = requireValid,
-  recalculate?: (records: { record: RecordData; claims: RecordData }[], run: RecordData) => Promise<number>,
+  recalculate?: (
+    records: { record: RecordData; claims: RecordData }[],
+    run: RecordData,
+  ) => Promise<number | { replayed: number; readings: number; citations: number }>,
 ) {
   const verified: { record: RecordData; claims: RecordData }[] = []
   const run = await load()
@@ -487,7 +517,7 @@ export async function checkWorkflowGraph(
     occurrence: run.occurrence,
     digest: run.digest,
     accepted: run.total,
-    ...(replayed !== undefined ? { replayed } : {}),
+    ...(typeof replayed === 'number' ? { replayed } : (replayed ?? {})),
     checked: results.filter((r) => r.basis === 'submitted_output').length,
     independent: results.filter((r) => r.independent).length,
     expires,

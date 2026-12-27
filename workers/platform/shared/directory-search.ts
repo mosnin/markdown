@@ -40,6 +40,8 @@ export const aliases: Record<string, string> = {
   exit: 'download export backup files',
   publish: 'draft approvals edit diff merge branch undo revert',
   operate: 'canary release promote rollout roll back rollback metrics',
+  selectevidence:
+    'reader hosted quotes quote quotation quotations reading citation citations passages select cloudflare inference glm',
   score: 'rubric grade graded scoring weighted pinned criteria gates agent core evidence export replay',
   review: 'decision approval accept reject quality reviewer evidence return',
   grade: 'test check verify grade pass fail expected suite output cases',

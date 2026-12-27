@@ -1,3 +1,4 @@
+import { ReadingTask } from './reading'
 import { SourceReference } from './product-reference'
 import { SessionControl } from './controls'
 import { ManagedTask, Replay } from './processor'
@@ -299,6 +300,7 @@ function TaskView({ t }: { t: Row }) {
   const s = t.sessions.find((x: Row) => x.id === t.session)
   const selectedSession = t.sessions.find((x: Row) => x.id === route.params.session)
   const canClaim =
+    !t.reader &&
     !t.builtin &&
     active &&
     t.state === 'queued' &&
@@ -345,7 +347,7 @@ function TaskView({ t }: { t: Row }) {
   const manager = managed(p, ws.actor)
   const status =
     t.state === 'queued'
-      ? t.builtin || !active || !t.dependenciesReady || t.waiting?.length || ws.policy.pause
+      ? t.reader || t.builtin || !active || !t.dependenciesReady || t.waiting?.length || ws.policy.pause
         ? 'waiting'
         : 'ready'
       : t.state
@@ -414,6 +416,7 @@ function TaskView({ t }: { t: Row }) {
       )}
       {!active && <p className="banner">Resume the project to continue this work.</p>}
       {t.builtin && <ManagedTask t={t} />}
+      {t.reader && <ReadingTask t={t} />}
       {ws.policy.pause && t.state === 'queued' && (
         <p className="banner">Workspace administrators have paused new assignments.</p>
       )}
@@ -547,7 +550,10 @@ function TaskView({ t }: { t: Row }) {
                 </span>,
               ],
               ['Due', t.deadline ? <When at={t.deadline} full /> : 'No date'],
-              [t.builtin ? 'Executor' : 'Skill', t.builtin ? 'Poggle' : t.skill || 'Any'],
+              [
+                t.reader || t.builtin ? 'Executor' : 'Skill',
+                t.reader ? 'Evidence reader' : t.builtin ? 'Poggle' : t.skill || 'Any',
+              ],
               ['Attempts', t.attempts + ' of ' + t.max_attempts],
               ['Usage limit', number(t.tokens) + ' tokens · ' + money(t.cents)],
               [
@@ -662,7 +668,15 @@ function CurrentEvidence({ t, active }: { t: Row; active: boolean }) {
         <>
           <Grading record={r} />
           <Reproduction record={r} />
-          {r.artifact && <Output artifact={r.artifact} />}
+          {r.artifact &&
+            (r.requirement?.reading ? (
+              <details className="reader-data">
+                <summary>Raw selection</summary>
+                <Output artifact={r.artifact} />
+              </details>
+            ) : (
+              <Output artifact={r.artifact} />
+            ))}
           <Replay key={r.record_digest} record={r} />
           {t.state === 'review' && (
             <div className="review-block">

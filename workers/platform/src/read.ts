@@ -1,3 +1,5 @@
+import { readerStatus } from './reader-config'
+import { readerSkill } from '../shared/reading'
 import { operationBinding } from './mcp'
 import { resultPage } from './result-page'
 import { incidents } from './incidents'
@@ -84,6 +86,7 @@ export function workspace(c: Context, input: unknown) {
     policy: c.policy,
     policyVersion: c.setting('policy').version,
     processors: processorStatus(c),
+    readers: readerStatus(c),
     projects: projects.slice(0, 100),
     moreProjects: projects.length > 100,
     toolsWaiting: c.must(
@@ -143,7 +146,7 @@ export function lists(c: Context, type: string, input: unknown) {
       args.push(p)
     }
     const open = c.policy.pause ? '0' : '1'
-    const eligible = `t.skill IS NOT '${builtinSkill}' AND t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' AND ${open}`
+    const eligible = `t.skill IS NOT '${builtinSkill}' AND t.skill IS NOT '${readerSkill}' AND t.state='queued' AND t.ready_at<=? AND ${unblocked} AND t.attempts<t.max_attempts AND p.status='active' AND ${open}`
     if (ready) {
       where.push(eligible)
       args.push(c.now)
@@ -501,7 +504,7 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
         c.one("SELECT 1 FROM tool_calls WHERE project=? AND state='unknown' LIMIT 1", project)
       )
         pending = c.must(
-          `SELECT count(*) n FROM tasks t WHERE project=? AND t.skill IS NOT '${builtinSkill}' AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
+          `SELECT count(*) n FROM tasks t WHERE project=? AND t.skill IS NOT '${builtinSkill}' AND t.skill IS NOT '${readerSkill}' AND state='queued' AND ${unblocked} AND attempts<max_attempts AND ready_at<=?`,
           project,
           c.now,
         )
@@ -545,6 +548,14 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       const a = parse(z.strictObject({ id }), input),
         t = c.task(a.id)
       const { pinned, ready } = c.inputs(t)
+      if (t.skill === readerSkill) {
+        const job = c.must('SELECT rule,due,reason,last,summary FROM reader_jobs WHERE task=?', t.id)
+        t.reader = {
+          ...job,
+          rule: JSON.parse(job.rule),
+          summary: job.summary ? JSON.parse(job.summary) : null,
+        }
+      }
       if (t.skill === builtinSkill) {
         const details = c.must('SELECT config,due,reason,last,summary FROM processors WHERE task=?', t.id)
         t.builtin = {
@@ -601,12 +612,15 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
         'SELECT * FROM reviews WHERE task=? ORDER BY created DESC,rowid DESC LIMIT 25',
         a.id,
       )
-      const contributed = !!c.one(
-        'SELECT 1 FROM sessions WHERE task=? AND (actor=? OR contributor=?) LIMIT 1',
-        t.id,
-        c.actor.actor,
-        c.actor.actor,
-      )
+      const contributed =
+        (t.skill === readerSkill &&
+          !!c.one('SELECT 1 FROM reader_sponsors WHERE task=? AND actor=?', t.id, c.actor.actor)) ||
+        !!c.one(
+          'SELECT 1 FROM sessions WHERE task=? AND (actor=? OR contributor=?) LIMIT 1',
+          t.id,
+          c.actor.actor,
+          c.actor.actor,
+        )
       return {
         ...t,
         workflow: taskWorkflow(c, t.id),

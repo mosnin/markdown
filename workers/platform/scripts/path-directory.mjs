@@ -7,6 +7,11 @@ export const directory = {
     supervise: ['Guide a session and review tool use', '35 34 04 32 36 47', 'tools poggle'],
     repeat: ['Schedule a recurring workflow', '37 20 48 57 60', 'workflows processors'],
     join: ['Run and check a workflow', '37 33 38 10 51 64', 'workflows verify witness graph'],
+    selectevidence: [
+      'Read approved notes and verify quotations',
+      '73 37 48 16 10 14 66',
+      'reader workflows verify',
+    ],
     calculate: ['Run a built-in calculation', '60 37 06 16 17 61', 'processors workflows library'],
   },
   sources: {
@@ -136,4 +141,11 @@ export const titles = {
   rubricReplay: 'Signed replay and batch review',
   rubricReview: 'Authoring and inspection',
   rubricTrial: 'Reference grade comparisons',
+  readerRules: 'Provider input and selection limits',
+  readerTerms: 'Approval, source versions and revocation',
+  readerJobs: 'Reservations and interrupted reads',
+  readerChecks: 'Source and decision verification',
+  readerOperations: 'Usage and incident monitoring',
+  readerStudy: 'Synthetic evidence trials and queue study',
+  readerReview: 'Review in context',
 }

@@ -1,3 +1,5 @@
+import { readerEnabled, readerPins } from './reader-config'
+import { readerSkill } from '../shared/reading'
 import { builtinSkill } from '../shared/builtin'
 import { content, metadata, revisionText } from './library-content'
 import { z } from 'zod'
@@ -147,6 +149,7 @@ export function materialize(
   { project, tasks }: z.infer<typeof planSchema>,
   fromWorkflow = false,
   processorRefs?: ReadonlySet<string>,
+  readerRefs?: ReadonlySet<string>,
 ) {
   const owner = c.project(project, true).author
   const refs = new Map<string, string>(),
@@ -215,7 +218,11 @@ export function materialize(
       t.acceptance,
       t.priority,
       t.deadline,
-      managed ? builtinSkill : (t.skill ?? null),
+      managed
+        ? builtinSkill
+        : fromWorkflow && t.ref && readerRefs?.has(t.ref)
+          ? readerSkill
+          : (t.skill ?? null),
       t.source ?? null,
       t.suite ?? null,
       +t.review,
@@ -250,6 +257,7 @@ export function revise(c: Context, body: unknown) {
       id,
       expected: version,
       action: z.enum(['cancel', 'reopen', 'revise']),
+      approveReading: z.literal(true).optional(),
       reason: description,
       changes: taskDef.omit({ requires: true, ref: true, notes: true }).partial().optional(),
     }),
@@ -282,6 +290,29 @@ export function revise(c: Context, body: unknown) {
     'forbidden',
     'Only the planner, project creator or workspace admin can revise this work.',
   )
+  if (task.skill === readerSkill) {
+    check(
+      !!linked && a.approveReading === true && readerEnabled(c),
+      409,
+      'reader_consent',
+      'Approve one new hosted selection with the fixed inputs and question.',
+    )
+    const job = c.must('SELECT generation FROM reader_jobs WHERE task=?', task.id)
+    check(
+      job.generation === readerPins(c).generation,
+      409,
+      'reader_approval_changed',
+      'Publish a new approval after disabling hosted reading.',
+    )
+    check(
+      !c.one('SELECT 1 FROM reader_pending WHERE task=?', task.id),
+      409,
+      'reader_pending',
+      'Wait for settlement of the previous request.',
+    )
+    c.query('INSERT OR IGNORE INTO reader_sponsors VALUES(?,?)', task.id, c.actor.actor)
+    c.query('UPDATE reader_jobs SET last=NULL,summary=NULL,reason=NULL WHERE task=?', task.id)
+  }
   // Zod defaults are appropriate for creation, but a PATCH must retain
   // the previous value for every key omitted by the caller.
   const changes =

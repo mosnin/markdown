@@ -1,3 +1,4 @@
+import { question as readerQuestion, body as readerBody } from './reading-fixture.mjs'
 // End-to-end checks against the bundled UI, application Worker, HTTPS, a real
 // workerd SQLite object and its live WebSocket. Identity and inference use offline fixtures.
 import { pairs } from './search-fixture.mjs'
@@ -252,6 +253,11 @@ async function exercise() {
     await checkRunnerConfig(await newPage('owner'), seeded.project)
     await checkRunnerConfig(await newPage('owner', 390, 844), seeded.project, true)
     stage('project and team connection templates')
+    assert.deepEqual(errors, [])
+    return
+  }
+  if (process.env.POGGLE_FLOW === 'reader') {
+    await checkReader(seeded)
     assert.deepEqual(errors, [])
     return
   }
@@ -721,6 +727,7 @@ async function exercise() {
   await checkEffects(seeded)
   await checkSourcePlans(seeded)
   await checkProcessors(seeded)
+  await checkReader(seeded)
   await checkMonitoring(seeded, false)
   await checkTrace()
   await checkActivation(seeded)
@@ -2884,5 +2891,97 @@ async function checkRubric() {
   for (const page of [p, phone]) await page.context().close()
   stage(
     'weighted evidence authoring, local trial, signed score replay, explicit file export and phone invalidation',
+  )
+}
+
+async function checkReader({ third }) {
+  const project = third.id,
+    p = await newPage('owner'),
+    peer = await newPage('reviewer', 390, 844)
+  const command = async (page, op, input, write = true) => {
+    const res = await page.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, ...(write ? { key: crypto.randomUUID() } : {}) },
+    })
+    const body = await res.json()
+    assert.equal(res.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  await go(p, 'settings/workspace')
+
+  const limit = field(p, 'Reader calls per day')
+  await limit.fill('15')
+  await save(p, 'Save policy')
+  await go(p, 'settings/workspace')
+  await expect(limit).toHaveValue('15')
+  await limit.scrollIntoViewIfNeeded()
+  await shot(p, 'reader-limits')
+  await command(p, 'note.save', { project, title: 'Friday clearance', body: readerBody, expected: 0 })
+  await go(p, 'workflows?project=' + project)
+  await click(p, 'New workflow')
+  await show(p, 'Setup')
+  await field(p, 'Workflow name').fill('Release evidence')
+  await click(p, 'Edit first step')
+  await field(p, 'Step title').fill('Confirm Friday approval')
+  await field(p, 'Acceptance criteria').fill('Find the signed decision for this release.')
+  await field(p, 'Executor').selectOption('reader')
+  await field(p, 'Evidence question').fill(readerQuestion)
+  await field(p, 'Maximum passages').selectOption('2')
+  await click(p, 'Link notes')
+  await p.getByPlaceholder('Find notes').fill('Friday clearance')
+  await p.locator('.picker-row').filter({ hasText: 'Friday clearance' }).click()
+  await click(p, 'Done')
+  await click(p, 'Preview model input')
+  await expect(p.locator('.processor-preview pre')).toContainText('Friday release approved by June.')
+  await field(p, 'Evidence question').fill(readerQuestion + ' ')
+  await expect(p.locator('.processor-preview pre')).toHaveCount(0)
+  await field(p, 'Evidence question').fill(readerQuestion)
+  await field(p, 'Executor').scrollIntoViewIfNeeded()
+  await fit(p, 'reader settings')
+  await shot(p, 'reader-editor')
+  await click(p, 'Review steps')
+  await click(p, 'Save draft')
+  await show(p, 'Release evidence')
+  await p.locator('.flow-outline summary').first().click()
+  await click(p, 'Preview model input')
+  await expect(p.locator('.processor-preview pre')).toContainText('Friday release approved by June.')
+  await shot(p, 'reader-preview')
+  await click(p, 'Activate')
+  await expect(dialog(p).getByRole('checkbox')).toHaveCount(2)
+  for (const box of await dialog(p).getByRole('checkbox').all()) await box.check()
+  await shot(p, 'reader-consent')
+  await formSubmit(p, 'Activate')
+  await click(p, 'Start run')
+  await formSubmit(p, 'Start run')
+  await show(p, 'Release evidence · Run 1')
+  await expect(p.locator('.timeline .state-review')).toHaveCount(1, { timeout: 10000 })
+  await go(peer, p.url().split('/app/')[1])
+  await peer.locator('.timeline button').first().click()
+  await show(peer, 'Confirm Friday approval')
+  await expect(peer.locator('.reader-passages')).toContainText('Line 2')
+  await expect(peer.locator('.reader-passages')).toContainText('Friday release approved by June.')
+  await click(peer, 'Show context')
+  await expect(peer.locator('.reader-lines')).toContainText('A Thursday draft.')
+  await expect(peer.locator('.reader-lines [data-selected=true]')).toContainText(
+    'Friday release approved by June.',
+  )
+  await click(peer, 'Verify citations')
+  await expect(peer.locator('.processor-replay')).toContainText('All citations match')
+  await fit(peer, 'reader task on phone')
+  await shot(peer, 'reader-phone')
+  await click(peer, 'Accept work')
+  await dialog(peer).locator('textarea').fill('Read the decision. June approved the Friday release.')
+  await dialog(peer).getByRole('checkbox').check()
+  await formSubmit(peer, 'Accept work')
+  await expect(p.locator('.timeline .state-accepted')).toHaveCount(1, { timeout: 10000 })
+  await click(p, 'Verify all steps')
+  await expect(p.locator('.attestation')).toContainText('Verified 1 citation')
+  await shot(p, 'reader-confirmed')
+  await go(p, 'settings/workspace')
+  await limit.fill('0')
+  await save(p, 'Save policy')
+  await Promise.all([p, peer].map((t) => t.context().close()))
+  stage(
+    'hosted reading, exact preview, activation consent, phone citation review, live acceptance and revocation',
   )
 }

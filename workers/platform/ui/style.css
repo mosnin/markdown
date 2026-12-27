@@ -5495,3 +5495,17 @@ dialog::backdrop {
   .file-review + .dialog-footer { gap: 6px; padding: 10px 13px; }
   .file-review + .dialog-footer .btn { padding-inline: 9px; font-size: 12px; }
 }
+
+.reader-passages{margin:0;padding:0;list-style:none;min-width:0}
+.reader-passages li{border-top:1px solid var(--line);padding:9px 0}
+.reader-passages p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.reader-passages .inline-link{font-size:12px;white-space:normal;text-align:left}
+.processor-preview .check-line{align-items:flex-start}
+.processor-preview .check-line input{flex:none}
+
+.reader-data>summary{cursor:pointer;color:var(--muted);font-size:12px;margin-top:10px}
+.reader-lines{border:1px solid var(--line);border-radius:6px;margin-top:8px;overflow:hidden}
+.reader-lines small{display:block;color:var(--muted);padding:6px 10px;border-bottom:1px solid var(--line)}
+.reader-lines>div{display:grid;grid-template-columns:32px 1fr;padding:5px 10px;white-space:pre-wrap;color:var(--muted);font-size:12px}
+.reader-lines>div[data-selected=true]{background:var(--input);color:inherit;font-weight:500}
+.reader-lines code{font-size:11px;font-weight:400;align-self:start}

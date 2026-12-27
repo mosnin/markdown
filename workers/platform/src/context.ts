@@ -318,7 +318,7 @@ export class Context {
     check(!this.policy.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
     const budget = this.budget()
     const active = this.one(
-      'SELECT active count,cents reserved FROM reservations_live WHERE scope=?',
+      "SELECT active count,cents+(SELECT coalesce(sum(s.reserved_cents-s.cents),0) FROM reader_pending r CROSS JOIN sessions s ON s.id=r.session WHERE r.project=scope AND s.state<>'active') reserved FROM reservations_live WHERE scope=?",
       p.id,
     ) ?? { count: 0, reserved: 0 }
     const mine = this.must(
@@ -363,6 +363,12 @@ export class Context {
   }
   budget() {
     const active = this.must("SELECT active count,tokens,cents FROM reservations_live WHERE scope=''")
+    // Cancelling a task cannot recall a request that has already left the
+    // workspace. Keep the reservation until settlement, even after lease loss.
+    const waiting = this.must(`SELECT coalesce(sum(s.reserved_tokens-s.tokens),0) tokens,
+      coalesce(sum(s.reserved_cents-s.cents),0) cents FROM reader_pending r CROSS JOIN sessions s ON s.id=r.session WHERE s.state<>'active'`)
+    active.tokens += waiting.tokens
+    active.cents += waiting.cents
     const used = this.one('SELECT tokens,cents FROM usage WHERE day=?', this.day) || { tokens: 0, cents: 0 }
     return {
       active: active.count,
@@ -377,7 +383,7 @@ export class Context {
     }
   }
   // Usage reports are cumulative for a lease. Replays cannot double charge.
-  account(t: Row, s: Row, usage?: { tokens: number; cents: number }, final = false) {
+  account(t: Row, s: Row, usage?: { tokens: number; cents: number }, final = false, usageDay = this.day) {
     if (!usage) return
     check(
       usage.tokens >= s.tokens && usage.cents >= s.cents,
@@ -400,7 +406,7 @@ export class Context {
     this.query('UPDATE projects SET spent=spent+? WHERE id=?', cents, t.project)
     this.query(
       `INSERT INTO usage(day,tokens,cents) VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET tokens=tokens+excluded.tokens,cents=cents+excluded.cents`,
-      this.day,
+      usageDay,
       tokens,
       cents,
     )

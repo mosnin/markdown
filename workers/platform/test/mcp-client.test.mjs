@@ -1,3 +1,5 @@
+import { setTimeout as pause } from 'node:timers/promises'
+import { model as readerModel, question as readerQuestion, body as readerBody } from './reading-fixture.mjs'
 import { strict as assert } from 'node:assert'
 import { test, before, after } from 'node:test'
 import { runtime, http, org } from './runtime.mjs'
@@ -9,6 +11,7 @@ import {
   runReproduction,
   verifyResultFile,
   runWave,
+  runWorkflow,
 } from '../sdk/client.mjs'
 import { runCommand, runFleet, reconcileFleet, retireFleet, inspectFleet } from '../sdk/poggle.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -24,7 +27,7 @@ const usage = { tokens: 0, cents: 0 }
 const task = { title: 'Report count', acceptance: 'Check the count', suite: 'total' }
 const answer = { action: 'submit', artifact: { output: 42 }, progress: 'Checked rows', usage }
 before(async () => {
-  m = await runtime({ artifact: process.env.EDGE_BUNDLE })
+  m = await runtime({ artifact: process.env.EDGE_BUNDLE, model: readerModel })
   api = http(m)
   ;({ id: project } = await api.send('project.create', {
     name: 'MCP teams',
@@ -32,7 +35,7 @@ before(async () => {
   }))
   await api.send('policy.save', {
     expected: 0,
-    values: { allowPlanning: true, humanReview: false, maxPerActor: 16 },
+    values: { allowPlanning: true, humanReview: false, maxPerActor: 16, readersPerDay: 4 },
   })
   await api.send('suite.publish', {
     project,
@@ -874,4 +877,91 @@ test('an independent rubric check binds notes, prior receipts, live review and s
   })
   await assert.rejects(updated.checkRubric(run, opts), { code: 'evidence_mismatch' })
   await assert.rejects(rest.checkRubric(run, opts), { code: 'evidence_mismatch' })
+})
+
+test('approved hosted selection stays on the host across project, team and API transports and CLI', async () => {
+  const note = await api.send('note.save', {
+    project,
+    title: 'Decision in context',
+    expected: 0,
+    body: readerBody,
+  })
+  const d = await api.send('workflow.save', {
+    project,
+    expected: 0,
+    definition: {
+      trigger: { kind: 'manual' },
+      limit: 1,
+      name: 'Confirm release',
+      steps: [
+        {
+          ref: 'evidence',
+          title: 'Release status',
+          acceptance: 'Confirm with direct evidence.',
+          reader: { v: 1, question: readerQuestion, limit: 1 },
+          notes: [note.id],
+          review: true,
+          attempts: 1,
+          tokens: 8192,
+          cents: 1,
+        },
+      ],
+    },
+  })
+  const digest = d.digest
+  await api.send('workflow.state', {
+    action: 'activate',
+    id: d.id,
+    expected: d.version,
+    confirm: digest,
+    approveReading: true,
+  })
+  const { id } = await api.send('workflow.start', {
+    id: d.id,
+    revision: d.revision,
+    occurrence: 'release.01',
+  })
+  const pin = (await client().doctor()).fingerprint
+  const users = [client({ pin }), client({ pin, transport: 'api' }), teamClient({ pin }).c]
+  let item
+  for (let i = 0; i < 80; i++) {
+    const { items } = await api.send('workflow.run', { id })
+    item = items[0]
+    if (item.state === 'review') break
+    await pause(100)
+  }
+  assert.equal(item.state, 'review')
+  const task = item.id,
+    run = item.result
+  const held = await runWorkflow(users[0], { id, digest, steps: {}, pin })
+  assert.equal(held.reason, 'review')
+  assert.deepEqual(held.waves, [])
+  const { outputDigest } = await users[0].checkReading(run, { digest, task, requireAccepted: false })
+  const record = await api.send('task', { id: task })
+  await api.send(
+    'work.review',
+    {
+      task,
+      run,
+      expected: record.version,
+      confirmedSelection: outputDigest,
+      decision: 'accept',
+      reason: 'Matched the Friday release.',
+    },
+    'demo.reviewer',
+  )
+  for (const c of users) {
+    const result = await c.checkReading(run, { task, digest, pin })
+    assert.deepEqual(
+      [result.independent, result.accepted, result.current, result.sourceChecked, result.citations],
+      [true, true, true, true, 1],
+    )
+    assert.ok(!JSON.stringify(result).includes('Friday'))
+    const cli = await runCommand(c, ['check-reading', run], [JSON.stringify({ task, digest })], { pin })
+    assert.deepEqual(result, cli)
+    const proof = await runWorkflow(c, { id, digest, steps: {}, pin })
+    assert.equal(proof.proof.citations, 1)
+    assert.equal(proof.proof.replayed, 0)
+    await assert.rejects(c.checkReading(run, { task, digest, pin: 'f'.repeat(64) }))
+  }
 })
