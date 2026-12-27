@@ -26,7 +26,11 @@ test('catalog ties capabilities to source, current routes and real commands', ()
         op,
       )
   }
-  for (let i = 1; i <= 66; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 67; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  assert.equal(
+    findCapabilities({ q: 'service access' }).some((r) => r.id === '67'),
+    true,
+  )
   assert.equal(findCapabilities({ q: 'WITNESS.read' })[0]?.id, '51')
 })
 test('catalog lookup stays compact and does not imply grants', () => {

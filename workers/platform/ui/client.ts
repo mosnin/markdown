@@ -1,3 +1,4 @@
+import type { Activation, Probe } from '../shared/activation'
 import type { Row, Workspace } from './types'
 
 export class ClientError extends Error {
@@ -148,6 +149,13 @@ export class Client {
   }
   workspaces() {
     return this.transport('/api/v1/workspaces')
+  }
+  async activation(project?: string, probe?: Probe) {
+    return (await this.transport(
+      '/api/v1/activation',
+      { ...(project ? { project } : {}), probe },
+      !probe,
+    )) as Activation
   }
   connections() {
     return this.transport('/api/v1/connections')

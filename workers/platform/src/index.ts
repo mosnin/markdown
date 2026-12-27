@@ -315,6 +315,38 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     check(actor.browser, 403, 'human_required', 'Open workspace settings in Poggle.')
     return success(unwrap(await env.ACCESS.workspaces(auth)))
   }
+  if (p === '/api/v1/activation') {
+    verb(r, 'POST')
+    canManage(actor)
+    check(hint === actor.org, 409, 'workspace_changed', 'Confirm your active workspace.')
+    t.name = 'monitor'
+    const body = await readBody(r, 512)
+    const project = body.project
+    check(
+      Object.keys(body).every((k) => ['project', 'probe'].includes(k)) &&
+        (project === undefined || (typeof project === 'string' && /^prj_[a-f0-9]{32}$/.test(project))) &&
+        (body.probe === undefined || ['discovery', 'graph', 'publish'].includes(body.probe)),
+      400,
+      'invalid_input',
+      'Choose a project and an access check.',
+    )
+    const probe = body.probe ?? null
+    if (probe && env.LOGIN_LIMIT)
+      check(
+        (await env.LOGIN_LIMIT.limit({ key: 'activation:' + digest(actor.org) })).success,
+        429,
+        'rate_limited',
+        'Wait one minute before checking Admetos services again.',
+      )
+    const local = (
+      await space.commands(actor, [{ op: 'activation.local', input: project ? { project } : {} }])
+    )[0]!
+    if ('error' in local) return response(local)
+    // The signed-in client cannot supply the expected declarations, workspace,
+    // organization slug or service address. Use this release's manifest.
+    const report = unwrap(await env.ACCESS.activation(auth, actor.org, manifest, project ?? null, probe))
+    return success({ ...report, local: local.data })
+  }
   if (p === '/api/v1/connections') {
     t.name = 'connections'
     verb(r, 'GET')

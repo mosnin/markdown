@@ -408,7 +408,7 @@ export function CheckDialog({ data }: { data: Row }) {
 export function AccessDialog({ data }: { data: Row }) {
   const { ws, close, go, catalog, play, refresh } = useApp()
   const [project, select] = useProjectChoice(data.project)
-  const [kind, set] = useState('federated')
+  const [kind, set] = useState(data.activation === 'direct' ? 'token' : 'federated')
   const [witness, setWitness] = useState(false)
   const [result, setResult] = useState<Row>()
   const [key] = useState(() => uniqueKey())
@@ -417,7 +417,18 @@ export function AccessDialog({ data }: { data: Row }) {
   const federated = kind === 'federated'
   const leave = () => {
     close()
-    if (data.receiver) go('settings', 'connections', { scope: project })
+    if (data.activation)
+      go(
+        'settings',
+        'activation',
+        {
+          path: !federated ? 'direct' : result?.grant?.subject?.startsWith('user:') ? 'user' : 'agent',
+          scope: project,
+          checked: String(Date.now()),
+        },
+        true,
+      )
+    else if (data.receiver) go('settings', 'connections', { scope: project })
     else go('settings', 'access')
   }
   if (!admins(ws.actor))
@@ -589,6 +600,7 @@ export function AccessDialog({ data }: { data: Row }) {
           >
             <input
               name="subject"
+              defaultValue={data.activation === 'user' ? ws.actor.actor : undefined}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}

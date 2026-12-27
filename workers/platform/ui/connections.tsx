@@ -28,6 +28,7 @@ export function Connections() {
     return (
       <Empty title="Create a project first" description="Each subscription follows one project.">
         <Button onClick={() => go('projects')}>Projects</Button>
+        <Button onClick={() => go('settings', 'activation', { path: 'graph' })}>Service access</Button>
       </Empty>
     )
   return (
@@ -39,9 +40,14 @@ export function Connections() {
           change={choose}
           options={ws.projects.map((x) => [x.id, x.name])}
         />
-        <Button icon={RefreshCw} onClick={access.reload}>
-          Check access
-        </Button>
+        <div className="inline wrap">
+          <Button onClick={() => go('settings', 'activation', { path: 'graph', scope: p.id })}>
+            Service access
+          </Button>
+          <Button icon={RefreshCw} onClick={access.reload}>
+            Check access
+          </Button>
+        </div>
       </div>
       <Block
         title="Admetos Events"

@@ -97,8 +97,10 @@ function Entry({ record: r, focus }: { record: Capability; focus: boolean }) {
   const [open, set] = useState(focus)
   const [page, id] = r.route?.split('/') ?? []
   const blocked =
-    page === 'settings' && id === 'connections' && !admins(ws.actor)
-      ? 'A workspace administrator can configure Connections.'
+    page === 'settings' && (id === 'connections' || id === 'activation') && !admins(ws.actor)
+      ? id === 'connections'
+        ? 'A workspace administrator can configure Connections.'
+        : 'A workspace administrator can check service access.'
       : page === 'monitor' && !admins(ws.actor)
         ? 'A workspace administrator can open Monitoring.'
         : page === 'spaces' && !ws.actor.personal

@@ -5326,3 +5326,113 @@ dialog::backdrop {
 .rule-coverage .warning {
   color: var(--warning);
 }
+
+
+/* Service access uses the settings spacing and the same status colors as Monitoring. */
+.service-access, .service-report {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+.service-heading, .service-toolbar, .service-test, .service-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.service-heading > div, .service-test > div {
+  min-width: 0;
+  flex: 1 1 290px;
+}
+.service-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -.3px;
+}
+.service-access p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.service-access .text-link {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+.service-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.service-controls select { width: 100%; text-overflow: ellipsis; }
+.service-toolbar small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.service-toolbar b, .service-test b, .service-access h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.service-checks {
+  border-top: 1px solid var(--line);
+  margin: -4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.service-checks > li {
+  display: grid;
+  align-items: start;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 0;
+  --service-state: var(--muted);
+}
+.service-checks > li[data-status="pass"] { --service-state: var(--success); }
+.service-checks > li[data-status="missing"] { --service-state: var(--warning); }
+.service-checks > li > svg { margin-top: 2px; color: var(--service-state); }
+.service-checks > li > span {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--service-state);
+  font-variant-numeric: tabular-nums;
+}
+.service-description > :is(a, button), .service-next > button { margin-top: 8px; }
+.service-description p, .service-data, .service-access .service-caption { font-size: 12px; }
+.service-details {
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--body);
+}
+.service-details summary { padding: 12px 0; cursor: pointer; }
+.service-data {
+  display: grid;
+  grid-template-columns: minmax(100px, 28%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 0 14px;
+}
+.service-data > span, .service-access .service-caption { color: var(--muted); }
+.service-data > p { grid-column: 1 / -1; }
+.service-command {
+  background: var(--soft);
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius);
+  margin: 9px 0 0;
+}
+.service-command code, .service-data code { font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+@media (max-width: 680px) {
+  .service-controls, .service-data { grid-template-columns: minmax(0, 1fr); }
+  .service-data { gap: 6px; }
+  .service-data > span { margin-top: 5px; }
+  .service-heading > div { flex-basis: 190px; }
+  .service-checks > li { grid-template-columns: 14px minmax(0,1fr); gap: 6px 8px; }
+  .service-checks > li > span { grid-column: 2; }
+}

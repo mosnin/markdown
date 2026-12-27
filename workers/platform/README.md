@@ -153,3 +153,13 @@ npm run incidents -- "$SYSTEMS_PRO/research/route-challenge.json"
 node --import tsx --test test/incidents.test.ts
 POGGLE_FLOW=incidents EDGE_BUNDLE=dist/index.js npm run test:ui
 ```
+
+
+### Service access
+
+Workspace owners and administrators can open **Settings → Service access** to check the requirements for a project token, a personal delegation, a Govern agent or the two Events scopes. The [setup guide](https://docs.admetos.si/poggle/activation) separates the platform operator, workspace administrator and runner host steps. An existing browser sign-in cannot establish a service registration.
+
+- A passive snapshot never requests service credentials. Select a scope to ask Admetos Accounts for fresh authorization, or check public gateway metadata for the signed-in team. These checks do not send work, fetch a business record or grant permissions.
+- The service uses the deployed Poggle manifest, the existing workspace fence, the current Accounts directory and the private receiver. It rejects project bearers and arbitrary targets. Explicit checks have a workspace rate limit. The report expires in the UI after five minutes.
+- A work grant count is a candidate count. Run `node --env-file=runner.env poggle/scripts/poggle.mjs doctor` from the extracted kit with the assigned credential and trusted key pin before starting a runner. Check delivery separately.
+- Release the updated private service first. Verify with `node --import tsx --test test/activation-edge.test.mjs` and `POGGLE_FLOW=activation npm run test:ui` after a build. The private integration suite also checks for stale approvals and verifies that no event is sent.

@@ -10,6 +10,7 @@ import {
   Download,
   FileText,
   KeyRound,
+  ListChecks,
   LogOut,
   Paintbrush,
   Play,
@@ -63,6 +64,8 @@ import { sound, soundAvailable, type Cue } from './sound'
 import { cues, defaultSounds, topics, type Topic } from '../shared/cues'
 import { explain } from './client'
 import { downloadJson } from './lists'
+import { defaultsFor } from './activation-model'
+import { ServiceAccess } from './activation'
 import { Connections } from './connections'
 import Monitoring from './monitoring'
 import { FleetSetup, AgentResources } from './fleet'
@@ -77,6 +80,7 @@ const pages: [string, string, LucideIcon][] = [
   ['context', 'Project context', Search],
   ['agents', 'Agent setup', Terminal],
   ['access', 'Agent access', KeyRound],
+  ['activation', 'Service access', ListChecks],
   ['connections', 'Connections', Cable],
   ['audit', 'Access history', ShieldCheck],
 ]
@@ -102,7 +106,9 @@ export default function Settings() {
       />
     )
   const section = pages.some(([id]) => id === route.id) ? route.id! : 'account'
-  const groups = pages.filter(([key]) => admin || !['access', 'audit', 'connections'].includes(key))
+  const groups = pages.filter(
+    ([key]) => admin || !['access', 'audit', 'activation', 'connections'].includes(key),
+  )
   return (
     <>
       <PageTitle
@@ -141,6 +147,8 @@ export default function Settings() {
             <ProjectPreferences />
           ) : section === 'agents' ? (
             <AgentSetup />
+          ) : admin && section === 'activation' ? (
+            <ServiceAccess />
           ) : admin && section === 'connections' ? (
             <Connections />
           ) : admin ? (
@@ -949,10 +957,12 @@ function Policy() {
 }
 const endpoint = 'https://admetos.si/mcp/apps/poggle'
 function RunnerConfig() {
-  const { ws, project, go } = useApp()
+  const { ws, project, go, route } = useApp()
   const [mode, set] = useState('mcp')
-  const [via, choose] = useState('direct')
-  const [selection, pick] = useState<string>()
+  const [via, choose] = useState(route.params.mode === 'admetos' ? 'team' : 'direct')
+  const [selection, pick] = useState<string | undefined>(
+    () => ws.projects.find((p) => p.status === 'active' && p.id === route.params.scope)?.id,
+  )
   const projects = ws.projects.filter((p) => p.status === 'active')
   const current = projects.find((p) => p.id === (selection ?? project?.id))
   const gateway = ws.actor.gateway
@@ -1121,7 +1131,7 @@ function RunnerConfig() {
   )
 }
 function AgentSetup() {
-  const { ws, go, open } = useApp()
+  const { ws, go, open, route } = useApp()
   const admin = admins(ws.actor)
   const gateway = ws.actor.gateway
   return (
@@ -1136,12 +1146,27 @@ function AgentSetup() {
               <Button
                 variant="primary"
                 icon={Plus}
-                onClick={() => open('access')}
+                onClick={() =>
+                  open('access', {
+                    project: ws.projects.find((p) => p.status === 'active' && p.id === route.params.scope)
+                      ?.id,
+                  })
+                }
                 disabled={!ws.projects.some((p) => p.status === 'active') || !ws.policy.allowAgents}
               >
                 Connect agent
               </Button>
               <Button onClick={() => go('settings', 'access')}>Manage access</Button>
+              <Button
+                onClick={() =>
+                  go('settings', 'activation', {
+                    path: defaultsFor(route.params.path),
+                    ...(route.params.scope ? { scope: route.params.scope } : {}),
+                  })
+                }
+              >
+                Check service access
+              </Button>
             </>
           ) : (
             <p className="banner">A workspace administrator must grant access to your runner.</p>
@@ -1172,7 +1197,7 @@ function AgentSetup() {
           ]}
         />
       </Block>
-      <RunnerConfig key={ws.actor.org} />
+      <RunnerConfig key={JSON.stringify([ws.actor.org, route.params.scope, route.params.mode])} />
       {gateway && (
         <Block
           title="Admetos MCP catalog"

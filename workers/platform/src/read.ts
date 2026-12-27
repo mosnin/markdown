@@ -379,6 +379,15 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
     case 'voice.status':
       parse(z.strictObject({}), input)
       return voiceStatus(c)
+    case 'activation.local': {
+      c.requireManager()
+      const a = parse(z.strictObject({ project: id.optional() }), input)
+      return {
+        paused: c.policy.pause,
+        allowAgents: c.policy.allowAgents,
+        project: a.project ? c.project(a.project).status : null,
+      }
+    }
     case 'workspace':
       return workspace(c, input)
     case 'focus': {

@@ -110,6 +110,54 @@ export class Fixture extends WorkerEntrypoint {
       ? ok(true)
       : fail()
   }
+  async activation(auth, target, manifest, project, probe) {
+    const { value } = await this.resolve(auth)
+    if (!['admin', 'owner'].includes(value?.role) || target !== value.org) return fail()
+    const list = [...grants.values()].filter(
+      (g) => g.project === project && !g.revoked && g.expires > Date.now(),
+    )
+    const expected = manifest.mcp.tools.map((t) => t.name)
+    const config = target === org
+    return ok({
+      version: 1,
+      at: Date.now(),
+      registration: config ? 'current' : 'missing',
+      installation: config ? 'active' : 'missing',
+      checks: Object.fromEntries(
+        ['origin', 'redirects', 'endpoint', 'scopes', 'delegation', 'objects', 'declarations'].map((k) => [
+          k,
+          config,
+        ]),
+      ),
+      scopes: { read: config, write: config, graph: config, publish: config },
+      govern: false,
+      consent: { listed: false, read: false, write: false, endpoint: false },
+      tools: {
+        expected,
+        aligned: [],
+        pending: 0,
+        changes: config ? 0 : expected.length,
+        digest: 'sha256:' + '4'.repeat(64),
+        valid: true,
+      },
+      counts: project
+        ? {
+            direct: list.filter((g) => !g.subject && g.permissions.includes('work')).length,
+            agent: list.filter((g) => g.subject?.startsWith('agent:') && g.permissions.includes('work'))
+              .length,
+            user: list.filter((g) => g.subject === value.actor && g.permissions.includes('work')).length,
+            witness: list.filter((g) => g.permissions.includes('witness')).length,
+          }
+        : null,
+      discovery: probe === 'discovery' ? 'unpublished' : 'unchecked',
+      services: {
+        credentials: config ? 'configured' : 'unconfigured',
+        read: config ? (probe === 'graph' ? 'confirmed' : 'unchecked') : 'blocked',
+        publish: config ? (probe === 'publish' ? 'denied' : 'unchecked') : 'blocked',
+        operate: false,
+      },
+    })
+  }
   async busState(target) {
     return ok({ configured: true, read: target === org, publish: target === org })
   }
@@ -125,6 +173,7 @@ export class Fixture extends WorkerEntrypoint {
       const item = {
         id,
         actor: 'agent:' + id,
+        subject: input.subject ?? null,
         project: input.project,
         name: input.name,
         permissions: input.permissions,
@@ -134,7 +183,7 @@ export class Fixture extends WorkerEntrypoint {
         revoked: null,
       }
       grants.set(secret, item)
-      return ok({ secret, grant: item })
+      return ok({ secret: input.subject ? null : secret, grant: item })
     }
     if (input.action === 'revoke') {
       const grant = Array.from(grants.values()).find((g) => g.id === input.id)

@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 14,
+  "revision": 15,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -961,6 +961,16 @@
         "objective.save",
         "incident.answer"
       ]
+    },
+    {
+      "id": "67",
+      "group": "access",
+      "title": "Check service access",
+      "state": "project",
+      "description": "Owners and admins can review project runner grants, Admetos registration, Govern, tool policy alignment and team MCP discovery. Test read and publish scopes separately without sending events.",
+      "route": "settings/activation",
+      "guide": "activation",
+      "source": "workers/platform/ui/activation.tsx"
     }
   ]
 }

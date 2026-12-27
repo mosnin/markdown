@@ -62,6 +62,13 @@ export interface AccessBinding {
     target: 'docs' | 'issuer',
     contains?: string,
   ): Promise<Reply<{ status: number; contentType: string | null; bytes: number; found: boolean }>>
+  activation(
+    auth: Auth,
+    org: string,
+    manifest: unknown,
+    project: string | null,
+    probe: import('../shared/activation').Probe | null,
+  ): Promise<Reply<import('../shared/activation').AccessPlan>>
   busState(org: string): Promise<Reply<{ configured: boolean; read: boolean; publish: boolean }>>
   recipient(org: string, project: string, agent: string): Promise<Reply<boolean>>
   publish(
@@ -231,6 +238,7 @@ export function operation(name: string): Operation {
       return 'identity'
     case 'maintenance':
       return 'maintenance'
+    case 'activation.local':
     case 'objective.save':
     case 'incident.answer':
     case 'incidents':

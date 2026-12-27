@@ -232,6 +232,11 @@ async function exercise() {
     assert.deepEqual(errors, [])
     return
   }
+  if (process.env.POGGLE_FLOW === 'activation') {
+    await checkActivation(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'incidents') {
     await checkIncidents(seeded)
     assert.deepEqual(errors, [])
@@ -708,6 +713,7 @@ async function exercise() {
   await checkProcessors(seeded)
   await checkMonitoring(seeded, false)
   await checkTrace()
+  await checkActivation(seeded)
   await checkIncidents(seeded)
   assert.deepEqual(errors, [])
 }
@@ -2300,4 +2306,106 @@ async function checkIncidents({ project }) {
   stage(
     'alert replay, admin-only live incidents, notification, acknowledgement, export and deliberate shutdown on two screens',
   )
+}
+
+async function checkActivation({ project }) {
+  const p = await newPage('owner'),
+    phone = await newPage('verifier', 390, 844),
+    peer = await newPage('reviewer'),
+    solo = await newPage('personal', 375, 812)
+  const key = 'settings/activation?scope=' + project
+  const list = (q) => q.locator('.service-checks')
+  const select = (q, path) => field(q, 'Connection path').selectOption(path)
+  const report = async (q, value) => expect(list(q)).toContainText(value)
+  await go(p, key)
+  await report(p, 'Gateway discovery')
+  await expect(field(p, 'Access project')).toHaveValue(project)
+  await expect(field(p, 'Connection path')).toHaveValue('agent')
+  await fit(p, 'agent service access')
+  await shot(p, 'service-access')
+  await click(p, 'Check gateway')
+  await report(p, 'Unavailable')
+  await p.locator('.service-details summary').click()
+  await fit(p, 'expected tools')
+  await expect(p.locator('.service-data')).toContainText('view, claim, report')
+  await click(p, 'Open agent setup')
+  await click(p, 'Node')
+  await expect(p.locator('pre.code-block').first()).toContainText('POGGLE_ORG=org_acme')
+  await expect(p.locator('pre.code-block').first()).toContainText('POGGLE_PROJECT=' + project)
+  await click(p, 'Check service access')
+  await select(p, 'user')
+  await report(p, 'Connect your current Admetos user ID')
+  await click(p, 'Connect agent')
+  await expect(dialog(p).locator('input[name=subject]')).toHaveValue('user:owner')
+  await p.keyboard.press('Escape')
+  await expect(dialog(p)).toBeHidden()
+  await select(p, 'graph')
+  await report(p, 'Not checked')
+  await click(p, 'Test read scope')
+  await report(p, 'Confirmed')
+  const f = p.waitForEvent('download')
+  await click(p, 'Export check')
+  const file = await f
+  const bytes = readFileSync(await file.path(), 'utf8')
+  const record = JSON.parse(bytes)
+  assert.equal(record.path, 'graph')
+  assert.equal(record.passed, 4)
+  assert.equal(record.tools.expected.length, 14)
+  assert.doesNotMatch(bytes, /org_acme|user:|__Host-|prj_|pga_|owner|demo\./)
+  await file.delete()
+  await fit(p, 'service read check')
+  await shot(p, 'service-read')
+  await click(p, 'Refresh')
+  await report(p, 'Not checked')
+  await select(p, 'publish')
+  await click(p, 'Test publish scope')
+  await report(p, 'Declined')
+  await click(p, 'Open connections')
+  await expect(field(p, 'Subscription project')).toHaveValue(project)
+  await click(p.locator('.settings-panel'), 'Service access')
+  await expect(field(p, 'Connection path')).toHaveValue('graph')
+  const created = await p.request.post(origin + '/api/v1/command', {
+    headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+    data: {
+      op: 'project.create',
+      input: { name: 'Service test', goal: 'Confirm runner readiness' },
+      key: crypto.randomUUID(),
+    },
+  })
+  assert.equal(created.status(), 200)
+  const id = (await created.json()).data.id
+  await go(p, 'settings/activation?path=direct&scope=' + id)
+  await report(p, 'Issue a short-lived token')
+  await click(p, 'Connect agent')
+  await field(dialog(p), 'Agent name').fill('Managed agent')
+  await expect(dialog(p).locator('input[name="subject"]')).toHaveCount(0)
+  await formSubmitGrant(p)
+  await report(p, '1 on file')
+  await expect(field(p, 'Access project')).toHaveValue(id)
+  await click(p, 'Open agent setup')
+  await expect(p.locator('pre.code-block').first()).toContainText('POGGLE_TOKEN')
+  await go(phone, key + '&path=graph')
+  await click(phone, 'Test read scope')
+  await report(phone, 'Confirmed')
+  await fit(phone, 'service status')
+  await shot(phone, 'mobile-service')
+  await phone.locator('.service-details summary').click()
+  await fit(phone, 'service details')
+  await shot(phone, 'mobile-service-details')
+  await go(solo, 'settings/activation?path=graph')
+  await report(solo, 'Blocked')
+  await expect(button(solo, 'Test read scope')).toBeDisabled()
+  await expect(field(solo, 'Access project')).toBeDisabled()
+  await fit(solo, 'service setup')
+  await shot(solo, 'mobile-service-new')
+  let sent = 0
+  peer.on('request', (r) => {
+    if (r.url().endsWith('/api/v1/activation')) sent++
+  })
+  await go(peer, key)
+  await expect(button(peer, 'Service access')).toHaveCount(0)
+  await show(peer, 'Workspace owners and administrators only')
+  assert.equal(sent, 0)
+  for (const q of [p, peer, solo, phone]) await q.context().close()
+  stage('five service access paths, grant return, export privacy and workspace roles')
 }
