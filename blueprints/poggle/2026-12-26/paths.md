@@ -1,4 +1,4 @@
-# poggle · blueprint 16
+# poggle · blueprint 17
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -275,11 +275,13 @@ flowchart TD
   n0["Poggle · Access control"]
   n1["Poggle · Product map"]
   n0 --> n1
-  n2["Poggle · Product handoff"]
+  n2["Poggle · Work paths"]
   n1 --> n2
-  n3["Poggle · Admetos object"]
+  n3["Poggle · Product handoff"]
   n2 --> n3
-  n3 --> q{"What changed?"}
+  n4["Poggle · Admetos object"]
+  n3 --> n4
+  n4 --> q{"What changed?"}
   q -->|"confirmed"| b0["Choose an authorized tool"]
   q -->|"unconfirmed"| b1["Keep project content unavailable"]
 ~~~
@@ -1213,7 +1215,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet · 10 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet · 12 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -1288,7 +1290,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway, triage, enroll, checkscope · 10 entries
+**product.access** · govern, respond, notify, gateway, triage, enroll, checkscope, discover · 11 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1303,7 +1305,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify, triage, enroll, checkscope · 31 entries
+**edge.route** · govern, discover, respond, notify, triage, enroll, checkscope · 33 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1333,7 +1335,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit · 61 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit · 62 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1523,5 +1525,20 @@ flowchart TD
   b -->|"Confirmed"| c["The file verifies against the intended run and independent key with the complete graph and requested output."]
   b -->|"Interrupted"| d["Export was interrupted or a dependency changed during collection"]
   d --> e["Review the current root, restart at a new cursor and verify the complete copy."]
+  e --> b
+~~~
+
+## An unfamiliar operation · Agent host
+
+**edge.path** · discover · 34 entries
+
+Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
+
+~~~mermaid
+flowchart TD
+  a["An unfamiliar operation"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A permitted project view resolves the original object"]
+  b -->|"Interrupted"| d["Only the Personal archive is connected"]
+  d --> e["Request a scoped project connection"]
   e --> b
 ~~~

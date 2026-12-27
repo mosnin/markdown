@@ -1,6 +1,6 @@
 # Poggle product map
 
-**27 December 2026 · Revision 16 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 17 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -8,12 +8,13 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 ## Current release
 
-[Open Poggle](https://poggle.admetos.si) · [Product map](https://poggle.admetos.si/app/map) · [Machine catalog](https://poggle.admetos.si/.well-known/poggle-map.json) · [Operating guides](https://docs.admetos.si/poggle) · [Agent kit](https://poggle.admetos.si/skills/poggle-kit.zip)
+[Open Poggle](https://poggle.admetos.si) · [Work paths](https://poggle.admetos.si/app/map/paths) · [Offline map](https://poggle.admetos.si/product-map/poggle.html) · [Blueprint JSON](https://poggle.admetos.si/product-map/blueprint.json) · [Machine catalog](https://poggle.admetos.si/.well-known/poggle-map.json) · [Operating guides](https://docs.admetos.si/poggle) · [Agent kit](https://poggle.admetos.si/skills/poggle-kit.zip)
 
 [The catalog](catalog.json) lists each customer action once by stable ID. Each entry names its implementation, guide and entry point. The first 50 items preserve the original capability areas. The remaining entries describe the additions. Filter by **Source only** for implementation paths which still require a separate runtime or product work. **External setup** needs a separately configured destination or host. **Approval required** must be checked in the target workspace. The count of inventory references below also includes routes and components used by several actions.
 
 | Layer | Source of truth | Evidence and limits |
 | --- | --- | --- |
+| Work paths | [Directory](../../workers/platform/scripts/path-directory.mjs), [reader](../../workers/platform/ui/map-reader.tsx), [compact queries](../../workers/platform/shared/paths.ts) and [agent skill](../../skills/poggle-map/SKILL.md) | Choose a job, read the role and evidence, then use the recovery step if interrupted. The signed-in and offline readers share the same revision. Live scopes, service health and approval decisions are separate. |
 | Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
 | Service access | [Admin checks](../../workers/platform/ui/activation.tsx), [private receiver](https://github.com/mosnin/Admetos/blob/5168528/platform/apps/poggle-access/src/activation.ts), [operator guide](https://docs.admetos.si/poggle/activation) | Compare the registration, installation, current sign-in, tool policies and project work grants. Verify gateway metadata or one Events scope. A service check cannot authorize a runner or establish delivery. |
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
@@ -37,9 +38,11 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Result archive | [Page construction](../../workers/platform/src/result-page.ts), [archive reader](../../workers/platform/shared/result-archive.ts), [agent skill](../../skills/poggle-results/SKILL.md) and [operator guide](https://docs.admetos.si/poggle/result-archive) | Save the decision chain for an accepted run. Check every prerequisite at one project cursor using an independent key. Only an authorized live check can establish whether that decision still matches. |
 | Optional projection | [Neo4j client](../../workers/platform/scripts/graph.mjs) and [readback tests](../../workers/platform/test/graph.test.mjs) | An operator host can verify every active fact and calculate dependency depth from metadata. A local database passed. A hosted graph still requires an approved destination. |
 
+Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path or `view {"view":"catalog","input":{"operation":"work.claim"}}` for one command. Carry the returned revision into related reads. Stop on a revision change and read the map again. A null binding indicates an unknown operation. A binding with a null tool has no direct project MCP route.
+
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 64 nodes, 34 decision paths and 549 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 65 nodes, 34 decision paths, 78 evidence records and 589 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
