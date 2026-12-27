@@ -234,7 +234,7 @@ test('the CLI publishes exclusively, verifies without credentials, retains no pa
   const opts = { org, project, pin }
   assert.deepEqual(await action('verify-results', { requireOutput: true }, opts), report)
   assert.deepEqual(await action('verify-results', { summary: true }, opts), resultSummary(report))
-  const proc = spawnSync(process.execPath, ['--import', 'tsx', 'sdk/poggle.mjs', 'verify-results', path], {
+  const proc = spawnSync(process.execPath, ['sdk/poggle.mjs', 'verify-results', path], {
     input: JSON.stringify({ ...expect, summary: true }),
     encoding: 'utf8',
     env: { PATH: process.env.PATH, POGGLE_ORG: org, POGGLE_PROJECT: project, POGGLE_KEY_PIN: pin },
@@ -257,15 +257,11 @@ test('the CLI publishes exclusively, verifies without credentials, retains no pa
   await expectCode(extract({}), 'output_required')
   assert.deepEqual(await readdir(dir), ['review.json'])
   await writeFile(path, initial)
-  const local = spawnSync(
-    process.execPath,
-    ['--import', 'tsx', 'sdk/poggle.mjs', 'extract-results', path, output],
-    {
-      input: JSON.stringify({ ...expect, summary: true, outputDigest: report.outputDigest }),
-      encoding: 'utf8',
-      env: { PATH: process.env.PATH, POGGLE_ORG: org, POGGLE_PROJECT: project, POGGLE_KEY_PIN: pin },
-    },
-  )
+  const local = spawnSync(process.execPath, ['sdk/poggle.mjs', 'extract-results', path, output], {
+    input: JSON.stringify({ ...expect, summary: true, outputDigest: report.outputDigest }),
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, POGGLE_ORG: org, POGGLE_PROJECT: project, POGGLE_KEY_PIN: pin },
+  })
   assert.equal(local.status, 0, local.stderr)
   assert.equal(local.stderr, '')
   assert.deepEqual(JSON.parse(local.stdout), resultSummary(report))
