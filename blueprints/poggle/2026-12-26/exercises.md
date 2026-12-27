@@ -382,3 +382,46 @@ The 64-record exception summary occupied 57 tokens with o200k_base. The 886 path
 - All 248 compiled Worker tests passed with local Neo4j. A fresh checkout passed 247 with the optional database test skipped. The final browser run covered 34 flows including canceling an export on navigation. All 16 private checks passed, as did the additional local Accounts, team product, incident and metrics integration. Live installation and workspace approval require separate authority.
 - Cloudflare activated `592147f6-4c51-4b43-8e3f-fb493a0c877d`. The live 72-action catalog, 14 tools, 20 skills and agent kit matched the release. The kit SHA-256 is `e812a745004b013460577d17dc8b40f068048fdc2f3747af9c09227da2e66c7a`. Sign-in redirected to Admetos with S256, unauthenticated calls were denied and the next central telemetry window included the checks.
 - [Docs change 84](https://github.com/mosnin/zeroindex-theme/pull/84) published 58 guides and 38 help questions. All 141 checked Poggle resources matched the build. The 39 documentation tests passed with the reviewed Scalar source. The newer Scalar checkout also asks for an unpublished skill.
+
+
+## Revision 19 · Approved evidence readings
+
+The [implementation](https://github.com/mosnin/markdown/commit/7fda1e10c2285580b0e7c4fc7c13fb547fa6f684) and [inventory](https://github.com/mosnin/markdown/commit/c590bcc0c4f177cdff7fe8346ddb6a1fd9b4e690) separate three checks. Were the lines copied accurately? Did they answer the question? Did an independent person accept them? Only the first can be inferred from an exact match. The reader starts disabled.
+
+### Model evaluation
+
+These were small, synthetic Cloudflare Workers AI runs using `@cf/zai-org/glm-4.7-flash`, temperature zero, constrained output and no tools. The service received the same serialized messages and request options the Worker constructs. A separate workerd fixture exercised the alarm, AI binding interface and signed lifecycle with fixed replies. No customer records were used.
+
+| Set | Cases | Complete selections within the deadline | Wrong lines | Missing lines | Median / p95 / max ms | Estimated µUSD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial wording, 20 seconds | 48 | 40 | 7 | 1 | 444 / 4,105 / 21,694 | 1,722 |
+| Revised instructions, 20 seconds | 48 | 46 | 0 | 0 | 428 / 7,060 / 21,457 | 1,988 |
+| Fresh validation, 25 seconds | 48 | 44 | 3 | 3 | 396 / 2,504 / 14,472 | 2,307 |
+
+A larger selection test prompted stricter examples about partial matches. Two correct replies arrived after 20 seconds in the second run. The shipped 25-second limit would admit them. The validation cases were separate from the examples used to tune the instructions. They contained 16 questions, each in three arrangements of 12, 24 or 64 lines. The reader abstained on all 15 negative cases. It returned 45 exact quotations, of which 42 were relevant. It found 42 of the 45 expected lines. Answer sets varied with wording and position. Do not use these figures to guarantee quality on other material.
+
+Elapsed time includes the Cloudflare API path. The per-call price estimate uses $0.0605 per million input tokens and $0.40 per million output tokens. It excludes platform costs, account allowances and human review. From `workers/platform`, reproduce the selected IDs and scoring offline.
+
+~~~sh
+npm run reader:study -- --score test/fixtures/reading-calibration.json
+npm run reader:study -- --score test/fixtures/reading-validation.json --validation
+node --import tsx --test test/reader-study.test.mjs
+npm run readers
+~~~
+
+### Accounting and recovery
+
+The [local exercise](evidence/readers-19.json) issued 5,120 jobs across eight projects, sixteen runs per project and forty steps per run. It reopened the engine 102 times over the same SQLite database and submitted synthetic replies in reverse order in groups of four. The daily ceiling held at 5,000 attempts. The remaining 120 started on the next UTC day. For 4,771 submissions, simulated reviewers accepted 1,127, returned 252 and left the rest awaiting review. Of 349 stopped jobs, 136 found no supporting lines, 114 returned invalid selections and 99 could not confirm usage, including 47 expired calls. No request was repeated by the scheduler.
+
+Measured usage was 4,315,245 input tokens and 52,722 output tokens. Per-call microdollar estimates added to $0.284665. Rounding each project-day up to cents yielded $0.33. Unconfirmed calls consumed another $0.99 in reservations for a total of $1.32. The simulated engine processed 80 calls per second locally. This excludes inference and network time. All 32 monitoring windows reconciled to the task, accounting and decision totals. Tests also cover cancellation during a call, new funding, a workspace pause, lost usage across midnight, stale approval generations, source edits and repeated receipts.
+
+### Release verification
+
+- Product Pro checked 70 components, 36 paths, 90 facts and 608 references. The owner decision is open. Architecture Pro still reports the unsupported declaration extension and its two source imports. Separate runtime analysis agreed on 104 modules and 340 dependencies.
+- All 261 compiled Worker tests passed with local Neo4j. A new checkout passed 260 and skipped the optional database exercise. The private receiver passed 17 tests. The path directory made 902 reads in 34 API and 37 MCP requests. Search results used a median of 35 tokens and p95 of 39 with o200k_base. These counts exclude the transport, prompts, schemas and instructions.
+- The offline product map covered 234 source files and 4,215 links at each of 320, 375, 1,024 and 1,440 pixels. The agent and browser tests checked human approval, a compact decision, exact source replay and the current workflow.
+
+- All 35 Chromium flows passed against the compiled application. The integrated local test covered Accounts, installation, delegated calls, signed monitoring receipts, incident handling and evidence reading in a single environment. The separate Admetos plugin procedure is in Pro at `54d845c`.
+- On 27 December the private Admetos receiver at `50d087e` served version `6ae4a0c5-8691-4767-ad10-40f12992e167`. The public deployment of `c590bcc` served version `654361fb-44d1-4f1d-8f72-974a4e09100e` at 100%. The signed-out checks covered readiness, the Admetos PKCE redirect and refusal of unauthenticated commands. Both map downloads matched the local build. The 21-skill kit matched SHA-256 `77db0e2a59c7d11a056228c91f03f2f22816fcdb67d80d06cae7764630baad37`.
+- Published [docs #87](https://github.com/mosnin/zeroindex-theme/pull/87). All 144 checked public resources matched, including the reader guide. Desktop, mobile and script-free navigation passed. The complete docs suite passed with Scalar `1287081`. With Scalar `72b3820`, 38 of 39 passed because the separate Scalar records skill is missing. Both Poggle checks passed with both checkouts.
+- These checks did not install a production organization, exercise a production member or machine identity, or transmit a customer source to the model. The public site and kit are available. The Admetos application registration, organization decision and external service permissions still require their respective owners.

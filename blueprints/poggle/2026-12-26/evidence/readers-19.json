@@ -1,0 +1,33 @@
+{
+    "mode": "local SQLite \u00b7 synthetic provider",
+    "projects": 8,
+    "parallel": 16,
+    "steps": 40,
+    "total": 5120,
+    "cap": 5000,
+    "frames": 32,
+    "started": 5120,
+    "complete": 4771,
+    "accepted": 1127,
+    "returned": 252,
+    "stopped": 349,
+    "unknown": 99,
+    "expired": 47,
+    "noMatch": 136,
+    "damaged": 114,
+    "input": 4315245,
+    "output": 52722,
+    "micros": 284665,
+    "charged": 132,
+    "restarts": 102,
+    "reserveMs": 4662,
+    "dispatchAndReviewMs": 63638,
+    "callsPerSecond": 80,
+    "wave4Ms": {
+        "p50": 36.26,
+        "p95": 96.13,
+        "p99": 367.3,
+        "max": 768.45
+    },
+    "statements": 577948
+}
