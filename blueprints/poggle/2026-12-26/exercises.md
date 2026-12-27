@@ -315,3 +315,42 @@ Architecture Pro at `3c42e69` reported zero cycles across the parsed Worker and 
 - [Revision 16](https://github.com/mosnin/markdown/commit/6369009) passed 230 Worker tests with local Neo4j, 31 browser flows, 16 private receiver tests and the combined local product, metrics and incident round trip. A fresh source checkout passed 229 tests with the optional database test skipped.
 - Cloudflare activated `246066d3-4fca-4239-b329-0f954ca756b5`. The public checks confirmed the Admetos redirect with S256, 68 catalog records, 14 MCP declarations, 18 skills and 25 matching kit resources. Public and workspace MCP discovery remain separate from approval or proof of work by a live member.
 - [Documentation change 77](https://github.com/mosnin/zeroindex-theme/pull/77) published 56 guides. All 135 checked production resources matched the local build. All 38 documentation tests passed using the reviewed Scalar revision `1287081`. The newer Scalar repository still expects a separate skill which is absent from the documentation tree.
+
+## Revision 17 · Work paths for people and agents
+
+The [release source](https://github.com/mosnin/markdown/commit/1210e7d) and [inventory](https://github.com/mosnin/markdown/commit/380809d) cover 71 capabilities and 34 procedures. Product Pro exercised 65 components, 34 ordinary paths, 34 recoveries, 34 contradictions, 17 handoffs, 16 returns and 589 references. It reported no missed cases. The design decision remains with the owner.
+
+### Context per question
+
+One project reader sent 435 queries through each transport using the release kit against local workerd. The API used 34 requests and MCP used 37 including setup. The returned data matched for every query. For each operation we compared its direct lookup with the first linked capability including all of its bindings. Each operation contributes once, including those without a project tool.
+
+| Returned JSON | Examples | Mean tokens | Largest |
+| --- | ---: | ---: | ---: |
+| One match by path title | 34 | 34.8 | 39 |
+| Full path | 34 | 221.3 | 309 |
+| Start | 34 | 64.5 | 77 |
+| Decision | 34 | 53.9 | 75 |
+| Recovery | 34 | 61.4 | 95 |
+| First capability with bindings, by operation | 104 | 150.6 | 216 |
+| Single operation | 104 | 29.4 | 46 |
+
+Sizes use `o200k_base` over each compact response object. Connection traffic, questions, discovery schemas, skill instructions and any host or model overhead are excluded. The procedure test also resolves all 19 skills, 71 capability IDs and every minimum tool scope against the read grant. Discovery cannot authorize an operation. Team approval behavior has its own integration test.
+
+### Review the reference
+
+Install the locked dependencies and build the Worker in [the platform directory](../../../workers/platform). Use an optional external installation of `gpt-tokenizer` on `NODE_PATH` to measure tokens. The script reports bytes if unavailable.
+
+~~~sh
+EDGE_BUNDLE=dist/index.js node scripts/path-bench.mjs
+node scripts/reader-matrix.mjs --sources
+~~~
+
+Chromium opened the downloaded document with networking disabled at 1440, 1024, 375 and 320 pixels. Each run visited 837 entries, expanded 262 sections and checked 3,905 internal links. No requests, overflows or page errors were observed. The release check verified 232 distinct Git blobs. This checks the content and its source revisions. A reference alone says nothing about availability in a particular organization.
+
+Architecture Pro reported no cycles in the parsed sources. Its verdict remains on hold for two JSON imports and an unsupported `.mts` declaration. TypeScript and the compiled tests resolve these files. The current product contracts also matched Glove `9092926`, Scalar `10cddad` and Stored `7b1681a`.
+
+### Release checks
+
+- Revision 17 passed 237 compiled Worker tests including local Neo4j, 33 browser flows and 16 access tests. The separate local test using the Accounts, product, incident and telemetry paths passed after 188 seconds. The clean checkout rebuilt the same public map and kit and passed 236 tests with only the optional database check skipped.
+- Cloudflare activated `fc48a5ce-032d-4cc3-b94e-863faf5782b8`. Public checks verified Admetos S256 sign-in, unauthenticated denials, readiness, 14 tool declarations and 26 matching kit resources. An initial kit download returned the preceding version during rollout. Subsequent reads and the public checksum confirmed `3230c9dba751282cdf225938a320823847e06b2d551b6b726e2eb88a245578ce`. Check the archive and its published checksum together before updating a runner.
+- [Documentation change 80](https://github.com/mosnin/zeroindex-theme/pull/80) published 57 guides and 37 help questions. All 138 checked public responses matched the build. The desktop, phone and no-script checks passed. The repository build and Poggle tests passed. The optional cross-product suite reported two unrelated differences between existing documentation and the later Glove `4fa5541` and Scalar `10cddad` sources. Poggle's integration checks against those product interfaces passed.
