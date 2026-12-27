@@ -44,12 +44,15 @@ import {
   StepDialog,
   TaskForm,
 } from './planners'
+import { ResultsDialog } from './results-dialog'
 import { AccessDialog, CheckDialog, RevokeDialog, SuiteDialog } from './assurance'
 
 export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'resultsFile':
+      return <ResultsDialog data={d} />
     case 'flowAction':
       return <WorkflowDialog data={d} />
     case 'libraryTransfer':

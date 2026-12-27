@@ -111,6 +111,33 @@ test('blind-only MCP and Node clients reproduce pinned work while preserving sig
     changed.reproduction[k] = v
     await assert.rejects(checkAttestation(r.receipt, keys, scope, changed))
   }
+  const pin = keys[0].kid
+  await assert.rejects(producer.exportResults(first.task, { run: first.run, pin }), {
+    code: 'work_unconfirmed',
+  })
+  await assert.rejects(client.read('result.page', { project, runs: [first.run] }), {
+    code: 'scope_required',
+  })
+  const pending = await api.send('task', { id: first.task })
+  const approved = await api.send(
+    'work.review',
+    {
+      task: first.task,
+      run: first.run,
+      expected: pending.version ?? pending.task.version,
+      decision: 'accept',
+      reason: 'Reproduced the source.',
+    },
+    'demo.reviewer',
+  )
+  assert.equal(approved.state, 'accepted')
+  const compact = await producer.exportResults(first.task, { run: first.run, pin })
+  assert.equal(compact.report.independent, 1)
+  assert.equal(compact.report.reproduced, 1)
+  assert.equal(
+    (await producer.recheckResults(compact.file, first.task, { run: first.run, pin })).status,
+    'confirmed',
+  )
   const second = await next()
   const { lease } = await call('witness', { key: 'reserve-witness', action: 'claim', task: second.task })
   const args = {

@@ -7,6 +7,7 @@ import {
   digestJson,
   fromEnvironment,
   runReproduction,
+  verifyResultFile,
   runWave,
 } from '../sdk/client.mjs'
 import { runCommand, runFleet, reconcileFleet, retireFleet, inspectFleet } from '../sdk/poggle.mjs'
@@ -511,6 +512,25 @@ test('a checked upstream closure agrees across REST, MCP and team gateway, keepi
   assert.equal(fromCli.items.length, 3)
   assert.equal(out.digest, (await rest.checkChain(id, { run })).digest)
   assert.equal(out.digest, (await team.checkChain(id, { run, at: out.cursor })).digest)
+  const options = { org, project, pin, task: id, run }
+  const { file, report } = await mcp.exportResults(id, { run })
+  assert.equal(report.digest, out.digest)
+  assert.equal(report.checked, 4)
+  assert.equal(report.pages, 3)
+  assert.equal(report.included, false)
+  assert.equal(report.status, 'historical')
+  assert.ok(!Object.hasOwn(file, 'artifact'))
+  assert.deepEqual(await verifyResultFile(file, options), report)
+  assert.equal((await rest.recheckResults(file, id, { run })).status, 'confirmed')
+  await assert.rejects(team.exportResults(id, { run, parallel: 2 }), { code: 'invalid_input' })
+  const shared = await team.exportResults(id, { run, includeOutput: true })
+  assert.equal(shared.report.digest, out.digest)
+  assert.deepEqual(shared.file.artifact, answer.artifact)
+  assert.equal(
+    (await mcp.recheckResults(shared.file, id, { run, requireOutput: true })).digest,
+    report.digest,
+  )
+  await assert.rejects(direct.exportResults(id, { run }), { code: 'proof_key_unconfirmed' })
   await assert.rejects(direct.checkChain(id, { run }), { code: 'proof_key_unconfirmed' })
   await assert.rejects(mcp.checkChain(id, { run, maxTasks: 3 }), { code: 'graph_incomplete' })
   await assert.rejects(mcp.checkChain(id, { run, outputDigest: '9'.repeat(64) }), {
@@ -545,6 +565,9 @@ test('a checked upstream closure agrees across REST, MCP and team gateway, keepi
   assert.equal(changed.items.length, 1)
   assert.equal((await rest.walk({ kind: 'note', id: source.id })).items.length, 4)
   await assert.rejects(mcp.checkChain(id, { run }), { code: 'graph_mismatch' })
+  assert.deepEqual(await verifyResultFile(file, options), report)
+  await assert.rejects(mcp.recheckResults(file, id, { run }), { code: 'graph_mismatch' })
+  await assert.rejects(mcp.exportResults(id, { run }), { code: 'work_unconfirmed' })
 })
 
 test('one MCP trace can resume into wide adjacent frontiers without dropping shortest paths', async () => {

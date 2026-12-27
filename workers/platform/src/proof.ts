@@ -1,4 +1,5 @@
-import { exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import { CompactSign, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import { resultType, type ResultPage } from '../shared/result-format'
 import type { Row } from './model'
 import type { Env } from './interfaces'
 
@@ -81,6 +82,15 @@ export class ProofSigner {
       use: 'sig',
       alg: 'ES256',
     }
+  }
+  // A signed historical record uses a separate media type and a fixed
+  // audience. It never conveys fresh acceptance or authority to execute.
+  async result(page: ResultPage) {
+    const key = await this.jwk()
+    const signed = await new CompactSign(new TextEncoder().encode(JSON.stringify(page)))
+      .setProtectedHeader({ typ: resultType, alg: 'ES256', kid: key.kid })
+      .sign((await this.load()).privateKey)
+    return { page: signed, ...(page.first ? { key } : {}) }
   }
   async attest(claims: Row, effect = false) {
     const issued = Math.floor(claims.as_of / 1000)

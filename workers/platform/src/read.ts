@@ -1,3 +1,4 @@
+import { resultPage } from './result-page'
 import { incidents } from './incidents'
 import { monitorAudience } from './incident-schema'
 import { graphCursor, traceGraph, graphLinks } from './work-graph'
@@ -610,6 +611,8 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       const a = parse(z.strictObject({ project: id, slug, version: version.optional() }), input)
       return resolveSuite(c, a.project, a.slug, a.version)
     }
+    case 'result.page':
+      return resultPage(c, input, (run) => read(c, 'attestation', { id: run })!)
     case 'proof.key': {
       parse(z.strictObject({}), input)
       return { org: c.actor.org }

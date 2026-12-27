@@ -1,5 +1,11 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
 import { walkGraph } from './graph.mjs'
+import {
+  collectResultFile,
+  inspectResultFile,
+  reconcileResult,
+  ResultError,
+} from '../shared/result-archive.ts'
 import { checkChain } from '../shared/chain.ts'
 import { ProjectTransport } from './mcp.mjs'
 import { PoggleError, recoveryHints } from './errors.mjs'
@@ -15,6 +21,30 @@ import {
 } from '../shared/attest.ts'
 
 export { checkAttestation, checkEffectProof, digestJson }
+function archiveFailure(e) {
+  if (e instanceof ResultError) throw new PoggleError(e.code)
+  throw e
+}
+// Offline. The caller supplies the workspace fingerprint and intended work
+// from an independent record. No credential or network connection is used.
+export async function verifyResultFile(file, expected) {
+  return inspectResultFile(file, expected).catch(archiveFailure)
+}
+// A convenience projection of the verified report for small model contexts.
+// Do not accept this summary in place of the signed pages.
+export function resultSummary(report) {
+  const { status, checked, manual, independent, reproduced, included, digest, expires } = report
+  return {
+    status,
+    checked,
+    manual,
+    independent,
+    reproduced,
+    included,
+    digest,
+    ...(status === 'confirmed' ? { expires } : {}),
+  }
+}
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
   'effects',
@@ -70,6 +100,7 @@ const reads = new Set([
   'receipt',
   'proof',
   'proof.key',
+  'result.page',
   'attestation',
   'witness.read',
 ])
@@ -88,6 +119,7 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'result.page',
   'fleet.preview',
   'effects',
   'streams',
@@ -634,6 +666,92 @@ export class Poggle {
       guard,
       () => Math.max(Date.now(), this.now()),
     )
+  }
+  async exportResults(
+    task,
+    {
+      run,
+      includeOutput = false,
+      pin = this.#pin,
+      signal,
+      pageSize,
+      parallel = this.transport === 'admetos' ? 1 : 4,
+      ...options
+    } = {},
+  ) {
+    guard(this.transport !== 'admetos' || parallel === 1, 'invalid_input')
+    guard(!this.#pin || this.#pin === pin, 'proof_key_unconfirmed')
+    guard(
+      Object.keys(options).every((k) =>
+        ['outputDigest', 'requireChecks', 'maxTasks', 'maxPages'].includes(k),
+      ),
+      'invalid_input',
+    )
+    const request = new AbortController()
+    const combined = signal ? AbortSignal.any([signal, request.signal]) : request.signal
+    try {
+      const archive = await collectResultFile(
+        { org: this.org, project: this.project, task, run, pin, ...options },
+        (op, input) => this.read(op, input, { signal: combined }),
+        includeOutput,
+        { pageSize, parallel },
+      )
+      combined.throwIfAborted()
+      return archive
+    } catch (e) {
+      // Stop any outstanding sibling pages after a failure. A retry must
+      // start from a fresh cursor and an empty archive.
+      request.abort()
+      signal?.throwIfAborted()
+      archiveFailure(e)
+    }
+  }
+  async recheckResults(
+    file,
+    task,
+    {
+      run,
+      pin = this.#pin,
+      signal,
+      requireChecks = true,
+      requireOutput = false,
+      outputDigest,
+      maxTasks = 1024,
+      maxPages = 1024,
+      maxDepth = 128,
+      ...options
+    } = {},
+  ) {
+    guard(!this.#pin || this.#pin === pin, 'proof_key_unconfirmed')
+    guard(!Object.keys(options).length, 'invalid_input')
+    const report = await verifyResultFile(file, {
+      org: this.org,
+      project: this.project,
+      task,
+      run,
+      pin,
+      outputDigest,
+      requireChecks,
+      requireOutput,
+      maxTasks,
+      maxPages,
+    })
+    const current = await this.checkChain(task, {
+      run,
+      pin,
+      signal,
+      outputDigest: report.outputDigest,
+      requireChecks,
+      maxTasks,
+      maxPages,
+      maxDepth,
+    })
+    signal?.throwIfAborted()
+    try {
+      return reconcileResult(report, current)
+    } catch (e) {
+      archiveFailure(e)
+    }
   }
   propose(input, options) {
     return this.write('change.propose', input, options)

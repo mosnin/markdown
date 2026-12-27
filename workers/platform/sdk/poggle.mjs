@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
-import { fromEnvironment, PoggleError } from './client.mjs'
+import { fromEnvironment, PoggleError, verifyResultFile, resultSummary } from './client.mjs'
+import { loadResultFile, saveResultFile } from './result-file.mjs'
 import { inspectFleet } from './fleet.mjs'
 export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
 import { compareSources, sourceSummary } from './products.mjs'
@@ -10,6 +11,8 @@ export { openInbox } from './inbox.mjs'
 export {
   Poggle,
   PoggleError,
+  verifyResultFile,
+  resultSummary,
   checkAttestation,
   checkEffectProof,
   assignmentBrief,
@@ -36,6 +39,10 @@ node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
 node poggle.mjs trace TASK_ID < options.json
 node poggle.mjs check-chain TASK_ID < expectation.json
+node poggle.mjs export-results FILE < request.json
+node poggle.mjs verify-results FILE < expectation.json
+node poggle.mjs extract-results FILE NEW_OUTPUT_FILE < expectation.json
+node poggle.mjs recheck-results FILE < expectation.json
 node poggle.mjs check-stream SUBSCRIPTION_ID
 node poggle.mjs replay RUN_ID < expectation.json
 node poggle.mjs check-effect OBSERVATION_ID < expectation.json
@@ -48,6 +55,10 @@ node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
 node poggle.mjs write work.plan|workflow.start|work.claim|work.step|verify|witness|change.propose|rollout.sample|tool.call|session.record|stream.dispatch|effect.check < request.json
 
+Result commands require an independent POGGLE_KEY_PIN and {"task":"TASK_ID","run":"RUN_ID"}.
+verify-results and extract-results work offline with POGGLE_ORG and POGGLE_PROJECT, no token.
+extract-results verifies the entire file and saves the included final output as private JSON.
+A historical file cannot establish current approval. Use recheck-results before relying on it.
 Read input contains the fields for one view.
 Write input is {"key":"unique-key","input":{...}}.
 Check verifies a record and prints its status. Expect verifies required claims and fails on mismatches.
@@ -72,9 +83,53 @@ async function jsonInput(input) {
 }
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
-  if (rest.length || (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources'].includes(verb)))
+  if (
+    (verb === 'extract-results' ? rest.length !== 1 || !rest[0] : rest.length) ||
+    (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources'].includes(verb))
+  )
     throw new PoggleError('usage')
   switch (verb) {
+    case 'extract-results':
+    case 'verify-results':
+    case 'recheck-results':
+    case 'export-results': {
+      const { task, run, summary = false, ...input } = await jsonInput(stdin)
+      if (typeof summary !== 'boolean') throw new PoggleError('invalid_input')
+      const present = (report) => (summary ? resultSummary(report) : report)
+      const allowed = [
+        'outputDigest',
+        'requireChecks',
+        'maxTasks',
+        'maxPages',
+        ...(verb === 'export-results' ? ['includeOutput', 'parallel', 'pageSize'] : ['requireOutput']),
+        ...(verb === 'recheck-results' ? ['maxDepth'] : []),
+      ]
+      if (!task || !run || Object.keys(input).some((k) => !allowed.includes(k)))
+        throw new PoggleError('invalid_input')
+      if (verb === 'export-results') {
+        const { file, report } = await client.exportResults(task, { run, ...input })
+        await saveResultFile(arg, file)
+        return present(report)
+      }
+      const file = await loadResultFile(arg)
+      if (verb === 'recheck-results')
+        return present(await client.recheckResults(file, task, { run, ...input }))
+      if (verb === 'extract-results') {
+        if (input.requireOutput !== undefined && input.requireOutput !== true)
+          throw new PoggleError('invalid_input')
+        input.requireOutput = true
+      }
+      const report = await verifyResultFile(file, {
+        org: options.org,
+        project: options.project,
+        pin: options.pin,
+        task,
+        run,
+        ...input,
+      })
+      if (verb === 'extract-results') await saveResultFile(rest[0], file.artifact)
+      return present(report)
+    }
     case 'compare-sources': {
       if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
       const report = await compareSources(client, await jsonInput(stdin), {
@@ -224,9 +279,13 @@ if (
   if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) console.log(help)
   else {
     try {
-      const c = argv[0] === 'fleet-status' ? undefined : fromEnvironment()
+      const c = ['fleet-status', 'verify-results', 'extract-results'].includes(argv[0])
+        ? undefined
+        : fromEnvironment()
       const result = await runCommand(c, argv, process.stdin, {
         pin: process.env.POGGLE_KEY_PIN,
+        org: process.env.POGGLE_ORG,
+        project: process.env.POGGLE_PROJECT,
         gatewayToken: process.env.ADMETOS_MCP_TOKEN,
       })
       console.log(JSON.stringify(result))

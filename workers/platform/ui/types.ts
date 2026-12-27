@@ -117,6 +117,7 @@ export type Modal =
   | 'objective'
   | 'incident'
   | 'check'
+  | 'resultsFile'
   | 'access'
   | 'assign'
   | 'revoke'

@@ -227,7 +227,7 @@ async function exercise() {
     executablePath:
       process.env.CHROME_BIN || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
   })
-  if (process.env.POGGLE_FLOW === 'graph') {
+  if (['graph', 'archive'].includes(process.env.POGGLE_FLOW)) {
     await checkTrace()
     assert.deepEqual(errors, [])
     return
@@ -628,6 +628,10 @@ async function exercise() {
   stage('persistent themes, sound files, start page and fleet policy')
   await checkRunnerConfig(owner, seeded.project)
   await expect(owner.getByText('https://admetos.si/mcp/apps/poggle', { exact: true })).toBeVisible()
+  await expect(owner.getByRole('link', { name: 'Review a result archive' })).toHaveAttribute(
+    'href',
+    '/skills/poggle-results/SKILL.md',
+  )
   const download = owner.waitForEvent('download')
   await owner.getByRole('link', { name: 'Download Node client' }).click()
   const sdk = await download
@@ -1972,6 +1976,21 @@ async function checkTrace() {
       reason: 'Matched the recorded charge.',
     })
   }
+  const invalidate = async () =>
+    command(p, 'note.save', {
+      ...source,
+      id: note.id,
+      expected: 1,
+      body: 'Replay twice, including a restart.',
+    })
+  const afterEdit = await checkArchive(project, run)
+  if (process.env.POGGLE_FLOW === 'archive') {
+    await invalidate()
+    await afterEdit()
+    await p.context().close()
+    await phone.context().close()
+    return
+  }
   await go(p, 'graph?project=' + project)
   await click(p, 'List')
   await p.locator('.graph-list').getByText(plan.at(-1)[0]).click()
@@ -2012,12 +2031,8 @@ async function checkTrace() {
   await expect(phone.getByText('7 signed results verified')).toBeVisible()
   await fit(phone, 'mobile proof')
   await shot(phone, 'mobile-checked')
-  await command(p, 'note.save', {
-    ...source,
-    id: note.id,
-    expected: 1,
-    body: 'Replay twice, including a restart.',
-  })
+  await invalidate()
+  await afterEdit()
   for (const page of [p, phone]) {
     await expect(button(page, 'Unaccepted 7')).toBeVisible({ timeout: 12000 })
     await expect(button(page, 'Export summary')).toHaveCount(0)
@@ -2428,4 +2443,122 @@ async function checkActivation({ project }) {
   assert.equal(sent, 0)
   for (const q of [p, peer, solo, phone]) await q.context().close()
   stage('five service access paths, grant return, export privacy and workspace roles')
+}
+
+async function checkArchive(project, run) {
+  const p = await newPage('owner'),
+    phone = await newPage('reviewer', 390, 844)
+  for (const q of [p, phone]) {
+    await go(q, 'evals/runs/' + run + '?project=' + project)
+    await waitLive(q)
+    await click(q, 'Result archive')
+    await expect(button(dialog(q), 'Download archive')).toBeVisible()
+  }
+  const dlg = dialog(p)
+  focused = p
+  const fitDialog = async (q) => {
+    await fit(q, 'result archive')
+    await expect
+      .poll(() =>
+        dialog(q).evaluate((el) =>
+          [el, ...el.querySelectorAll('.modal-fields,.dialog-footer')].every(
+            (d) => d.scrollWidth <= d.clientWidth + 2,
+          ),
+        ),
+      )
+      .toBe(true)
+  }
+  await fitDialog(p)
+  await fitDialog(phone)
+  await shot(p, 'archive-create')
+  await shot(phone, 'mobile-archive-create')
+  const save = async (label, source = p) => {
+    const pending = source.waitForEvent('download')
+    await click(dialog(source), label)
+    const file = await pending
+    const bytes = readFileSync(await file.path())
+    await file.delete()
+    return JSON.parse(bytes)
+  }
+  const signed = await save('Download archive')
+  assert.equal(signed.format, 'poggle.results/1')
+  assert.equal(Object.hasOwn(signed, 'artifact'), false)
+  assert.ok(signed.pages.length > 1)
+  await expect(dlg.getByText('Archive created')).toBeVisible()
+  await expect(dlg.locator('.file-counts')).toContainText('7Results')
+  await expect(dlg.getByText('Live results unconfirmed')).toBeVisible()
+  await dlg.getByText('Include the final output').check()
+  const withOutput = await save('Download archive')
+  assert.deepEqual(withOutput.artifact, { output: 'durable' })
+  await click(dlg, 'Compare live')
+  await expect(dlg.getByText('Live results match')).toBeVisible()
+  await shot(p, 'archive-matched')
+  await click(dlg, 'Check a file')
+  const file = (q, value) =>
+    field(dialog(q), 'Result archive file').setInputFiles({
+      name: 'result.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(value)),
+    })
+  const altered = { ...withOutput, artifact: { output: 'Discard this fixture output' } }
+  const requests = []
+  const watch = (req) => {
+    if (req.method() === 'POST' && req.postData()) requests.push(req.postData())
+  }
+  p.on('request', watch)
+  await file(p, altered)
+  await expect(dlg.getByText(/output differs/)).toBeVisible()
+  await expect(button(dlg, 'Compare live')).toHaveCount(0)
+  await file(p, { ...signed, pages: signed.pages.slice(0, -1) })
+  await expect(dlg.getByText(/missing signed prerequisites/)).toBeVisible()
+  await file(p, withOutput)
+  await expect(dlg.getByText('Archive verified')).toBeVisible()
+  await expect(dlg.getByText('Live results unconfirmed')).toBeVisible()
+  assert.deepEqual(await save('Save verified output'), withOutput.artifact)
+  await dlg.locator('summary').click()
+  await fitDialog(p)
+  await shot(p, 'archive-file')
+  await click(dlg, 'Compare live')
+  await expect(dlg.getByText('Live results match')).toBeVisible()
+  assert.ok(
+    !requests.some(
+      (data) =>
+        data.includes(signed.pages[0]) ||
+        data.includes(withOutput.pages[0]) ||
+        data.includes('Discard this fixture'),
+    ),
+  )
+  p.off('request', watch)
+  focused = phone
+  await click(dialog(phone), 'Check a file')
+  await file(phone, signed)
+  await expect(dialog(phone).getByText('Archive verified')).toBeVisible()
+  await expect(button(dialog(phone), 'Save verified output')).toHaveCount(0)
+  await click(dialog(phone), 'Compare live')
+  await expect(dialog(phone).getByText('Live results match')).toBeVisible()
+  await fitDialog(phone)
+  await shot(phone, 'mobile-archive-matched')
+  await dialog(phone).locator('summary').click()
+  await fitDialog(phone)
+  await dialog(phone).getByText('Output digest', { exact: true }).scrollIntoViewIfNeeded()
+  await shot(phone, 'mobile-archive-digest')
+  return async () => {
+    for (const page of [phone, p]) {
+      await expect(dialog(page).getByText('No current acceptance')).toBeVisible({ timeout: 12000 })
+      await expect(button(dialog(page), 'Compare live')).toHaveCount(0)
+      await expect(dialog(page).getByText('Archive verified')).toBeVisible()
+      await click(dialog(page), 'Close')
+      await click(page, 'Result archive')
+      await expect(button(dialog(page), 'Choose JSON file')).toBeVisible()
+      await expect(button(dialog(page), 'Download archive')).toHaveCount(0)
+      await file(page, signed)
+      await expect(dialog(page).getByText('Archive verified')).toBeVisible()
+      await expect(dialog(page).getByText('No current acceptance')).toBeVisible()
+      if (page === p) await shot(p, 'archive-historical')
+      await page.context().close()
+    }
+    stage(
+      'signed historical files, private output, independent live comparison and two-screen invalidation',
+    )
+  }
 }

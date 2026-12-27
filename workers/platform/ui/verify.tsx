@@ -3,6 +3,7 @@ import { Replay } from './processor'
 import { Delivery } from './delivery'
 import { useState } from 'react'
 import {
+  Archive,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -444,7 +445,7 @@ function Verification() {
   return <Load data={data}>{(r) => <RunView record={r} />}</Load>
 }
 function RunView({ record: r }: { record: Row }) {
-  const { catalog, go } = useApp()
+  const { catalog, go, open } = useApp()
   const name = r.requirement?.title || r.suite + ' verification'
   return (
     <div className="document">
@@ -459,6 +460,14 @@ function RunView({ record: r }: { record: Row }) {
           </>
         }
       >
+        {r.task && (
+          <Button
+            icon={Archive}
+            onClick={() => open('resultsFile', { id: r.run_id, project: r.project, task: r.task })}
+          >
+            Result archive
+          </Button>
+        )}
         <Button icon={Download} onClick={() => downloadJson(r, 'poggle-' + r.run_id)}>
           Export JSON
         </Button>

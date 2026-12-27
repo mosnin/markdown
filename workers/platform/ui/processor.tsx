@@ -350,14 +350,14 @@ export function ManagedTask({ t }: { t: Row }) {
 export const confirmed = (ok: unknown) => {
   if (!ok) throw Error('Changed evidence')
 }
-export async function replayReader(project: string, org: string, selected?: Row) {
+export async function replayReader(project: string, org: string, selected?: Row, pin?: string) {
   const [{ checkAttestation }, keys] = await Promise.all([
     import('../shared/attest'),
     api.read('proof.key'),
   ])
   async function evidence(id: string, { expect }: { expect: Row }) {
     const { record, proof } = await api.read('attestation', { id })
-    const claims = await checkAttestation(proof.receipt, keys.keys, { org, project, run: id }, record)
+    const claims = await checkAttestation(proof.receipt, keys.keys, { org, project, run: id, pin }, record)
     confirmed(Object.entries(expect).every(([k, v]) => claims[k] === v))
     if (selected && id === selected.run_id) confirmed(claims.record_digest === selected.record_digest)
     return { record, claims, receipt: proof.receipt, expires: proof.expires, fingerprint: keys.keys[0].kid }

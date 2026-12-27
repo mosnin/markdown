@@ -198,6 +198,8 @@ export class Workspace extends DurableObject<Env> {
           (item as Row)?.input?.action === 'take'
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
+        if (items.length !== 1 && (item as Row)?.op === 'result.page')
+          throw new Problem(400, 'standalone_required', 'Request one result archive page at a time.')
         if (hybrid(item) && searchFailure) return searchFailure
         if (
           (item as Row)?.op === 'policy.save' &&
@@ -245,22 +247,34 @@ export class Workspace extends DurableObject<Env> {
       result.map(async (r, i): Promise<Outcome> => {
         if ('error' in r) return r
         const op = (items[i] as Row)?.op
-        if (op !== 'proof' && op !== 'proof.key' && op !== 'attestation' && op !== 'effect.proof') return r
+        if (
+          op !== 'result.page' &&
+          op !== 'proof' &&
+          op !== 'proof.key' &&
+          op !== 'attestation' &&
+          op !== 'effect.proof'
+        )
+          return r
         try {
           return {
             ...r,
             data:
-              op === 'effect.proof'
+              op === 'result.page'
                 ? {
-                    record: r.data.record,
-                    definition: r.data.definition,
-                    proof: await this.signer.attest(r.data.claims, true),
+                    ...(await this.signer.result(r.data.page)),
+                    ...(r.data.page.included ? { artifact: r.data.artifact } : {}),
                   }
-                : op === 'attestation'
-                  ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
-                  : op === 'proof'
-                    ? await this.signer.attest(r.data)
-                    : { keys: [await this.signer.jwk()] },
+                : op === 'effect.proof'
+                  ? {
+                      record: r.data.record,
+                      definition: r.data.definition,
+                      proof: await this.signer.attest(r.data.claims, true),
+                    }
+                  : op === 'attestation'
+                    ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
+                    : op === 'proof'
+                      ? await this.signer.attest(r.data)
+                      : { keys: [await this.signer.jwk()] },
           }
         } catch {
           return failure(

@@ -194,6 +194,7 @@ export function operation(name: string): Operation {
     case 'proof':
     case 'receipt':
     case 'proof.key':
+    case 'result.page':
     case 'attestation':
       return 'proof'
     case 'effects':

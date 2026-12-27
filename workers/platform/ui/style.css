@@ -5436,3 +5436,62 @@ dialog::backdrop {
   .service-checks > li { grid-template-columns: 14px minmax(0,1fr); gap: 6px 8px; }
   .service-checks > li > span { grid-column: 2; }
 }
+
+
+.file-review {
+  grid-template-columns: minmax(0,1fr);
+  gap: 14px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.54;
+}
+.file-review p { margin: 0; color: var(--muted); }
+.file-review .warning { color: var(--warning); }
+.file-review .check-line { align-items: flex-start; }
+.file-review .check-line input { flex: none; margin-top: 2px; }
+.file-review .text-link { font-size: 12px; }
+.file-tools, .file-target, .file-counts {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.file-tools { justify-content: space-between; flex-wrap: wrap; }
+.file-target {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+}
+.file-target > svg { flex-shrink: 0; }
+.file-target h3 {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--text);
+  margin: 0 0 2px;
+}
+.file-target small { font-size: 12px; }
+.file-intro, .file-response, .file-evidence { display: grid; gap: 10px; }
+.file-response:empty { display: none; }
+.file-pick {
+  min-height: 54px;
+  border: 1px dashed var(--strong);
+  background: transparent;
+}
+.file-evidence { padding: 13px 0 1px; border-top: 1px solid var(--line); gap: 6px; }
+.file-evidence button { justify-self: start; margin-top: 2px; }
+.file-evidence svg:not(button *) { color: var(--success); }
+.file-evidence p { font-size: 12px; }
+.file-counts { align-items: start; flex-wrap: wrap; margin: 4px 0; gap: 10px 12px; }
+.file-counts > div { flex: 1 1 78px; }
+.file-counts b { display: block; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
+.file-counts span { display: block; font-size: 12px; color: var(--muted); }
+.file-key { font-size: 12px; min-width: 0; }
+.file-key summary { color: var(--body); padding: 3px 0; cursor: pointer; }
+.file-key .facts { margin: 10px 0 14px; }
+.file-key .identifier { max-width: 100%; }
+.file-review + .dialog-footer { flex-wrap: wrap; }
+@media (max-width: 550px) {
+  .file-review { gap: 12px; }
+  .file-review + .dialog-footer { gap: 6px; padding: 10px 13px; }
+  .file-review + .dialog-footer .btn { padding-inline: 9px; font-size: 12px; }
+}

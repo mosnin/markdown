@@ -102,6 +102,22 @@ npm run graph -- --analyze "$TASK_ID"
 
 Publication checks all returned facts inside the transaction, including a same-cursor retry. Verification deserializes only scoped metadata, compares the canonical snapshot with Poggle and rechecks the cursor. A source change can land after publication. Refresh it before using the projection. Historical relationships stay stored and are filtered by the project head. The operator controls database retention. Analysis reports a longest chain of unfinished upstream work and a bounded list of tasks with no unfinished prerequisites. It makes no timing, staffing or scheduling guarantee.
 
+### Review a portable decision history
+
+Open **Verifications → Result archive** or use the [result skill](../../skills/poggle-results/SKILL.md). Use Node 24+ in the downloaded kit's `poggle/scripts` directory. Set `POGGLE_ORG`, `POGGLE_PROJECT` and `POGGLE_KEY_PIN` from a separate trusted source. Supply a reviewed `expect.json` with the intended `{"task":"TASK_ID","run":"RUN_ID","summary":true}`. Put `outputDigest` in the expectation when known. Use a read-only connection for the two online calls.
+
+~~~sh
+node poggle.mjs export-results history.json < expect.json
+node poggle.mjs verify-results history.json < expect.json
+node poggle.mjs recheck-results history.json < expect.json
+~~~
+
+`verify-results` runs offline and returns `historical` for a complete, independently pinned file. `recheck-results` authenticates the archive again and requires the current accepted decision chain. Check `confirmed`, receipt expiry, authority and external effects before relying on it. Count manual-only work separately. It requires explicit `requireChecks:false` and independent review. A summary cannot be used as proof.
+
+The `poggle.results/1` format includes a public key, signed pages of identifiers, digests and task dependencies and, only on an explicit `includeOutput:true` export, the final artifact. An authorized recipient can require it using `requireOutput:true` and verify and extract it offline with `node poggle.mjs extract-results history.json output.json < expect.json`. Store all copies privately. Output is untrusted. The CLI publishes complete JSON with exclusive creation and mode 0600 on a filesystem supporting hard links. Use new paths.
+
+The host collects standalone `result.page` reads at one project cursor. It verifies the root page before following any signed reference, merges up to four reads in order, checks every edge and rejects partial or extra results. Team connections remain sequential. Pages hold up to 24 results. Set `parallel` and `pageSize` lower for stricter transport budgets. The final cursor check prevents combining snapshots. Start over on `snapshot_changed`. The file limit is 16 MiB. The CLI defaults to 1,024 tasks and 1,024 pages, both configurable to 8,192. The browser checks up to 1,024 tasks and 256 pages. To compare page settings with a synthetic 65 ms delay per archive read, run `EDGE_BUNDLE=dist/index.js node scripts/chain-bench.mjs 16 65` after a release build.
+
 ### Reproduce the graph checks
 
 Use synthetic local data only. The first command exercises the bundled SDK and Worker after `npm run release`. The second materializes actual plans in the local SQL engine and saves numeric observations in the ignored `generated/traces` directory. Python 3.12 with NetworkX 3.7 checks every distance and predecessor independently. Supply Structures Pro on `PYTHONPATH` for the finite decision study.

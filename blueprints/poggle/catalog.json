@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 15,
+  "revision": 16,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -971,6 +971,21 @@
       "route": "settings/activation",
       "guide": "activation",
       "source": "workers/platform/ui/activation.tsx"
+    },
+    {
+      "id": "68",
+      "group": "assurance",
+      "title": "Review a result archive",
+      "state": "project",
+      "description": "Save the signed decision history for a result and all prerequisites. Verify it offline and compare it with live work. Including the final output is optional.",
+      "route": "runs",
+      "guide": "result-archive",
+      "source": "workers/platform/shared/result-archive.ts",
+      "commands": [
+        "result.page",
+        "attestation",
+        "graph.trace"
+      ]
     }
   ]
 }

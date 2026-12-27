@@ -4,9 +4,17 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { performance } from 'node:perf_hooks'
 import { http, org, runtime } from '../test/runtime.mjs'
-import { Poggle, runWave, digestJson } from '../generated/site/skills/poggle/scripts/poggle.mjs'
+import {
+  Poggle,
+  runWave,
+  digestJson,
+  verifyResultFile,
+  resultSummary,
+} from '../generated/site/skills/poggle/scripts/poggle.mjs'
 
 const width = Number(process.argv[2] ?? 8)
+const delayMs = Number(process.argv[3] ?? 0)
+assert.ok(Number.isInteger(delayMs) && delayMs >= 0 && delayMs <= 500)
 assert.ok(Number.isInteger(width) && width >= 2 && width <= 16)
 const nodes = width ** 3 + width ** 2 + width + 1
 const service = await runtime({ artifact: process.env.EDGE_BUNDLE })
@@ -33,6 +41,8 @@ try {
   const requests = {}
   let phase = 'plan'
   const fetch = async (url, options) => {
+    if (delayMs && phase.startsWith('archive-'))
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
     const res = await service.dispatchFetch(url, { ...options, redirect: 'manual' })
     const metric = (requests[phase] ??= { count: 0, requestBytes: 0, responseBytes: 0 })
     metric.count++
@@ -148,6 +158,49 @@ try {
     summaries.push({ ...result, ms: Math.round(performance.now() - then) })
   }
   assert.equal(summaries[0].digest, summaries[1].digest)
+  const archives = []
+  let snapshot
+  for (const mode of ['api', 'mcp', ...(delayMs ? ['serial-api'] : [])]) {
+    const baseline = mode === 'serial-api'
+    const transport = baseline ? 'api' : mode
+    phase = 'archive-' + mode
+    const started = performance.now()
+    const { file, report } = await reader(transport).exportResults(task, {
+      run,
+      maxTasks: nodes,
+      includeOutput: true,
+      ...(baseline ? { parallel: 1, pageSize: 12 } : {}),
+      outputDigest,
+    })
+    const saved = performance.now()
+    const archive = await verifyResultFile(file, {
+      task,
+      project,
+      org,
+      pin,
+      run,
+      outputDigest,
+      maxTasks: nodes,
+      requireOutput: true,
+    })
+    const read = performance.now()
+    assert.equal(report.status, 'historical')
+    assert.deepEqual(archive, report)
+    assert.equal(archive.checked, nodes)
+    assert.equal(archive.edges, nodes - 1)
+    assert.equal(archive.digest, summaries[0].digest)
+    assert.deepEqual(file.artifact, { output })
+    archives.push({
+      transport,
+      mode,
+      delayMs,
+      pages: file.pages.length,
+      bytes: Buffer.byteLength(JSON.stringify(file)),
+      exportMs: Math.round(saved - started),
+      offlineMs: Math.round(read - saved),
+    })
+    if (transport === 'api') snapshot = { file, report }
+  }
   phase = 'invalidate'
   const changed = await api.send('note.save', { ...version, expected: 1, id: source.id, body: '[1,2,3]' })
   assert.equal(changed.affected, nodes)
@@ -155,6 +208,14 @@ try {
     code: 'snapshot_changed',
   })
   await assert.rejects(reader('mcp').checkChain(task, { run, maxTasks: nodes }), { code: 'graph_mismatch' })
+  assert.deepEqual(
+    await verifyResultFile(snapshot.file, { task, project, org, pin, run, outputDigest, maxTasks: nodes }),
+    snapshot.report,
+  )
+  await assert.rejects(
+    reader('api').recheckResults(snapshot.file, task, { run, maxTasks: nodes, outputDigest }),
+    { code: 'graph_mismatch' },
+  )
   const brief = { checked: nodes, passed: nodes, edges: nodes - 1, output, digest: summaries[0].digest }
   let tokens = null
   try {
@@ -163,6 +224,7 @@ try {
       encoding: 'o200k_base',
       brief: encode(JSON.stringify(brief)).length,
       trace: encode(JSON.stringify(trace)).length,
+      archive: encode(JSON.stringify(resultSummary(snapshot.report))).length,
     }
   } catch {}
   console.log(
@@ -178,6 +240,7 @@ try {
         verified: nodes,
         reopened: changed.affected,
         requests,
+        archives,
         tokens,
         modelCalls: 0,
       },
