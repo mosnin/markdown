@@ -214,3 +214,43 @@ Run [the matrix](../../../workers/platform/scripts/product-matrix.mjs) after the
 ### Release boundaries
 
 Cloudflare version `0ae6f3b0-4e37-4150-87b8-3b0a8870ae38` served catalog 13, 65 entries, 14 MCP tools and 17 skills. The [kit](https://poggle.admetos.si/skills/poggle-kit.zip) had SHA-256 `a09c117624ee0467f23b89d3ee2b50ba1ed23acad8f0ee27c45136315fc678a4`. [Documentation change 68](https://github.com/mosnin/zeroindex-theme/pull/68) expanded the product section to 53 guides and 33 help answers. All 128 checked public resources matched the build. Current deployments may supersede these release identifiers.
+
+## Revision 14 · Monitoring and response
+
+The [incident exercise](../../../workers/platform/scripts/incident-matrix.mjs) translates outage calendars into UTC minute bins. The workload, histograms, traffic gaps and alert policy belong to this Poggle test. Systems Pro revision `2a43ecd` supplied two calendars. The script checks both SHA-256 values. It uses none of the service's production activity. Reproduce it with [the three local commands](../../../workers/platform/README.md#monitor-work-while-the-workspace-is-closed).
+
+For each history we replayed four traffic patterns and four opening streak lengths. Each hour compared service errors, access denials and latency independently. A rolling calculation using the known counts provided the expected verdicts. The browser preview and the real SQL incident ledger both had to match. We restarted the engine in each hour and redelivered identical and older windows. Traffic from monitoring and a different channel was deliberately noisy.
+
+| Calendar | Histories | Simulated hours | Measured input minutes | Repeated frames | New transitions from repeats |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Local](evidence/incidents/local.json) | 64 | 1,024 | 57,912 | 28,361 | 0 |
+| [Systems Pro original](evidence/incidents/routes.json) | 144 | 2,304 | 130,308 | 61,567 | 0 |
+| [Systems Pro challenge](evidence/incidents/holdout.json) | 192 | 3,072 | 173,740 | 93,985 | 0 |
+
+The 37,765,456 simulated calls were counts in generated bins. The harness performed 1,085,880 SQL condition evaluations and 1,152,000 preview comparisons. It observed 91,248 opening and recovery events. These measurements do not establish a production request rate or a contractual availability target. No model calls were needed.
+
+### What changes with the threshold
+
+Each comparison uses the same complete four-outage histories. An outage counts as detected when the incident is active for at least one of its minutes. A transient opening occurs outside an outage, on an isolated high minute.
+
+| Consecutive minutes required | Outages detected out of 2,304 | Transient openings |
+| ---: | ---: | ---: |
+| 1 | 2,304 | 432 |
+| 2 | 2,304 | 0 |
+| 3 | 1,872 | 0 |
+| 5 | 1,152 | 0 |
+
+With the two-minute rule, a gap during the first outage reduced detection to 2,016. The low-volume case detected 1,728 and the irregular data loss case detected 2,061. This is why the editor reports the number of eligible spans alongside missing, quiet and low-volume minutes. A silent channel gives no proof of recovery. Evaluate a missing receipt separately.
+
+### Authority and delivery
+
+The [Worker tests](../../../workers/platform/test/incidents.test.ts) cover strict thresholds, concurrent changes, private event visibility, receipt retries, reviews, UTC rollover and history pagination. The [Admetos fixture](https://github.com/mosnin/Admetos/blob/9adcb53/platform/apps/poggle-access/test/worker.test.ts) uses isolated identities, an idle Worker alarm and local D1. It exercised a pending review with the browser closed, an acknowledgement and a deliberate rule shutdown. The exported Admetos counters had neither incident IDs nor the reviewing principal. A separate browser exercise created a real reservation in the local Worker, observed it on a second device, acknowledged the opening and verified that a member could not see it. The editor test uses a synthetic one-hour history so sample gaps can be repeated.
+
+The [Architecture Pro report](evidence/architecture-14.json) found no cycles in the engine and client dependency scan. It still flags the relative JSON catalog import. The scan stages the file and checks its path, but the analyzer resolves JavaScript and TypeScript. The actual compiler, catalog tests and release verifier check the JSON. The separate owner review is open.
+
+### Release checks
+
+- [Poggle `20a13ed`](https://github.com/mosnin/markdown/commit/20a13ed) passed 224 tests with the compiled Worker, including a local Neo4j projection. An isolated checkout passed 223 tests and skipped the optional live graph case. All 29 browser scenarios passed in the release build. The private [Admetos receiver](https://github.com/mosnin/Admetos/commit/9adcb53) passed 14 tests.
+- Cloudflare activated the private receiver `80d7dfd0-84f3-4423-b3d7-7f797016025b` before the public Worker `e5c02596-349f-45f8-af40-680ddd469e81`. Browser and preview URLs on the private receiver stayed disabled. The public release verifier checked 66 capabilities, 14 MCP declarations, 17 skills, 24 downloadable files, the SHA-256 of the kit and the Admetos PKCE redirect. Unauthenticated calls did not return project data.
+- [Documentation change 72](https://github.com/mosnin/zeroindex-theme/pull/72) published 54 Poggle guides. All 130 checked URLs matched the local files. The complete docs suite against the moving product checkouts also reported two independent differences in Glove and Scalar skill files. The Poggle navigation, exports, examples and release checks passed.
+- The browser client registration and the workspace service installation have separate lifecycles. Team events, delegated calls and upstream claims still depend on an active operator registration, workspace consent and the corresponding product credentials. No customer authorization or production load was simulated on the live service.

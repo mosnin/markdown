@@ -1,4 +1,4 @@
-# poggle · blueprint 13
+# poggle · blueprint 14
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -970,6 +970,42 @@ flowchart TD
 
 **unconfirmed** · Approval was edited, expired or already taken, or the result was lost → Stop and reconcile the original tool call before any new attempt.
 
+## Review the breach and distinguish a measured recovery from a human resolution · Workspace administrator
+
+**triage** · A service objective or quality condition needs a responsible person
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Activity"]
+  n2 --> n3
+  n4["Poggle · Monitoring"]
+  n3 --> n4
+  n5["Poggle · Workspace alert rules"]
+  n4 --> n5
+  n6["Poggle · Incident timeline"]
+  n5 --> n6
+  n7["Poggle · Recovery"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Review the breach and distinguish a measured recovery from a human resolution"]
+  q -->|"unconfirmed"| b1["Keep the incident open and the work decision unchanged. A disabled rule is recorded separately."]
+~~~
+
+**Interruption** · Too few eligible samples, a late receipt or an incident updated by someone else Keep the incident open and the work decision unchanged. A disabled rule is recorded separately. Check the authorized timeline again. Compare current measurements, confirm the work or wait for consecutive healthy minutes.
+
+**Proof** · The timeline identifies the rule and terminal evidence. Admetos acknowledges numeric transitions without a project payload.
+
+**confirmed** · The timeline identifies the rule and terminal evidence. Admetos acknowledges numeric transitions without a project payload. → Review the breach and distinguish a measured recovery from a human resolution
+
+**unconfirmed** · Too few eligible samples, a late receipt or an incident updated by someone else → Keep the incident open and the work decision unchanged. A disabled rule is recorded separately.
+
+**Admetos** · active workspace and administrator membership → the incident in the authorized workspace. Require sign-in again. Never show private incident details.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1122,7 +1158,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway · 8 entries
+**product.access** · govern, respond, notify, gateway, triage · 9 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1137,7 +1173,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify · 29 entries
+**edge.route** · govern, discover, respond, notify, triage · 29 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1152,7 +1188,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**edge.command** · delegate, publish, grade, respond, witness, repeat, notify, attest, calculate · 40 entries
+**edge.command** · delegate, publish, grade, respond, witness, repeat, notify, attest, calculate, triage · 42 entries
 
 Mutations share one transactional idempotency and authority boundary.
 
@@ -1167,7 +1203,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected · 58 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage · 59 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1197,7 +1233,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest · 37 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage · 37 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1312,5 +1348,20 @@ flowchart TD
   b -->|"Confirmed"| c["The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment."]
   b -->|"Interrupted"| d["The record is stale, access changes, the gateway declines a read or the graph disagrees with the product"]
   d --> e["Recheck the original authority, tool declaration and source age. Start a fresh comparison within budget."]
+  e --> b
+~~~
+
+## A service objective or quality condition needs a responsible person · Workspace administrator
+
+**edge.alert** · triage · 14 entries
+
+Operational objectives are advisory. They never replace the work decision.
+
+~~~mermaid
+flowchart TD
+  a["A service objective or quality condition needs a responsible person"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The timeline identifies the rule and terminal evidence. Admetos acknowledges numeric transitions without a project payload."]
+  b -->|"Interrupted"| d["Too few eligible samples, a late receipt or an incident updated by someone else"]
+  d --> e["Check the authorized timeline again. Compare current measurements, confirm the work or wait for consecutive healthy minutes."]
   e --> b
 ~~~

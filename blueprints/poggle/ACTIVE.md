@@ -1,6 +1,6 @@
 # Poggle product map
 
-**27 December 2026 · Revision 13 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 14 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -28,6 +28,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Source checks | [Conditions](../../workers/platform/src/effects.ts), [signatures](../../workers/platform/shared/attest.ts) and [the verifier skill](../../skills/poggle-effects/SKILL.md) | Verify one approved source. Keep an answer reproducible with observation pointers outside its bytes. Expired and unknown evidence cannot pass. A graph check requires a separate read permission. |
 | Event subscriptions | [Journal](../../workers/platform/src/streams.ts), [receiver](../../workers/platform/sdk/inbox.mjs) and [Admetos adapter](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/src/event-link.ts) | Project grants receive ordered batches. An installed Admetos application can opt in to verification signals. A receiver report is separate from a source confirmation. The private binding is deployed. Live machine identity and installation are pending. |
 | Observation | [Telemetry](../../workers/platform/src/telemetry.ts), workspace activity and authenticated API | Central Admetos collection acknowledged production service checks. Team metrics appear after actual use. Generated test records are isolated from production. |
+| Incident response | [Detector](../../workers/platform/src/incidents.ts), [preview](../../workers/platform/shared/objectives.ts), [Admetos receiver](https://github.com/mosnin/Admetos/blob/9adcb53/platform/apps/poggle-access/src/metrics.ts) | Owners and administrators can inspect recent coverage, acknowledge a breach and record its resolution. Missing samples cannot count as recovery. The browser handles sounds when open. The server continues checking without an open tab. |
 | Integration | [MCP](../../workers/platform/src/mcp.ts), [records](../../workers/platform/src/objects.ts) and [product contract exercise](../../workers/platform/scripts/integrations.mjs) | The direct project endpoint is deployed. Installed gateway access depends on operator approval, workspace consent and a grant. Fabric1 and Symbolic clients passed local contract tests. The Operate proof route is on `codex/operate-occurrence-proof` at `971d547` and absent on `main` at `e2cc437`. |
 | Project runner | [API and MCP client](../../workers/platform/sdk/client.mjs), [team transport](../../workers/platform/sdk/mcp.mjs) and [Admetos scope tests](https://github.com/mosnin/Admetos/blob/b0b5baf/platform/apps/poggle-access/test/worker.test.ts) | Discover the approved route, verify caller pins and batch at most 16 reads. Every write has an individual key. The status command observes a pending or approved call without executing it. The shared team route still requires operator setup. |
 | Fleet | [Setup](../../workers/platform/ui/fleet.tsx), [host](../../workers/platform/sdk/fleet.mjs), [recovery](../../workers/platform/sdk/journal.mjs) and [operator guide](../../workers/platform/README.md) | Poggle serves the profile preview and agent kit. The operator supplies the executor, grant, checked signing key and private storage. A local run reached 512 assignments in flight and reconciled 16,384 signed results. Production team delegation requires installation and policy approval. |
@@ -36,7 +37,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 57 nodes, 29 decision paths and 512 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 59 nodes, 30 decision paths and 530 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -184,6 +185,8 @@ flowchart TD
 10. Compare published graph facts with an authorized product read. Test both the person and agent view of a task, a wrong ID, rate limits, a stale publication and changed approvals. Separate the host comparison from an independent signed condition.
 
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
+
+11. Replay service failures under sparse traffic. Distinguish the state of the workspace, a reviewer's response and the central receipt. Exercise the same trigger on two screens, a missing minute, an unattended deadline and a repeated delivery.
 
 ## Maintain the map
 
