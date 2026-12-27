@@ -1,4 +1,4 @@
-# poggle · blueprint 14
+# poggle · blueprint 15
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1006,6 +1006,70 @@ flowchart TD
 
 **Admetos** · active workspace and administrator membership → the incident in the authorized workspace. Require sign-in again. Never show private incident details.
 
+## Confirm the project grant and perform an independent runner check · Workspace administrator
+
+**enroll** · A project needs a new human or autonomous executor
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Service access"]
+  n2 --> n3
+  n4["Poggle · Project"]
+  n3 --> n4
+  n5["Poggle · Product handoff"]
+  n4 --> n5
+  n6["Poggle · Runner connection"]
+  n5 --> n6
+  n6 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm the project grant and perform an independent runner check"]
+  q -->|"unconfirmed"| b1["Keep the executor idle until the right operator or project administrator resolves the missing requirement."]
+~~~
+
+**Interruption** · Missing work permission, changed approvals or stale team metadata Keep the executor idle until the right operator or project administrator resolves the missing requirement. Refresh Service access and run doctor under the intended identity before a limited first assignment.
+
+**Proof** · A current report identifies the relevant permissions. The host then matches the project, intended identity, expiry, work permission and key fingerprint.
+
+**confirmed** · A current report identifies the relevant permissions. The host then matches the project, intended identity, expiry, work permission and key fingerprint. → Confirm the project grant and perform an independent runner check
+
+**unconfirmed** · Missing work permission, changed approvals or stale team metadata → Keep the executor idle until the right operator or project administrator resolves the missing requirement.
+
+**Admetos** · signed-in manager and selected organization → the selected project and runner path in Service access. Require a matching manager sign-in before loading any report.
+
+## Confirm one service scope without accessing the destination · Workspace administrator
+
+**checkscope** · A project expects a source observation or verification delivery through Admetos
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Service access"]
+  n2 --> n3
+  n4["Poggle · Events authorization"]
+  n3 --> n4
+  n4 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm one service scope without accessing the destination"]
+  q -->|"unconfirmed"| b1["Keep the source or destination unconfirmed. Do not send a test record or substitute the other scope."]
+~~~
+
+**Interruption** · The installation was withdrawn, Accounts declined the scope or the service identity is absent Keep the source or destination unconfirmed. Do not send a test record or substitute the other scope. Review registration and installation. Test the selected scope again and inspect a real result separately.
+
+**Proof** · The private service reports fresh authorization for the selected scope alone. A subsequent source check or receipt establishes the actual outcome.
+
+**confirmed** · The private service reports fresh authorization for the selected scope alone. A subsequent source check or receipt establishes the actual outcome. → Confirm one service scope without accessing the destination
+
+**unconfirmed** · The installation was withdrawn, Accounts declined the scope or the service identity is absent → Keep the source or destination unconfirmed. Do not send a test record or substitute the other scope.
+
+**Admetos** · signed-in manager and selected organization → the selected Events scope in Service access before a fresh test. Require a matching manager sign-in before loading any report.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1143,7 +1207,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, oneread · 15 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, oneread, enroll · 15 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1158,7 +1222,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway, triage · 9 entries
+**product.access** · govern, respond, notify, gateway, triage, enroll, checkscope · 10 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1173,7 +1237,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify, triage · 29 entries
+**edge.route** · govern, discover, respond, notify, triage, enroll, checkscope · 31 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1203,7 +1267,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage · 59 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope · 60 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1233,7 +1297,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage · 37 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope · 37 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1363,5 +1427,20 @@ flowchart TD
   b -->|"Confirmed"| c["The timeline identifies the rule and terminal evidence. Admetos acknowledges numeric transitions without a project payload."]
   b -->|"Interrupted"| d["Too few eligible samples, a late receipt or an incident updated by someone else"]
   d --> e["Check the authorized timeline again. Compare current measurements, confirm the work or wait for consecutive healthy minutes."]
+  e --> b
+~~~
+
+## A project needs a new human or autonomous executor · Workspace administrator
+
+**edge.accessPath** · enroll, checkscope · 5 entries
+
+Only current workspace managers can inspect these paths. Confirmation is specific to one identity or one scope.
+
+~~~mermaid
+flowchart TD
+  a["A project needs a new human or autonomous executor"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A current report identifies the relevant permissions. The host then matches the project, intended identity, expiry, work permission and key fingerprint."]
+  b -->|"Interrupted"| d["Missing work permission, changed approvals or stale team metadata"]
+  d --> e["Refresh Service access and run doctor under the intended identity before a limited first assignment."]
   e --> b
 ~~~

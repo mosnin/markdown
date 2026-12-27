@@ -1,0 +1,18 @@
+{
+  "independentInputs": 18,
+  "observations": 262144,
+  "decisions": 1310720,
+  "satisfied": {
+    "agent": 128,
+    "user": 256,
+    "direct": 16384,
+    "graph": 8192,
+    "publish": 8192
+  },
+  "tools": 14,
+  "toolComparisons": 32830,
+  "completeToolSets": 2,
+  "differences": 0,
+  "serviceCalls": 0,
+  "modelTokens": 0
+}

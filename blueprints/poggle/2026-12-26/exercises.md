@@ -254,3 +254,30 @@ The [Architecture Pro report](evidence/architecture-14.json) found no cycles in 
 - Cloudflare activated the private receiver `80d7dfd0-84f3-4423-b3d7-7f797016025b` before the public Worker `e5c02596-349f-45f8-af40-680ddd469e81`. Browser and preview URLs on the private receiver stayed disabled. The public release verifier checked 66 capabilities, 14 MCP declarations, 17 skills, 24 downloadable files, the SHA-256 of the kit and the Admetos PKCE redirect. Unauthenticated calls did not return project data.
 - [Documentation change 72](https://github.com/mosnin/zeroindex-theme/pull/72) published 54 Poggle guides. All 130 checked URLs matched the local files. The complete docs suite against the moving product checkouts also reported two independent differences in Glove and Scalar skill files. The Poggle navigation, exports, examples and release checks passed.
 - The browser client registration and the workspace service installation have separate lifecycles. Team events, delegated calls and upstream claims still depend on an active operator registration, workspace consent and the corresponding product credentials. No customer authorization or production load was simulated on the live service.
+
+
+## Revision 15 · Service access
+
+A signed-in owner can have an active browser session while the app registration, team gateway and machine scopes are still absent. [Service access](https://docs.admetos.si/poggle/activation) gives each decision its own evidence. Its result never grants authority.
+
+| Question | Confirmation | Still required |
+| --- | --- | --- |
+| Can a project runner receive work? | Local workspace policy, project state and an unexpired work grant | Recheck that exact runner with `doctor`, inspect its permissions and confirm a current assignment |
+| Does Accounts list the team tools? | Compare deployed declarations with registration, approved policy and the current catalog | Gateway configuration, consent and execution policy under the intended user or agent |
+| Can the team mount answer? | Bounded public discovery matching the resource, issuer and context scopes | An authorized team request |
+| Has Accounts authorized an Events scope? | A fresh scoped service token checked inside the private receiver | The source observation or destination acknowledgement |
+
+### Decision coverage
+
+Run `node --import tsx scripts/service-matrix.mjs` from the platform directory. The [simulation](evidence/service-matrix.json) enumerates 18 Boolean inputs with 262,144 assignments. A separate list of prerequisites is compared with all 1,310,720 display decisions. The tool exercise checks every subset of the 14 declarations under both delegated identities, then duplicates, unrelated names, pending approval, invalid policy and changed declarations. Only the two complete sets passed. There were no mismatches across 32,830 tool comparisons. This tests classification without network or model calls. It measures neither issuer availability nor fleet throughput.
+
+The [private tests](https://github.com/mosnin/Admetos/tree/5168528/platform/apps/poggle-access/test) integrate local Accounts, the team gateway, the private receiver, the public Worker and an Events fixture. Removing approvals cleared every aligned tool. Restoring them restored the current catalog. Testing either scope left the other unchecked, and the service tests sent no Events request. A second test included the live alarm, acknowledgement, private monitoring and revocation. The production Accounts directory still showed zero Poggle service clients at the release check. Browser registration is separate.
+
+Product Pro originally found two indistinguishable return paths. The [sign-in change](https://github.com/mosnin/markdown/commit/c030832) now preserves only a named service path and project pointer. The browser test confirms the selected project after sign-in and requires a new selection if it is unavailable. The [Architecture Pro scan](evidence/architecture-15.json) found no cycles. It continues to report the JSON catalog import as unresolved. Source validation, the TypeScript build, catalog tests and release checks cover that import separately.
+
+
+### Release checks
+
+- [Poggle c030832](https://github.com/mosnin/markdown/commit/c030832) passed all 226 Worker tests, including local Neo4j verification. The separate checkout passed 225 tests and skipped the optional graph projection. All 30 browser flows and 16 private-service tests passed.
+- Cloudflare activated the private receiver `bd440e71-3359-44e6-a88f-64952f44e958` before the public Worker `8e5a98ae-4329-47b6-9954-9db659ca22a6`. The release check confirmed 67 capabilities, 14 MCP declarations, 17 skills, 24 matching files and S256 at Admetos sign-in. Unauthenticated calls to both direct MCP routes and the command API returned 401.
+- [Documentation change 74](https://github.com/mosnin/zeroindex-theme/pull/74) published 55 guides. All 132 checked resources were byte-identical. The site passed mobile, desktop and static rendering. All 37 documentation tests passed with the published Scalar reference at `1287081`. Testing the newer Scalar application at `dea7417` independently reported one missing Scalar skill in the shared docs.

@@ -1,6 +1,6 @@
 # Poggle product map
 
-**27 December 2026 · Revision 14 · Engineering inventory · Owner design review open**
+**27 December 2026 · Revision 15 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -15,6 +15,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Layer | Source of truth | Evidence and limits |
 | --- | --- | --- |
 | Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
+| Service access | [Admin checks](../../workers/platform/ui/activation.tsx), [private receiver](https://github.com/mosnin/Admetos/blob/5168528/platform/apps/poggle-access/src/activation.ts), [operator guide](https://docs.admetos.si/poggle/activation) | Compare the registration, installation, current sign-in, tool policies and project work grants. Verify gateway metadata or one Events scope. A service check cannot authorize a runner or establish delivery. |
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
 | Repeated work | [Workflow revisions](../../workers/platform/src/workflows.ts), [scheduler](../../workers/platform/src/engine.ts), [graph verifier](../../workers/platform/shared/attest.ts) | Human approval covers a finite number of starts and an exact definition. Manual, interval and accepted-result triggers issue immutable graphs. Connected hosts execute steps. Reports distinguish automatic passes from human decisions. |
@@ -37,7 +38,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 59 nodes, 30 decision paths and 530 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 61 nodes, 32 decision paths and 539 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -80,6 +81,13 @@ flowchart TD
     J --> C["Ready work and expiring leases"]
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
     X --> TM{"Approved route?"}
+    A --> SC["Review registration, installation, consent and work grants"]
+    SC -->|Team| SG["Check tool policies and public gateway metadata"]
+    SG --> SH["Confirm exact principal and signing key on the runner"]
+    SC -->|Project token| SH
+    SC -->|Events| SE["Test the selected scope without a record or publication"]
+    SE --> SR["Confirm the source or delivery separately"]
+    SH --> X
     TM -->|Project| CX["Verify grant, project and actor"]
     TM -->|Team| GT["Discover installed tools and check policy"]
     GT -->|Allowed| CX
@@ -187,6 +195,8 @@ flowchart TD
 The machine audit removed individual obligations from the draft and checked whether their absence was detected. See the saved audit for counts. A clean structural check cannot attest human acceptance, field performance or external deployment. The planning gate records the absence of a separate owner verdict.
 
 11. Replay service failures under sparse traffic. Distinguish the state of the workspace, a reviewer's response and the central receipt. Exercise the same trigger on two screens, a missing minute, an unattended deadline and a repeated delivery.
+
+12. Test every combination of runner and service requirements. Withdraw a tool approval, change a workspace, deny an Events grant and compare a limited identity with a work grant. Recheck the selected path and project after sign-in. Reject a stale project without choosing a different one.
 
 ## Maintain the map
 
