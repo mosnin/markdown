@@ -156,6 +156,18 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     await rate(env, r, false)
     return readiness(env)
   }
+  if (p === '/product-map/poggle.html' || p === '/product-map/blueprint.json') {
+    if (r.method !== 'HEAD') verb(r, 'GET')
+    const offline = p.endsWith('.html')
+    const result = await assets(env, r, offline ? '/poggle-blueprint.bin' : '/poggle-blueprint.json')
+    if (!result.ok) throw new Problem(503, 'map_unavailable', 'The current product map is unavailable.')
+    result.headers.set(
+      'content-type',
+      offline ? 'application/octet-stream' : 'application/json; charset=utf-8',
+    )
+    if (offline) result.headers.set('content-disposition', 'attachment; filename="Poggle-product-map.html"')
+    return result
+  }
   if (p === '/.well-known/poggle-map.json') {
     verb(r, 'GET')
     return Response.json(catalog)

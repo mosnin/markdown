@@ -27,6 +27,7 @@ const views = [
   'search.status',
   'object',
   'catalog',
+  'paths',
   'rollouts',
   'rollout',
   'assumptions',
@@ -445,6 +446,7 @@ const declared: Definition[] = [
           'graph',
           'results',
           'products',
+          'paths',
           'views',
           'planning',
           'effects',
@@ -489,6 +491,8 @@ const guides: Record<string, string> = {
     'A suite revision and prerequisite runs are pinned at claim time. Read view suite {slug} and view run {id}. A hold is unresolved. Manual reviews have no automated pass. A stale proof cannot authorize current work.',
   products:
     'Use a supervisor-approved plan from Settings → Connections in poggle-products. The kit checks exact graph and product fields through the installed Admetos team gateway. Keep raw replies in the host. Match, different and unknown describe comparisons only. For a signed condition use guide effects. Stop on changed identity, withheld approval or stale data.',
+  paths:
+    'Read paths {q?,capability?,group?,id?,revision?,limit?,offset?} to find the role, evidence, stop conditions and skills for a job. Search with limit:2, then read one id at that revision. For a smaller reply add part (start, decision or recovery) to {id,revision}. Check one direct project tool with catalog {operation,revision}, or a capability with {id,bindings:true,revision}. Stop for missing scopes, unknown bindings or a null tool. Check focus and current policy. The map confers no grant. See /skills/poggle-map/SKILL.md.',
   results:
     'Use poggle-results on the host with approved task, run and independent workspace key pin. export-results collects standalone result.page reads at one cursor. Keep pages and output out of context. verify-results checks history offline. extract-results writes included output privately. recheck-results needs the live chain. Require confirmed and unexpired, then check authority and external conditions separately.',
   graph:
@@ -510,7 +514,7 @@ const guides: Record<string, string> = {
   limits:
     '16 slots per claim, 100 tasks per plan, 24 dependencies and 24 shared notes per task. Up to 100 rows per page. Use limit and offset, events use after or before. Poll no sooner than afterSeconds when idle.',
   views:
-    'result.page {project,runs,at?,includeOutput?} standalone only. Use guide results. batch {queries:[{view,input?}]} for 1 to 16 independent reads. Supply optional scope {org,project,actor?} as a top-level tool argument to check a grant. rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof|attestation {id}. suite {slug,version?}. graph {root?,limit?,offset?}. graph.trace or graph.links via guide graph. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
+    'paths {q?,id?,capability?,revision?,limit?} for one job. Use guide paths for a partial read or tool lookup. result.page {project,runs,at?,includeOutput?} standalone only. Use guide results. batch {queries:[{view,input?}]} for 1 to 16 independent reads. Supply optional scope {org,project,actor?} as a top-level tool argument to check a grant. rollouts {task?,state?}, rollout {id,before?}, assumptions {items:[{urn,observedAt,revision,status}],decidedAt?} with Unix ms. focus {after?,limit?}. catalog {q?,limit?,offset?} for available features or {id} for one source, command set and guide. Entries describe the product and confer no access. object {urn,offset?} for a Poggle record and Admetos links. changes {state?,note?}, change {id,note?}, change.policy {}. Lists work|sessions|handoffs|projects|notes|suites|runs|agents {q?,limit?,offset?,state?}. brief|task|note|run|proof|attestation {id}. suite {slug,version?}. graph {root?,limit?,offset?}. graph.trace or graph.links via guide graph. events {after?,before?,limit?}. receipt {key}. analytics {days?}.',
 }
 // A scope pin in the invocation survives a workspace gateway. Header pins
 // supplement it for direct clients. It can constrain, never grant, access.
@@ -565,6 +569,29 @@ export const manifest = {
 }
 const version = '2025-11-25'
 const supported = ['2025-03-26', '2025-06-18', version]
+// Expose the same tool names and minimum permissions as direct project MCP.
+// This is discovery only. The policy, project, input and current lease are
+// checked independently at execution. Team approvals may further narrow tools.
+export function operationBinding(op: string, grant?: Principal['permissions']) {
+  const action = (views as readonly string[]).includes(op)
+    ? 'read'
+    : op === 'workflow.start'
+      ? 'work.plan'
+      : op
+  const direct = definitions.find((d) => d.op === action)
+  if (!direct) return { op, tool: null }
+  const required = [direct.permission]
+  if (op === 'tool.call') required.push('work')
+  if (op === 'stream.dispatch') required.push('read')
+  return {
+    op,
+    tool: direct.name,
+    required,
+    ...(op === 'workflow.start' ? { field: 'workflow' } : {}),
+    ...(op === 'result.page' ? { standalone: true } : {}),
+    ...(grant ? { missing: required.filter((p) => !grant.includes(p)) } : {}),
+  }
+}
 export const guide = (topic: string) => (Object.hasOwn(guides, topic) ? guides[topic] : undefined)
 export function toolCommand(actor: Principal, definition: Definition, args: Row): Command {
   check(

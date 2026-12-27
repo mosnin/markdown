@@ -20,11 +20,18 @@ npm run verify:release
 | --- | --- |
 | Compiled Worker | `EDGE_BUNDLE=dist/index.js npm test`. The loopback fixture isolates identities and data. Set the optional graph environment below to include the database test. |
 | Frontend | `EDGE_BUNDLE=dist/index.js npm run test:ui` with the approved assets and Chromium. Set `CHROME_BIN` to an installed browser if needed. For a targeted run add `POGGLE_FLOW=gateway`. For dictation use `POGGLE_VOICE_FIXTURE` with a non-sensitive test WAV. |
+| Product map | `EDGE_BUNDLE=dist/index.js node scripts/path-bench.mjs` compares the release API and MCP directory with the offline map, including partial reads and operation bindings. Add `gpt-tokenizer` to an external `NODE_PATH` to count returned JSON with o200k_base. `node scripts/reader-matrix.mjs --sources` needs Chromium and the full Git history. |
 | Fleet | `npm run fleet -- 512 4 8 210` for 512 jobs, four grants, eight slots per host and occasional 210 ms delays. Set `FLEET_MODE=waves` for grouped claims. Use `npm run fleet -- 4096 8 16 210` for the larger exercise. |
 | Decisions | `INFORMATION_PRO=/path/to/information-pro npm run recovery` writes deterministic cases and verified reports under `generated/recovery`. It checks an explicit finite policy. It cannot approve an action. |
 | Workflows and fixed processors | `EDGE_BUNDLE=dist/index.js npm run workflows` and `EDGE_BUNDLE=dist/index.js npm run processor-matrix`. See the [exercise record](../../blueprints/poggle/2026-12-26/exercises.md) for exact versions and limits. |
 | Product contracts | `npm run clients` uses `PRODUCT_SOURCES` containing approved Fabric1, Pipes and Symbolic checkouts and `ADMETOS_PLATFORM` pointing at the private platform tree. Check each emitted revision before relying on it. |
 | Accounts service | Set `POGGLE_RUNTIME` to this directory's absolute path in the [Poggle access package](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access). Run its tests with the dry-run bundle in place. Set `POGGLE_METRICS_E2E=1` for the aggregate delivery round trip. |
+
+## Find a work path
+
+Open [Work paths](https://poggle.admetos.si/app/map/paths) or save the [offline reader](https://poggle.admetos.si/product-map/poggle.html) and [JSON inventory](https://poggle.admetos.si/product-map/blueprint.json). Use [poggle-map](../../skills/poggle-map/SKILL.md) to choose a role, check a prerequisite and resume a held step. Ask the project client for `paths` with one ID and `part` set to `start`, `decision` or `recovery`. Pass the returned revision to all follow-ups. Use `catalog` with one `operation` for minimum direct MCP requirements. Always check the live grant and applicable policy at the point of use.
+
+For a release, reconcile [the Product Pro inputs](../../blueprints/poggle/ACTIVE.md) and the [path directory](scripts/path-directory.mjs). Refresh the compact index with `node scripts/blueprint.mjs --refresh` and run `node scripts/blueprint.mjs`. Run the release checks above. Build fails on stale review digests, unmatched paths, missing skills or an outdated compact index.
 
 ## Authoritative boundaries
 

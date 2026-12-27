@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { buildReader } from './build-reader.mjs'
 import { tsImport } from 'tsx/esm/api'
 import { createHash } from 'node:crypto'
 import { resolve, dirname, join } from 'node:path'
@@ -60,6 +61,7 @@ if (existsSync('../../skills')) {
     'poggle-graph',
     'poggle-products',
     'poggle-results',
+    'poggle-map',
   ]) {
     await cp(join('../../skills', name), join(skills, name), {
       recursive: true,
@@ -148,7 +150,7 @@ ${hasMedia ? '<link rel="icon" href="/icon.png"><link rel="preload" href="/inter
 <script type="module" src="${path(app[0])}"></script>
 </head><body><div id="root"></div><noscript>Enable JavaScript to open Poggle.</noscript></body></html>`
 await writeFile(join(staging, 'shell.html'), shell)
-const report = { cues: Object.keys(shortcuts).length, scripts: {} }
+const report = { cues: Object.keys(shortcuts).length, scripts: {}, blueprint: await buildReader(staging) }
 for (const [file] of files.filter(([f]) => /\.(js|css)$/.test(f))) {
   const content = await readFile(file)
   report.scripts[path(file)] = { bytes: content.length, gzip: gzipSync(content).length }

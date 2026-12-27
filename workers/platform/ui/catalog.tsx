@@ -1,15 +1,22 @@
-import { useState } from 'react'
-import { ArrowUpRight, ChevronRight, Code2, Download } from 'lucide-react'
+import { useState, lazy, Suspense } from 'react'
+import { ArrowUpRight, ChevronRight, Code2, Download, Route } from 'lucide-react'
 import { catalog, groups, states, pathways, findCapabilities, type Capability } from '../shared/catalog'
 import { useApp } from './use'
 import { Button, Empty, PageTitle, SearchBox, Select, Subhead, Copy } from './parts'
 import { admins, sections, type View } from './types'
 
+const Blueprint = lazy(() => import('./blueprint'))
 export default function ProductMap() {
   const { route, go } = useApp()
   const [q, search] = useState('')
   const [group, choose] = useState('')
   const [state, status] = useState('')
+  if (route.id === 'paths')
+    return (
+      <Suspense fallback={<p role="status">Opening product map…</p>}>
+        <Blueprint />
+      </Suspense>
+    )
   const focus = route.id && catalog.records.find((r) => r.id === route.id)
   const list = findCapabilities({ q, group, state, id: focus ? focus.id : undefined })
   const options = (text: string, list: Record<string, string>): [string, string][] => [
@@ -22,6 +29,17 @@ export default function ProductMap() {
         title="Product map"
         meta={`${list.length} of ${catalog.records.length} capabilities · Revision ${catalog.revision}`}
       >
+        <Button
+          icon={Route}
+          onClick={() =>
+            go('map', 'paths', {
+              tab: focus ? 'capabilities' : 'paths',
+              root: focus ? focus.id : undefined,
+            })
+          }
+        >
+          Work paths
+        </Button>
         <a className="btn" href={catalog.blueprint} target="_blank" rel="noreferrer">
           Blueprint
           <ArrowUpRight size={14} />
@@ -136,6 +154,9 @@ function Entry({ record: r, focus }: { record: Capability; focus: boolean }) {
               Open {sections[page as View]}
             </Button>
           )}
+          <Button small onClick={() => go('map', 'paths', { tab: 'capabilities', root: r.id })}>
+            Related paths
+          </Button>
           <a href={catalog.docs + '/' + r.guide} target="_blank" rel="noreferrer" className="inline">
             Guide <ArrowUpRight size={13} />
           </a>

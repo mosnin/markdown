@@ -61,6 +61,7 @@ const reads = new Set([
   'search',
   'search.status',
   'catalog',
+  'paths',
   'rollouts',
   'rollout',
   'assumptions',

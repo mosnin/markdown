@@ -252,6 +252,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
       'Setup',
       [
         ['Poggle agent skill', ''],
+        ['Find a work path', 'map'],
         ['Connect through Admetos MCP', 'gateway'],
         ['Compare product records', 'products'],
         ['Run and recover a fleet', 'fleet'],

@@ -814,6 +814,134 @@ async function checkMap() {
     await p.context().close()
   }
   stage('mobile and desktop product map, permission-aware links and focused command search')
+  await checkPaths()
+}
+async function checkPaths() {
+  const title = async (p, text) => expect(p.locator('.pm-body h2')).toHaveText(text)
+  const search = (p) => p.locator('.pm-search input')
+  const browse = async (p) => {
+    if ((await p.locator('.pm-drawer').isVisible()) && !(await search(p).isVisible()))
+      await p.locator('.pm-drawer').click()
+  }
+  const chooseTab = async (p, tab) => {
+    const picker = p.getByLabel('Product map section', { exact: true })
+    if (await picker.isVisible()) await picker.selectOption(tab)
+    else await p.locator('.pm-tabs a[href*="tab=' + tab + '"]').click()
+    await expect(p.locator('.pm-reader')).toHaveAttribute('data-tab', tab)
+  }
+  const checkFit = async (p, name) => {
+    const size = await p.evaluate(() => [
+      document.body.scrollWidth,
+      window.innerWidth,
+      ...[...document.querySelectorAll('.pm-body,.pm-work,.pm-switch,.pm-tabs,.pm-nav,.pm-layout')].map(
+        (el) => el.scrollWidth - el.clientWidth,
+      ),
+    ])
+    assert.ok(size[0] <= size[1] + 1 && size.slice(2).every((n) => n < 3), name + ' overflows ' + size)
+    await shot(p, name)
+  }
+  const current = JSON.parse(readFileSync('generated/site/poggle-blueprint.json', 'utf8'))
+  let offline
+  for (const width of [1410, 1024, 390]) {
+    const p = await newPage('reviewer', width, 885)
+    const key = 'paths-' + width
+    await go(p, 'map')
+    await click(p, 'Work paths')
+    await title(p, 'Assign work and accept the result')
+    await fit(p, key)
+    await checkFit(p, key)
+    await p.keyboard.press('/')
+    await expect(search(p)).toBeFocused()
+    await search(p).fill('dependency')
+    await search(p).press('/')
+    await expect(search(p)).toHaveValue('dependency/')
+    await search(p).press('Escape')
+    await expect(search(p)).toHaveValue('')
+    await search(p).fill('Verify a dependency')
+    await expect(p.locator('.pm-leaf').first()).toHaveText('Verify a dependency chain')
+    await search(p).press('Enter')
+    await title(p, 'Verify a dependency chain')
+    await expect(p.locator('.pm-body')).toBeVisible()
+    await p.locator('.pm-steps summary').last().click()
+    await p.locator('.pm-step:visible a').last().click()
+    await title(p, 'Signed prerequisite check')
+    await checkFit(p, key + '-component')
+    await p.locator('.pm-body').getByText('Signed prerequisite checks', { exact: true }).click()
+    await title(p, 'Signed prerequisite checks')
+    await p.goBack()
+    await title(p, 'Signed prerequisite check')
+    await p.goBack()
+    await title(p, 'Verify a dependency chain')
+    await chooseTab(p, 'capabilities')
+    await browse(p)
+    await search(p).fill('result.page')
+    await search(p).press('Enter')
+    await title(p, 'Review a result archive')
+    await p.locator('.pm-body').getByText('result.page', { exact: true }).click()
+    await title(p, 'result.page')
+    await checkFit(p, key + '-operation')
+    await click(p, 'Revision ' + current.revision)
+    await expect(p.getByText(current.digest, { exact: true })).toBeVisible()
+    await click(p, 'Close revision')
+    await chooseTab(p, 'paths')
+    await browse(p)
+    const branch = p.locator('.pm-group').first()
+    await branch.focus()
+    await p.keyboard.press('ArrowLeft')
+    await expect(branch).toHaveAttribute('aria-expanded', 'false')
+    await p.keyboard.press('ArrowRight')
+    await p.keyboard.press('ArrowDown')
+    await expect(p.locator('.pm-leaf').first()).toBeFocused()
+    await p.keyboard.press('ArrowLeft')
+    await expect(branch).toBeFocused()
+    await checkFit(p, key + '-browse')
+    const download = p.waitForEvent('download')
+    await p.getByRole('link', { name: 'Download offline map' }).click()
+    const file = await download
+    assert.equal(file.suggestedFilename(), 'Poggle-product-map.html')
+    offline = readFileSync(await file.path())
+    assert.ok(offline.equals(readFileSync('generated/site/poggle-blueprint.bin')))
+    await file.delete()
+    await go(p, 'map/paths?tab=paths&root=fleet')
+    await title(p, 'Run a fleet and recover interrupted jobs')
+    await click(p, 'Capability list')
+    await expect(p.locator('.map-entry')).toHaveCount(Object.keys(current.records).length)
+    await p.context().close()
+  }
+  stage('work paths, roles, component drill down, command references, keyboard search and private download')
+  const p = await newPage('', 1366, 900)
+  focused = p
+  const requests = []
+  p.on('request', (q) => requests.push(q.url()))
+  await p.context().setOffline(true)
+  await p.setContent(offline.toString('utf8'))
+  await title(p, 'Assign work and accept the result')
+  await checkFit(p, 'paths-offline')
+  await click(p, 'Switch to light mode')
+  await p.getByRole('button', { name: 'Revision ' + current.revision }).click()
+  const file = p.waitForEvent('download')
+  await click(p, 'Save inventory')
+  const job = await file
+  assert.deepEqual(JSON.parse(readFileSync(await job.path())), current)
+  await job.delete()
+  await click(p, 'Close revision')
+  await chooseTab(p, 'operations')
+  await search(p).fill('result.page')
+  await search(p).press('Enter')
+  await title(p, 'result.page')
+  await p.setViewportSize({ width: 360, height: 780 })
+  await checkFit(p, 'paths-offline-operation')
+  await chooseTab(p, 'paths')
+  await browse(p)
+  await search(p).fill('revisit')
+  await search(p).press('Enter')
+  await title(p, 'Compare an archive with live work')
+  await checkFit(p, 'paths-offline-history')
+  assert.deepEqual(requests, [])
+  await p.context().close()
+  stage(
+    'offline map renders from the exact downloaded bytes, saves the same inventory and makes no requests',
+  )
 }
 async function reviewChanges({ project, shared }) {
   const owner = await newPage('owner'),

@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 16,
+  "revision": 17,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -86,7 +86,8 @@
         "focus",
         "work.plan",
         "work.claim",
-        "work.step"
+        "work.step",
+        "work"
       ]
     },
     {
@@ -100,7 +101,8 @@
       "source": "workers/platform/src/verification.ts",
       "commands": [
         "suite",
-        "suite.publish"
+        "suite.publish",
+        "suites"
       ]
     },
     {
@@ -114,7 +116,8 @@
       "source": "workers/platform/src/verification.ts",
       "commands": [
         "verify",
-        "run"
+        "run",
+        "runs"
       ]
     },
     {
@@ -468,7 +471,8 @@
       "guide": "transfer",
       "source": "workers/platform/src/transfer.ts",
       "commands": [
-        "library.transfer"
+        "library.transfer",
+        "library.page"
       ]
     },
     {
@@ -642,7 +646,8 @@
       "guide": "setup",
       "source": "workers/platform/src/mcp.ts",
       "commands": [
-        "focus"
+        "focus",
+        "agents"
       ]
     },
     {
@@ -721,7 +726,10 @@
       "description": "An administrator sets a daily allowance. Record and review locally, send up to 30 seconds to Workers AI, then edit the transcript before inserting it. Off by default.",
       "route": "notes",
       "guide": "dictation",
-      "source": "workers/platform/src/voice.ts"
+      "source": "workers/platform/src/voice.ts",
+      "commands": [
+        "voice.status"
+      ]
     },
     {
       "id": "50",
@@ -970,7 +978,10 @@
       "description": "Owners and admins can review project runner grants, Admetos registration, Govern, tool policy alignment and team MCP discovery. Test read and publish scopes separately without sending events.",
       "route": "settings/activation",
       "guide": "activation",
-      "source": "workers/platform/ui/activation.tsx"
+      "source": "workers/platform/ui/activation.tsx",
+      "commands": [
+        "activation.local"
+      ]
     },
     {
       "id": "68",
@@ -984,6 +995,50 @@
       "commands": [
         "result.page",
         "attestation",
+        "graph.trace"
+      ]
+    },
+    {
+      "id": "69",
+      "group": "access",
+      "title": "Explore the product map",
+      "state": "project",
+      "description": "Find a work path by task, capability, skill or operation. Check responsible roles, required evidence, stopping conditions and recovery. Download the engineering inventory for offline review.",
+      "route": "map/paths",
+      "guide": "blueprint",
+      "source": "workers/platform/scripts/blueprint.mjs",
+      "commands": [
+        "paths",
+        "catalog"
+      ]
+    },
+    {
+      "id": "70",
+      "group": "work",
+      "title": "Create and manage a project",
+      "state": "project",
+      "description": "Choose a goal, source, cost limit and number of active assignments. A signed-in member creates the project. Its creator or a workspace administrator can update it, pause work or archive it.",
+      "route": "projects",
+      "guide": "plan",
+      "source": "workers/platform/src/planning.ts",
+      "commands": [
+        "projects",
+        "project.create",
+        "project.edit"
+      ]
+    },
+    {
+      "id": "71",
+      "group": "work",
+      "title": "Revise a task",
+      "state": "project",
+      "description": "The planner, project creator or administrator can change requirements, cancel or reopen work against the expected version. Automatic gates, reservations and workflow retries have additional controls.",
+      "route": "work",
+      "guide": "plan",
+      "source": "workers/platform/src/planning.ts",
+      "commands": [
+        "task",
+        "work.revise",
         "graph.trace"
       ]
     }

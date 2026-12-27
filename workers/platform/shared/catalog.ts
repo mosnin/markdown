@@ -12,6 +12,20 @@ export const pathways: Record<string, string> = {
   approval: 'Confirm installation, consent and permission before use.',
   source: 'The implementation is in the repository. Its service is separate from this workspace.',
 }
+// Keep the capability order from the reviewed catalog. A command can belong
+// to several paths, with different installation or role requirements.
+const byOperation = new Map<string, string[]>()
+for (const record of source.records) {
+  for (const op of new Set(record.commands)) {
+    const ids = byOperation.get(op) ?? []
+    ids.push(record.id)
+    byOperation.set(op, ids)
+  }
+}
+export function capabilityIds(operation: string): readonly string[] {
+  return byOperation.get(operation) ?? []
+}
+
 export function findCapabilities({
   q,
   group,

@@ -622,3 +622,54 @@ test('one MCP trace can resume into wide adjacent frontiers without dropping sho
     }
   await assert.rejects(direct.walk(r, { direction, maxDepth: 0 }), { code: 'invalid_graph_limits' })
 })
+
+test('the same compact path query and revision pins work across all project transports', async () => {
+  const callers = [client({ transport: 'api' }), client(), teamClient().c]
+  const listings = await Promise.all(callers.map((c) => c.read('paths', { q: 'result archive', limit: 2 })))
+  const [first] = listings
+  assert.deepEqual(listings, [first, first, first])
+  assert.equal(first.items[0].id, 'capture')
+  const rows = await Promise.all(
+    callers.map((c) => c.read('paths', { id: 'capture', revision: first.revision })),
+  )
+  assert.deepEqual(rows, [rows[0], rows[0], rows[0]])
+  const path = rows[0].items[0]
+  assert.equal(path.skills[0], 'poggle-results')
+  assert.equal(path.capabilities[0].id, '68')
+  for (const c of callers)
+    await assert.rejects(c.read('paths', { id: 'capture', revision: first.revision - 1 }))
+})
+
+test('a read-only project client sees missing work scopes on both transports, without any side effects', async () => {
+  const { secret: token } = await api.grant(project, 'Directory reader', ['read'])
+  for (const transport of ['api', 'mcp']) {
+    const c = client({ token, transport })
+    const selected = await c.read('paths', { q: 'project.create', limit: 1 })
+    const opts = { revision: selected.revision, bindings: true }
+    const management = await c.read('catalog', { ...opts, id: '70' })
+    assert.deepEqual(
+      management.bindings.map((b) => b.tool),
+      ['view', null, null],
+    )
+    const work = await c.read('catalog', { ...opts, id: '33' })
+    assert.deepEqual(
+      work.bindings.map((b) => [b.tool, b.missing]),
+      [
+        ['plan', ['plan']],
+        ['claim', ['work']],
+      ],
+    )
+    const { revision } = selected
+    const [decision, claim, unknown, disabled] = await c.readMany([
+      { op: 'paths', input: { id: 'trace', part: 'decision', revision } },
+      { op: 'catalog', input: { operation: 'work.claim', revision } },
+      { op: 'catalog', input: { operation: 'other', revision } },
+      { op: 'catalog', input: { operation: 'project.create', revision } },
+    ])
+    assert.deepEqual(Object.keys(decision.items[0]).sort(), ['id', 'proof', 'role', 'stop'])
+    assert.deepEqual(claim.binding, work.bindings[1])
+    assert.deepEqual(unknown, { revision, binding: null, capabilities: [] })
+    assert.deepEqual(disabled.binding, { op: 'project.create', tool: null })
+    assert.ok(!JSON.stringify([work, decision, claim, unknown, disabled]).includes(token))
+  }
+})

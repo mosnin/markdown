@@ -62,7 +62,15 @@ try {
       }),
     )
   }
-  assert.ok(skills >= 18)
+  assert.ok(skills >= 19)
+  const snapshot = await readFile('generated/site/poggle-blueprint.bin')
+  const file = await get('/product-map/poggle.html')
+  assert.equal(file.status, 200)
+  assert.match(file.headers.get('content-disposition'), /attachment.*Poggle-product-map\.html/)
+  assert.equal(hash(new Uint8Array(await file.arrayBuffer())), hash(snapshot))
+  const index = await json('/product-map/blueprint.json')
+  assert.equal(index.revision, catalog.revision)
+  assert.equal(hash(JSON.stringify(index)), hash(await readFile('generated/site/poggle-blueprint.json')))
   assert.equal((await json('/api/health')).status, 'serving')
   assert.equal((await json('/api/ready')).status, 'ready')
   assert.deepEqual(await json('/.well-known/poggle-map.json'), catalog)
@@ -102,6 +110,9 @@ try {
       skills,
       files: files.length,
       kit: hash(archive),
+      map: hash(snapshot),
+      paths: index.paths.length,
+      operations: Object.keys(index.operations).length,
       productionPKCE: production,
     }),
   )

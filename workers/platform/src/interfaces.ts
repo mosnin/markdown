@@ -250,6 +250,7 @@ export function operation(name: string): Operation {
     case 'graph':
       return 'graph'
     case 'catalog':
+    case 'paths':
     case 'object':
     case 'workspace':
     case 'focus':

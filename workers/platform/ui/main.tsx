@@ -75,6 +75,7 @@ import {
 import { Button, IconButton, Load, Wait, SearchBox } from './parts'
 import { Overview } from './overview'
 import './style.css'
+import './map-reader.css'
 const Library = lazy(() => import('./library'))
 const Discover = lazy(() => import('./discover'))
 const History = lazy(() => import('./memory'))
@@ -476,6 +477,13 @@ function Shell({ initial }: { initial: Workspace }) {
         e.metaKey ||
         e.altKey ||
         (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]'))
+      )
+        return
+      if (
+        e.key === '/' &&
+        route.view === 'map' &&
+        route.id === 'paths' &&
+        document.getElementById('map-directory')
       )
         return
       if (e.key === '?' || e.key === '/') {

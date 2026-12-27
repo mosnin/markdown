@@ -1,0 +1,1107 @@
+[
+  {
+    "id": "delegate",
+    "title": "Assign work and accept the result",
+    "group": "work",
+    "role": "Coordinator",
+    "trigger": "A project needs multiple independent outputs",
+    "goal": "Accept a reviewed result with current prerequisites",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Work graph",
+      "Dispatch",
+      "Session",
+      "Handoff",
+      "Recovery",
+      "Evaluation",
+      "Decision",
+      "Independent review",
+      "Activity"
+    ],
+    "proof": "Current lease, exact input editions, passing checks and separate approval",
+    "interruption": "The old executor returns after a handoff",
+    "stop": "Reject its stale submission without erasing the new checkpoint",
+    "resume": "Compare the current lease and receipt, then continue only the affected branch",
+    "capabilities": [
+      "70",
+      "33",
+      "05",
+      "20",
+      "57",
+      "06",
+      "10",
+      "64",
+      "71"
+    ],
+    "skills": [
+      "poggle",
+      "poggle-verify",
+      "poggle-graph"
+    ]
+  },
+  {
+    "id": "fleet",
+    "title": "Run a fleet and recover interrupted jobs",
+    "group": "work",
+    "role": "Fleet operator",
+    "trigger": "A project needs bounded parallel work across a restart",
+    "goal": "Resume eligible work and distinguish confirmed outputs from operator holds",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Runner connection",
+      "Preferences",
+      "Standard",
+      "Dispatch",
+      "Bounded fleet profile",
+      "Session",
+      "Team approval status",
+      "Scoped read batch",
+      "Durable assignment journal",
+      "Evaluation",
+      "Decision",
+      "Recovered evidence"
+    ],
+    "proof": "One durable request maps to each assignment. Each submission has a verified result and its own current decision.",
+    "interruption": "A lease expires, a claim or report loses its reply, or the executor exits with incomplete work",
+    "stop": "Stop new claims. Preserve active keys and any approval handle, drain independent replies and record outstanding work.",
+    "resume": "Read the original receipt. Check the live assignment before running. Require an authorized checkpoint handler or a reviewed end to an unresolved request.",
+    "capabilities": [
+      "63",
+      "05",
+      "57",
+      "03",
+      "04",
+      "58",
+      "64"
+    ],
+    "skills": [
+      "poggle-fleet",
+      "poggle",
+      "poggle-graph"
+    ]
+  },
+  {
+    "id": "supervise",
+    "title": "Guide a session and review tool use",
+    "group": "work",
+    "role": "Runner operator",
+    "trigger": "A host needs to change another system",
+    "goal": "Reconcile an approved action",
+    "steps": [
+      "Access control",
+      "Dispatch",
+      "Session",
+      "Runner",
+      "Control",
+      "Tool call",
+      "Activity"
+    ],
+    "proof": "The provider confirms the exact intended outcome",
+    "interruption": "Reply lost after approval",
+    "stop": "Do not invoke again",
+    "resume": "Read back from the receiving product and reconcile under review",
+    "capabilities": [
+      "35",
+      "34",
+      "04",
+      "32",
+      "36",
+      "47"
+    ],
+    "skills": [
+      "poggle-tools",
+      "poggle"
+    ]
+  },
+  {
+    "id": "repeat",
+    "title": "Schedule a recurring workflow",
+    "group": "work",
+    "role": "Project lead",
+    "trigger": "A reviewed procedure needs to run repeatedly",
+    "goal": "Authorize only the current inputs and bounded starts",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Workflow approval",
+      "Workflow run",
+      "Dispatch",
+      "Session"
+    ],
+    "proof": "One occurrence creates one complete set of tasks under the reviewed revision",
+    "interruption": "Inputs change or an interval is missed",
+    "stop": "Stop outdated work and check the skipped count",
+    "resume": "Save a new revision after inspecting the exact changed input",
+    "capabilities": [
+      "37",
+      "20",
+      "48",
+      "57",
+      "60"
+    ],
+    "skills": [
+      "poggle-workflows",
+      "poggle-processors"
+    ]
+  },
+  {
+    "id": "join",
+    "title": "Run and check a workflow",
+    "group": "work",
+    "role": "Executor host",
+    "trigger": "All approved workflow tasks should be complete",
+    "goal": "Report current acceptance, automated checks and independent decisions separately",
+    "steps": [
+      "Access control",
+      "Project",
+      "Workflow run",
+      "Session",
+      "Evaluation",
+      "Decision",
+      "Run evidence"
+    ],
+    "proof": "Signed inputs match every earlier result and the closing read of the graph",
+    "interruption": "A branch fails, a decision expires or a source changes",
+    "stop": "Withhold completion and surface the unresolved step",
+    "resume": "Authorize correction, recheck matching receipts and read current state",
+    "capabilities": [
+      "37",
+      "33",
+      "38",
+      "10",
+      "51",
+      "64"
+    ],
+    "skills": [
+      "poggle-workflows",
+      "poggle-verify",
+      "poggle-witness",
+      "poggle-graph"
+    ]
+  },
+  {
+    "id": "calculate",
+    "title": "Run a built-in calculation",
+    "group": "work",
+    "role": "Project owner",
+    "trigger": "A periodic close requires a checked ledger without a connected runner",
+    "goal": "Complete bounded operations while leaving any judgment to the authorized reviewer",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Project",
+      "Workflow approval",
+      "Built-in calculation",
+      "Workflow run",
+      "Dispatch",
+      "Shared target",
+      "Unattended execution",
+      "Standard",
+      "Evaluation",
+      "Decision"
+    ],
+    "proof": "An authorized run binds each accepted result to its sources, daily allowance and actual check",
+    "interruption": "An invalid row or an unavailable resource prevents the operation",
+    "stop": "Discard partial work, keep confirmed receipts and show why the step is waiting",
+    "resume": "Resume after a reservation clears or use a fresh approved revision for corrected data",
+    "capabilities": [
+      "60",
+      "37",
+      "06",
+      "16",
+      "17",
+      "61"
+    ],
+    "skills": [
+      "poggle-processors",
+      "poggle-workflows",
+      "poggle-library"
+    ]
+  },
+  {
+    "id": "resume",
+    "title": "Return to the original in Spaces",
+    "group": "sources",
+    "role": "Returning owner",
+    "trigger": "A source is needed",
+    "goal": "Open the original selection",
+    "steps": [
+      "Admetos account",
+      "Private archive",
+      "Handoff"
+    ],
+    "proof": "Original source and revision agree",
+    "interruption": "Personal grant expired",
+    "stop": "Keep the archive closed",
+    "resume": "Authorize Personal again with the same selection",
+    "capabilities": [
+      "01",
+      "20"
+    ],
+    "skills": [
+      "poggle-spaces"
+    ]
+  },
+  {
+    "id": "write",
+    "title": "Share context from a note",
+    "group": "sources",
+    "role": "Writer",
+    "trigger": "New information",
+    "goal": "Keep private context or share a deliberate excerpt",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Context",
+      "Decision context",
+      "Work graph"
+    ],
+    "proof": "A second identity sees the shared excerpt only",
+    "interruption": "A link is opened by a different person",
+    "stop": "Keep the source private",
+    "resume": "Ask the owner for a scoped copy of the needed passage",
+    "capabilities": [
+      "15",
+      "02",
+      "16",
+      "20",
+      "21"
+    ],
+    "skills": [
+      "poggle-library",
+      "poggle-changes"
+    ]
+  },
+  {
+    "id": "retrieve",
+    "title": "Find decisions and earlier work",
+    "group": "sources",
+    "role": "Project contributor",
+    "trigger": "A worker needs a prior decision",
+    "goal": "Reuse only current authorized evidence",
+    "steps": [
+      "Access control",
+      "Project",
+      "Selected history",
+      "Project search",
+      "Decision context",
+      "Handoff"
+    ],
+    "proof": "The source and pinned version match",
+    "interruption": "Entry expired or input changed",
+    "stop": "Withhold stale content",
+    "resume": "Read the current source or seek a new decision",
+    "capabilities": [
+      "18",
+      "23",
+      "24",
+      "22",
+      "25",
+      "16",
+      "17",
+      "58"
+    ],
+    "skills": [
+      "poggle-memory",
+      "poggle-library"
+    ]
+  },
+  {
+    "id": "dictate",
+    "title": "Dictate and review a note",
+    "group": "sources",
+    "role": "Project contributor",
+    "trigger": "A person wants to speak a draft",
+    "goal": "Insert only reviewed text into the intended note",
+    "steps": [
+      "Access control",
+      "Dictation",
+      "Context"
+    ],
+    "proof": "The person saved the intended text for the chosen audience",
+    "interruption": "Recording stopped or allowance exhausted",
+    "stop": "Keep the original draft unchanged",
+    "resume": "Edit by hand or try a fresh recording with permission",
+    "capabilities": [
+      "49",
+      "15",
+      "02"
+    ],
+    "skills": [
+      "poggle-map"
+    ]
+  },
+  {
+    "id": "protect",
+    "title": "Trace a change to its consumers",
+    "group": "sources",
+    "role": "Project lead",
+    "trigger": "Changed commitment",
+    "goal": "Locate dependent checks",
+    "steps": [
+      "Work graph",
+      "Product handoff",
+      "Decision context",
+      "Recovery"
+    ],
+    "proof": "Owner confirms the exact occurrence",
+    "interruption": "Only a title matches",
+    "stop": "Withhold completion",
+    "resume": "Ask the owner for its current reference",
+    "capabilities": [
+      "19",
+      "56",
+      "64",
+      "02",
+      "27",
+      "71"
+    ],
+    "skills": [
+      "poggle-graph",
+      "poggle-changes"
+    ]
+  },
+  {
+    "id": "restore",
+    "title": "Restore and verify a library",
+    "group": "sources",
+    "role": "Workspace administrator",
+    "trigger": "Two teams need an approved copy",
+    "goal": "Compare a restored source against the original",
+    "steps": [
+      "Access control",
+      "Project",
+      "Shared library",
+      "Library transfer"
+    ],
+    "proof": "The expected source hashes match in a fresh project",
+    "interruption": "Source changed or checksum failed",
+    "stop": "Reject the package",
+    "resume": "Start a new export and review omissions",
+    "capabilities": [
+      "31",
+      "30",
+      "02",
+      "16",
+      "17"
+    ],
+    "skills": [
+      "poggle-library"
+    ]
+  },
+  {
+    "id": "exit",
+    "title": "Export approved workspace history",
+    "group": "sources",
+    "role": "Member",
+    "trigger": "A transfer or departure",
+    "goal": "Carry out authorized history",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Continuity"
+    ],
+    "proof": "Recorded boundaries match the workspace",
+    "interruption": "Export interrupted",
+    "stop": "Do not call an excerpt a full backup",
+    "resume": "Resume at a saved cursor",
+    "capabilities": [
+      "31",
+      "23",
+      "45",
+      "47"
+    ],
+    "skills": [
+      "poggle-library",
+      "poggle-memory"
+    ]
+  },
+  {
+    "id": "publish",
+    "title": "Review, publish or undo a change",
+    "group": "changes",
+    "role": "Note reviewer",
+    "trigger": "Proposed note changes",
+    "goal": "Publish reviewed revisions together",
+    "steps": [
+      "Access control",
+      "Project",
+      "Context",
+      "Proposal",
+      "Work graph",
+      "Activity"
+    ],
+    "proof": "Quorum and checks apply to exact revisions",
+    "interruption": "Another writer changed one note",
+    "stop": "Publish none of the proposed edits",
+    "resume": "Compare all current revisions and re-propose",
+    "capabilities": [
+      "27",
+      "26",
+      "21",
+      "28",
+      "29",
+      "30",
+      "47"
+    ],
+    "skills": [
+      "poggle-changes",
+      "poggle-library"
+    ]
+  },
+  {
+    "id": "operate",
+    "title": "Check a rollout against its limits",
+    "group": "changes",
+    "role": "Release operator",
+    "trigger": "A decision is ready to stage",
+    "goal": "Check a measured rollout and its current evidence",
+    "steps": [
+      "Access control",
+      "Evaluation",
+      "Client checks",
+      "Independent review",
+      "Decision",
+      "Rollout",
+      "Monitoring"
+    ],
+    "proof": "Current seals agree and the latest interval meets agreed limits",
+    "interruption": "A required observation is late or contradictory",
+    "stop": "Hold further exposure",
+    "resume": "Inspect and correct the originating records before proposing another step",
+    "capabilities": [
+      "11",
+      "08",
+      "13",
+      "39",
+      "41",
+      "52"
+    ],
+    "skills": [
+      "poggle-observe",
+      "poggle-verify"
+    ]
+  },
+  {
+    "id": "review",
+    "title": "Review evidence and decide",
+    "group": "assurance",
+    "role": "Reviewer",
+    "trigger": "Submitted result",
+    "goal": "Accept the current evidence",
+    "steps": [
+      "Decision context",
+      "Standard",
+      "Evaluation",
+      "Decision",
+      "Work graph",
+      "Independent review"
+    ],
+    "proof": "All required cases and a separate review agree",
+    "interruption": "The governing input changed",
+    "stop": "Hold the affected branch",
+    "resume": "Inspect the source and recheck that output",
+    "capabilities": [
+      "10",
+      "07",
+      "06",
+      "51",
+      "64",
+      "14"
+    ],
+    "skills": [
+      "poggle-verify",
+      "poggle-graph",
+      "poggle-witness"
+    ]
+  },
+  {
+    "id": "grade",
+    "title": "Verify an output against a standard",
+    "group": "assurance",
+    "role": "Product client",
+    "trigger": "Build or replay report",
+    "goal": "Obtain the gate verdict",
+    "steps": [
+      "Access control",
+      "Product handoff",
+      "Standard",
+      "Evaluation",
+      "Decision"
+    ],
+    "proof": "The run points to the requested subject",
+    "interruption": "The service did not answer",
+    "stop": "The caller must keep the gate closed",
+    "resume": "Read the run or retry the same idempotent request",
+    "capabilities": [
+      "07",
+      "06",
+      "38",
+      "39",
+      "14"
+    ],
+    "skills": [
+      "poggle-verify"
+    ]
+  },
+  {
+    "id": "witness",
+    "title": "Reproduce a result independently",
+    "group": "assurance",
+    "role": "Isolated executor",
+    "trigger": "A candidate needs independent evidence",
+    "goal": "Release to the configured decision gate",
+    "steps": [
+      "Access control",
+      "Dispatch",
+      "Shared target",
+      "Session",
+      "Evaluation",
+      "Witness",
+      "Independent review",
+      "Decision"
+    ],
+    "proof": "Independent digest matches and all required decisions hold",
+    "interruption": "Evidence differs or cannot be obtained",
+    "stop": "Block acceptance",
+    "resume": "Inspect the disagreement before scheduling new work",
+    "capabilities": [
+      "51",
+      "57",
+      "10",
+      "07"
+    ],
+    "skills": [
+      "poggle-witness",
+      "poggle-verify"
+    ]
+  },
+  {
+    "id": "replay",
+    "title": "Replay a calculation from pinned inputs",
+    "group": "assurance",
+    "role": "Independent reviewer",
+    "trigger": "A completed workflow must be checked against its original definition",
+    "goal": "Compare signed results with their pinned inputs and distinguish an exact replay from independent confirmation",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Workflow approval",
+      "Built-in calculation",
+      "Workflow run",
+      "Evaluation",
+      "Run evidence",
+      "Recalculation",
+      "Decision"
+    ],
+    "proof": "Every signature, rule, input revision and output matches and the last read confirms current acceptance",
+    "interruption": "An input changes, the receipt expires or the independent check disagrees",
+    "stop": "Keep the decision on hold and show which evidence needs review",
+    "resume": "Fetch current receipts. For disagreement use independent verification and a separate decision.",
+    "capabilities": [
+      "61",
+      "60",
+      "07",
+      "51"
+    ],
+    "skills": [
+      "poggle-processors",
+      "poggle-verify"
+    ]
+  },
+  {
+    "id": "trace",
+    "title": "Verify a dependency chain",
+    "group": "assurance",
+    "role": "Delivery reviewer",
+    "trigger": "A source revision or accepted delivery needs a fresh check",
+    "goal": "Report which tasks are affected and whether the expected chain still holds",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Work graph",
+      "Dependency trace",
+      "Standard",
+      "Evaluation",
+      "Decision",
+      "Signed prerequisite check"
+    ],
+    "proof": "Signed decisions connect the expected result to all prerequisites at the checked project cursor.",
+    "interruption": "A source changes, a frontier is cut short or a required record cannot be confirmed",
+    "stop": "Withhold verification and preserve the earlier record as historical.",
+    "resume": "Reopen the current graph and repeat the check with the latest authorized grant and the expected delivery.",
+    "capabilities": [
+      "64",
+      "19",
+      "10",
+      "14",
+      "68"
+    ],
+    "skills": [
+      "poggle-graph",
+      "poggle-verify",
+      "poggle-results"
+    ]
+  },
+  {
+    "id": "capture",
+    "title": "Save a signed result archive",
+    "group": "assurance",
+    "role": "Project reviewer",
+    "trigger": "A receiving team needs a private handoff for one accepted task",
+    "goal": "Save the approved evidence and verify the delivered copy",
+    "steps": [
+      "Access control",
+      "Project",
+      "Evaluation",
+      "Decision",
+      "Result archive",
+      "Historical verification"
+    ],
+    "proof": "The file verifies against the intended run and independent key with the complete graph and requested output.",
+    "interruption": "Export was interrupted or a dependency changed during collection",
+    "stop": "Discard all partial reads. Preserve any existing file.",
+    "resume": "Review the current root, restart at a new cursor and verify the complete copy.",
+    "capabilities": [
+      "68",
+      "14",
+      "07",
+      "64"
+    ],
+    "skills": [
+      "poggle-results",
+      "poggle-graph"
+    ]
+  },
+  {
+    "id": "revisit",
+    "title": "Compare an archive with live work",
+    "group": "assurance",
+    "role": "Release reviewer",
+    "trigger": "A previously archived result is proposed for current use",
+    "goal": "Decide whether the same work is still accepted",
+    "steps": [
+      "Historical verification",
+      "Access control",
+      "Project",
+      "Work graph",
+      "Dependency trace",
+      "Evaluation",
+      "Decision",
+      "Signed prerequisite check",
+      "Live comparison"
+    ],
+    "proof": "The unexpired signed live chain matches the bounded historical chain at the selected root. Separate release permission is still required.",
+    "interruption": "An input, review, signing key or access path changed, or the host is offline",
+    "stop": "Keep only the historical finding. Hold any release and resolve the missing requirement.",
+    "resume": "Confirm the latest source state and authority, then compare the current accepted run again.",
+    "capabilities": [
+      "68",
+      "64",
+      "10",
+      "09"
+    ],
+    "skills": [
+      "poggle-results",
+      "poggle-graph",
+      "poggle-effects"
+    ]
+  },
+  {
+    "id": "attest",
+    "title": "Check an effect at its source",
+    "group": "assurance",
+    "role": "Verifier",
+    "trigger": "An answer depends on real state in another record",
+    "goal": "Submit a reproducible answer supported by a fresh, scoped observation",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Effect approval",
+      "Session",
+      "Signed observation",
+      "Standard",
+      "Evaluation",
+      "Decision"
+    ],
+    "proof": "Check the signed observation and run, including the approved condition digest and final judgment",
+    "interruption": "The service is unavailable or denies the claim",
+    "stop": "Collect the actual source response before relying on the answer",
+    "resume": "Check the approved source again under the same assignment if still active",
+    "capabilities": [
+      "09",
+      "06",
+      "07",
+      "56",
+      "65"
+    ],
+    "skills": [
+      "poggle-effects",
+      "poggle-verify",
+      "poggle-products"
+    ]
+  },
+  {
+    "id": "discover",
+    "title": "Choose a tool and check access",
+    "group": "agents",
+    "role": "Agent host",
+    "trigger": "An unfamiliar operation",
+    "goal": "Choose an authorized tool",
+    "steps": [
+      "Access control",
+      "Product map",
+      "Work paths",
+      "Product handoff",
+      "Admetos object"
+    ],
+    "proof": "A permitted project view resolves the original object",
+    "interruption": "Only the Personal archive is connected",
+    "stop": "Keep project content unavailable",
+    "resume": "Request a scoped project connection",
+    "capabilities": [
+      "69",
+      "43",
+      "40",
+      "58",
+      "62",
+      "67"
+    ],
+    "skills": [
+      "poggle-map",
+      "poggle-gateway",
+      "poggle"
+    ]
+  },
+  {
+    "id": "gateway",
+    "title": "Run through the Admetos team gateway",
+    "group": "agents",
+    "role": "Team operator",
+    "trigger": "A runner must work on an installed project under team policy",
+    "goal": "Know which account executed each authorized command without bypassing a hold",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Product handoff",
+      "Product map",
+      "Runner connection",
+      "Scoped read batch",
+      "Dispatch",
+      "Session",
+      "Team approval status",
+      "Evaluation",
+      "Decision"
+    ],
+    "proof": "One authorized subject matches the project. Each report has a corresponding key and decision. An approved call remains held until explicitly executed.",
+    "interruption": "Approval is pending, the project changed, or a submitted report lacks an answer",
+    "stop": "Stop the affected assignment. Keep all unrelated decisions. Do not try a different route.",
+    "resume": "Read approval state without running the call and reconcile the receipt with the original team principal before allowing continuation.",
+    "capabilities": [
+      "62",
+      "53",
+      "43",
+      "40",
+      "67"
+    ],
+    "skills": [
+      "poggle-gateway",
+      "poggle"
+    ]
+  },
+  {
+    "id": "notify",
+    "title": "Deliver events and reconcile receipts",
+    "group": "agents",
+    "role": "Project operator",
+    "trigger": "A receiver needs approved project updates",
+    "goal": "Deliver new events in sequence and reconcile confirmed IDs with the recipient",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Project subscription",
+      "Runner",
+      "Ordered receipts",
+      "Activity",
+      "Monitoring"
+    ],
+    "proof": "A durable receiver commit matches the receipt chain and the resulting cursor",
+    "interruption": "A response is lost, permission is revoked or the recipient sends a mismatch",
+    "stop": "Pause publication and preserve the batch",
+    "resume": "Inspect the recipient ledger, restore authorization and resume with the same event IDs",
+    "capabilities": [
+      "44",
+      "41",
+      "12",
+      "42",
+      "47"
+    ],
+    "skills": [
+      "poggle-delivery"
+    ]
+  },
+  {
+    "id": "compare",
+    "title": "Compare work across products",
+    "group": "agents",
+    "role": "Verification host",
+    "trigger": "A handoff depends on a record held by another product",
+    "goal": "Compare the approved record and attach the independent observation to the correct assignment",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Admetos object",
+      "Reviewed source plan",
+      "Runner connection",
+      "Product and graph comparison",
+      "Effect approval",
+      "Session",
+      "Signed observation",
+      "Evaluation",
+      "Decision"
+    ],
+    "proof": "The selected checks agree and the approved Poggle rule produces an unexpired signed observation for this assignment.",
+    "interruption": "The record is stale, access changes, the gateway declines a read or the graph disagrees with the product",
+    "stop": "Hold the handoff without issuing a completion. Preserve the reviewed file and reason code.",
+    "resume": "Recheck the original authority, tool declaration and source age. Start a fresh comparison within budget.",
+    "capabilities": [
+      "65",
+      "56",
+      "09",
+      "67"
+    ],
+    "skills": [
+      "poggle-products",
+      "poggle-effects"
+    ]
+  },
+  {
+    "id": "oneread",
+    "title": "Read a product record through Admetos",
+    "group": "agents",
+    "role": "Responsible operator",
+    "trigger": "A host needs human permission to read one field set",
+    "goal": "Complete one reviewed read and preserve its actual outcome",
+    "steps": [
+      "Access control",
+      "Project",
+      "Admetos object",
+      "Reviewed source plan",
+      "Runner connection",
+      "Session",
+      "Runner",
+      "Control",
+      "Tool call",
+      "One supervised read",
+      "Activity"
+    ],
+    "proof": "A matching single-use authorization issued the selected read and recorded its outcome without claiming a provider change.",
+    "interruption": "Approval was edited, expired or already taken, or the result was lost",
+    "stop": "Stop and reconcile the original tool call before any new attempt.",
+    "resume": "Review the pinned intent with the approver and inspect the existing receipt or interrupted state.",
+    "capabilities": [
+      "65",
+      "53",
+      "56",
+      "67"
+    ],
+    "skills": [
+      "poggle-products",
+      "poggle-gateway"
+    ]
+  },
+  {
+    "id": "projected",
+    "title": "Verify a Neo4j projection",
+    "group": "agents",
+    "role": "Graph operator",
+    "trigger": "A project projection is needed for structural analysis",
+    "goal": "Confirm the scoped projection and identify unfinished work",
+    "steps": [
+      "Access control",
+      "Project",
+      "Work graph",
+      "Dependency trace",
+      "Graph projection review"
+    ],
+    "proof": "All active graph facts match a live authorized snapshot. The analysis lists its scope and any truncation.",
+    "interruption": "The graph source changes or the readback fails",
+    "stop": "Hold analysis. Preserve the source ledger and any external history.",
+    "resume": "Refresh the source and verify the projection after the database operator reconciles it.",
+    "capabilities": [
+      "54",
+      "19",
+      "64"
+    ],
+    "skills": [
+      "poggle-graph"
+    ]
+  },
+  {
+    "id": "govern",
+    "title": "Set workspace policy and preferences",
+    "group": "access",
+    "role": "Workspace owner",
+    "trigger": "A new team or client joins",
+    "goal": "Set limits and preferences",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Monitoring"
+    ],
+    "proof": "Fresh read shows the intended scope",
+    "interruption": "A former admin returns",
+    "stop": "Reauthorize each change",
+    "resume": "Ask the current owner",
+    "capabilities": [
+      "48",
+      "45",
+      "55",
+      "46",
+      "50",
+      "52",
+      "70"
+    ],
+    "skills": [
+      "poggle-map"
+    ]
+  },
+  {
+    "id": "enroll",
+    "title": "Check access for a new runner",
+    "group": "access",
+    "role": "Workspace administrator",
+    "trigger": "A project needs a new human or autonomous executor",
+    "goal": "Confirm the project grant and perform an independent runner check",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Service access",
+      "Project",
+      "Product handoff",
+      "Runner connection"
+    ],
+    "proof": "A current report identifies the relevant permissions. The host then matches the project, intended identity, expiry, work permission and key fingerprint.",
+    "interruption": "Missing work permission, changed approvals or stale team metadata",
+    "stop": "Keep the executor idle until the right operator or project administrator resolves the missing requirement.",
+    "resume": "Refresh Service access and run doctor under the intended identity before a limited first assignment.",
+    "capabilities": [
+      "67",
+      "43",
+      "40",
+      "45",
+      "53",
+      "70"
+    ],
+    "skills": [
+      "poggle-gateway",
+      "poggle-fleet"
+    ]
+  },
+  {
+    "id": "checkscope",
+    "title": "Confirm an Events permission",
+    "group": "access",
+    "role": "Workspace administrator",
+    "trigger": "A project expects a source observation or verification delivery through Admetos",
+    "goal": "Confirm one service scope without accessing the destination",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Service access",
+      "Events authorization"
+    ],
+    "proof": "The private service reports fresh authorization for the selected scope alone. A subsequent source check or receipt establishes the actual outcome.",
+    "interruption": "The installation was withdrawn, Accounts declined the scope or the service identity is absent",
+    "stop": "Keep the source or destination unconfirmed. Do not send a test record or substitute the other scope.",
+    "resume": "Review registration and installation. Test the selected scope again and inspect a real result separately.",
+    "capabilities": [
+      "67",
+      "09",
+      "59",
+      "44"
+    ],
+    "skills": [
+      "poggle-effects",
+      "poggle-delivery"
+    ]
+  },
+  {
+    "id": "respond",
+    "title": "Recover a write and check service health",
+    "group": "access",
+    "role": "Operator",
+    "trigger": "A reported change",
+    "goal": "Recover a trustworthy state",
+    "steps": [
+      "Activity",
+      "Monitoring",
+      "Recovery",
+      "Work graph"
+    ],
+    "proof": "The stored event matches the command",
+    "interruption": "The reply is missing",
+    "stop": "Do not assume that the write failed",
+    "resume": "Read the receipt with its original request ID",
+    "capabilities": [
+      "12",
+      "42",
+      "47",
+      "52",
+      "13",
+      "41"
+    ],
+    "skills": [
+      "poggle-gateway",
+      "poggle-verify"
+    ]
+  },
+  {
+    "id": "triage",
+    "title": "Investigate a workspace incident",
+    "group": "access",
+    "role": "Workspace administrator",
+    "trigger": "A service objective or quality condition needs a responsible person",
+    "goal": "Review the breach and distinguish a measured recovery from a human resolution",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Activity",
+      "Monitoring",
+      "Workspace alert rules",
+      "Incident timeline",
+      "Recovery"
+    ],
+    "proof": "The timeline identifies the rule and terminal evidence. Admetos acknowledges numeric transitions without a project payload.",
+    "interruption": "Too few eligible samples, a late receipt or an incident updated by someone else",
+    "stop": "Keep the incident open and the work decision unchanged. A disabled rule is recorded separately.",
+    "resume": "Check the authorized timeline again. Compare current measurements, confirm the work or wait for consecutive healthy minutes.",
+    "capabilities": [
+      "66",
+      "52",
+      "48",
+      "46",
+      "50",
+      "47"
+    ],
+    "skills": [
+      "poggle-map"
+    ]
+  }
+]

@@ -1,3 +1,4 @@
+import { operationBinding } from './mcp'
 import { resultPage } from './result-page'
 import { incidents } from './incidents'
 import { monitorAudience } from './incident-schema'
@@ -18,7 +19,8 @@ import { sessionControl, sessionAssignment } from './control'
 import { delivery, reconcile } from './delivery'
 import { assumptions } from './observations'
 import { listRollouts, readRollout } from './rollouts'
-import { catalog, findCapabilities } from '../shared/catalog'
+import { findPaths, pathDetail, pathPart } from '../shared/paths'
+import { capabilityIds, catalog, findCapabilities } from '../shared/catalog'
 import { object } from './objects'
 import { changes, change, readRules, rules } from './changes'
 import { reproduction } from './witness'
@@ -335,11 +337,61 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       return readRollout(c, input)
     case 'rollouts':
       return listRollouts(c, input)
+    case 'paths': {
+      const a = parse(
+        z.strictObject({
+          part: z.enum(['start', 'decision', 'recovery']).optional(),
+          q: z.string().trim().max(96).optional(),
+          group: slug.optional(),
+          id: slug.optional(),
+          capability: z
+            .string()
+            .regex(/^[0-9]{2}$/)
+            .optional(),
+          revision: z.number().int().positive().optional(),
+          limit: z.number().int().min(1).max(12).default(4),
+          offset: after,
+        }),
+        input,
+      )
+      check(
+        a.revision === undefined || a.revision === catalog.revision,
+        409,
+        'map_changed',
+        'Read the current product map before continuing.',
+      )
+      const part = a.part
+      check(
+        !part || (a.id && Object.keys(input as Row).every((k) => ['part', 'id', 'revision'].includes(k))),
+        400,
+        'invalid_input',
+        'Choose one path ID for a partial read.',
+      )
+      const found = findPaths(a)
+      const rows = found.slice(a.offset, a.offset + a.limit)
+      return {
+        revision: catalog.revision,
+        total: found.length,
+        items: part
+          ? rows.map((p) => pathPart(p, part))
+          : a.id
+            ? rows.map(pathDetail)
+            : rows.map(({ id, title, role }) => ({ id, title, role })),
+        next: a.offset + rows.length < found.length ? a.offset + rows.length : null,
+      }
+    }
     case 'catalog': {
       const a = parse(
         z.strictObject({
           q: z.string().trim().max(96).optional(),
           group: slug.optional(),
+          operation: z
+            .string()
+            .max(96)
+            .regex(/^[a-z]+(?:\.[a-z]+)*$/)
+            .optional(),
+          bindings: z.boolean().optional(),
+          revision: z.number().int().positive().optional(),
           state: slug.optional(),
           id: z
             .string()
@@ -350,11 +402,38 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
         }),
         input,
       )
+      check(!a.bindings || a.id, 400, 'invalid_input', 'Choose one capability for a tool lookup.')
+      check(
+        a.revision === undefined || a.revision === catalog.revision,
+        409,
+        'map_changed',
+        'Read the current product map before continuing.',
+      )
+      const permissions = c.actor.kind === 'agent' ? c.actor.permissions : undefined
+      if (a.operation !== undefined) {
+        check(
+          Object.keys(input as Row).every((k) => ['operation', 'revision'].includes(k)),
+          400,
+          'invalid_input',
+          'Choose a single operation without other filters.',
+        )
+        const capabilities = capabilityIds(a.operation)
+        return {
+          revision: catalog.revision,
+          binding: capabilities.length ? operationBinding(a.operation, permissions) : null,
+          capabilities,
+        }
+      }
       const list = findCapabilities(a)
       const rows = list.slice(a.offset, a.offset + a.limit)
       return {
         revision: catalog.revision,
         total: list.length,
+        ...(a.bindings && rows.length
+          ? {
+              bindings: (rows[0].commands ?? []).map((op) => operationBinding(op, permissions)),
+            }
+          : {}),
         items: a.id ? rows : rows.map(({ id, title, state, guide }) => ({ id, title, state, guide })),
         next: a.offset + rows.length < list.length ? a.offset + rows.length : null,
       }
