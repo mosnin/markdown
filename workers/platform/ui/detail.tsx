@@ -1,3 +1,4 @@
+import { SourceReference } from './product-reference'
 import { SessionControl } from './controls'
 import { ManagedTask, Replay } from './processor'
 import { lazy, useEffect, useMemo, useState } from 'react'
@@ -124,7 +125,7 @@ function ProjectDetails({ project: p }: { project: Project & Row }) {
       <p className="goal prose">{p.goal}</p>
       {p.source && (
         <div className="inline wrap muted">
-          Source <Identifier id={p.source} full />
+          Source <SourceReference urn={p.source} project={p.id} />
         </div>
       )}
       <Load data={overview}>
@@ -590,7 +591,7 @@ function TaskView({ t }: { t: Row }) {
             <div className="rail-facts">
               <div>
                 <small>Source</small>
-                <Identifier full id={t.source} />
+                <SourceReference urn={t.source} project={t.project} />
               </div>
             </div>
           )}

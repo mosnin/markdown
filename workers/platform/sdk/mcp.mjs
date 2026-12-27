@@ -94,24 +94,25 @@ const entries = (commands, scope) =>
     return { name, args: { ...args, scope, ...(key ? { key } : {}) }, key }
   })
 
-export class ProjectTransport {
+class McpChannel {
   #url
   #gateway
   #send
   #credential
   #timeout
-  #cache
-  #scope
-  constructor({ transport, team, org, project, send, credential, timeout }) {
+  #org
+  #team
+  constructor({ transport, team, org, send, credential, timeout }) {
     this.#gateway = transport === 'admetos'
     valid(this.#gateway ? validTeam(team) : transport === 'mcp' && team === undefined, 'invalid_transport')
     this.#url = this.#gateway ? gateway + '/' + team : direct
     this.#send = send
     this.#credential = credential
-    this.#scope = { org, project }
+    this.#org = org
+    this.#team = team
     this.#timeout = timeout
   }
-  async #token() {
+  async token() {
     let value
     try {
       value = await this.#credential()
@@ -122,7 +123,7 @@ export class ProjectTransport {
     valid(!this.#gateway || !value.startsWith('pga_'), 'wrong_credential')
     return value
   }
-  async #fetch(token, opts, signal, path = '') {
+  async fetch(token, opts, signal, path = '') {
     signal?.throwIfAborted()
     const deadline = AbortSignal.timeout(this.#timeout)
     const r = await this.#send(this.#url + path, {
@@ -153,7 +154,7 @@ export class ProjectTransport {
   async #rpc(token, method, params, signal) {
     const notice = method === 'notifications/initialized'
     const id = notice ? undefined : crypto.randomUUID()
-    const response = await this.#fetch(
+    const response = await this.fetch(
       token,
       { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) },
       signal,
@@ -169,10 +170,10 @@ export class ProjectTransport {
     valid(isObject(rpc.result), 'mcp_response')
     return rpc.result
   }
-  #call(token, name, args, signal) {
+  call(token, name, args, signal) {
     return this.#rpc(token, 'tools/call', { name, arguments: args }, signal)
   }
-  async #discover(token, signal) {
+  async discover(token, signal, strict = false) {
     const hello = await this.#rpc(
       token,
       'initialize',
@@ -188,16 +189,36 @@ export class ProjectTransport {
         hello.protocolVersion === protocol,
       'mcp_initialization',
     )
+    const scope = hello._meta?.['com.admetos/workspace']
+    if (this.#gateway && (strict || scope !== undefined)) {
+      valid(scope?.id === this.#org && scope?.slug === this.#team, 'wrong_workspace')
+    }
     await this.#rpc(token, 'notifications/initialized', {}, signal)
     const { tools } = await this.#rpc(token, 'tools/list', {}, signal)
     valid(Array.isArray(tools), 'mcp_unavailable')
+    return tools
+  }
+}
+
+export class ProjectTransport {
+  #channel
+  #gateway
+  #cache
+  #scope
+  constructor(options) {
+    this.#channel = new McpChannel(options)
+    this.#gateway = options.transport === 'admetos'
+    this.#scope = { org: options.org, project: options.project }
+  }
+  async #discover(token, signal) {
+    const tools = await this.#channel.discover(token, signal)
     if (!this.#gateway) return new Map(tools.map((t) => [t.name, t]))
     valid(
       ['admetos_search', 'admetos_describe', 'admetos_call'].every((n) => tools.some((t) => t.name === n)),
       'mcp_unavailable',
     )
     const r = message(
-      await this.#call(token, 'admetos_search', { app: 'poggle', limit: 25 }, signal),
+      await this.#channel.call(token, 'admetos_search', { app: 'poggle', limit: 25 }, signal),
       'admetos_search',
     )
     const installed = r.structuredContent?.tools
@@ -243,7 +264,7 @@ export class ProjectTransport {
     const describe = async () => {
       const d = this.#gateway
         ? message(
-            await this.#call(token, 'admetos_describe', { name: qualified }, signal),
+            await this.#channel.call(token, 'admetos_describe', { name: qualified }, signal),
             'admetos_describe',
           ).structuredContent
         : descriptor
@@ -288,8 +309,8 @@ export class ProjectTransport {
       signal?.throwIfAborted()
       sent = true
       const result = this.#gateway
-        ? await this.#call(token, 'admetos_call', { name, arguments: item.args }, signal)
-        : await this.#call(token, name, item.args, signal)
+        ? await this.#channel.call(token, 'admetos_call', { name, arguments: item.args }, signal)
+        : await this.#channel.call(token, name, item.args, signal)
       return resultOf(result, name)
     } catch (err) {
       const code = err instanceof PoggleError ? err.code : 'mcp_unavailable'
@@ -310,7 +331,7 @@ export class ProjectTransport {
   async request(payload, { signal, actor, key } = {}) {
     let token, catalog
     try {
-      token = await this.#token()
+      token = await this.#channel.token()
       catalog = await this.#catalog(token, signal)
     } catch (e) {
       throw new PoggleError(
@@ -358,7 +379,12 @@ export class ProjectTransport {
       'invalid_approval',
     )
     try {
-      const res = await this.#fetch(await this.#token(), { method: 'GET' }, signal, '/approvals/' + handle)
+      const res = await this.#channel.fetch(
+        await this.#channel.token(),
+        { method: 'GET' },
+        signal,
+        '/approvals/' + handle,
+      )
       const row = await read(res)
       valid(
         row.id === handle &&
@@ -379,6 +405,123 @@ export class ProjectTransport {
     } catch (e) {
       if (e instanceof PoggleError) throw e
       throw new PoggleError('approval_unconfirmed')
+    }
+  }
+}
+
+// Internal transport for the kit's comparison host. Only graph reads and
+// gateway-issued conditional names cross this connection. No raw tool calls,
+// mandates, approval continuations, redirects or fallback to a project token.
+export class ProductReader {
+  #channel
+  #cache
+  constructor({ team, org, send, credential, timeout }) {
+    this.#channel = new McpChannel({ transport: 'admetos', team, org, send, credential, timeout })
+  }
+  async #open(token, signal) {
+    const tag = Buffer.from(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)),
+    ).toString('hex')
+    if (!this.#cache || this.#cache.until <= Date.now() || this.#cache.tag !== tag) {
+      this.#cache = {
+        tag,
+        until: Date.now() + 30000,
+        listing: this.#channel.discover(token, signal, true),
+        conditions: new Map(),
+      }
+    }
+    const current = this.#cache
+    try {
+      const tools = await current.listing
+      const names = new Set()
+      for (const t of tools) {
+        if (t?.annotations?.readOnlyHint === true && t.annotations.destructiveHint !== true)
+          names.add(t.name)
+      }
+      return { tools, names, conditions: current.conditions }
+    } catch (err) {
+      if (current === this.#cache) this.#cache = null
+      throw err
+    }
+  }
+  async #condition(token, app, name, signal) {
+    const qualified = app + '_' + name
+    const search = message(
+      await this.#channel.call(token, 'admetos_search', { app, query: qualified, limit: 25 }, signal),
+      'admetos_search',
+    )
+    const entries = search.structuredContent?.tools
+    valid(
+      Array.isArray(entries) &&
+        entries.filter((t) => t.app === app && t.name === qualified && t.readOnly === true).length === 1,
+      'read_unavailable',
+    )
+    const response = message(
+      await this.#channel.call(token, 'admetos_describe', { name: qualified }, signal),
+      'admetos_describe',
+    )
+    const d = response.structuredContent
+    const condition = response._meta?.['com.admetos/read']
+    valid(
+      d?.name === qualified &&
+        d.app === app &&
+        d.annotations?.readOnlyHint === true &&
+        d.annotations.destructiveHint !== true &&
+        d.inputSchema?.type === 'object' &&
+        isObject(d.inputSchema.properties) &&
+        typeof condition === 'string' &&
+        /^read:[a-f0-9]{64}:/.test(condition) &&
+        condition.slice(70) === qualified,
+      'read_contract',
+    )
+    return { name: condition, schema: d.inputSchema }
+  }
+  async read({ app, name, args }, signal) {
+    const token = await this.#channel.token()
+    const { tools, names, conditions } = await this.#open(token, signal)
+    if (app === 'admetos') {
+      valid(['admetos_object', 'admetos_related'].includes(name) && names.has(name), 'graph_unavailable')
+      return message(await this.#channel.call(token, name, args, signal), name).structuredContent
+    }
+    valid(
+      names.has('admetos_search') &&
+        names.has('admetos_describe') &&
+        tools.some((t) => t.name === 'admetos_call'),
+      'read_unavailable',
+    )
+    const qualified = app + '_' + name
+    if (!conditions.has(qualified)) conditions.set(qualified, this.#condition(token, app, name, signal))
+    const pending = conditions.get(qualified)
+    try {
+      const bound = await pending
+      const { properties, required = [] } = bound.schema
+      valid(
+        Array.isArray(required) &&
+          required.every((k) => typeof k === 'string' && Object.hasOwn(args, k)) &&
+          Object.entries(args).every(([k, value]) => {
+            const rule = Object.hasOwn(properties, k) && properties[k]
+            return (
+              rule &&
+              rule.type === typeof value &&
+              (rule.enum === undefined || (Array.isArray(rule.enum) && rule.enum.includes(value)))
+            )
+          }),
+        'read_contract',
+      )
+      const response = message(
+        await this.#channel.call(token, 'admetos_call', { name: bound.name, arguments: args }, signal),
+        qualified,
+      )
+      // Use structured content where present. Never follow a resource, URL,
+      // prompt or continuation. A text-only tool must return a single JSON record.
+      if (Object.hasOwn(response, 'structuredContent')) {
+        valid(isObject(response.structuredContent), 'read_response')
+        return response.structuredContent
+      }
+      return resultOf(response, qualified)
+    } catch (e) {
+      if (conditions.get(qualified) === pending) conditions.delete(qualified)
+      throw e
     }
   }
 }

@@ -24,7 +24,7 @@ const action = z.discriminatedUnion('action', [
     reason: note,
     timeoutSeconds: z.number().int().min(15).max(3600).default(600),
   }),
-  z.strictObject({ ...modify, action: z.literal('take'), digest: hash }),
+  z.strictObject({ ...modify, action: z.literal('take'), digest: hash, intent: hash.optional() }),
   z.strictObject({ ...modify, action: z.literal('cancel'), reason: note }),
   z.strictObject({
     ...modify,
@@ -176,7 +176,11 @@ export function handleTool(c: Context, body: unknown) {
   } else if (a.action === 'take') {
     assertAdvance(c, s.id)
     check(
-      a.digest === r.hash && r.hash === fingerprint(s, r.tool, r.target, r.resolved_args),
+      a.digest === r.hash &&
+        r.hash === fingerprint(s, r.tool, r.target, r.resolved_args) &&
+        (a.intent === undefined ||
+          a.intent ===
+            digest(canonical({ tool: r.tool, target: r.target, arguments: JSON.parse(r.resolved_args) }))),
       409,
       'arguments_changed',
       'Inspect the exact approved arguments and digest.',

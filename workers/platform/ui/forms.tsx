@@ -1,3 +1,4 @@
+import { RecordPicker } from './product-reference'
 import { useRef, useState } from 'react'
 import { Folder, Plus, X } from 'lucide-react'
 import { api, useApp, useDebounce, useRead } from './use'
@@ -115,25 +116,15 @@ export function NumberField({
   )
 }
 export function SourceField({ value, required = false }: { value?: string; required?: boolean }) {
+  const [source, change] = useState(value || '')
   return (
-    <Field
-      wide
+    <RecordPicker
+      name="source"
+      value={source}
+      change={change}
+      required={required}
       label={required ? 'Admetos object URN' : 'Source URN (optional)'}
-      hint="Use the identifier from the source product."
-    >
-      <input
-        name="source"
-        placeholder="urn:admetos:operate:task:example"
-        defaultValue={value || ''}
-        required={required}
-        maxLength={256}
-        autoCapitalize="none"
-        spellCheck={false}
-        autoComplete="off"
-        pattern="urn:admetos:[a-z][a-z0-9\-]{0,38}[a-z0-9]:[a-z][a-z0-9_]{0,39}:[a-zA-Z0-9_.~\-]{1,128}"
-        title="Expected an Admetos object identifier"
-      />
-    </Field>
+    />
   )
 }
 export function CasesInput({ name = 'artifact', required = true }: { name?: string; required?: boolean }) {

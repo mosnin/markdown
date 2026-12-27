@@ -1,3 +1,4 @@
+import { SourceReference } from './product-reference'
 import { downloadBody } from './source-text'
 import { sourceLabel } from '../shared/library'
 import { Waypoints, Download, FolderSymlink, Folder, Unlink2 } from 'lucide-react'
@@ -453,7 +454,7 @@ function Reader({ note: n, head }: { note: Row; head: Row }) {
             {n.source && (
               <div>
                 <small>Source</small>
-                <Identifier id={n.source} full />
+                <SourceReference urn={n.source} project={n.project} />
               </div>
             )}
           </div>

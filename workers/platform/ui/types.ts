@@ -96,6 +96,7 @@ export type Modal =
   | 'sourceLink'
   | 'libraryTransfer'
   | 'relation'
+  | 'sourcePlan'
   | 'effectAction'
   | 'streamSettings'
   | 'meaningSettings'

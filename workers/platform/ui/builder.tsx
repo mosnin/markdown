@@ -1,3 +1,4 @@
+import { RecordPicker } from './product-reference'
 import { ProcessorEditor, Preview, processorConfig, builtinName } from './processor'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -744,13 +745,12 @@ export default function Builder({ current }: { current?: Row }) {
                     onChange={(e) => updateStep({ resourceText: e.target.value })}
                   />
                 </Field>
-                <Field wide label="Admetos source URN">
-                  <input
-                    value={s.source || ''}
-                    maxLength={256}
-                    onChange={(e) => updateStep({ source: e.target.value || undefined })}
-                  />
-                </Field>
+                <RecordPicker
+                  label="Admetos source URN"
+                  key={s.key}
+                  value={s.source || ''}
+                  change={(value) => updateStep({ source: value || undefined })}
+                />
                 {!s.builtin && (
                   <>
                     <Numeric

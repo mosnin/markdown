@@ -896,7 +896,7 @@ export class Poggle {
   async dispatch(
     { id, expected, digest, tool, target, arguments: reviewed },
     perform,
-    { key, signal } = {},
+    { key, signal, guardIntent = false } = {},
   ) {
     guard(
       typeof perform === 'function' &&
@@ -906,7 +906,13 @@ export class Poggle {
       'adapter_required',
     )
     const intended = await digestJson(reviewed)
-    const approval = await this.tool({ action: 'take', id, expected, digest }, { key, signal })
+    // A host can pin its intended projection before consuming the one-time
+    // approval. This also prevents a human edit starting an unexecutable call.
+    const intent = guardIntent ? await digestJson({ tool, target, arguments: reviewed }) : undefined
+    const approval = await this.tool(
+      { action: 'take', id, expected, digest, ...(intent ? { intent } : {}) },
+      { key, signal },
+    )
     guard(
       approval.id === id &&
         approval.authorizedOnce === true &&

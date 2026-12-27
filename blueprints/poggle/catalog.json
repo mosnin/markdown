@@ -1,7 +1,7 @@
 {
   "format": "poggle-platform/1",
-  "revision": 12,
-  "date": "2026-12-26",
+  "revision": 13,
+  "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
   "code": "https://github.com/mosnin/markdown/blob/codex/poggle-verified-platform/",
@@ -930,6 +930,21 @@
         "graph.trace",
         "graph.links",
         "attestation"
+      ]
+    },
+    {
+      "id": "65",
+      "group": "agents",
+      "title": "Compare product records",
+      "state": "approval",
+      "description": "Review one graph condition and an optional check at the owning product. Requires a team gateway and permission to read each source. Only a separately approved condition can produce signed evidence.",
+      "route": "settings/connections",
+      "guide": "products",
+      "source": "workers/platform/sdk/products.mjs",
+      "commands": [
+        "effect",
+        "effect.check",
+        "effect.proof"
       ]
     }
   ]

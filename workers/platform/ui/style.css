@@ -4992,3 +4992,39 @@ dialog::backdrop {
     min-height: 44px;
   }
 }
+
+
+/* Product Pro N14, CM04 and C07. Keep the source, scope and reviewed
+   comparison together. All controls use the active workspace tokens. */
+.source-picker, .source-label, .source-entry, .source-actions, .source-reference {
+  display: flex;
+  min-width: 0;
+}
+.source-picker, .source-reference {flex-direction: column; gap:6px}
+.source-label {align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--body)}
+.source-toggle, .source-actions :is(button,a) {
+  color: var(--muted); font-weight: 500; font-size:12px; display:inline-flex;
+  align-items:center; gap:3px; padding:0; white-space:nowrap;
+}
+.source-toggle:is(:hover,:focus-visible), .source-actions :is(button,a):is(:hover,:focus-visible) {color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.source-picker small {color: var(--muted); overflow-wrap:anywhere;line-height:1.5}
+.source-picker small code {font:11.5px/1.5 var(--mono)}
+.source-entry, .source-actions {align-items:center;gap:8px 14px;flex-wrap:wrap}
+.source-entry {margin-top:12px}
+.source-entry .text-link,.plan-review .text-link {margin:0}
+.source-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 12px;min-width:0}
+.source-fields select {text-overflow:ellipsis}
+.source-reference .identifier code {white-space:normal;overflow-wrap:anywhere;text-align:left}
+.source-actions {flex-shrink:0}
+.dialog-sheet .source-plan-hidden {display:none}
+.extra-source,.plan-proof {border-top:1px solid var(--line);padding-top:15px}
+.extra-source .modal-grid {margin-top:10px;gap:12px}
+.extra-source p,.plan-review p,.plan-proof p {color:var(--muted);font-size:12.5px}
+.extra-source code {color:var(--body);font:12px/1.4 var(--mono)}
+.plan-review,.plan-proof {display:grid;justify-items:start;gap:12px;min-width:0}
+.plan-review .data-block {width:100%;margin:0;min-width:0}
+@media (max-width:640px) {
+ .source-label {flex-wrap:wrap;min-height:30px}
+ .source-toggle,.source-actions :is(button,a) {min-height:30px}
+ .source-entry {gap:8px 16px}
+}

@@ -19,7 +19,7 @@ import {
 import { useSubmit, val } from './forms'
 
 export function Connections() {
-  const { ws, project, route, go } = useApp()
+  const { ws, project, route, go, open } = useApp()
   const [selected, choose] = useState(route.params.scope || project?.id || '')
   const p = ws.projects.find((p) => p.id === selected) ?? ws.projects[0]
   const access = useRemote(() => api.connections(), 'events:' + ws.actor.org, false)
@@ -78,6 +78,24 @@ export function Connections() {
             </>
           )}
         </Load>
+      </Block>
+      <Block
+        title="Cross-product checks"
+        description="Compare a published graph record with its source. Export a read-only plan for a project agent."
+      >
+        <div className="source-entry">
+          <Button onClick={() => open('sourcePlan', { project: p.id, urn: p.source ?? '' })}>
+            Compare sources
+          </Button>
+          <a
+            className="text-link"
+            target="_blank"
+            rel="noreferrer"
+            href="https://docs.admetos.si/poggle/products"
+          >
+            Supported records <ArrowUpRight size={13} />
+          </a>
+        </div>
       </Block>
       <Subscriptions
         project={p.id}

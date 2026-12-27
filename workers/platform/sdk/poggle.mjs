@@ -4,6 +4,8 @@ import { existsSync, realpathSync } from 'node:fs'
 import { fromEnvironment, PoggleError } from './client.mjs'
 import { inspectFleet } from './fleet.mjs'
 export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
+import { compareSources, sourceSummary } from './products.mjs'
+export { AdmetosSources, sourceOptions, compareSources, sourceSummary } from './products.mjs'
 export { openInbox } from './inbox.mjs'
 export {
   Poggle,
@@ -28,6 +30,7 @@ Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs doctor [witness]
 node poggle.mjs fleet-status JOURNAL_PATH
+node poggle.mjs compare-sources [--summary] < approved-plan.json
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
@@ -69,9 +72,17 @@ async function jsonInput(input) {
 }
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
-  if (rest.length || (!arg && !['focus', 'witness-focus', 'doctor'].includes(verb)))
+  if (rest.length || (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources'].includes(verb)))
     throw new PoggleError('usage')
   switch (verb) {
+    case 'compare-sources': {
+      if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
+      const report = await compareSources(client, await jsonInput(stdin), {
+        gatewayToken: options.gatewayToken,
+        fetch: options.fetch,
+      })
+      return arg ? sourceSummary(report.results) : report
+    }
     case 'fleet-status':
       return inspectFleet(arg)
     case 'doctor':
@@ -214,9 +225,12 @@ if (
   else {
     try {
       const c = argv[0] === 'fleet-status' ? undefined : fromEnvironment()
-      console.log(
-        JSON.stringify(await runCommand(c, argv, process.stdin, { pin: process.env.POGGLE_KEY_PIN })),
-      )
+      const result = await runCommand(c, argv, process.stdin, {
+        pin: process.env.POGGLE_KEY_PIN,
+        gatewayToken: process.env.ADMETOS_MCP_TOKEN,
+      })
+      console.log(JSON.stringify(result))
+      if (argv[0] === 'compare-sources' && !result.matched) process.exitCode = 2
     } catch (e) {
       const { code, status, key, request, afterSeconds, approval, trace, expiresAt } =
         e instanceof PoggleError ? e : new PoggleError('client_failed')

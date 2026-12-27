@@ -521,7 +521,7 @@ export function ModalFrame({
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault()
-            ;(e.currentTarget.querySelector('form') as HTMLFormElement | null)?.requestSubmit()
+            ;(e.currentTarget.querySelector('form:not([inert])') as HTMLFormElement | null)?.requestSubmit()
           }
         }}
       >

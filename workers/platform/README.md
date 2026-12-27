@@ -112,3 +112,25 @@ node --import tsx scripts/trace-matrix.mjs 10000
 python3 scripts/trace-oracle.py
 PYTHONPATH=/path/to/structures-pro python3 scripts/trace-decision.py
 ```
+
+### Compare a projected record with the owning product
+
+Use the [product comparison skill](../../skills/poggle-products/SKILL.md) with an operator-reviewed plan from **Settings → Connections**. The [directory](shared/products.ts) names declared kinds. The [profile list](shared/product-reads.ts) defines a small set of read-only adapters. Neither grants access.
+
+The [host](sdk/products.mjs) compares one exact field set at a time. It verifies workspace metadata, the target URN or record ID, scalar types, a bounded graph age and the approved direction of a linked relationship. For a direct read, [transport discovery](sdk/mcp.mjs) requires the [Admetos conditional read extension](https://github.com/mosnin/Admetos/blob/3925242/platform/apps/mcp/src/gateway.ts). The gateway revalidates the principal and effective declaration when it dispatches. Old gateways cannot run that read. A mismatch or absent record never authorizes a new action.
+
+The batch budget counts distinct reads in a batch and all permitted relationship pages. Discovery, signing and protocol calls add to the gateway quota. For approval policies use `request` then `dispatch`, which pins intent before spending a single-use approval and records `no_effect` for the read. `confirm` is for a separate approved condition. Only the Poggle observation has a workspace signature. A comparison digest is local evidence of a host decision.
+
+To reproduce the contract review, use trusted local product checkouts. The script imports engineering modules and runs their projections. It never requests a real product record.
+
+~~~sh
+export ADMETOS_PLATFORM=/path/to/Admetos/platform
+export PRODUCT_SOURCES=/path/to/approved/checkouts
+node scripts/product-contracts.mjs
+node --import tsx --test test/products.test.mjs
+npm run build
+node scripts/product-matrix.mjs 128 59 5
+node scripts/product-matrix.mjs 3 64 5
+~~~
+
+The source directory needs `operate`, `fabric1`, `glove`, `orbit`, `stored`, `scalar`, `symbolic`, `cadre` and `heatray`. Build the Admetos contracts first. The script checks record declarations, product tool names, effects and argument schemas. Inspect `generated/contracts/product-audit.json`. Use `--write` only to regenerate the reviewed directory. For the two-Worker Accounts exercise, set `POGGLE_PRODUCT_CONTRACTS=1` alongside `POGGLE_RUNTIME` to use the collected tool schemas. Business records and installations in that exercise are synthetic. The matrix uses the actual local gateway and virtual time, with no live quotas, credentials or model calls.

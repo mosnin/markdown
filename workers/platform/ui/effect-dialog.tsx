@@ -1,3 +1,4 @@
+import { RecordPicker } from './product-reference'
 import { useState } from 'react'
 import { conditions, documentTargets, fields } from '../shared/effect-types'
 import { useApp, useDebounce, useRead } from './use'
@@ -78,8 +79,11 @@ function NewRule({ data }: { data: Row }) {
   const { send, done } = useSubmit()
   const [project, select] = useProjectChoice(data.project)
   const [source, change] = useState(data.urn ? 'external' : 'project')
-  const [effect, condition] = useState<string>('record_exists')
-  const [field, set] = useState<string>('state')
+  const preset = data.expected && Object.keys(data.expected)[0]
+  const [effect, condition] = useState<string>(
+    preset && preset !== 'exists' ? 'field_changed' : 'record_exists',
+  )
+  const [field, set] = useState<string>(preset && preset !== 'exists' ? preset : 'state')
   const [urn, reference] = useState<string>(data.urn || '')
   const page = source === 'document',
     external = source === 'external',
@@ -165,25 +169,17 @@ function NewRule({ data }: { data: Row }) {
       ) : (
         <>
           {external && (
-            <Field
-              label="Object URN"
-              wide
-              hint="The Admetos graph requires an active installation. An unconfirmed source stays unknown."
-            >
-              <input
-                required
-                name="urn"
-                maxLength={256}
-                placeholder="urn:admetos:operate:task:…"
-                spellCheck={false}
-                value={urn}
-                onChange={(e) => reference(e.target.value)}
-              />
-            </Field>
+            <RecordPicker
+              name="urn"
+              value={urn}
+              required
+              change={reference}
+              hint="The Admetos graph requires an active installation."
+            />
           )}
           {external && urn.startsWith('urn:admetos:poggle:run:') && (
             <label className="check-line full">
-              <input name="viaAdmetos" type="checkbox" />
+              <input name="viaAdmetos" type="checkbox" defaultChecked={!!data.expected} />
               Read the receiving Admetos graph to verify publication
             </label>
           )}
@@ -228,7 +224,8 @@ function NewRule({ data }: { data: Row }) {
               <Field label="Required value">
                 <input
                   name="value"
-                  key={field}
+                  defaultValue={external && data.urn === urn ? data.expected?.[field] : undefined}
+                  key={field + ':' + (external && data.urn === urn)}
                   type={field === 'bytes' ? 'number' : 'text'}
                   min={0}
                   maxLength={160}

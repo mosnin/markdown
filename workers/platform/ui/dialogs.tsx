@@ -1,3 +1,4 @@
+import { SourcePlan } from './source-plan'
 import { WorkflowDialog } from './workflow-dialog'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -60,6 +61,8 @@ export default function Dialogs() {
       return <NewSource d={d} />
     case 'sourceLink':
       return <LinkDialog d={d} />
+    case 'sourcePlan':
+      return <SourcePlan data={d} />
     case 'effectAction':
       return <EffectDialog data={d} />
     case 'streamSettings':
@@ -380,12 +383,7 @@ function Shortcuts() {
         ))}
       </div>
       <div className="dialog-footer between">
-        <a
-          className="inline"
-          href="https://docs.admetos.si/poggle"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a className="inline" href="https://docs.admetos.si/poggle" target="_blank" rel="noreferrer">
           <BookOpen size={14} />
           Poggle docs
           <ArrowUpRight size={13} />

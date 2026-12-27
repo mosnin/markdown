@@ -253,6 +253,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
       [
         ['Poggle agent skill', ''],
         ['Connect through Admetos MCP', 'gateway'],
+        ['Compare product records', 'products'],
         ['Run and recover a fleet', 'fleet'],
         ['Download Node client', '/skills/poggle/scripts/poggle.mjs'],
         ['File checksums', '/skills/SHA256SUMS.txt'],
