@@ -52,6 +52,9 @@ export const productReads: Readonly<Record<string, ProductRead>> = {
   'scalar.company': {
     tool: 'get_entity',
     argument: 'id',
+    // Require a server that supports the contact-free projection. A legacy
+    // schema fails discovery before any company data is requested.
+    fixed: { summary: true },
     variants: [{ id: 'id', fields: { status: 'status', updatedAt: 'updatedAt' } }],
   },
   'overkill.task': {

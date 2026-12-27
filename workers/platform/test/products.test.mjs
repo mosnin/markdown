@@ -117,6 +117,20 @@ test('scope mismatch, legacy gateway, declaration drift, token confusion and amb
     assert.equal(log.filter((r) => r.name === 'admetos_call').length, contact ? 1 : 0)
   }
 })
+test('Scalar requires a compact company read and never retries with a full contact list', async () => {
+  const old = { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }
+  for (const schema of [old, { ...old, properties: { ...old.properties, summary: { type: 'string' } } }]) {
+    const { params, log } = gateway({ schema })
+    const [result] = await new AdmetosSources(params).check(['scalar'])
+    assert.deepEqual(result, { key: 'scalar', via: 'product', status: 'unknown', reason: 'read_contract' })
+    assert.equal(log.filter((r) => r.name === 'admetos_call').length, 0)
+  }
+  const { params, log } = gateway()
+  const host = new AdmetosSources(params)
+  assert.deepEqual(host.request('scalar').arguments.input, { id: 'e1', summary: true })
+  assert.equal((await host.check(['scalar']))[0].status, 'match')
+  assert.equal(log.filter((r) => r.name === 'admetos_call').length, 1)
+})
 test('graph age, explicit negative values and bounded relation pagination stay distinct', async () => {
   for (const [config, expected] of [
     [{ card: { urn: other } }, 'read_identity'],
