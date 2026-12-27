@@ -5028,3 +5028,301 @@ dialog::backdrop {
  .source-toggle,.source-actions :is(button,a) {min-height:30px}
  .source-entry {gap:8px 16px}
 }
+
+/* Administration · monitoring */
+.monitor-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(12px, 2vw, 24px);
+  border-bottom: 1px solid var(--line);
+  margin-block: 8px var(--gap);
+  font-size: 13px;
+}
+.monitor-tabs button {
+  min-height: calc(var(--row) + 4px);
+  padding: 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-weight: 510;
+  color: var(--muted);
+}
+.monitor-tabs button:is([aria-current], :hover),
+.rule-presets button:hover {
+  color: var(--text);
+}
+.monitor-tabs button[aria-current] {
+  border-color: var(--text);
+}
+.monitor-tabs .count {
+  color: var(--warning);
+  margin-left: 5px;
+}
+.incident-board {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--gap);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.incident-board > button {
+  align-self: flex-start;
+}
+.incident-board h2 {
+  font-size: 16px;
+  letter-spacing: -0.38px;
+}
+.incident-board p,
+.rule-footnote,
+.rule-history p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.incident-board .section-block > p {
+  margin-bottom: 12px;
+}
+.incident-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: space-between;
+}
+.incident-heading p {
+  max-width: 78ch;
+  margin: 5px 0 0;
+}
+.objective-list,
+.incident-list {
+  border-top: 1px solid var(--line);
+}
+.objective-row,
+.incident-list > button {
+  display: grid;
+  text-align: left;
+  gap: 6px 18px;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  padding-block: calc(var(--row) * 0.34);
+}
+.objective-row {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(188px, auto);
+}
+.objective-row .inline {
+  justify-content: flex-end;
+}
+.objective-describe h3 {
+  font-size: 13px;
+  font-weight: 540;
+}
+.objective-describe > span,
+.incident-board small,
+.incident-last,
+.rule-history small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.objective-describe,
+.objective-sample,
+.incident-name {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.rule-presets,
+.incident-columns {
+  display: grid;
+  gap: calc(var(--gap) + 4px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rule-presets h2 {
+  font-size: 13px;
+}
+.rule-presets button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 0;
+  min-height: var(--row);
+  border-top: 1px solid var(--line);
+}
+.rule-presets button > svg,
+.incident-list > button > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.rule-presets button:hover > svg,
+.incident-list > button:hover > svg {
+  color: var(--text);
+}
+.incident-list > button {
+  grid-template-columns: 130px minmax(0, 1fr) auto 16px;
+  width: 100%;
+  padding-inline: 6px;
+}
+.incident-list > button:hover,
+.rule-presets button:hover {
+  background: var(--hover);
+}
+.incident-name {
+  font-weight: 520;
+  color: var(--text);
+}
+.incident-name > small {
+  font-weight: 400;
+}
+.incident-pagination {
+  gap: 10px;
+  margin-top: 16px;
+}
+.incident-columns {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  border-top: 1px solid var(--line);
+  padding-top: var(--gap);
+}
+.incident-columns .facts {
+  margin-bottom: 15px;
+}
+.incident-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0 4px;
+}
+.incident-timeline li {
+  display: grid;
+  position: relative;
+  gap: 3px;
+  padding: 0 0 20px 16px;
+}
+.incident-timeline li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.incident-timeline li::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: -3px;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--muted);
+}
+.incident-timeline b {
+  font-weight: 540;
+  color: var(--text);
+}
+.incident-timeline span {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.rule-history {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  min-width: 0;
+}
+.rule-plot {
+  display: flex;
+  height: 38px;
+  margin: 10px 0 7px;
+  gap: 1px;
+}
+.rule-plot button {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+}
+.rule-plot button span {
+  height: 2px;
+  width: 100%;
+  background: var(--strong);
+  border-radius: 1px;
+}
+.rule-plot button[data-state='insufficient'] span {
+  height: 15%;
+  background: var(--muted);
+}
+.rule-plot button[data-state='clear'] span {
+  height: 46%;
+  background: var(--chart);
+}
+.rule-plot button[data-state='breach'] span {
+  height: 100%;
+  background: var(--warning);
+}
+.rule-plot button[aria-pressed='true'] {
+  background: var(--selected);
+}
+.rule-plot button[aria-pressed='true'] span {
+  background: var(--text);
+}
+.rule-history p {
+  font-variant-numeric: tabular-nums;
+  min-height: 1.6em;
+}
+@media (max-width: 1100px) {
+  .objective-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .objective-row .inline {
+    grid-column: 1/-1;
+    justify-content: flex-start;
+  }
+  .rule-presets,
+  .incident-columns {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .objective-row {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .incident-list > button {
+    grid-template-columns: minmax(0, 1fr) auto 14px;
+    gap: 6px 10px;
+    padding-inline: 0;
+  }
+  .incident-name {
+    grid-row: 2;
+    grid-column: 1/3;
+  }
+  .incident-last {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .incident-list > button > svg {
+    grid-row: 1/3;
+    grid-column: 3;
+  }
+  .monitor-tabs {
+    font-size: 12.5px;
+  }
+  .incident-columns .facts > div {
+    grid-template-columns: minmax(90px, 31%) minmax(0, 1fr);
+  }
+}
+
+.rule-coverage {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.rule-coverage .warning {
+  color: var(--warning);
+}

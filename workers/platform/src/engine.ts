@@ -1,3 +1,6 @@
+import { checkFrame, checkGauges, answerIncident, saveRule as saveObjective } from './incidents'
+import { monitorAudience } from './incident-schema'
+import type { Bucket } from '../shared/objectives'
 import { processorClock } from './builtin-schema'
 import { advanceProcessors } from './processors'
 import { builtinActor } from '../shared/builtin'
@@ -151,6 +154,8 @@ const writes: Record<string, (c: Context, body: unknown) => Row> = {
   'policy.save': govern,
   'preferences.save': settings,
   'events.seen': seen,
+  'objective.save': saveObjective,
+  'incident.answer': answerIncident,
 }
 export const mutation = (op: string) => Object.hasOwn(writes, op)
 export type Notice = { project: string | null; privateTo: string | null; seq: number }
@@ -176,7 +181,12 @@ export class Engine {
       'reauthorize',
       'Confirm your current workspace in Admetos.',
     )
-    check(actor.actor !== builtinActor, 403, 'reserved_agent', 'Use a current project grant.')
+    check(
+      actor.actor !== builtinActor && actor.actor !== monitorAudience,
+      403,
+      'reserved_agent',
+      'Use a current project grant.',
+    )
     const { op, input, key } = parse(envelope, body)
     const write = mutation(op)
     if (write)
@@ -259,7 +269,7 @@ export class Engine {
       c.requireHuman()
       c.permit('work')
     }
-    if (op === 'policy.save') c.requireManager()
+    if (['policy.save', 'objective.save', 'incident.answer'].includes(op)) c.requireManager()
     const fingerprint = digest(canonical({ op, input, authority }))
     return this.db.transaction(() => {
       const prior = c.one(
@@ -340,15 +350,18 @@ export class Engine {
     })
     return c.changes
   }
-  nextExpiry() {
+  nextExpiry(gaugeCheckBy?: number) {
     // workerd restricts compound SELECTs to five terms. One scalar seek per
     // queue also makes adding a queue independent of that limit.
-    const times = this.db.query(`SELECT
+    const times = this.db.query(
+      `SELECT
      (SELECT min(expires) FROM sessions WHERE state='active') lease,
      (SELECT min(due) FROM streams WHERE destination='admetos' AND state='active' AND due IS NOT NULL) bus,
      (SELECT min(due) FROM streams WHERE destination='consumer' AND attempts>=8 AND state='active' AND due IS NOT NULL) unattended,
      ${processorClock} processors,
      (SELECT min(due) FROM workflows WHERE due IS NOT NULL) workflow,
+     (SELECT min(due) FROM objective_rules WHERE enabled=1 AND due IS NOT NULL) monitoring,
+     (SELECT ? FROM objective_rules WHERE enabled=1 AND family='gauge' LIMIT 1) refresh,
      (SELECT min(due) FROM rollouts WHERE due IS NOT NULL) rollout,
      (SELECT min(expires) FROM tool_calls WHERE state IN ('pending','approved')) approval,
      (SELECT min(expires) FROM log_segments) history,
@@ -356,7 +369,9 @@ export class Engine {
      (SELECT min(created)+86400000 FROM voice_meter) audio,
      (SELECT min(due) FROM semantic_projects WHERE due IS NOT NULL) embedding,
      (SELECT 1 FROM search_scan LIMIT 1) scan,
-     (SELECT 1 FROM tool_alerts LIMIT 1) reconcile`)[0]!
+     (SELECT 1 FROM tool_alerts LIMIT 1) reconcile`,
+      gaugeCheckBy ?? null,
+    )[0]!
     const live = Object.values(times).filter((t): t is number => typeof t === 'number')
     return live.length ? Math.min(...live) : null
   }
@@ -392,6 +407,21 @@ export class Engine {
     }
     return new Context(this.db, system, now, 'maintenance')
   }
+  inspectWindow(start: number, bins: Bucket[], signals: Record<string, number>, now = Date.now()) {
+    if (!this.db.query("SELECT 1 FROM objective_rules WHERE enabled=1 AND family<>'gauge' LIMIT 1")[0])
+      return []
+    const c = this.system(now)
+    this.db.transaction(() => checkFrame(c, start, bins, signals))
+    return c.changes
+  }
+  inspectGauges(now = Date.now()) {
+    if (!this.db.query("SELECT 1 FROM objective_rules WHERE enabled=1 AND family='gauge' LIMIT 1")[0])
+      return { changes: [], due: null }
+    const c = this.system(now)
+    this.db.transaction(() => checkGauges(c))
+    const due = c.must('SELECT min(due) due FROM objective_rules WHERE enabled=1 AND due IS NOT NULL').due
+    return { changes: c.changes, due: due as number | null }
+  }
   maintain(now = Date.now()) {
     const c = this.system(now)
     this.db.transaction(() => {
@@ -407,11 +437,16 @@ export class Engine {
       )
       scanSearch(this.db)
       const cutoff = now - c.policy.retentionDays * 86400000
+      c.query(
+        'DELETE FROM incidents WHERE seq IN (SELECT seq FROM incidents WHERE ended<? LIMIT 100)',
+        cutoff,
+      )
       // Preserve operation keys, decisions and review evidence even after activity
       // ages out. Compact old operational noise in bounded transactions.
       c.query(
-        `DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE created<? AND kind IN ('preferences.changed','session.checkpoint') LIMIT 250)`,
+        `DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE created<? AND (kind IN ('preferences.changed','session.checkpoint') OR private_to=?) LIMIT 250)`,
         cutoff,
+        monitorAudience,
       )
     })
     advanceWorkflows(c)

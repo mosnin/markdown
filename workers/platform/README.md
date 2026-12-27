@@ -134,3 +134,22 @@ node scripts/product-matrix.mjs 3 64 5
 ~~~
 
 The source directory needs `operate`, `fabric1`, `glove`, `orbit`, `stored`, `scalar`, `symbolic`, `cadre` and `heatray`. Build the Admetos contracts first. The script checks record declarations, product tool names, effects and argument schemas. Inspect `generated/contracts/product-audit.json`. Use `--write` only to regenerate the reviewed directory. For the two-Worker Accounts exercise, set `POGGLE_PRODUCT_CONTRACTS=1` alongside `POGGLE_RUNTIME` to use the collected tool schemas. Business records and installations in that exercise are synthetic. The matrix uses the actual local gateway and virtual time, with no live quotas, credentials or model calls.
+
+### Monitor work while the workspace is closed
+
+Open **Monitoring → Alert rules** as an Admetos workspace owner or administrator. [Incident handling](https://docs.admetos.si/poggle/incidents) covers the editor, acknowledgement and closure. The [detector](shared/objectives.ts) interprets 14 conditions. Only administrators in an authenticated browser can read the incident ledger, use `objective.save` or send `incident.answer`. Incident status has no authority over the project decision or spending policy.
+
+- Service rates use complete UTC minutes and exclude monitoring calls. Errors exclude denials and conflicts from the denominator. Choose a channel, sample floor and consecutive measured minutes for opening and recovery. The one-hour preview shows which periods can sustain a decision. Missing and inadequate samples break both streaks.
+- Quality and delivery counts require an explicit human resolution. Repeated breaches update one live incident. Acknowledging an older revision, disabling a rule against a changed incident or reusing a request key with different input fails.
+- Review age, uncertain tool outcomes, unconfirmed telemetry and daily limits use current workspace state. A Worker alarm covers idle deadlines and UTC rollover. Daily limits include active reservations. No allowance means no verdict.
+- The receiver at `platform/apps/poggle-access` must accept the five new transition counters before the sender deploys. A blocked receipt cannot duplicate or erase the local decision. Admetos receives bounded numeric aggregates. The rule, incident timeline, operator identity and resolution stay in the workspace. The activity policy controls closed incident retention.
+
+Rehearse with no model calls or live data. The two optional arguments below select the verified calendars from Systems Pro revision `2a43ecd`. Each synthetic hour compares the browser preview and the SQL ledger against a rolling history computed separately. The evidence describes the simulated workload, with no production availability claim.
+
+```sh
+npm run incidents
+npm run incidents -- "$SYSTEMS_PRO/research/route-protocol.json"
+npm run incidents -- "$SYSTEMS_PRO/research/route-challenge.json"
+node --import tsx --test test/incidents.test.ts
+POGGLE_FLOW=incidents EDGE_BUNDLE=dist/index.js npm run test:ui
+```

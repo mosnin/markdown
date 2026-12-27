@@ -1,3 +1,4 @@
+import { objectives, type Objective } from '../shared/objectives'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Client, explain } from './client'
 import { sound, type Cue } from './sound'
@@ -212,9 +213,23 @@ export const eventName: Record<string, string> = {
   'verification.fail': 'Checks failed',
   'verification.hold': 'Checks on hold',
   'grant.revoked': 'Access revoked',
+  'incident.opened': 'Incident opened',
+  'incident.acknowledged': 'Incident acknowledged',
+  'incident.recovered': 'Recovered',
+  'incident.resolved': 'Incident resolved',
+  'incident.disabled': 'Incident ended with rule disabled',
+  'objective.saved': 'Alert rule saved',
+  'objective.disabled': 'Alert rule turned off',
 }
-export const eventTitle = (e: Feed) => eventName[e.kind] || e.kind.replaceAll('.', ' ')
+export const eventTitle = (e: Feed) => {
+  const title = eventName[e.kind] || e.kind.replaceAll('.', ' ')
+  if (e.kind.startsWith('incident.') && e.detail && Object.hasOwn(objectives, e.detail.kind))
+    return title + ' · ' + objectives[e.detail.kind as Objective].title
+  return title
+}
 export function destination(e: Feed, go: Go) {
+  if (e.kind.startsWith('incident.')) return go('monitor', 'incidents', { incident: e.ref })
+  if (e.kind.startsWith('objective.')) return go('monitor', 'rules')
   if (e.kind.startsWith('library.link.') && e.detail.target)
     return go('note', e.detail.target, { project: e.project || undefined })
   if (e.kind.startsWith('library.') && !e.ref.startsWith('note_'))
@@ -242,6 +257,15 @@ export function destination(e: Feed, go: Go) {
 }
 export function category(e: Feed): Prefs['notify'][number] | null {
   switch (e.kind) {
+    case 'incident.opened':
+    case 'incident.recovered':
+    case 'incident.resolved':
+    case 'incident.disabled':
+      return 'incidents'
+    case 'incident.acknowledged':
+    case 'objective.saved':
+    case 'objective.disabled':
+      return null
     case 'tool.pending':
     case 'session.confirm':
     case 'rollout.submit':
@@ -289,7 +313,7 @@ export function interested(ws: Workspace, e: Feed) {
   const event = category(e)
   return !!event && ws.actor.actor !== e.actor && ws.preferences.notify.includes(event)
 }
-export function announce(ws: Workspace, e: Feed) {
+export function announce(ws: Workspace, e: Feed, navigate?: () => void) {
   if (!interested(ws, e)) return
   const title = eventTitle(e)
   const p = ws.preferences
@@ -301,12 +325,17 @@ export function announce(ws: Workspace, e: Feed) {
     Notification.permission === 'granted'
   ) {
     try {
-      new Notification(title, {
+      const notification = new Notification(title, {
         body: sub || ws.actor.workspace,
         tag: 'poggle-' + ws.actor.org,
         icon: '/icon.png',
         silent: true,
       })
+      notification.onclick = () => {
+        window.focus()
+        notification.close()
+        navigate?.()
+      }
     } catch {}
   }
   const topic = category(e)

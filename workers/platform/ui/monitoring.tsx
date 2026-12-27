@@ -1,3 +1,4 @@
+import { IncidentBoard, MonitorTabs } from './incidents'
 import { Economics, Outcomes, Pressure, pressureAlerts } from './health'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUpRight, Clock, Download, History, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -95,6 +96,11 @@ function Traffic({ data }: { data: Row }) {
             ['completed', 'Workflows completed'],
             ['tokens', 'Reported tokens'],
             ['cents', 'Reported cents'],
+            ['incidentsOpened', 'Incidents opened'],
+            ['incidentsAcknowledged', 'Incidents acknowledged'],
+            ['incidentsRecovered', 'Automatic recoveries'],
+            ['incidentsResolved', 'Manual resolutions'],
+            ['incidentsStopped', 'Ended on rule change'],
           ]}
           value={field}
           change={set}
@@ -192,6 +198,29 @@ function Report({ data: r }: { data: Row }) {
         </div>
       )}
       <div className="monitor-sections">
+        {r.signals?.incidentsOpened > 0 ||
+        r.signals?.incidentsAcknowledged > 0 ||
+        r.signals?.incidentsRecovered > 0 ||
+        r.signals?.incidentsResolved > 0 ||
+        r.signals?.incidentsStopped > 0 ? (
+          <Block
+            title="Incident activity"
+            description="Changes acknowledged by Admetos during this period. An incident can span more than one period."
+          >
+            <Facts
+              items={[
+                ['Opened', number(r.signals.incidentsOpened)],
+                ['Acknowledged', number(r.signals.incidentsAcknowledged)],
+                ['Recovered', number(r.signals.incidentsRecovered)],
+                ['Resolved after review', number(r.signals.incidentsResolved)],
+                ['Ended when disabled', number(r.signals.incidentsStopped)],
+              ]}
+            />
+            <Button small onClick={() => go('monitor', 'incidents')}>
+              Review incidents
+            </Button>
+          </Block>
+        ) : null}
         {q.live && <Pressure live={q.live} />}
         {q.live && <Outcomes report={r} />}
         {!r.unavailable && (
@@ -256,6 +285,10 @@ function Report({ data: r }: { data: Row }) {
   )
 }
 export default function Monitoring() {
+  const { route } = useApp()
+  return route.id === 'rules' || route.id === 'incidents' ? <IncidentBoard /> : <Overview />
+}
+function Overview() {
   const { ws, revision } = useApp()
   const [minutes, set] = useState('60'),
     [live, auto] = useState(true)
@@ -332,6 +365,7 @@ export default function Monitoring() {
           Refresh
         </Button>
       </PageTitle>
+      <MonitorTabs />
       <div className="flex wrap between">
         <Segments
           label="Monitoring window"

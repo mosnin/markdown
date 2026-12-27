@@ -281,6 +281,7 @@ export class Fixture extends WorkerEntrypoint {
       })),
       series: subset.map((f) => ({
         name: String(f.start),
+        objectives: f.bins.filter((b) => b.operation !== 'monitor'),
         calls: f.bins.reduce((a, b) => a + b.calls, 0),
         signals: f.signals || {},
       })),

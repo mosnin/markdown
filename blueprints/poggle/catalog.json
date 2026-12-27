@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 13,
+  "revision": 14,
   "date": "2026-12-27",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -945,6 +945,21 @@
         "effect",
         "effect.check",
         "effect.proof"
+      ]
+    },
+    {
+      "id": "66",
+      "group": "access",
+      "title": "Manage workspace incidents",
+      "state": "project",
+      "description": "Owners and admins preview alert rules, acknowledge breaches and track recovery. Service rates, work quality, queues and usage limits are checked even when the workspace is closed. Agent grants cannot operate these controls.",
+      "route": "monitor/rules",
+      "guide": "incidents",
+      "source": "workers/platform/src/incidents.ts",
+      "commands": [
+        "incidents",
+        "objective.save",
+        "incident.answer"
       ]
     }
   ]

@@ -350,6 +350,7 @@ const topicsLabels: Record<Topic, [string, string]> = {
   blocked: ['Blocked work', 'Failed checks, expired sessions and blockers.'],
   accepted: ['Accepted work', 'Tasks accepted by a reviewer or policy.'],
   handoff: ['Handoffs', 'Work ready for a successor.'],
+  incidents: ['Monitoring incidents', 'A threshold was breached, recovered or closed.'],
   updates: ['Other activity', 'New plans, standards, notes and access changes.'],
 }
 function localTimezones() {
@@ -604,42 +605,44 @@ function Personal({ panel }: { panel: string }) {
           </Block>
           <Block title="Events and sounds">
             <div className="setting-list">
-              {topics.map((topic) => {
-                const enabled = f.notify.includes(topic)
-                const [title, detail] = topicsLabels[topic]
-                return (
-                  <div className="notification-row" key={topic}>
-                    <Toggle
-                      title={title}
-                      detail={detail}
-                      checked={enabled}
-                      change={(v) =>
-                        patch({ notify: v ? [...f.notify, topic] : f.notify.filter((t) => t !== topic) })
-                      }
-                    />
-                    {enabled && f.sounds && soundAvailable && (
-                      <div className="flex">
-                        <Select
-                          label={title + ' sound'}
-                          value={f.soundMap[topic]}
-                          options={cues.map((c) => [c, capitalize(c.replaceAll('-', ' '))])}
-                          change={(cue) => {
-                            patch({ soundMap: { ...f.soundMap, [topic]: cue as Cue } })
-                            sound(cue as Cue, f, true)
-                          }}
-                        />
-                        <IconButton
-                          icon={Play}
-                          size={13}
-                          label={'Play ' + title.toLowerCase() + ' sound'}
-                          disabled={!f.volume}
-                          onClick={() => sound(f.soundMap[topic], f, true)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+              {topics
+                .filter((topic) => topic !== 'incidents' || admins(ws.actor))
+                .map((topic) => {
+                  const enabled = f.notify.includes(topic)
+                  const [title, detail] = topicsLabels[topic]
+                  return (
+                    <div className="notification-row" key={topic}>
+                      <Toggle
+                        title={title}
+                        detail={detail}
+                        checked={enabled}
+                        change={(v) =>
+                          patch({ notify: v ? [...f.notify, topic] : f.notify.filter((t) => t !== topic) })
+                        }
+                      />
+                      {enabled && f.sounds && soundAvailable && (
+                        <div className="flex">
+                          <Select
+                            label={title + ' sound'}
+                            value={f.soundMap[topic]}
+                            options={cues.map((c) => [c, capitalize(c.replaceAll('-', ' '))])}
+                            change={(cue) => {
+                              patch({ soundMap: { ...f.soundMap, [topic]: cue as Cue } })
+                              sound(cue as Cue, f, true)
+                            }}
+                          />
+                          <IconButton
+                            icon={Play}
+                            size={13}
+                            label={'Play ' + title.toLowerCase() + ' sound'}
+                            disabled={!f.volume}
+                            onClick={() => sound(f.soundMap[topic], f, true)}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
             </div>
             <Button
               variant="ghost"

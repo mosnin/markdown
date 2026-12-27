@@ -208,16 +208,31 @@ function Shell({ initial }: { initial: Workspace }) {
           refreshAgain.current = true
           return
         }
-        const first = events.items.find(
+        const recent = events.items.filter(
           (e) => e.seq > (feedCursor.current ?? Number.MAX_SAFE_INTEGER) && interested(next, e),
         )
+        // A simultaneous batch of task updates must not suppress an incident.
+        // Keep only its latest transition, so a quick recovery isn't reported as still open.
+        const transitions = recent.filter((e) => e.kind.startsWith('incident.'))
+        const first =
+          transitions.find(
+            (e, i) => e.kind === 'incident.opened' && transitions.findIndex((t) => t.ref === e.ref) === i,
+          ) ??
+          transitions[0] ??
+          recent[0]
         if (first) {
-          announce(next, first)
+          const view = () => {
+            if (wsRef.current.actor.org !== next.actor.org) return
+            if (first.kind.startsWith('incident.')) go('monitor', 'incidents', { incident: first.ref })
+            else setPopup({ type: 'alerts' })
+          }
+          announce(next, first, view)
           if (!document.hidden)
             notify({
               title: eventTitle(first),
+              incident: first.kind.startsWith('incident.') ? first.ref : undefined,
               message: first.name,
-              action: { label: 'View', run: () => setPopup({ type: 'alerts' }) },
+              action: { label: 'View', run: view },
             })
         }
         feedCursor.current = events.items[0]?.seq ?? 0
@@ -431,9 +446,18 @@ function Shell({ initial }: { initial: Workspace }) {
   }, [play, ws.actor.org])
   useEffect(() => {
     if (!notice) return
+    if (
+      notice.incident &&
+      route.view === 'monitor' &&
+      route.id === 'incidents' &&
+      route.params.incident === notice.incident
+    ) {
+      setNotice(undefined)
+      return
+    }
     const n = setTimeout(() => setNotice(undefined), notice.severity === 'error' ? 8000 : 4800)
     return () => clearTimeout(n)
-  }, [notice])
+  }, [notice, route.view, route.id, route.params.incident])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (popup.type !== 'none') return
@@ -637,15 +661,17 @@ function Sidebar({ toggle, compact, drawer }: { toggle: () => void; compact: boo
   const item = ([view, Icon]: NavItem) => {
     if (view === 'monitor' && !role) return null
     const n =
-      view === 'tools'
-        ? ws.toolsWaiting
-        : view === 'review'
-          ? ws.counts.review
-          : view === 'activity'
-            ? unread.length
-            : view === 'handoffs'
-              ? handoff.data?.items?.length
-              : 0
+      view === 'monitor'
+        ? ws.activeIncidents
+        : view === 'tools'
+          ? ws.toolsWaiting
+          : view === 'review'
+            ? ws.counts.review
+            : view === 'activity'
+              ? unread.length
+              : view === 'handoffs'
+                ? handoff.data?.items?.length
+                : 0
     return (
       <button
         key={view}

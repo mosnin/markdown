@@ -232,6 +232,11 @@ async function exercise() {
     assert.deepEqual(errors, [])
     return
   }
+  if (process.env.POGGLE_FLOW === 'incidents') {
+    await checkIncidents(seeded)
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'products') {
     await checkSourcePlans(seeded)
     assert.deepEqual(errors, [])
@@ -703,6 +708,7 @@ async function exercise() {
   await checkProcessors(seeded)
   await checkMonitoring(seeded, false)
   await checkTrace()
+  await checkIncidents(seeded)
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
@@ -2141,4 +2147,157 @@ async function checkSourcePlans({ project }) {
     await p.context().close()
   }
   stage('desktop and mobile source selection, scoped plan export, signed graph check and export')
+}
+
+async function checkIncidents({ project }) {
+  const p = await newPage('owner'),
+    phone = await newPage('verifier', 390, 844),
+    peer = await newPage('reviewer')
+  const command = async (op, input = {}, write = true) => {
+    const response = await p.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, ...(write ? { key: crypto.randomUUID() } : {}) },
+    })
+    const body = await response.json()
+    assert.equal(response.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  const workspace = () => command('workspace', {}, false)
+  const original = await workspace()
+  const dailyTokens = original.budget.used.tokens + original.budget.reserved.tokens + 50000
+  await command('policy.save', {
+    expected: original.policyVersion,
+    values: { ...original.policy, dailyTokens },
+  })
+  await go(p, 'monitor/rules')
+  await show(p, 'Workspace rules')
+  await fit(p, 'alert presets')
+  await shot(p, 'alert-rules')
+  // Present a transparent test history for the editor only. Every rule
+  // mutation and the live incident below still traverse the actual Worker.
+  await p.route(
+    '**/api/v1/monitor?minutes=60',
+    async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      const since = body.data.since
+      body.data.series = Array.from({ length: 60 }, (_, i) => {
+        const calls = i % 7 === 5 ? 12 : i === 17 ? 0 : 100
+        const over = (i >= 15 && i < 21) || (i >= 36 && i < 39) ? Math.floor(calls / 10) : 0
+        return {
+          name: String(since + 60000 * i),
+          objectives: [
+            {
+              channel: 'mcp',
+              calls,
+              errors: 0,
+              denied: 0,
+              conflicts: 0,
+              histogram: [0, 0, 0, 0, calls - over, over, 0, 0, 0, 0],
+            },
+          ],
+        }
+      }).filter((_, i) => i !== 8 && i !== 9)
+      await route.fulfill({ response, json: body })
+    },
+    { times: 1 },
+  )
+  await click(p, 'Slow calls')
+  const form = dialog(p)
+  await expect(field(form, 'Condition')).toHaveValue('slow')
+  await field(form, 'Channel').selectOption('mcp')
+  await field(form, 'Maximum rate (%)').fill('1.25')
+  await field(form, 'Latency budget').selectOption('500')
+  const plot = form.locator('.rule-plot button')
+  await expect(plot).toHaveCount(60)
+  const coverage = form.locator('.rule-coverage')
+  await expect(coverage).toContainText('8 below minimum')
+  await expect(coverage).toContainText('1 without calls')
+  await expect(coverage).toContainText('2 missing')
+  await field(form, 'Minimum calls per minute').fill('101')
+  await expect(coverage).toContainText('No span met the sample requirements')
+  await field(form, 'Minimum calls per minute').fill('20')
+  await expect(coverage).not.toContainText('No span met the sample requirements')
+  await plot.last().focus()
+  await p.keyboard.press('Home')
+  await expect(plot.first()).toBeFocused()
+  await p.keyboard.press('ArrowRight')
+  await expect(plot.nth(1)).toBeFocused()
+  await field(form, 'Minimum calls per minute').focus()
+  await fit(p, 'rule preview')
+  await shot(p, 'alert-preview')
+  await formSubmit(p, 'Enable rule')
+  await expect(p.locator('.objective-list')).toContainText('1.25%')
+  await go(phone, 'monitor/incidents')
+  await waitLive(phone)
+  await expect(phone.getByRole('heading', { name: /^Active incidents/ })).toBeVisible()
+  await expect(phone.locator('.incident-board')).toContainText('1 rule enabled')
+  await click(p, 'New alert rule')
+  await field(form, 'Condition').selectOption('tokens')
+  await field(form, 'Threshold (%)').fill('100')
+  await formSubmit(p, 'Enable rule')
+  const rule = p.locator('.objective-row').filter({ hasText: 'Daily token allowance' })
+  await expect(rule).toContainText('Within limit')
+  const { tasks } = await command('work.plan', {
+    project,
+    tasks: [
+      {
+        title: 'Rehearse a large reservation',
+        acceptance: 'Record the resulting alert.',
+        suite: 'release',
+        tokens: 50000,
+        cents: 0,
+      },
+    ],
+  })
+  const { leases } = await command('work.claim', { project, task: tasks[0].id })
+  assert.equal(leases.length, 1)
+  await expect(phone.locator('.incident-list')).toContainText('Daily token allowance', { timeout: 12000 })
+  await expect(rule).toContainText('Review incident')
+  await fit(phone, 'mobile incident queue')
+  await shot(phone, 'mobile-incident-list')
+  await phone
+    .getByRole('button', { name: /^Notifications/ })
+    .first()
+    .click()
+  await click(dialog(phone), 'Recent')
+  await dialog(phone)
+    .getByText(/Incident opened.*Daily token allowance/)
+    .first()
+    .click()
+  await show(phone, 'Timeline')
+  await fit(phone, 'mobile incident')
+  await shot(phone, 'mobile-incident-detail')
+  await click(phone, 'Acknowledge')
+  await formSubmit(phone, 'Acknowledge')
+  await expect(phone.locator('.incident-timeline')).toContainText('Acknowledged')
+  await click(rule, 'Review incident')
+  await expect(p.locator('.incident-timeline')).toContainText('Acknowledged')
+  await fit(p, 'incident details')
+  await shot(p, 'incident-detail')
+  const [file] = await Promise.all([p.waitForEvent('download'), click(p, 'Export incident')])
+  const record = JSON.parse(readFileSync(await file.path(), 'utf-8'))
+  assert.equal(record.kind, 'tokens')
+  assert.ok(record.acknowledged)
+  assert.equal(record.ended, null)
+  await peer.goto(p.url())
+  await expect(peer.getByText('Administrator access required')).toBeVisible()
+  await expect(peer.locator('.incident-board')).toHaveCount(0)
+  await go(peer, 'settings/notifications')
+  await expect(peer.getByText('Monitoring incidents')).toHaveCount(0)
+  await click(p, 'View rules')
+  await click(rule, 'Turn off')
+  await dialog(p).getByRole('checkbox').check()
+  await formSubmit(p, 'Turn off rule')
+  await expect(phone.locator('.incident-timeline')).toContainText('Rule turned off')
+  await expect(phone.locator('.incident-heading')).toContainText('Rule disabled')
+  await click(phone, 'All incidents')
+  await expect(phone.locator('.incident-list')).toContainText('Rule disabled')
+  await click(p, 'Notification settings')
+  await expect(p.getByText('Monitoring incidents')).toBeVisible()
+  await command('policy.save', { expected: (await workspace()).policyVersion, values: original.policy })
+  await Promise.all([p, phone, peer].map((page) => page.context().close()))
+  stage(
+    'alert replay, admin-only live incidents, notification, acknowledgement, export and deliberate shutdown on two screens',
+  )
 }

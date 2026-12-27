@@ -30,6 +30,7 @@ export interface Workspace {
   read: number
   now: number
   toolsWaiting?: number
+  activeIncidents?: number
   counts: Record<string, number>
   activity: { active: number | null; sessions: number; actors: number }
   budget?: {
@@ -113,6 +114,8 @@ export type Modal =
   | 'suite'
   | 'shortcuts'
   | 'alerts'
+  | 'objective'
+  | 'incident'
   | 'check'
   | 'access'
   | 'assign'
@@ -137,6 +140,7 @@ export type Popup = { type: Modal; data?: Row }
 export type Channel = 'connecting' | 'live' | 'offline' | 'polling'
 export type Notice = {
   title: string
+  incident?: string
   message?: string
   severity?: 'error' | 'success' | 'normal'
   action?: { label: string; run: () => void }

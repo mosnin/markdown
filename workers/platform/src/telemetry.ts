@@ -4,8 +4,8 @@ import { metricTables, windowFacts } from './meter'
 import { json, policy } from './model'
 import { createHash } from 'node:crypto'
 
-const bounds = [25, 50, 100, 250, 500, 1000, 2500, 5000, 15000, 60000]
-export const minute = 60000
+import { latencyBuckets as bounds, interval } from '../shared/objectives'
+export const minute = interval
 const checksum = (v: string) => createHash('sha256').update(v).digest('base64url')
 // The Admetos receiver independently normalizes data before acknowledging it.
 // Verify its digest over the entire window before dropping a local outbox row.
@@ -171,7 +171,11 @@ export class Telemetry {
       lastDigest: last?.receipt ?? null,
     }
   }
-  async flush(access: AccessBinding, now = Date.now()) {
+  async flush(
+    access: AccessBinding,
+    now = Date.now(),
+    onWindow?: (start: number, bins: Bin[], signals: Record<string, number>) => void,
+  ) {
     const due = this.db.query(
       'SELECT start,id,attempts FROM metric_queue WHERE receipt IS NULL AND next<=? AND start<=? ORDER BY start LIMIT 8',
       now,
@@ -183,6 +187,9 @@ export class Telemetry {
         .query('SELECT data FROM metric_bins WHERE start=? ORDER BY channel,operation', start)
         .map((x) => JSON.parse(x.data) as Bin)
       const facts = windowFacts(this.db, start, true)
+      // Evaluate the same immutable facts ahead of delivery. A missed
+      // acknowledgement must not suppress or duplicate a local alert.
+      onWindow?.(start, bins, facts)
       const signals = Object.keys(facts).length ? facts : undefined
       let receipt: string | null = null
       try {

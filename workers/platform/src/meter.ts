@@ -100,7 +100,12 @@ export function measure(
     | 'embeddingErrors'
     | 'receiverReports'
     | 'busConfirmed'
-    | 'deliveryRetries',
+    | 'deliveryRetries'
+    | 'incidentsOpened'
+    | 'incidentsAcknowledged'
+    | 'incidentsResolved'
+    | 'incidentsRecovered'
+    | 'incidentsStopped',
   n = 1,
 ) {
   db.query('INSERT INTO metric_signals VALUES(?,?,?)' + upsert, Math.floor(now / 60000) * 60000, name, n)

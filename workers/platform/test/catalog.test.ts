@@ -21,9 +21,12 @@ test('catalog ties capabilities to source, current routes and real commands', ()
     if (r.route) assert.ok(Object.hasOwn(sections, r.route.split('/')[0]!), r.route)
     assert.equal(!r.route, r.state === 'source', r.id)
     for (const op of r.commands ?? [])
-      assert.ok(mutation(op) || view.includes(op) || ['workspace', 'witness.read'].includes(op), op)
+      assert.ok(
+        mutation(op) || view.includes(op) || ['workspace', 'witness.read', 'incidents'].includes(op),
+        op,
+      )
   }
-  for (let i = 1; i <= 65; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 66; i++) assert.ok(names.has(String(i).padStart(2, '0')))
   assert.equal(findCapabilities({ q: 'WITNESS.read' })[0]?.id, '51')
 })
 test('catalog lookup stays compact and does not imply grants', () => {

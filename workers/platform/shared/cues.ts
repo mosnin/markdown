@@ -24,6 +24,7 @@ export const defaultSounds = {
   accepted: 'task-complete',
   handoff: 'send',
   updates: 'confirmation',
+  incidents: 'popup-open',
 } as const
 export type Topic = keyof typeof defaultSounds
 export const topics = Object.keys(defaultSounds) as Topic[]

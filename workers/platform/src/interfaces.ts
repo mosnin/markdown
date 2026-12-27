@@ -231,6 +231,9 @@ export function operation(name: string): Operation {
       return 'identity'
     case 'maintenance':
       return 'maintenance'
+    case 'objective.save':
+    case 'incident.answer':
+    case 'incidents':
     case 'monitor':
       return 'monitor'
     case 'graph.trace':

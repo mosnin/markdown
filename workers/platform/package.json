@@ -12,6 +12,7 @@
     "test": "node --import tsx --test --test-concurrency=2 test/*.test.ts test/*.test.mjs",
     "test:ui": "node test/browser.mjs",
     "benchmark": "node scripts/wire.mjs",
+    "incidents": "node --import tsx scripts/incident-matrix.mjs",
     "fleet": "node scripts/fleet-matrix.mjs",
     "recovery": "node --import tsx scripts/recovery-proof.mjs",
     "workflows": "node scripts/workflow-matrix.mjs",

@@ -1,3 +1,4 @@
+import { monitorAudience } from './incident-schema'
 import { acquireCheck, type ObservationInput } from './effects'
 import { reserveVoice } from './voice'
 import { SemanticIndex, type Meaning } from './semantic'
@@ -14,6 +15,7 @@ import type { Env, Observation, Outcome } from './interfaces'
 interface Subscriber {
   expires: number
   actor: string
+  manager?: boolean
   project?: string
 }
 const maxSocketAge = 10 * 60_000
@@ -100,7 +102,9 @@ export class Workspace extends DurableObject<Env> {
         }
         if (
           changes.some(
-            (c) => (!c.privateTo || c.privateTo === s.actor) && (!s.project || s.project === c.project),
+            (c) =>
+              (!c.privateTo || c.privateTo === s.actor || (c.privateTo === monitorAudience && s.manager)) &&
+              (!s.project || s.project === c.project),
           )
         ) {
           // No data, object ids, cursors or authorization material on push.
@@ -224,10 +228,17 @@ export class Workspace extends DurableObject<Env> {
       }
     })
     this.signal(updates)
-    if (updates.length || requested.length)
+    if (updates.length || requested.length) {
+      // Coalesce simultaneous writes across a fleet. An existing gauge can
+      // react within the current minute without polling or extra requests.
+      const now = Date.now()
       this.schedule(
-        Math.min(engine.nextExpiry() ?? Infinity, (Math.floor(Date.now() / minute) + 1) * minute),
+        Math.min(
+          engine.nextExpiry(updates.length ? now + 350 : undefined) ?? Infinity,
+          (Math.floor(now / minute) + 1) * minute,
+        ),
       )
+    }
     // Sign only the engine's authorized, server-generated read receipt. The
     // payload carries the original observation time, even if a write follows.
     return Promise.all(
@@ -302,7 +313,12 @@ export class Workspace extends DurableObject<Env> {
       const client = pair[0],
         server = pair[1]
       const expires = Math.min(actor.expires, Date.now() + maxSocketAge)
-      const config: Subscriber = { expires, actor: actor.actor, project: actor.project }
+      const config: Subscriber = {
+        expires,
+        actor: actor.actor,
+        project: actor.project,
+        manager: actor.browser && actor.kind === 'person' && ['admin', 'owner'].includes(actor.role),
+      }
       if (this.ctx.getWebSockets().length >= 4000)
         return new Response('Use cursor polling', { status: 429 })
       this.ctx.acceptWebSocket(server)
@@ -388,7 +404,7 @@ export class Workspace extends DurableObject<Env> {
           .catch(() => this.schedule(Date.now() + 60000)),
       )
     }
-    let earliest = this.engine.nextExpiry()
+    let earliest: number | null = null
     for (const ws of this.ctx.getWebSockets()) {
       const who = ws.deserializeAttachment() as Subscriber
       if (!who || who.expires <= now) {
@@ -397,7 +413,18 @@ export class Workspace extends DurableObject<Env> {
         } catch {}
       } else earliest = Math.min(earliest ?? Infinity, who.expires)
     }
-    const status = await this.telemetry.flush(this.env.ACCESS, now)
+    const status = await this.telemetry.flush(this.env.ACCESS, now, (start, bins, facts) => {
+      this.signal(this.engine!.inspectWindow(start, bins, facts))
+    })
+    const inspected = Date.now()
+    const { changes } = this.engine.inspectGauges(inspected)
+    this.signal(changes)
+    // Re-read after delivery to drop elapsed thresholds and include work
+    // committed while the receiver was processing an earlier window.
+    const deadline = this.engine.nextExpiry()
+    if (deadline) earliest = Math.min(earliest ?? Infinity, deadline)
+    if (changes.length)
+      earliest = Math.min(earliest ?? Infinity, (Math.floor(inspected / minute) + 1) * minute)
     if (status.next) earliest = Math.min(earliest ?? Infinity, status.next)
     if (earliest) this.schedule(earliest)
   }

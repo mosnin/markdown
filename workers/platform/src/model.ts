@@ -1,3 +1,4 @@
+import { incidentTables } from './incident-schema'
 import { builtinSkill } from '../shared/builtin'
 import { builtinTables } from './builtin-schema'
 import { metricTables, metricTriggers } from './meter'
@@ -137,13 +138,14 @@ export const preferences = z.strictObject({
       accepted: z.enum(cues),
       handoff: z.enum(cues),
       updates: z.enum(cues),
+      incidents: z.enum(cues).default(defaultSounds.incidents),
     })
     .default(defaultSounds),
   volume: z.number().int().min(0).max(100).default(38),
   notify: z
-    .array(z.enum(['review', 'blocked', 'accepted', 'handoff', 'updates']))
-    .max(5)
-    .default(['review', 'blocked', 'accepted', 'handoff']),
+    .array(z.enum(['review', 'blocked', 'accepted', 'handoff', 'updates', 'incidents']))
+    .max(6)
+    .default(['review', 'blocked', 'accepted', 'handoff', 'incidents']),
   desktop: z.boolean().default(false),
   motion: z.enum(['system', 'reduced']).default('system'),
   timezone: z
@@ -429,6 +431,7 @@ export const tables = [
   `CREATE TABLE IF NOT EXISTS activity_bins(day TEXT NOT NULL, project TEXT NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL,
  PRIMARY KEY(day,project,event))`,
   ...metricTables,
+  ...incidentTables,
   ...metricTriggers,
 ]
 export function migrate(db: Sql, org: string) {

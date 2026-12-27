@@ -1,3 +1,4 @@
+import { ObjectiveDialog, IncidentDialog } from './objectives'
 import { SourcePlan } from './source-plan'
 import { WorkflowDialog } from './workflow-dialog'
 import { useEffect, useRef, useState } from 'react'
@@ -61,6 +62,10 @@ export default function Dialogs() {
       return <NewSource d={d} />
     case 'sourceLink':
       return <LinkDialog d={d} />
+    case 'objective':
+      return <ObjectiveDialog data={d} />
+    case 'incident':
+      return <IncidentDialog data={d} />
     case 'sourcePlan':
       return <SourcePlan data={d} />
     case 'effectAction':

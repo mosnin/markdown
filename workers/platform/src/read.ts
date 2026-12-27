@@ -1,3 +1,5 @@
+import { incidents } from './incidents'
+import { monitorAudience } from './incident-schema'
 import { graphCursor, traceGraph, graphLinks } from './work-graph'
 import { processorStatus } from './processors'
 import { builtinSkill } from '../shared/builtin'
@@ -92,7 +94,12 @@ export function workspace(c: Context, input: unknown) {
     now: c.now,
     read,
     ...(c.human ? { preferences: preferences.parse(pref.data), preferencesVersion: pref.version } : {}),
-    ...(c.manager ? { budget: c.budget() } : {}),
+    ...(c.manager
+      ? {
+          budget: c.budget(),
+          activeIncidents: c.must('SELECT count(*) n FROM incidents WHERE ended IS NULL').n,
+        }
+      : {}),
   }
 }
 export function lists(c: Context, type: string, input: unknown) {
@@ -269,10 +276,11 @@ export function history(c: Context, input: unknown, compact = false) {
   const p = c.projectFilter(a.project),
     privateTo = c.human ? c.actor.actor : ''
   const rows = c.query(
-    `SELECT ${compact ? 'seq,kind,ref' : 'seq,project,kind,actor,name,ref,created,detail,request'} FROM events WHERE (private_to IS NULL OR private_to=?)
+    `SELECT ${compact ? 'seq,kind,ref' : 'seq,project,kind,actor,name,ref,created,detail,request'} FROM events WHERE (private_to IS NULL OR private_to=? OR private_to=?)
     ${p ? 'AND project=?' : ''} AND seq>? ${a.before !== undefined ? 'AND seq<?' : ''} ${a.kind !== undefined ? 'AND kind=?' : ''}
     ORDER BY seq ${a.after === undefined ? 'DESC' : 'ASC'} LIMIT ?`,
     privateTo,
+    c.manager ? monitorAudience : null,
     ...(p ? [p] : []),
     a.after ?? 0,
     ...(a.before !== undefined ? [a.before] : []),
@@ -286,6 +294,8 @@ export function history(c: Context, input: unknown, compact = false) {
 }
 export function read(c: Context, op: string, input: unknown, meaning?: Meaning): Row | undefined {
   switch (op) {
+    case 'incidents':
+      return incidents(c, input)
     case 'library.page':
       return packagePage(c, input)
     case 'related':
