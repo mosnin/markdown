@@ -240,7 +240,6 @@ async function exercise() {
   }
   if (process.env.POGGLE_FLOW === 'incidents') {
     await checkIncidents(seeded)
-    await checkRubric()
     assert.deepEqual(errors, [])
     return
   }
@@ -726,6 +725,7 @@ async function exercise() {
   await checkTrace()
   await checkActivation(seeded)
   await checkIncidents(seeded)
+  await checkRubric()
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
