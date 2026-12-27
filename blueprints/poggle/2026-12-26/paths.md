@@ -1,4 +1,4 @@
-# poggle · blueprint 15
+# poggle · blueprint 16
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1070,6 +1070,72 @@ flowchart TD
 
 **Admetos** · signed-in manager and selected organization → the selected Events scope in Service access before a fresh test. Require a matching manager sign-in before loading any report.
 
+## Save the approved evidence and verify the delivered copy · Project reviewer
+
+**capture** · A receiving team needs a private handoff for one accepted task
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Access control"]
+  n1["Poggle · Project"]
+  n0 --> n1
+  n2["Poggle · Evaluation"]
+  n1 --> n2
+  n3["Poggle · Decision"]
+  n2 --> n3
+  n4["Poggle · Result archive"]
+  n3 --> n4
+  n5["Poggle · Historical verification"]
+  n4 --> n5
+  n5 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Save the approved evidence and verify the delivered copy"]
+  q -->|"unconfirmed"| b1["Discard all partial reads. Preserve any existing file."]
+~~~
+
+**Interruption** · Export was interrupted or a dependency changed during collection Discard all partial reads. Preserve any existing file. Review the current root, restart at a new cursor and verify the complete copy.
+
+**Proof** · The file verifies against the intended run and independent key with the complete graph and requested output.
+
+**confirmed** · The file verifies against the intended run and independent key with the complete graph and requested output. → Save the approved evidence and verify the delivered copy
+
+**unconfirmed** · Export was interrupted or a dependency changed during collection → Discard all partial reads. Preserve any existing file.
+
+## Decide whether the same work is still accepted · Release reviewer
+
+**revisit** · A previously archived result is proposed for current use
+
+~~~mermaid
+flowchart TD
+  n0["Poggle · Historical verification"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Work graph"]
+  n2 --> n3
+  n4["Poggle · Dependency trace"]
+  n3 --> n4
+  n5["Poggle · Evaluation"]
+  n4 --> n5
+  n6["Poggle · Decision"]
+  n5 --> n6
+  n7["Poggle · Signed prerequisite check"]
+  n6 --> n7
+  n8["Poggle · Live comparison"]
+  n7 --> n8
+  n8 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Decide whether the same work is still accepted"]
+  q -->|"unconfirmed"| b1["Keep only the historical finding. Hold any release and resolve the missing requirement."]
+~~~
+
+**Interruption** · An input, review, signing key or access path changed, or the host is offline Keep only the historical finding. Hold any release and resolve the missing requirement. Confirm the latest source state and authority, then compare the current accepted run again.
+
+**Proof** · The unexpired signed live chain matches the bounded historical chain at the selected root. Separate release permission is still required.
+
+**confirmed** · The unexpired signed live chain matches the bounded historical chain at the selected root. Separate release permission is still required. → Decide whether the same work is still accepted
+
+**unconfirmed** · An input, review, signing key or access path changed, or the host is offline → Keep only the historical finding. Hold any release and resolve the missing requirement.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1192,7 +1258,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected, compare · 15 entries
+**product.assurance** · review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit · 16 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1267,7 +1333,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope · 60 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit · 61 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1297,7 +1363,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope · 37 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope, capture, revisit · 37 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1327,7 +1393,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare · 19 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit · 23 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1442,5 +1508,20 @@ flowchart TD
   b -->|"Confirmed"| c["A current report identifies the relevant permissions. The host then matches the project, intended identity, expiry, work permission and key fingerprint."]
   b -->|"Interrupted"| d["Missing work permission, changed approvals or stale team metadata"]
   d --> e["Refresh Service access and run doctor under the intended identity before a limited first assignment."]
+  e --> b
+~~~
+
+## A receiving team needs a private handoff for one accepted task · Project reviewer
+
+**edge.results** · capture, revisit · 4 entries
+
+Keep signatures and optional outputs on the host. A file can verify historical decisions without proving current acceptance.
+
+~~~mermaid
+flowchart TD
+  a["A receiving team needs a private handoff for one accepted task"] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The file verifies against the intended run and independent key with the complete graph and requested output."]
+  b -->|"Interrupted"| d["Export was interrupted or a dependency changed during collection"]
+  d --> e["Review the current root, restart at a new cursor and verify the complete copy."]
   e --> b
 ~~~

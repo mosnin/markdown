@@ -1,0 +1,89 @@
+{
+  "width": 16,
+  "nodes": 4369,
+  "inputs": 98304,
+  "outputs": 1228800,
+  "planAndWorkMs": 19403,
+  "chainApiMs": 6895,
+  "chainMcpMs": 6436,
+  "verified": 4369,
+  "reopened": 4369,
+  "requests": {
+    "execute": {
+      "count": 1625,
+      "requestBytes": 1693837,
+      "responseBytes": 22344564
+    },
+    "trace": {
+      "count": 1,
+      "requestBytes": 156,
+      "responseBytes": 2026
+    },
+    "api": {
+      "count": 562,
+      "requestBytes": 555286,
+      "responseBytes": 18385154
+    },
+    "mcp": {
+      "count": 565,
+      "requestBytes": 719144,
+      "responseBytes": 19401490
+    },
+    "archive-api": {
+      "count": 185,
+      "requestBytes": 188807,
+      "responseBytes": 4365863
+    },
+    "archive-mcp": {
+      "count": 188,
+      "requestBytes": 235795,
+      "responseBytes": 4382966
+    },
+    "archive-serial-api": {
+      "count": 366,
+      "requestBytes": 206726,
+      "responseBytes": 4477179
+    },
+    "invalidate": {
+      "count": 6,
+      "requestBytes": 1252,
+      "responseBytes": 39205
+    }
+  },
+  "archives": [
+    {
+      "transport": "api",
+      "mode": "api",
+      "delayMs": 65,
+      "pages": 184,
+      "bytes": 4357513,
+      "exportMs": 6050,
+      "offlineMs": 167
+    },
+    {
+      "transport": "mcp",
+      "mode": "mcp",
+      "delayMs": 65,
+      "pages": 184,
+      "bytes": 4357513,
+      "exportMs": 5787,
+      "offlineMs": 145
+    },
+    {
+      "transport": "api",
+      "mode": "serial-api",
+      "delayMs": 65,
+      "pages": 365,
+      "bytes": 4461046,
+      "exportMs": 28915,
+      "offlineMs": 201
+    }
+  ],
+  "tokens": {
+    "encoding": "o200k_base",
+    "brief": 63,
+    "trace": 862,
+    "archive": 71
+  },
+  "modelCalls": 0
+}

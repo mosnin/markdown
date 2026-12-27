@@ -281,3 +281,37 @@ Product Pro originally found two indistinguishable return paths. The [sign-in ch
 - [Poggle c030832](https://github.com/mosnin/markdown/commit/c030832) passed all 226 Worker tests, including local Neo4j verification. The separate checkout passed 225 tests and skipped the optional graph projection. All 30 browser flows and 16 private-service tests passed.
 - Cloudflare activated the private receiver `bd440e71-3359-44e6-a88f-64952f44e958` before the public Worker `8e5a98ae-4329-47b6-9954-9db659ca22a6`. The release check confirmed 67 capabilities, 14 MCP declarations, 17 skills, 24 matching files and S256 at Admetos sign-in. Unauthenticated calls to both direct MCP routes and the command API returned 401.
 - [Documentation change 74](https://github.com/mosnin/zeroindex-theme/pull/74) published 55 guides. All 132 checked resources were byte-identical. The site passed mobile, desktop and static rendering. All 37 documentation tests passed with the published Scalar reference at `1287081`. Testing the newer Scalar application at `dea7417` independently reported one missing Scalar skill in the shared docs.
+
+## Revision 16 · Portable decision history
+
+[Implementation](https://github.com/mosnin/markdown/commit/6369009) · [Guide](https://docs.admetos.si/poggle/result-archive) · [Measurements](evidence/history/chain.json) · [Test cases](../../../workers/platform/test/result-file.test.mjs)
+
+### What a recipient can decide
+
+Information Pro at `0c625dd` evaluated eight specified delivery histories. [A file alone](evidence/history/file.json) put several incompatible decisions in the same observable class. [Its result](evidence/history/file-result.json) was infeasible. With [a separate current check](evidence/history/compared.json), [six classes](evidence/history/compared-result.json) each had an admissible choice, including waiting when current evidence was unavailable. This finite model grants no authority.
+
+The browser and kit now report history independently from current acceptance. A manual step needs its independent decision and explicit permission in the verification policy. A browser import stays on the device. Only an explicitly included final artifact can be extracted. The offline reader uses the expected scope, task, run and trusted key from outside the file.
+
+### Equal work at a fixed delay
+
+Run `EDGE_BUNDLE=dist/index.js node scripts/chain-bench.mjs 16 65` with the release kit. Four local runners consumed 98,304 input values in 4,096 groups from one versioned note and aggregated the results to 1,228,800. Each of 4,369 accepted runs had a passing standard. All 4,368 edges and all decisions agreed between API, MCP and the exported files. A change to the source reopened all 4,369 tasks. Live confirmation failed while the old archive remained verifiable.
+
+| Transport and export settings | Requests | Archive bytes | Export | Offline check |
+| --- | ---: | ---: | ---: | ---: |
+| API, 12 per page, one read at a time | 366 | 4,461,046 | 28,915 ms | 201 ms |
+| API, 24 per page, up to four reads | 185 | 4,357,513 | 6,050 ms | 167 ms |
+| Direct MCP, 24 per page, up to four reads | 188 | 4,357,513 | 5,787 ms | 145 ms |
+
+The fixture adds 65 ms per archive request. These are single local workerd measurements with synthetic data. Team gateway reads remain sequential for approval handling. The summary measured 71 tokens with `o200k_base`. No model calls ran. Use `maxTasks:4369` for this particular exercise. Real work depends on grant ceilings, network costs, approval latency, result size, graph shape and source changes.
+
+### Interruption and coverage
+
+Tests exercise a full 24-input frontier with out-of-order responses, budget exhaustion, cancellation on the last response, three interrupted sibling reads, mixed cursors, unrelated results, wrong workspaces, duplicate pages, missing inputs and a changed output. A new CLI file is published only after complete verification. In the two-screen exercise a changed source removed live confirmation on both screens.
+
+Architecture Pro at `3c42e69` reported zero cycles across the parsed Worker and host files. It held its conclusion on the catalog JSON import and the new TypeScript module declaration extension. The TypeScript build resolves both. Catalog tests separately check the route, command and implementation for every record.
+
+### Release checks
+
+- [Revision 16](https://github.com/mosnin/markdown/commit/6369009) passed 230 Worker tests with local Neo4j, 31 browser flows, 16 private receiver tests and the combined local product, metrics and incident round trip. A fresh source checkout passed 229 tests with the optional database test skipped.
+- Cloudflare activated `246066d3-4fca-4239-b329-0f954ca756b5`. The public checks confirmed the Admetos redirect with S256, 68 catalog records, 14 MCP declarations, 18 skills and 25 matching kit resources. Public and workspace MCP discovery remain separate from approval or proof of work by a live member.
+- [Documentation change 77](https://github.com/mosnin/zeroindex-theme/pull/77) published 56 guides. All 135 checked production resources matched the local build. All 38 documentation tests passed using the reviewed Scalar revision `1287081`. The newer Scalar repository still expects a separate skill which is absent from the documentation tree.

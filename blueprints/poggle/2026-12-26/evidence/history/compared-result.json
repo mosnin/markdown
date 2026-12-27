@@ -1,0 +1,73 @@
+{
+  "case": "poggle_compared",
+  "details": {
+    "conflict": null,
+    "late_signals": 0,
+    "missing": [],
+    "partitions": [
+      {
+        "admissible": [
+          "replace_archive"
+        ],
+        "histories": [
+          "new_input",
+          "review_withdrawn"
+        ],
+        "view_sha256": "2804fc07784a3db2537c0954664b1ce9bb98f469e3f2680fbb2a1f98a410b0b4"
+      },
+      {
+        "admissible": [
+          "confirm_current"
+        ],
+        "histories": [
+          "matching_work"
+        ],
+        "view_sha256": "3c7f239e7445635a4f245dd0c17537716f8b5a726f9e454febe8d7419b85aa6d"
+      },
+      {
+        "admissible": [
+          "hold_for_check"
+        ],
+        "histories": [
+          "expired_grant",
+          "offline"
+        ],
+        "view_sha256": "e7fc1e0403f7f31f40236fb8fd5435a0034456b2df3068dd2040e3afde6e9198"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "damaged_file"
+        ],
+        "view_sha256": "0512d11945613e314d4f51e66c7b4b74183a863f141f76aeb9a8935906b4a1a8"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "missing_dependency"
+        ],
+        "view_sha256": "9258d6927534d20382683441e90d0e49a445a96e066e7b1ab4c76293377c1307"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "untrusted_key"
+        ],
+        "view_sha256": "3797b1c8151261e8ab0cb25d0d9224f86ddc923426789a3b33c96ee56bc5475f"
+      }
+    ]
+  },
+  "external_action_authorized": false,
+  "framework": "information-pro",
+  "input_sha256": "6f378464354d7d7778fc127ff96993c7c0c857049c9b878903c8741a2ba72790",
+  "model": "feasible",
+  "revision": 1,
+  "schema": "pro.verification.v1",
+  "status": "review"
+}

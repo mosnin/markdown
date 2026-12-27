@@ -1,0 +1,58 @@
+{
+  "case": "poggle_file",
+  "details": {
+    "conflict": [
+      "expired_grant",
+      "matching_work"
+    ],
+    "late_signals": 8,
+    "missing": [],
+    "partitions": [
+      {
+        "admissible": [],
+        "histories": [
+          "expired_grant",
+          "matching_work",
+          "new_input",
+          "offline",
+          "review_withdrawn"
+        ],
+        "view_sha256": "80193932c2c2c8988886a88303d3ffaec9fbaf7b59042bafd259116f8e6f1ede"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "damaged_file"
+        ],
+        "view_sha256": "544da9167d72af939f60e422a26899ff1020d2f0260d3a9c917d9debebd02a35"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "missing_dependency"
+        ],
+        "view_sha256": "f1cbc43d729f122327d84e3909588d9055a5f6ec60377a2ce8c0076e3353759c"
+      },
+      {
+        "admissible": [
+          "reject_file"
+        ],
+        "histories": [
+          "untrusted_key"
+        ],
+        "view_sha256": "4d19b04aa7cdd0439d3e6f11edaf09584e419c04fea978dd838c739df41b1e44"
+      }
+    ]
+  },
+  "external_action_authorized": false,
+  "framework": "information-pro",
+  "input_sha256": "6467a5286f00974cd5a0a7858caf8d2641c15f23d1ba097e331b08ae947b2b2d",
+  "model": "infeasible",
+  "revision": 1,
+  "schema": "pro.verification.v1",
+  "status": "hold"
+}

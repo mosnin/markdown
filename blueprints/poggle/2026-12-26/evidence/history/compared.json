@@ -1,0 +1,134 @@
+{
+  "schema": "information.decision.v1",
+  "case": "poggle_compared",
+  "revision": 1,
+  "commit": 2,
+  "actions": [
+    "reject_file",
+    "hold_for_check",
+    "replace_archive",
+    "confirm_current"
+  ],
+  "histories": {
+    "damaged_file": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "mismatch"
+        },
+        "live": {
+          "at": 2,
+          "value": "no_check"
+        }
+      },
+      "valid": [
+        "reject_file"
+      ]
+    },
+    "untrusted_key": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "untrusted"
+        },
+        "live": {
+          "at": 2,
+          "value": "no_check"
+        }
+      },
+      "valid": [
+        "reject_file"
+      ]
+    },
+    "missing_dependency": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "partial"
+        },
+        "live": {
+          "at": 2,
+          "value": "no_check"
+        }
+      },
+      "valid": [
+        "reject_file"
+      ]
+    },
+    "matching_work": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "intact"
+        },
+        "live": {
+          "at": 2,
+          "value": "matches"
+        }
+      },
+      "valid": [
+        "confirm_current"
+      ]
+    },
+    "new_input": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "intact"
+        },
+        "live": {
+          "at": 2,
+          "value": "changed"
+        }
+      },
+      "valid": [
+        "replace_archive"
+      ]
+    },
+    "review_withdrawn": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "intact"
+        },
+        "live": {
+          "at": 2,
+          "value": "changed"
+        }
+      },
+      "valid": [
+        "replace_archive"
+      ]
+    },
+    "offline": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "intact"
+        },
+        "live": {
+          "at": 2,
+          "value": "unavailable"
+        }
+      },
+      "valid": [
+        "hold_for_check"
+      ]
+    },
+    "expired_grant": {
+      "signals": {
+        "evidence": {
+          "at": 1,
+          "value": "intact"
+        },
+        "live": {
+          "at": 2,
+          "value": "unavailable"
+        }
+      },
+      "valid": [
+        "hold_for_check"
+      ]
+    }
+  }
+}
