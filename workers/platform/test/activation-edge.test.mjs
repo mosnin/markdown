@@ -96,3 +96,24 @@ test('service access binds a current browser manager and takes no client-supplie
   assert.equal(requirements(graph.body.data, 'graph').unmet, undefined)
   assert.equal(requirements(graph.body.data, 'publish').unmet.status, 'untested')
 })
+
+test('sign-in carries the selected service and project without reusing a prior result', async (t) => {
+  const m = await runtime({ artifact: process.env.EDGE_BUNDLE })
+  t.after(() => m.dispose())
+  const project = 'prj_' + '3'.repeat(32)
+  const path = '/app/settings/activation'
+  async function next(query) {
+    const redirect = await m.dispatchFetch(origin + path + '?' + query, { redirect: 'manual' })
+    assert.ok([302, 303].includes(redirect.status))
+    const target = new URL(redirect.headers.get('location'), origin)
+    assert.equal(target.origin, origin)
+    assert.equal(target.pathname, '/auth/start')
+    return target.searchParams.get('next')
+  }
+  for (const tab of ['direct', 'user', 'agent', 'graph', 'publish']) {
+    const target = await next('path=' + tab + '&scope=' + project + '&checked=123&text=unused')
+    assert.equal(target, path + '?tab=' + tab + '&root=' + project)
+    assert.equal(await next(target.split('?')[1]), target)
+  }
+  assert.equal(await next('path=other&scope=another&org=org_acme'), path + '?tab=agent&root=unavailable')
+})

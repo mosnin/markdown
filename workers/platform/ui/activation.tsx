@@ -12,7 +12,7 @@ import {
   type Pathway,
   type Remediation,
 } from './activation-model'
-import type { Activation, Probe } from '../shared/activation'
+import { serviceReturn, type Activation, type Probe } from '../shared/activation'
 
 const operator = 'https://admetos.si/operator/apps'
 const manifest = 'https://poggle.admetos.si/.well-known/admetos-app.json'
@@ -29,16 +29,16 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
 const choice = (values: readonly string[], raw?: string) => (raw && values.includes(raw) ? raw : undefined)
 export function ServiceAccess() {
   const { ws, route, go, project } = useApp()
-  const path = defaultsFor(route.params.path)
-  const selected =
-    choice(
-      ws.projects.map((p) => p.id),
-      route.params.scope,
-    ) ??
-    project?.id ??
-    ws.projects.find((p) => p.status === 'active')?.id ??
-    ws.projects[0]?.id
-  const change = (next: Pathway, id = selected) =>
+  const path = defaultsFor(route.params.path ?? route.params.tab)
+  const requested = route.params.scope ?? route.params.root
+  const selected = requested
+    ? choice(
+        ws.projects.map((p) => p.id),
+        requested,
+      )
+    : (project?.id ?? ws.projects.find((p) => p.status === 'active')?.id ?? ws.projects[0]?.id)
+  const missing = !!requested && !selected
+  const change = (next: Pathway, id = selected ?? (missing ? 'unavailable' : undefined)) =>
     go('settings', 'activation', { path: next, ...(id ? { scope: id } : {}) }, true)
   return (
     <div className="service-access">
@@ -62,10 +62,14 @@ export function ServiceAccess() {
         <Field label="Access project">
           <select
             value={selected ?? ''}
-            disabled={!selected}
+            disabled={!ws.projects.length}
             onChange={(e) => change(path, e.target.value)}
           >
-            {!selected && <option value="">No projects</option>}
+            {!selected && (
+              <option value="" disabled>
+                {ws.projects.length ? 'Choose project' : 'No projects'}
+              </option>
+            )}
             {ws.projects.map((p) => (
               <option value={p.id} key={p.id}>
                 {p.name}
@@ -74,11 +78,17 @@ export function ServiceAccess() {
           </select>
         </Field>
       </div>
-      <Snapshot
-        key={JSON.stringify([ws.actor.org, selected, path, route.params.checked])}
-        path={path}
-        id={selected}
-      />
+      {missing ? (
+        <p className="banner" role="alert">
+          The selected project is unavailable here. Check the workspace and choose a project to continue.
+        </p>
+      ) : (
+        <Snapshot
+          key={JSON.stringify([ws.actor.org, selected, path, route.params.checked])}
+          path={path}
+          id={selected}
+        />
+      )}
     </div>
   )
 }
@@ -166,7 +176,8 @@ function Snapshot({ path, id }: { path: Pathway; id?: string }) {
                 location.assign(
                   '/auth/start?workspace=' +
                     encodeURIComponent(ws.actor.org) +
-                    '&next=/app/settings/activation',
+                    '&next=' +
+                    encodeURIComponent(serviceReturn(path, id)),
                 )
             }}
           >

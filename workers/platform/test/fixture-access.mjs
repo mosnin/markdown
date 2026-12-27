@@ -10,6 +10,7 @@ const grants = new Map()
 const frames = []
 let selected = null
 const checkpoints = new Map()
+const returns = new Map()
 const pages = [
   {
     id: 'start',
@@ -252,12 +253,21 @@ export class Fixture extends WorkerEntrypoint {
   }
   async start(path, workspace) {
     const target = 'https://poggle.admetos.si/auth/callback?state=test&code=' + (workspace || org)
-    return ok({ handle: 'test', target })
+    const handle = crypto.randomUUID()
+    if (
+      /^\/app\/settings\/activation\?tab=(agent|user|direct|graph|publish)(&root=(prj_[0-9a-f]{32}|unavailable))?$/.test(
+        path,
+      )
+    )
+      returns.set(handle, path)
+    return ok({ handle, target })
   }
   async finish(login, state, code) {
+    const path = returns.get(login) ?? '/app'
+    returns.delete(login)
     return ok({
       handle: code === home.id ? 'demo.personal' : 'demo.owner',
-      path: '/app',
+      path,
       until: Date.now() + 1800000,
     })
   }

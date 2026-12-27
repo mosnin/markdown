@@ -2335,6 +2335,14 @@ async function checkActivation({ project }) {
   await click(p, 'Check service access')
   await select(p, 'user')
   await report(p, 'Connect your current Admetos user ID')
+  const returned = p.waitForURL(
+    (url) => url.searchParams.get('tab') === 'user' && url.searchParams.get('root') === project,
+  )
+  await click(p, 'Review sign-in')
+  await returned
+  await expect(field(p, 'Connection path')).toHaveValue('user')
+  await expect(field(p, 'Access project')).toHaveValue(project)
+  await report(p, 'Connect your current Admetos user ID')
   await click(p, 'Connect agent')
   await expect(dialog(p).locator('input[name=subject]')).toHaveValue('user:owner')
   await p.keyboard.press('Escape')
@@ -2398,6 +2406,18 @@ async function checkActivation({ project }) {
   await expect(field(solo, 'Access project')).toBeDisabled()
   await fit(solo, 'service setup')
   await shot(solo, 'mobile-service-new')
+  const fresh = await newPage()
+  await go(fresh, 'settings/activation?path=publish&scope=' + project + '&checked=1&filter=private')
+  await expect(field(fresh, 'Connection path')).toHaveValue('publish')
+  await expect(field(fresh, 'Access project')).toHaveValue(project)
+  assert.equal(new URL(fresh.url()).search, '?tab=publish&root=' + project)
+  await report(fresh, 'Not checked')
+  await go(fresh, 'settings/activation?path=direct&scope=prj_' + 'a'.repeat(32))
+  await expect(fresh.locator('.service-access [role=alert]')).toContainText('unavailable here')
+  await expect(list(fresh)).toHaveCount(0)
+  await field(fresh, 'Access project').selectOption(project)
+  await report(fresh, 'Project grant')
+  await fresh.context().close()
   let sent = 0
   peer.on('request', (r) => {
     if (r.url().endsWith('/api/v1/activation')) sent++

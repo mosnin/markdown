@@ -33,3 +33,13 @@ export interface AccessPlan {
 export type Activation = AccessPlan & {
   local: { paused: boolean; allowAgents: boolean; project: string | null }
 }
+
+// Use the existing login allowlist. Carry only an enumerated settings tab
+// and a project pointer. Never carry an authorization result across sign-in.
+export const accessPaths = ['agent', 'user', 'direct', 'graph', 'publish'] as const
+export function serviceReturn(path?: string | null, project?: string | null) {
+  const tab = accessPaths.find((item) => item === path) ?? 'agent'
+  const params = new URLSearchParams({ tab })
+  if (project) params.set('root', /^prj_[a-f0-9]{32}$/.test(project) ? project : 'unavailable')
+  return '/app/settings/activation?' + params
+}

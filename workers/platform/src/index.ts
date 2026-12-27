@@ -1,3 +1,4 @@
+import { serviceReturn } from '../shared/activation'
 import { transcribe } from './voice'
 import { check, digest, Problem, type Principal, type Row } from './model'
 import { catalog } from '../shared/catalog'
@@ -187,6 +188,13 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   if (p === '/app' || p.startsWith('/app/')) {
     verb(r, 'GET')
     if (!handle(r, sessionCookie)) {
+      if (p === '/app/settings/activation') {
+        const next = serviceReturn(
+          url.searchParams.get('path') ?? url.searchParams.get('tab'),
+          url.searchParams.get('scope') ?? url.searchParams.get('root'),
+        )
+        return redirect('/auth/start?next=' + encodeURIComponent(next))
+      }
       const keep = new URLSearchParams()
       if (!p.startsWith('/app/spaces')) {
         for (const name of ['project', 'version', 'root', 'session', 'tab', 'at', 'layout']) {
