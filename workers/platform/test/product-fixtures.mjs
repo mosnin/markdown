@@ -47,7 +47,7 @@ export const cases = [
     'scalar.company',
     'get_entity',
     'e1',
-    { id: 'e1' },
+    { id: 'e1', summary: true },
     { id: 'e1', status: 'ENRICHED' },
     { status: 'ENRICHED' },
   ],
