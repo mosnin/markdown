@@ -281,6 +281,11 @@ async function exercise() {
     assert.deepEqual(errors, [])
     return
   }
+  if (process.env.POGGLE_FLOW === 'capacity') {
+    await checkCapacity()
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.POGGLE_FLOW === 'workflow') {
     await checkWorkflow(seeded)
     assert.deepEqual(errors, [])
@@ -733,6 +738,7 @@ async function exercise() {
   await checkActivation(seeded)
   await checkIncidents(seeded)
   await checkRubric()
+  await checkCapacity()
   assert.deepEqual(errors, [])
 }
 async function checkRollout({ tasks }) {
@@ -2984,4 +2990,114 @@ async function checkReader({ third }) {
   stage(
     'hosted reading, exact preview, activation consent, phone citation review, live acceptance and revocation',
   )
+}
+
+async function checkCapacity() {
+  const p = await newPage('owner')
+  const issue = async (op, input) => {
+    const response = await p.request.post(origin + '/api/v1/command', {
+      headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+      data: { op, input, key: crypto.randomUUID() },
+    })
+    const body = await response.json()
+    assert.equal(response.status(), 200, JSON.stringify(body.error))
+    return body.data
+  }
+  const project = (
+    await issue('project.create', { name: 'Publishing', goal: 'Confirm new reference material.' })
+  ).id
+  const d = await issue('workflow.save', {
+    project,
+    expected: 0,
+    definition: {
+      name: 'Source review',
+      limit: 2,
+      trigger: { kind: 'manual' },
+      steps: ['citations', 'figures'].map((ref, i) => ({
+        ref,
+        skill: i ? 'data' : 'editorial',
+        title: i ? 'Check each figure' : 'Check source citations',
+        acceptance: 'Match the signed sources.',
+        review: true,
+        reproduce: true,
+        tokens: 2200,
+        cents: 25,
+      })),
+    },
+  })
+  await issue('workflow.state', { id: d.id, action: 'activate', expected: d.version, confirm: d.digest })
+  await go(p, 'workflow/' + d.id + '?project=' + project)
+  await click(p, 'Check capacity')
+  await show(p, 'Workflow capacity')
+  await expect(p.locator('.cp-verdict')).toContainText('Fits the target')
+  await field(p, 'Target (min)').fill('15')
+  await field(p, 'Reproducers').fill('2')
+  await expect(button(p, 'Start with check')).toBeDisabled()
+  await click(p, 'Check again')
+  await expect(p.locator('.cp-verdict')).toContainText('Cannot meet the target')
+  await expect(p.locator('.cp-verdict')).toContainText('12 minutes')
+  await fit(p, 'review conflict')
+  await shot(p, 'capacity-miss')
+  await click(p, 'Try 2 reviewers · 15 min')
+  await expect(p.locator('.cp-verdict')).toContainText('21 min · reviewers 1 → 2')
+  await expect(button(p, 'Start with check')).toBeEnabled()
+  await p.locator('.cp-line summary').first().click()
+  await expect(p.locator('.cp-task').first()).toContainText('9–15 min')
+  await fit(p, 'capacity schedule')
+  await shot(p, 'capacity-fit')
+  const download = p.waitForEvent('download')
+  await click(p, 'Export estimate')
+  const estimate = JSON.parse(readFileSync(await (await download).path(), 'utf8'))
+  assert.equal(estimate.detail.example.timing.finish, 15)
+  await p.locator('summary').filter({ hasText: 'Specialists' }).click()
+  await click(p, 'Add group')
+  await p.locator('summary').filter({ hasText: 'Availability changes' }).click()
+  await click(p, 'Add period')
+  await field(p, 'From minute').fill('9')
+  await field(p, 'Until minute').fill('15')
+  await click(p, 'Check again')
+  await expect(p.locator('.cp-verdict')).toContainText('Cannot meet the target')
+  await click(p, 'Remove period 1')
+  await click(p, 'Check again')
+  await expect(button(p, 'Start with check')).toBeEnabled()
+  await click(p, 'Start with check')
+  await expect(dialog(p)).toContainText('15 minutes')
+  await dialog(p).getByRole('checkbox').check()
+  await formSubmit(p, 'Start with check')
+  await show(p, 'Source review · Run 1')
+  await click(p, 'Launch check')
+  await show(p, 'Launch check')
+  await expect(p.locator('.cp-signed')).toContainText('Verified')
+  await fit(p, 'capacity receipt')
+  await shot(p, 'capacity-history')
+  const phone = await newPage('reviewer', 375, 812)
+  await go(phone, p.url().split('/app/')[1])
+  await show(phone, 'Launch check')
+  await click(phone, 'Expand all')
+  await expect(phone.locator('.cp-task').first()).toBeVisible()
+  await fit(phone, 'mobile launch check')
+  await shot(phone, 'capacity-history-phone')
+  await go(phone, 'capacity/' + d.id + '?project=' + project)
+  await show(phone, 'Workflow capacity')
+  await expect(phone.locator('.cp-verdict')).toContainText('Fits the target')
+  await fit(phone, 'mobile capacity')
+  await shot(phone, 'capacity-phone')
+  await phone.setViewportSize({ width: 320, height: 700 })
+  await click(phone, 'Expand all')
+  await fit(phone, 'narrow capacity')
+  await phone.locator('.cp-table-heading').scrollIntoViewIfNeeded()
+  await shot(phone, 'capacity-320')
+  await go(p, 'settings/appearance')
+  if ((await p.locator('html').getAttribute('data-theme')) !== 'light') {
+    await click(p, 'Light')
+    await save(p)
+  }
+  await go(p, 'capacity/' + d.id + '?project=' + project)
+  await expect(p.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(p.locator('.cp-line')).toHaveCount(2)
+  await fit(p, 'light capacity')
+  await shot(p, 'capacity-light')
+  await p.close()
+  await phone.close()
+  stage('capacity, shared review, shifts, checked launch, signed history and mobile')
 }

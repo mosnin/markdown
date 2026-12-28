@@ -1,6 +1,7 @@
 import { CompactSign, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
 import { resultType, type ResultPage } from '../shared/result-format'
-import type { Row } from './model'
+import { canonical, digest, type Row } from './model'
+import { capacityType, capacityIssuer, capacityAudience } from '../shared/capacity'
 import type { Env } from './interfaces'
 
 type StoredKey = { v: 1; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer; publicBytes: ArrayBuffer }
@@ -91,6 +92,15 @@ export class ProofSigner {
       .setProtectedHeader({ typ: resultType, alg: 'ES256', kid: key.kid })
       .sign((await this.load()).privateKey)
     return { page: signed, ...(page.first ? { key } : {}) }
+  }
+  // Sign the stored, admitted scenario only. A live estimate is unsigned.
+  async capacity(record: Row) {
+    const key = await this.jwk()
+    const claims = { issuer: capacityIssuer, audience: capacityAudience, digest: digest(canonical(record)) }
+    const receipt = await new CompactSign(new TextEncoder().encode(JSON.stringify(claims)))
+      .setProtectedHeader({ typ: capacityType, alg: 'ES256', kid: key.kid })
+      .sign((await this.load()).privateKey)
+    return { receipt, key }
   }
   async attest(claims: Row, effect = false) {
     const issued = Math.floor(claims.as_of / 1000)

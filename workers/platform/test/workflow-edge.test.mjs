@@ -499,3 +499,62 @@ test('Cloudflare · mix a local assignment, built-in calculation and a human pas
   assert.equal((await client.replayBuiltin(t3.result, { digest: d.digest })).independent, true)
   assert.equal(count, 1)
 })
+
+test('Cloudflare · MCP and the client preserve a checked launch, including signed schedule replay', async (t) => {
+  const { client, template, tool } = await setup(t)
+  const { id, revision, digest } = await template({
+    trigger: { kind: 'manual', agents: true },
+    steps: [{ ...step, review: true, reproduce: true }],
+  })
+  const scenario = { workers: 2, witnesses: 1, reviewers: 1, withinMinutes: 15 }
+  const dry = await tool('view', { view: 'workflow.capacity', input: { id, revision, scenario } })
+  assert.equal(dry.status, 'fits')
+  assert.ok(dry.stamp)
+  assert.equal(dry.detail, undefined)
+  const { stamp, at, finish } = await client.capacity(id, revision, scenario)
+  assert.equal(finish, 15)
+  const workflow = { id, revision, occurrence: 'gate.17.0001', capacity: { stamp, at, scenario } }
+  const first = await tool('plan', { workflow, key: 'checked.invoice.17' })
+  const second = await client.startWorkflow(workflow, { key: 'invoice.17.retry' })
+  assert.equal(first.id, second.id)
+  assert.equal(second.capacity, stamp)
+  const pin = (await client.read('proof.key')).keys[0].kid
+  const x = await client.checkCapacity(first.id, { digest, stamp, pin })
+  assert.deepEqual([x.workflow, x.status, x.phases, x.finish, x.number], [id, 'historical', 3, 15, 1])
+  const summary = await runCommand(
+    client,
+    ['check-capacity', first.id],
+    [Buffer.from(JSON.stringify({ digest, stamp }))],
+    { pin },
+  )
+  assert.deepEqual(summary, x)
+  await assert.rejects(client.checkCapacity(first.id, { digest, stamp }), { code: 'proof_key_unconfirmed' })
+  await assert.rejects(client.checkCapacity(first.id, { digest, stamp, pin: 'B'.repeat(43) }), {
+    code: 'capacity_mismatch',
+  })
+  await assert.rejects(client.checkCapacity(first.id, { digest, stamp: 'a'.repeat(64), pin }), {
+    code: 'capacity_mismatch',
+  })
+  const original = client.read.bind(client)
+  for (const target of ['workflow.capacity', 'workflow']) {
+    client.read = async (op, ...args) => {
+      const r = await original(op, ...args)
+      if (target === op) {
+        if (op === 'workflow') r.definition.steps[0].title = 'Alternative'
+        else r.detail.example.starts[1] = 0
+      }
+      return r
+    }
+    await assert.rejects(client.checkCapacity(first.id, { digest, stamp, pin }), {
+      code: 'capacity_mismatch',
+    })
+  }
+  client.read = original
+  await assert.rejects(
+    client.readMany([
+      { op: 'workflow.capacity', input: { id, revision, scenario } },
+      { op: 'focus', input: {} },
+    ]),
+    { code: 'standalone_required' },
+  )
+})

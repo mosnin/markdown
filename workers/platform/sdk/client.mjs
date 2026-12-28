@@ -6,6 +6,7 @@ import {
   reconcileResult,
   ResultError,
 } from '../shared/result-archive.ts'
+import { verifyCapacity } from '../shared/capacity-replay.ts'
 import { checkChain } from '../shared/chain.ts'
 import { ProjectTransport } from './mcp.mjs'
 import { PoggleError, recoveryHints } from './errors.mjs'
@@ -57,6 +58,7 @@ const reads = new Set([
   'workflows',
   'workflow',
   'workflow.run',
+  'workflow.capacity',
   'library',
   'source',
   'related',
@@ -758,6 +760,48 @@ export class Poggle {
   }
   propose(input, options) {
     return this.write('change.propose', input, options)
+  }
+  capacity(id, revision, scenario, { detail = false, signal } = {}) {
+    return this.read('workflow.capacity', { id, revision, scenario, detail }, { signal })
+  }
+  async checkCapacity(run, { digest, stamp, pin = this.#pin, signal, ...extra } = {}) {
+    guard(
+      typeof pin === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(pin) && (!this.#pin || this.#pin === pin),
+      'proof_key_unconfirmed',
+    )
+    guard(
+      checkScope(run) &&
+        [digest, stamp].every((s) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)) &&
+        !Object.keys(extra).length,
+      'expectation_required',
+    )
+    const history = await this.read('workflow.capacity', { run, detail: true }, { signal })
+    guard(
+      history?.stamp === stamp &&
+        history?.digest === digest &&
+        history.run === run &&
+        history.org === this.org &&
+        history.project === this.project &&
+        checkScope(history.id),
+      'capacity_mismatch',
+    )
+    const workflow = await this.read(
+      'workflow',
+      { id: history.id, revision: history.revision, full: true, limit: 1 },
+      { signal },
+    )
+    try {
+      return await verifyCapacity(history, workflow, {
+        run,
+        org: this.org,
+        project: this.project,
+        digest,
+        stamp,
+        pin,
+      })
+    } catch {
+      throw new PoggleError('capacity_mismatch')
+    }
   }
   startWorkflow(workflow, options) {
     return this.write('workflow.start', workflow, options)

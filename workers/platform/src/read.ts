@@ -9,7 +9,7 @@ import { processorStatus } from './processors'
 import { builtinSkill } from '../shared/builtin'
 import { effects, effectView, observation } from './effects'
 import { streams, stream } from './streams'
-import { workflows, workflow, workflowRun, taskWorkflow } from './workflows'
+import { workflowCapacity, workflows, workflow, workflowRun, taskWorkflow } from './workflows'
 import { voiceStatus } from './voice'
 import { packagePage } from './transfer'
 import { library, locations, sourceWindow, relationships } from './library'
@@ -457,6 +457,8 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
       return workflows(c, input)
     case 'workflow':
       return workflow(c, input)
+    case 'workflow.capacity':
+      return workflowCapacity(c, input)
     case 'workflow.run':
       return workflowRun(c, input)
     case 'voice.status':

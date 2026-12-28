@@ -29,6 +29,8 @@ export const aliases: Record<string, string> = {
   fleet: 'recover executor recovery restart crash leases parallel workers concurrency slots queue retry',
   supervise: 'pause stop approvals instructions intervene tool call session heartbeat',
   repeat: 'automation schedule triggers recurrence recurring time jobs',
+  capacity:
+    'capacity deadlines reviewers staffing wait slot slots shifts schedule handoff load busy workload budget estimate timing launch forecast rehearsal',
   join: 'execution workflow completed status check delivery results',
   calculate: 'processors calculations built in sum count reduce',
   resume: 'private library personal notes archive return session',

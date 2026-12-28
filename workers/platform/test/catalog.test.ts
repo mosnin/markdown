@@ -36,7 +36,7 @@ test('catalog ties capabilities to source, current routes and real commands', ()
         op,
       )
   }
-  for (let i = 1; i <= 73; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 74; i++) assert.ok(names.has(String(i).padStart(2, '0')))
   assert.equal(
     findCapabilities({ q: 'service access' }).some((r) => r.id === '67'),
     true,
@@ -97,11 +97,13 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
     offset = r.next
   } while (offset)
   assert.equal(ids.size, first.total)
-  assert.ok(ids.size >= 36)
+  assert.ok(ids.size >= 37)
   assert.equal(caps.size, catalog.records.length)
-  assert.equal(skills.size, 21)
+  assert.equal(skills.size, 22)
   assert.equal(page({ q: 'hosted reader quotations', limit: 1 }).items[0].id, 'selectevidence')
   assert.equal(page({ id: 'selectevidence' }).items[0].skills[0], 'poggle-reader')
+  assert.equal(page({ q: 'review capacity', limit: 1 }).items[0].id, 'capacity')
+  assert.equal(page({ id: 'capacity' }).items[0].skills[0], 'poggle-capacity')
   assert.equal(page({ q: 'weighted rubric', limit: 1 }).items[0].id, 'score')
   assert.equal(page({ id: 'score' }).items[0].skills[0], 'poggle-evidence')
   assert.equal(page({ q: 'Verify dependency' }).items[0].id, 'trace')
@@ -171,6 +173,7 @@ test('the command directory describes direct project bindings without offering a
   assert.equal(operationBinding('work.revise').tool, null)
   assert.equal(operationBinding('work.review').tool, null)
   assert.equal(operationBinding('policy.save').tool, null)
+  assert.equal(operationBinding('workflow.capacity').standalone, true)
   const history = operationBinding('result.page')
   assert.ok(history.tool)
   assert.equal(history.standalone, true)

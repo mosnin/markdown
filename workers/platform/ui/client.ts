@@ -113,7 +113,8 @@ export class Client {
     return result as Workspace
   }
   read<T = Row>(op: string, input: Row = {}): Promise<T> {
-    if (op === 'result.page') return this.transport('/api/v1/command', { op, input }) as Promise<T>
+    if (op === 'result.page' || op === 'workflow.capacity')
+      return this.transport('/api/v1/command', { op, input }) as Promise<T>
     return new Promise((accept, reject) => {
       this.waiting.push({ request: { op, input }, accept, reject })
       if (this.waiting.length === 1) queueMicrotask(() => this.flush())

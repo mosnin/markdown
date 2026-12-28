@@ -102,7 +102,7 @@ function compile(check) {
   need(variants.length > 0)
   if (app === 'operate' && Object.hasOwn(expect, 'category'))
     need(Object.hasOwn(operateStates, expect.category))
-  need(supportsDirectId(app, id))
+  need(supportsDirectId(app, id, kind))
   const args = { [profile.argument]: profile.form === 'urn' ? urn : id, ...profile.fixed }
   return {
     key,

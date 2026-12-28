@@ -1,7 +1,7 @@
 {
   "format": "poggle-platform/1",
-  "revision": 19,
-  "date": "2026-12-27",
+  "revision": 20,
+  "date": "2026-12-28",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
   "code": "https://github.com/mosnin/markdown/blob/codex/poggle-verified-platform/",
@@ -1076,6 +1076,23 @@
         "task",
         "attestation",
         "note"
+      ]
+    },
+    {
+      "id": "74",
+      "group": "work",
+      "title": "Check workflow capacity before starting",
+      "state": "project",
+      "description": "Estimate how long a first pass takes with shared targets, staffing and separate review. Recheck limits at manual start and verify the signed schedule later.",
+      "route": "workflows",
+      "guide": "workflow-capacity",
+      "source": "workers/platform/src/capacity.ts",
+      "commands": [
+        "workflow.capacity",
+        "workflow",
+        "workflow.start",
+        "workflow.run",
+        "proof.key"
       ]
     }
   ]

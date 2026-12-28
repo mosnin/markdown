@@ -9,6 +9,7 @@ export const privateText = 'private-title-unique-do-not-copy'
 export const target = 'urn:admetos:operate:task:closing'
 export const other = 'urn:admetos:symbolic:release_run:build44'
 export const orbit = '42f552e0-cc0d-4693-a48f-7ace889042ef'
+const sweep = 'sw_' + '1'.repeat(40)
 export const cases = [
   [
     'operate.task',
@@ -74,9 +75,25 @@ export const cases = [
     { value: { id: 'b1', status: 'idle', spaceId: 's1' } },
     { spaceId: 's1', status: 'idle' },
   ],
+  [
+    'pipes.sweep',
+    'inspect_sweep',
+    sweep,
+    { id: sweep, view: 'status', limit: 1 },
+    {
+      id: sweep,
+      state: 'finished',
+      rev: 24,
+      parts: 12,
+      done: 12,
+      decision: { id: 'sd_' + 'c'.repeat(40) },
+      final: { confirmed: true, safe: true, improved: false },
+    },
+    { state: 'finished', revision: 24, confirmed: true, safe: true },
+  ],
 ]
 export const checks = cases.map(([path, , , args, , expect], i) => ({
-  key: path.split('.')[0],
+  key: path === 'pipes.sweep' ? 'sweep' : path.split('.')[0],
   via: 'product',
   urn: 'urn:admetos:' + path.replace('.', ':') + ':' + cases[i][2],
   expect,

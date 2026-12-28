@@ -56,6 +56,7 @@ node poggle.mjs receipt WRITE_KEY
 node poggle.mjs approval HANDLE
 node poggle.mjs check RUN_ID
 node poggle.mjs history ROLLOUT_ID
+node poggle.mjs check-capacity WORKFLOW_RUN_ID < expected-digest-and-stamp.json
 node poggle.mjs workflow WORKFLOW_RUN_ID < expectations.json
 node poggle.mjs read VIEW < input.json
 node poggle.mjs expect RUN_ID < conditions.json
@@ -232,6 +233,11 @@ export async function runCommand(client, argv, stdin, options = {}) {
       if (!request.key || !Object.hasOwn(request, 'input') || Object.keys(request).length !== 2)
         throw new PoggleError('key_and_input_required')
       return client.write(arg, request.input, { key: request.key })
+    }
+    case 'check-capacity': {
+      const { digest, stamp, ...extra } = await jsonInput(stdin)
+      if (Object.keys(extra).length) throw new PoggleError('expectation_required')
+      return client.checkCapacity(arg, { digest, stamp, pin: options.pin })
     }
     case 'workflow': {
       const { digest, requireChecks = false, replay = false, ...extra } = await jsonInput(stdin)

@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { ReadingPreview } from './reading'
 import { useState } from 'react'
 import {
@@ -7,6 +8,7 @@ import {
   Clock3,
   GitBranch,
   Pause,
+  ChartGantt,
   Play,
   Plus,
   ShieldCheck,
@@ -39,9 +41,12 @@ import { triggerLabel } from './workflow-dialog'
 import { explain } from './client'
 import Builder from './builder'
 
+const Capacity = lazy(() => import('./capacity'))
 export default function Workflows() {
   const { route } = useApp()
   const { view, id } = route
+  if (view === 'capacity' && id)
+    return <Capacity key={id + (route.params.run ?? '')} id={id} run={route.params.run} />
   if (view === 'builder') return id ? <Edit key={id} id={id} /> : <Builder key="new" />
   if (view === 'instance' && id) return <Instance key={id} id={id} />
   if (view === 'workflow' && id) return <WorkflowView key={id} id={id} />
@@ -213,6 +218,11 @@ function Definition({ r, offset, page }: { r: Row; offset: number; page: (at: nu
         )}
         {canEdit && !active && available && (
           <Button onClick={() => go('builder', r.id, { project })}>Edit draft</Button>
+        )}
+        {now && !archived && (
+          <Button icon={ChartGantt} onClick={() => go('capacity', r.id, { project })}>
+            Check capacity
+          </Button>
         )}
         {r.can.activate && (
           <Button variant="primary" icon={Play} onClick={() => act('activate')}>
@@ -449,6 +459,11 @@ function Run({ r }: { r: Row }) {
           </>
         }
       >
+        {r.capacity && (
+          <Button icon={ChartGantt} onClick={() => go('capacity', r.workflow, { project, run: r.id })}>
+            Launch check
+          </Button>
+        )}
         <Button icon={GitBranch} onClick={inspect}>
           View workflow
         </Button>

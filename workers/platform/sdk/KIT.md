@@ -15,6 +15,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Connect a runner or check a held gateway decision | [poggle-gateway](poggle-gateway/SKILL.md) |
 | Plan, claim, checkpoint or hand off | [poggle](poggle/SKILL.md) |
 | Execute an approved workflow and verify every result | [poggle-workflows](poggle-workflows/SKILL.md) |
+| Check staffing and deadlines, start with current limits and verify the saved schedule | [poggle-capacity](poggle-capacity/SKILL.md) |
 | Verify exact quotations and the independent decision | [poggle-reader](poggle-reader/SKILL.md) |
 | Recalculate a built-in result or perform a blind check | [poggle-processors](poggle-processors/SKILL.md) |
 | Compare an Admetos record and its published state | [poggle-products](poggle-products/SKILL.md) |

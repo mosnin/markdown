@@ -53,7 +53,7 @@ export function triggerLabel(t: Row) {
 export function WorkflowDialog({ data }: { data: Row }) {
   const { catalog, go } = useApp()
   const { send, done } = useSubmit()
-  const { r, action } = data
+  const { r, action, report } = data
   const occurrence = useRef(uniqueKey())
   const [title, button, description] = labels[action]!
   const activate = action === 'activate',
@@ -62,7 +62,7 @@ export function WorkflowDialog({ data }: { data: Row }) {
   return (
     <ModalForm
       title={title}
-      action={button}
+      action={report ? 'Start with check' : button}
       description={description}
       danger={cancel || action === 'archive'}
       submit={async (f) => {
@@ -72,6 +72,9 @@ export function WorkflowDialog({ data }: { data: Row }) {
             revision: r.revision,
             occurrence: occurrence.current,
             input: val(f, 'input'),
+            ...(report
+              ? { capacity: { at: report.at, stamp: report.stamp, scenario: report.detail.scenario } }
+              : {}),
           })
           done('Run started', number(result.steps) + ' tasks')
           go('instance', result.id, { project: r.project })
@@ -112,7 +115,12 @@ export function WorkflowDialog({ data }: { data: Row }) {
                   ['Trigger', triggerLabel(r.trigger)],
                   ['Starts left', r.allowed - r.started + ' · ' + r.parallel + ' at once'],
                   ['Steps', number(r.steps)],
-                  ['Per run', number(r.perRun.tokens) + ' tokens · ' + money(r.perRun.cents)],
+                  [
+                    report ? 'With checks' : 'Work per run',
+                    number((report?.attempts ?? r.perRun).tokens) +
+                      ' tokens · ' +
+                      money((report?.attempts ?? r.perRun).cents),
+                  ],
                 ] as [string, string][])),
           ]}
         />
@@ -120,8 +128,9 @@ export function WorkflowDialog({ data }: { data: Row }) {
       {activate && (
         <>
           <p className="full muted">
-            The estimate includes all configured attempts. Manual retries can use more. Current workspace
-            and project limits still apply.
+            The estimate includes configured work attempts. Independent reproduction and manual retries can
+            cost more. Use Check capacity to include reproduction. Current workspace and project limits
+            still apply.
           </p>
           {r.pins.reader && <ReadingConsent steps={r.definition.steps} starts={r.allowed - r.started} />}
           {r.kind === 'interval' && (
@@ -139,6 +148,20 @@ export function WorkflowDialog({ data }: { data: Row }) {
           <label className="check-line full">
             <input type="checkbox" required />I checked the revision, timing, budget and review
             requirements.
+          </label>
+        </>
+      )}
+      {report && (
+        <>
+          <p className="full">
+            The estimate is {number(report.finish)} minutes against a{' '}
+            {number(report.detail.scenario.withinMinutes)} minute target. Poggle will recheck policy,
+            current limits and this revision before creating the tasks. Assumptions will be saved with the
+            project. No time or people are reserved.
+          </p>
+          <label className="check-line full">
+            <input type="checkbox" required />I checked staffing, independence, availability and the
+            allowances for this run.
           </label>
         </>
       )}

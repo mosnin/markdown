@@ -100,7 +100,7 @@ const Content = ({ view }: { view: View }) => {
   if (view === 'transcript') return <History />
   if (view === 'effects' || view === 'effect') return <Effects />
   if (view === 'tools' || view === 'tool') return <Tools />
-  if (['workflows', 'workflow', 'builder', 'instance'].includes(view)) return <Workflows />
+  if (['workflows', 'workflow', 'builder', 'instance', 'capacity'].includes(view)) return <Workflows />
   if (view === 'rollout' || view === 'rollouts') return <Rollouts />
   if (view === 'map') return <ProductMap />
   if (view === 'change' || view === 'changes') return <Changes />
@@ -289,6 +289,7 @@ function Shell({ initial }: { initial: Workspace }) {
       'tool',
       'transcript',
       'workflow',
+      'capacity',
       'instance',
       'builder',
     ].includes(view)
@@ -900,6 +901,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
               'transcript',
               'builder',
               'workflow',
+              'capacity',
               'instance',
               'effect',
               'rollout',
@@ -929,6 +931,7 @@ function Topbar({ toggle }: { toggle: () => void }) {
           'transcript',
           'builder',
           'workflow',
+          'capacity',
           'instance',
           'effect',
           'rollout',

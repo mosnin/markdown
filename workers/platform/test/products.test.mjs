@@ -14,7 +14,7 @@ import {
 } from './product-fixtures.mjs'
 import { runtime, http } from './runtime.mjs'
 const newKey = () => ({ key: crypto.randomUUID() })
-test('eight allowlisted readers and two graph checks disclose only comparisons, preserve order and cap concurrency', async () => {
+test('nine allowlisted readers and two graph checks disclose only comparisons, preserve order and cap concurrency', async () => {
   const { params, log, stats } = gateway({ delay: 5 })
   const s = new AdmetosSources({ ...params, parallel: 3 })
   const names = params.checks.map((c) => c.key)
@@ -25,7 +25,7 @@ test('eight allowlisted readers and two graph checks disclose only comparisons, 
   )
   assert.equal(stats.peak, 3)
   assert.equal(log.filter((r) => r.method === 'initialize').length, 1)
-  assert.equal(log.filter((r) => r.name === 'admetos_call').length, 8)
+  assert.equal(log.filter((r) => r.name === 'admetos_call').length, 9)
   assert.equal(log.filter((r) => r.name === 'admetos_related').length, 2)
   assert.equal(s.remaining, 0)
   assert.ok(out.every((r) => r.digest?.length === 64))
@@ -441,4 +441,28 @@ test('Operate uses the exact current list status for a person and task.status fo
     { code: 'invalid_comparison' },
   )
   assert.equal((await new AdmetosSources(params).check(['operate']))[0].reason, 'read_missing')
+})
+
+test('a finished Fabric1 search must match the actual final flags and exact sweep ID', async () => {
+  const query = checks.find((r) => r.key === 'sweep')
+  const id = query.urn.split(':').at(-1)
+  const match = { id, state: 'finished', rev: 24, final: { confirmed: true, safe: true } }
+  for (const [data, want, reason] of [
+    [match, 'match'],
+    [{ ...match, final: { confirmed: true, safe: false } }, 'different'],
+    [{ ...match, final: { confirmed: true } }, 'unknown', 'read_missing'],
+    [{ ...match, id: 'sw_' + 'b'.repeat(40) }, 'unknown', 'read_identity'],
+  ]) {
+    const { params } = gateway({ data })
+    const [r] = await new AdmetosSources(params).check(['sweep'])
+    assert.equal(r.status, want)
+    assert.equal(r.reason, reason)
+  }
+  const { params, log } = gateway()
+  for (const bad of ['sweep', 'sw_' + 'a'.repeat(41), 'sw_' + 'A'.repeat(40)])
+    assert.throws(
+      () =>
+        new AdmetosSources({ ...params, checks: [{ ...query, urn: 'urn:admetos:pipes:sweep:' + bad }] }),
+    )
+  assert.equal(log.length, 0)
 })

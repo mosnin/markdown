@@ -63,6 +63,7 @@ export type View =
   | 'tool'
   | 'workflows'
   | 'workflow'
+  | 'capacity'
   | 'builder'
   | 'instance'
   | 'rollouts'
@@ -160,6 +161,7 @@ export const sections: Record<View, string> = {
   tool: 'Tool calls',
   workflows: 'Workflows',
   workflow: 'Workflows',
+  capacity: 'Capacity',
   builder: 'Edit workflow',
   instance: 'Workflow run',
   rollouts: 'Rollouts',
@@ -199,6 +201,7 @@ export const listOf: Partial<Record<View, View>> = {
   tool: 'tools',
   builder: 'workflows',
   workflow: 'workflows',
+  capacity: 'workflows',
   instance: 'workflows',
   rollout: 'rollouts',
   run: 'runs',

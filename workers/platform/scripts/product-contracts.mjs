@@ -167,13 +167,33 @@ for (const [key, p] of Object.entries(productReads)) {
   assert.equal(tool?.annotations?.readOnlyHint, true, key)
   assert.notEqual(tool?.annotations?.destructiveHint, true, key)
   const schema = tool.inputSchema
-  const args = { [p.argument]: 'sample', ...p.fixed }
+  const input = key === 'pipes.sweep' ? 'sw_' + 'a'.repeat(40) : 'sample'
+  const args = { [p.argument]: input, ...p.fixed }
+  if (key === 'pipes.sweep') {
+    assert.equal(schema.properties.id.pattern, '^sw_[0-9a-f]{40}$')
+    assert.ok(supportsDirectId(app, input, kind))
+    assert.equal(supportsDirectId(app, 'sample', kind), false)
+    const service = await source('fabric1/src/domain/studio/sweep/agent.ts')
+    assert.match(
+      service,
+      /view==="status"[\s\S]*?service\.status\(ctx,id\)[\s\S]*?return \{id,release:quote.release,state,rev,parts:quote.parts,[\s\S]*?checking,decision,final\}/,
+    )
+    assert.match(
+      await source('fabric1/src/domain/studio/sweep/types.ts'),
+      /confirmed:boolean;safe:boolean;improved:boolean/,
+    )
+  }
   assert.ok(
     (schema.required ?? []).every((k) => Object.hasOwn(args, k)),
     key,
   )
-  for (const [k, v] of Object.entries(args))
-    assert.equal(schema.properties[k]?.type, typeof v, key + ' ' + k)
+  for (const [k, v] of Object.entries(args)) {
+    const field = schema.properties[k]
+    assert.equal(field?.type, Number.isInteger(v) ? 'integer' : typeof v, key + ' ' + k)
+    if (field.enum) assert.ok(field.enum.includes(v), key + ' ' + k)
+    if (typeof v === 'number')
+      assert.ok(v >= (field.minimum ?? -Infinity) && v <= (field.maximum ?? Infinity))
+  }
   profile[key] = { name: tool.name, inputSchema: schema, annotations: tool.annotations }
 }
 const ordered = Object.fromEntries(Object.entries(directory).sort(([a], [b]) => a.localeCompare(b)))

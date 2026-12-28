@@ -17,6 +17,7 @@
     "recovery": "node --import tsx scripts/recovery-proof.mjs",
     "workflows": "node scripts/workflow-matrix.mjs",
     "processors": "node --import tsx scripts/processor-bench.ts",
+    "capacity": "node --import tsx scripts/capacity-matrix.ts",
     "readers": "node --import tsx scripts/reader-matrix.ts",
     "reader:study": "node --import tsx scripts/reader-study.mjs",
     "processor-matrix": "node scripts/processor-matrix.mjs",

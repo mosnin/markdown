@@ -53,6 +53,7 @@ if (existsSync('../../skills')) {
     'poggle-memory',
     'poggle-library',
     'poggle-workflows',
+    'poggle-capacity',
     'poggle-delivery',
     'poggle-effects',
     'poggle-processors',

@@ -201,6 +201,8 @@ export class Workspace extends DurableObject<Env> {
           (item as Row)?.input?.action === 'take'
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
+        if (items.length !== 1 && (item as Row)?.op === 'workflow.capacity')
+          throw new Problem(400, 'standalone_required', 'Request one workflow capacity check at a time.')
         if (items.length !== 1 && (item as Row)?.op === 'result.page')
           throw new Problem(400, 'standalone_required', 'Request one result archive page at a time.')
         if (hybrid(item) && searchFailure) return searchFailure
@@ -256,7 +258,9 @@ export class Workspace extends DurableObject<Env> {
       result.map(async (r, i): Promise<Outcome> => {
         if ('error' in r) return r
         const op = (items[i] as Row)?.op
+        const capacity = op === 'workflow.capacity' && r.data.historical && r.data.detail
         if (
+          !capacity &&
           op !== 'result.page' &&
           op !== 'proof' &&
           op !== 'proof.key' &&
@@ -267,8 +271,9 @@ export class Workspace extends DurableObject<Env> {
         try {
           return {
             ...r,
-            data:
-              op === 'result.page'
+            data: capacity
+              ? { ...r.data, proof: await this.signer.capacity(r.data) }
+              : op === 'result.page'
                 ? {
                     ...(await this.signer.result(r.data.page)),
                     ...(r.data.page.included ? { artifact: r.data.artifact } : {}),

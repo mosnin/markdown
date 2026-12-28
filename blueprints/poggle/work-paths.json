@@ -150,6 +150,42 @@
     ]
   },
   {
+    "id": "capacity",
+    "title": "Check a deadline and review capacity",
+    "group": "work",
+    "role": "Project lead or authorized planning host",
+    "trigger": "A team needs to know whether an approved run can finish before a deadline.",
+    "goal": "Check the staffing assumptions, use them for a manual launch and verify the saved schedule.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Workflow approval",
+      "Check the first pass",
+      "Start against the checked schedule",
+      "Workflow run",
+      "Verify the launch record"
+    ],
+    "proof": "The pinned workflow, historical check and workspace signature agree with an independently validated placement.",
+    "interruption": "A reviewer is unavailable, the snapshot expires, policy changes or the schedule cannot be verified.",
+    "stop": "Keep the launch on hold. Do not drop the check or count a plan as completed work.",
+    "resume": "Reconcile any prior occurrence. Inspect current limits and check a revised scenario. Confirm availability and independent sponsors.",
+    "capabilities": [
+      "74",
+      "37",
+      "03",
+      "48",
+      "51",
+      "57",
+      "64"
+    ],
+    "skills": [
+      "poggle-capacity",
+      "poggle-workflows",
+      "poggle-fleet"
+    ]
+  },
+  {
     "id": "join",
     "title": "Run and check a workflow",
     "group": "work",

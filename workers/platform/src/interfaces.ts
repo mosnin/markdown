@@ -160,6 +160,7 @@ export function operation(name: string): Operation {
     case 'workflow.cancel':
     case 'workflow':
     case 'workflows':
+    case 'workflow.capacity':
     case 'workflow.run':
       return 'workflow'
     case 'search':

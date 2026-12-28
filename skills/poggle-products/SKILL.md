@@ -13,4 +13,6 @@ Use an operator-reviewed plan from **Settings → Connections → Compare source
 4. For required evidence use `poggle-effects` with a separately approved rule. A host may run `sources.confirm(client, names, {rule,digest,session,pin,key,signal})` for one graph condition and an optional check of the same record at its source. Require `verified` and an unexpired observation. Pass only `observations:{[caseKey]:result.observation}` alongside the artifact. Poggle signs the rule observation. The additional product check is a host prerequisite. It does not prove who caused a change.
 5. If project policy requires human approval for the read, use the separate `poggle-tools` flow with `sources.request(name)` and `sources.dispatch`. Do not run the batch first. A read records `no_effect`. Reconcile any interrupted invocation before proceeding.
 
+For a Fabric1 sweep compare `urn:admetos:pipes:sweep:sw_…` with a complete ID from the approved plan. Poggle sends `inspect_sweep` with `view:"status"`. Match the expected revision and decision. A finished search can still have `safe:false`. Check the final flags separately. Stop on missing fields. Never schedule work through this reader.
+
 See [record types and connections](https://docs.admetos.si/poggle/products) and [supervised comparisons](https://docs.admetos.si/poggle/source-host).

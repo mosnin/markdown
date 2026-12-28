@@ -19,6 +19,7 @@ const views = [
   'workflows',
   'workflow',
   'workflow.run',
+  'workflow.capacity',
   'library',
   'source',
   'related',
@@ -161,11 +162,16 @@ const declared: Definition[] = [
       {
         key,
         project: str,
-        workflow: schema({ id: str, revision: num, occurrence: key, input: str }, [
-          'id',
-          'revision',
-          'occurrence',
-        ]),
+        workflow: schema(
+          {
+            id: str,
+            revision: num,
+            occurrence: key,
+            input: str,
+            capacity: schema({ at: num, stamp: str, scenario: obj }, ['at', 'stamp', 'scenario']),
+          },
+          ['id', 'revision', 'occurrence'],
+        ),
         tasks: {
           type: 'array',
           minItems: 1,
@@ -455,6 +461,7 @@ const declared: Definition[] = [
           'readers',
           'delivery',
           'workflows',
+          'capacity',
           'limits',
           'changes',
           'rollout',
@@ -511,6 +518,8 @@ const guides: Record<string, string> = {
     'Read streams {} or stream {id,limit:1}. Only if ready, deliver take {key,id,cursor}. Use the SDK for delivery. Require authorizedOnce and verify digest over batch before useBefore. Accept events with a durable idempotent receiver only. Then deliver confirm {key,id,ticket,digest,accepted} with the exact ordered ids or fail {key,id,ticket,digest,reason} using unavailable, mismatch or unknown. Reuse keys only with identical arguments. Never treat a consumer report as proof of an external effect.',
   effects:
     'Read effects {limit:3} then effect {id,limit:1}. Match the approved digest and exact condition. Call observe_effect {key,id,digest,session?} under verify, with your assignment session for a task. Only a current verified observation can pass. Read effect.proof {id:observation} and verify with a trusted workspace key. With report submit, attach observations:{caseKey:id} beside the reproducible artifact. Standalone verify uses {observation:id} as the case value. Unknown or expired means wait for evidence. A matching record does not attribute the change to you.',
+  capacity:
+    'View workflow.capacity {id,revision,scenario:{withinMinutes,workers,witnesses,reviewers}} alone. Use distinct qualified people and worker sponsors. Add detail:true on the host. A fits result is a model, not a reservation. Check digest, assumptions, holds and stamp. For a checked manual start call plan {key,workflow:{id,revision,occurrence,capacity:{at,stamp,scenario},input?}} before validUntil. Keep inputs identical on retry. Never omit a failed check. Read workflow.capacity {run} for history. See /skills/poggle-capacity/SKILL.md.',
   workflows:
     'Read workflows {state:"active",limit:3} then workflow {id,limit:1}. Only if can.start, call plan {key,workflow:{id,revision,occurrence,input?}}. Keep occurrence stable across callers and the key stable per caller. Supply approved, public text only if requiresInput. Read workflow.run {id,limit?}. To scope claim to this run, provide workflow:{id,digest}. Check brief and attestation for actual evidence. Pausing prevents new starts only. Agents cannot change a definition or activate automation.',
   planning:
@@ -594,7 +603,7 @@ export function operationBinding(op: string, grant?: Principal['permissions']) {
     tool: direct.name,
     required,
     ...(op === 'workflow.start' ? { field: 'workflow' } : {}),
-    ...(op === 'result.page' ? { standalone: true } : {}),
+    ...(op === 'result.page' || op === 'workflow.capacity' ? { standalone: true } : {}),
     ...(grant ? { missing: required.filter((p) => !grant.includes(p)) } : {}),
   }
 }

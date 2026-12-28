@@ -965,3 +965,40 @@ test('approved hosted selection stays on the host across project, team and API t
     await assert.rejects(c.checkReading(run, { task, digest, pin: 'f'.repeat(64) }))
   }
 })
+
+test('one checked occurrence across API, direct MCP and the team gateway has one signed timetable', async () => {
+  const { id, revision, digest, version } = await api.send('workflow.save', {
+    project,
+    expected: 0,
+    definition: {
+      name: 'Approval calendar',
+      trigger: { kind: 'manual', agents: true },
+      limit: 4,
+      parallel: 4,
+      steps: ['first', 'second'].map((ref) => ({ ...task, review: true, reproduce: true, ref })),
+    },
+  })
+  await api.send('workflow.state', { action: 'activate', id, expected: version, confirm: digest })
+  const users = [client({ transport: 'api' }), client(), teamClient().c]
+  const scenario = { withinMinutes: 15, workers: 2, witnesses: 2, reviewers: 2 }
+  const reports = await Promise.all(users.map((c) => c.capacity(id, revision, scenario)))
+  for (const report of reports) {
+    assert.equal(report.status, 'fits')
+    assert.equal(report.finish, 15)
+    assert.ok(report.stamp)
+    assert.deepEqual(report.holds, [])
+    assert.equal(report.detail, undefined)
+  }
+  const { stamp, at } = reports[2]
+  const launch = { id, revision, occurrence: 'study.shared.check', capacity: { stamp, at, scenario } }
+  const results = await Promise.all(users.map((c) => c.startWorkflow(launch, { key: key() })))
+  assert.equal(new Set(results.map((r) => r.id)).size, 1)
+  const pin = (await users[0].read('proof.key')).keys[0].kid
+  for (const c of users) {
+    const evidence = await c.checkCapacity(results[0].id, { digest, stamp, pin })
+    assert.equal(evidence.phases, 6)
+    await assert.rejects(c.startWorkflow({ ...launch, occurrence: 'study.next.check' }, { key: key() }), {
+      code: 'capacity_changed',
+    })
+  }
+})

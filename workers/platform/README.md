@@ -202,7 +202,7 @@ The source directory needs `operate`, `fabric1`, `glove`, `orbit`, `stored`, `sc
 
 ### Monitor work while the workspace is closed
 
-Open **Monitoring → Alert rules** as an Admetos workspace owner or administrator. [Incident handling](https://docs.admetos.si/poggle/incidents) covers the editor, acknowledgement and closure. The [detector](shared/objectives.ts) interprets 14 conditions. Only administrators in an authenticated browser can read the incident ledger, use `objective.save` or send `incident.answer`. Incident status has no authority over the project decision or spending policy.
+Open **Monitoring → Alert rules** as an Admetos workspace owner or administrator. [Incident handling](https://docs.admetos.si/poggle/incidents) covers the editor, acknowledgement and closure. The [detector](shared/objectives.ts) interprets 17 conditions. Only administrators in an authenticated browser can read the incident ledger, use `objective.save` or send `incident.answer`. Incident status has no authority over the project decision or spending policy.
 
 - Service rates use complete UTC minutes and exclude monitoring calls. Errors exclude denials and conflicts from the denominator. Choose a channel, sample floor and consecutive measured minutes for opening and recovery. The one-hour preview shows which periods can sustain a decision. Missing and inadequate samples break both streaks.
 - Quality and delivery counts require an explicit human resolution. Repeated breaches update one live incident. Acknowledging an older revision, disabling a rule against a changed incident or reusing a request key with different input fails.
@@ -228,3 +228,17 @@ Workspace owners and administrators can open **Settings → Service access** to 
 - The service uses the deployed Poggle manifest, the existing workspace fence, the current Accounts directory and the private receiver. It rejects project bearers and arbitrary targets. Explicit checks have a workspace rate limit. The report expires in the UI after five minutes.
 - A work grant count is a candidate count. Run `node --env-file=runner.env poggle/scripts/poggle.mjs doctor` from the extracted kit with the assigned credential and trusted key pin before starting a runner. Check delivery separately.
 - Release the updated private service first. Verify with `node --import tsx --test test/activation-edge.test.mjs` and `POGGLE_FLOW=activation npm run test:ui` after a build. The private integration suite also checks for stale approvals and verifies that no event is sent.
+
+## Check a workflow deadline
+
+[Workflow capacity](https://docs.admetos.si/poggle/workflow-capacity) is available for a saved revision. Call `workflow.capacity` alone with `id`, `revision` and a scenario. Keep the digest and staffing assumptions in a trusted plan. A checked launch is optional for manual workflows and preserves the existing authorization, approval and idempotency conditions. Automated triggers continue to use their approved configuration.
+
+The scheduler models one successful attempt, separate witness leases and human review time. It shares the live headroom calculation with assignments. A positive forecast does not reserve staff or budget. A host should also check actual assignments, queued work, stops, retry costs and deadlines. No workflow text is required for a forecast. A checked start stores its scenario in the same workspace as the run. Export only to a location approved for its definition.
+
+Run `npm run capacity` for deterministic comparisons with independent minute assignment. Add `-- --validation` for the larger separate sample. To replay with a local Structures Pro checkout at `f9c4c30` use the following command.
+
+~~~sh
+node --import tsx scripts/capacity-matrix.ts --structures | python3 scripts/check-capacity.py /path/to/structures-pro
+~~~
+
+Set the workspace key pin independently and use `check-capacity` from [the kit](sdk/KIT.md) to verify the signed historical schedule. Use `workflow` to verify the actual resulting work.

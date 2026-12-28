@@ -23,6 +23,8 @@ export const workflowTables = [
  FOREIGN KEY(workflow,revision) REFERENCES workflow_versions(workflow,revision))`,
   `CREATE INDEX IF NOT EXISTS workflow_active ON workflow_runs(workflow,state)`,
   `CREATE INDEX IF NOT EXISTS workflow_timeline ON workflow_runs(workflow,started DESC,id)`,
+  `CREATE TABLE IF NOT EXISTS workflow_capacity(
+    instance TEXT PRIMARY KEY REFERENCES workflow_runs(id),stamp TEXT NOT NULL,record TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS workflow_steps(
  task TEXT PRIMARY KEY REFERENCES tasks(id),instance TEXT NOT NULL REFERENCES workflow_runs(id),step TEXT NOT NULL,
  position INTEGER NOT NULL, UNIQUE(instance,position))`,

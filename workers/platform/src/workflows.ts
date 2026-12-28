@@ -1,3 +1,4 @@
+import { capacityGuard, capacityQuery, enforceCapacity, historicalCapacity, rehearse } from './capacity'
 import { reader, readerEnabled, readerPins, validateReaderInputs, validateReader } from './reader-config'
 import { processor, validateProcessor } from './builtin-config'
 import { z } from 'zod'
@@ -538,6 +539,15 @@ function launch(c: Context, f: Row, v: Version, params: Launch) {
   c.event('workflow.started', id, f.project, result)
   return result
 }
+export function workflowCapacity(c: Context, input: unknown) {
+  const a = parse(capacityQuery, input)
+  if ('run' in a) return historicalCapacity(c, a.run, a.detail)
+  const f = lookup(c, a.id)
+  c.expected(f.revision, a.revision)
+  const v = readVersion(c, f)
+  const { detail, ...summary } = rehearse(c, f, v, current(c, f, v), a.scenario)
+  return a.detail ? { ...summary, detail } : summary
+}
 export function startWorkflow(c: Context, input: unknown) {
   c.permit('plan')
   const a = parse(
@@ -545,6 +555,7 @@ export function startWorkflow(c: Context, input: unknown) {
       id,
       revision: version,
       occurrence: z.string().regex(keyPattern),
+      capacity: capacityGuard.optional(),
       input: z.string().trim().max(1000).default(''),
     }),
     input,
@@ -565,11 +576,21 @@ export function startWorkflow(c: Context, input: unknown) {
     a.occurrence,
   )
   if (prior) {
+    const saved = c.one('SELECT stamp,record FROM workflow_capacity WHERE instance=?', prior.id)
+    // A retry can arrive after a checked start consumed the final launch or
+    // after its snapshot expired. Compare the committed intent before any
+    // live planning, including retries from a second authorized host.
+    const previous = saved ? JSON.parse(saved.record) : null
     check(
-      prior.input === a.input,
+      prior.input === a.input &&
+        (a.capacity
+          ? saved?.stamp === a.capacity.stamp &&
+            previous.at === a.capacity.at &&
+            canonical(previous.detail.scenario) === canonical(a.capacity.scenario)
+          : !saved),
       409,
       'occurrence_reused',
-      'Use the same input for the original occurrence.',
+      'Use the same input and capacity check for the original occurrence.',
     )
     return {
       id: prior.id,
@@ -577,6 +598,7 @@ export function startWorkflow(c: Context, input: unknown) {
       revision: a.revision,
       number: prior.number,
       steps: prior.total,
+      ...(saved ? { capacity: saved.stamp } : {}),
       existing: true,
     }
   }
@@ -584,7 +606,22 @@ export function startWorkflow(c: Context, input: unknown) {
   c.expected(f.revision, a.revision)
   check(!c.policy.pause, 409, 'dispatch_paused', 'Dispatch is paused in this workspace.')
   confirmCurrent(c, f, v)
-  return launch(c, f, v, { key: a.occurrence, input: a.input, nominal: c.now })
+  const report = a.capacity ? enforceCapacity(c, f, v, a.capacity) : null
+  const result = launch(c, f, v, { key: a.occurrence, input: a.input, nominal: c.now })
+  if (!report) return result
+  c.query(
+    'INSERT INTO workflow_capacity(instance,stamp,record) VALUES(?,?,?)',
+    result.id,
+    report.stamp,
+    json(report),
+  )
+  c.event('workflow.checked', result.id, f.project, {
+    workflow: f.id,
+    revision: f.revision,
+    finish: report.finish,
+    stamp: report.stamp,
+  })
+  return { ...result, capacity: report.stamp }
 }
 
 export function stopWorkflow(c: Context, input: unknown) {
@@ -835,6 +872,7 @@ export function workflowRun(c: Context, input: unknown) {
   )
   return {
     ...r,
+    capacity: c.one('SELECT stamp FROM workflow_capacity WHERE instance=?', r.id)?.stamp ?? null,
     name: v.definition.name,
     digest: v.digest,
     canStop: r.state === 'running' && (c.manager || (c.human && p.author === c.actor.actor)),

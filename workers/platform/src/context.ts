@@ -314,25 +314,26 @@ export class Context {
     }
     return due.length
   }
-  capacity(p: Row, limit: number) {
-    check(!this.policy.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
+  // Both the lease selector and planning use the same unsettled holds.
+  headroom(p: Row) {
     const budget = this.budget()
     const active = this.one(
       "SELECT active count,cents+(SELECT coalesce(sum(s.reserved_cents-s.cents),0) FROM reader_pending r CROSS JOIN sessions s ON s.id=r.session WHERE r.project=scope AND s.state<>'active') reserved FROM reservations_live WHERE scope=?",
       p.id,
     ) ?? { count: 0, reserved: 0 }
+    const free = Math.min(this.policy.maxActive - budget.active, p.max_active - active.count)
+    const remaining = p.budget ? Math.max(0, p.budget - p.spent - active.reserved) : null
+    const cents = remaining === null ? budget.cents : Math.min(remaining, budget.cents ?? Infinity)
+    return { budget, cents, free }
+  }
+  capacity(p: Row, limit: number) {
+    check(!this.policy.pause, 409, 'dispatch_paused', 'New assignments are paused by the workspace.')
+    const { budget, cents, free } = this.headroom(p)
     const mine = this.must(
       "SELECT count(*) count FROM sessions WHERE actor=? AND state='active'",
       this.actor.actor,
     )
-    const count = Math.min(
-      this.policy.maxActive - budget.active,
-      p.max_active - active.count,
-      this.policy.maxPerActor - mine.count,
-      limit,
-    )
-    const remaining = p.budget ? Math.max(0, p.budget - p.spent - active.reserved) : null
-    const cents = remaining === null ? budget.cents : Math.min(remaining, budget.cents ?? Infinity)
+    const count = Math.min(free, this.policy.maxPerActor - mine.count, limit)
     return { budget, cents, count }
   }
   reserve(t: Row, attempt: number, name: string, inputs: Row, hash: string) {

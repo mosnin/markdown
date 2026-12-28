@@ -68,6 +68,7 @@ export const directory:Readonly<Record<string,{name:string;kinds:Readonly<Record
     "name": "Fabric1",
     "kinds": {
       "assembly": "document",
+      "sweep": "run",
       "experiment": "run",
       "monitor": "document",
       "blueprint": "document",

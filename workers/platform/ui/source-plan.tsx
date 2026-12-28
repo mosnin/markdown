@@ -17,13 +17,14 @@ const lists: Record<string, string[]> = {
   'claim.outcome': ['met', 'missed', 'refuted', 'unevaluable'],
   'operate.task.category': Object.keys(operateStates),
   'operate.task.priority': ['urgent', 'high', 'normal', 'low'],
+  'pipes.sweep.state': ['running', 'paused', 'frozen', 'checking', 'finished'],
   'pipes.run.status': ['running', 'waiting_approval', 'completed', 'failed', 'canceled'],
   'scalar.company.status': ['NEW', 'ENRICHED', 'ARCHIVED'],
 }
 const label = (v: string) =>
   v === 'exists' ? 'Record exists' : capitalize(v.replace(/([A-Z])/g, ' $1').toLowerCase())
-const bool = ['requiresApproval', 'ctaAvailable']
-const numeric = ['bytes', 'revision']
+const bool = ['requiresApproval', 'ctaAvailable', 'confirmed', 'safe', 'improved']
+const numeric = ['bytes', 'revision', 'parts', 'done', 'held']
 const time = ['starts', 'ends', 'updated', 'updatedAt', 'lastActiveAt', 'createdAt', 'endedAt', 'due']
 function Expected({ kind, choices, source }: { kind: string; choices: string[]; source: string }) {
   const [field, select] = useState(choices[0])
@@ -82,7 +83,7 @@ function Expected({ kind, choices, source }: { kind: string; choices: string[]; 
   )
 }
 function Conditions({ record }: { record: NonNullable<ReturnType<typeof referenceParts>> }) {
-  const usable = supportsDirectId(record.app, record.id)
+  const usable = supportsDirectId(record.app, record.id, record.kind)
   const profile = productReads[record.app + '.' + record.kind]
   const [direct, choose] = useState(false)
   const graph = [...(cardFields[record.is] ?? []), 'exists']
@@ -107,8 +108,10 @@ function Conditions({ record }: { record: NonNullable<ReturnType<typeof referenc
       </Field>
       {!usable ? (
         <p className="full muted">
-          For a direct Orbit check, enter the task ID as a lowercase UUID. You can still check this graph
-          record.
+          {record.app === 'pipes'
+            ? 'For a direct Fabric1 check, use a sweep ID with sw_ and 40 lowercase hexadecimal characters.'
+            : 'For a direct Orbit check, enter the task ID as a lowercase UUID.'}{' '}
+          You can still check this graph record.
         </p>
       ) : profile ? (
         <div className="full extra-source">

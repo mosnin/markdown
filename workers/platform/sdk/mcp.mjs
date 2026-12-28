@@ -502,7 +502,10 @@ export class ProductReader {
             const rule = Object.hasOwn(properties, k) && properties[k]
             return (
               rule &&
-              rule.type === typeof value &&
+              (rule.type === typeof value || (rule.type === 'integer' && Number.isSafeInteger(value))) &&
+              (typeof value !== 'number' ||
+                ((rule.minimum === undefined || value >= rule.minimum) &&
+                  (rule.maximum === undefined || value <= rule.maximum))) &&
               (rule.enum === undefined || (Array.isArray(rule.enum) && rule.enum.includes(value)))
             )
           }),
