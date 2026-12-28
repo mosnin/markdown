@@ -1,0 +1,103 @@
+{
+  "description": "Synthetic single-run scenarios, no customer records or production traffic",
+  "implementation": "f10585d791",
+  "methods": [
+    "npm run capacity",
+    "npm run capacity -- --validation",
+    "node --import tsx scripts/capacity-matrix.ts --structures | python3 scripts/check-capacity.py /path/to/structures-pro"
+  ],
+  "structuresRevision": "f9c4c30",
+  "beforeMemo": "First calibration. One unresolved case exceeded the probe budget. It had no feasible placement in the minute-by-minute reference.",
+  "note": "Counts for exact show cases that entered bounded search. Times include local execution only. Signed integration is tested separately.",
+  "initial": {
+    "schema": 1,
+    "seed": 1271009,
+    "trials": 262144,
+    "known": 262143,
+    "unknown": 1,
+    "possible": 86627,
+    "missed": 0,
+    "exact": 1312,
+    "tried": 19462095,
+    "maxWork": 116760,
+    "probes": 1223984,
+    "busiest": 4096,
+    "elapsedMs": 7792,
+    "maximumWorkflow": {
+      "runs": 512,
+      "phases": 144,
+      "dependencies": 576,
+      "targets": 96,
+      "finish": 54,
+      "medianMs": 4.369,
+      "p95Ms": 6.975,
+      "p99Ms": 8.842,
+      "queries": 12,
+      "compactBytes": 520,
+      "historyBytes": 22771
+    }
+  },
+  "calibration": {
+    "schema": 1,
+    "seed": 1271009,
+    "trials": 262144,
+    "known": 262144,
+    "unknown": 0,
+    "possible": 86627,
+    "missed": 0,
+    "exact": 1312,
+    "tried": 19462095,
+    "maxWork": 116760,
+    "probes": 1109468,
+    "busiest": 436,
+    "elapsedMs": 9384,
+    "maximumWorkflow": {
+      "runs": 512,
+      "phases": 144,
+      "dependencies": 576,
+      "targets": 96,
+      "finish": 54,
+      "medianMs": 6.277,
+      "p95Ms": 8.139,
+      "p99Ms": 9.969,
+      "queries": 12,
+      "compactBytes": 520,
+      "historyBytes": 22771
+    }
+  },
+  "validation": {
+    "schema": 1,
+    "seed": 1701841,
+    "trials": 1048576,
+    "known": 1048576,
+    "unknown": 0,
+    "possible": 347466,
+    "missed": 0,
+    "exact": 5318,
+    "tried": 79481193,
+    "maxWork": 359267,
+    "probes": 4439213,
+    "busiest": 850,
+    "elapsedMs": 30684,
+    "maximumWorkflow": {
+      "runs": 512,
+      "phases": 144,
+      "dependencies": 576,
+      "targets": 96,
+      "finish": 54,
+      "medianMs": 3.905,
+      "p95Ms": 6.981,
+      "p99Ms": 28.058,
+      "queries": 12,
+      "compactBytes": 520,
+      "historyBytes": 22771
+    }
+  },
+  "structures": {
+    "trials": 4096,
+    "assignments": 121321,
+    "fits": 1820,
+    "impossible": 2276,
+    "unresolved": 0
+  }
+}

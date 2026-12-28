@@ -1,4 +1,4 @@
-# poggle · blueprint 19
+# poggle · blueprint 20
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1222,6 +1222,42 @@ flowchart TD
 
 **Admetos** · a signed-in project owner or administrator and a different authorized reviewer → the selected project and workflow. Keep hosted reading disabled without verified access.
 
+## Check the staffing assumptions, use them for a manual launch and verify the saved schedule. · Project lead or authorized planning host
+
+**capacity** · A team needs to know whether an approved run can finish before a deadline.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Workflow approval"]
+  n2 --> n3
+  n4["Poggle · Check the first pass"]
+  n3 --> n4
+  n5["Poggle · Start against the checked schedule"]
+  n4 --> n5
+  n6["Poggle · Workflow run"]
+  n5 --> n6
+  n7["Poggle · Verify the launch record"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Check the staffing assumptions, use them for a manual launch and verify the saved schedule."]
+  q -->|"unconfirmed"| b1["Keep the launch on hold. Do not drop the check or count a plan as completed work."]
+~~~
+
+**Interruption** · A reviewer is unavailable, the snapshot expires, policy changes or the schedule cannot be verified. Keep the launch on hold. Do not drop the check or count a plan as completed work. Reconcile any prior occurrence. Inspect current limits and check a revised scenario. Confirm availability and independent sponsors.
+
+**Proof** · The pinned workflow, historical check and workspace signature agree with an independently validated placement.
+
+**confirmed** · The pinned workflow, historical check and workspace signature agree with an independently validated placement. → Check the staffing assumptions, use them for a manual launch and verify the saved schedule.
+
+**unconfirmed** · A reviewer is unavailable, the snapshot expires, policy changes or the schedule cannot be verified. → Keep the launch on hold. Do not drop the check or count a plan as completed work.
+
+**Admetos** · a signed-in workspace member or an authorized project host → the selected project and workflow revision. Keep the launch on hold until the required authorization is confirmed.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1299,7 +1335,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, selectevidence · 13 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, selectevidence, capacity · 14 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -1419,7 +1455,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit · 62 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit, capacity · 63 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1449,7 +1485,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope, capture, revisit · 37 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope, capture, revisit · 38 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1479,7 +1515,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 27 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 28 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1554,7 +1590,7 @@ flowchart TD
 
 ## A handoff depends on a record held by another product · Verification host
 
-**edge.readers** · compare, oneread · 8 entries
+**edge.readers** · compare, oneread · 9 entries
 
 Named product reads require a matching installation, live conditional reads and current team permission.
 
@@ -1614,7 +1650,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 36 entries
+**edge.path** · discover · 37 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1669,5 +1705,20 @@ flowchart TD
   b -->|"Confirmed"| c["The host confirms the approved revision, input hashes, output digest, quoted lines and current independent acceptance."]
   b -->|"Interrupted"| d["The model selected nothing, a source changed, approval ended, the provider did not finish, or a reviewer rejected the answer."]
   d --> e["Review the question, sources and costs. Authorize another attempt only for unchanged, approved inputs. Publish and approve a new revision for any changes."]
+  e --> b
+~~~
+
+## A team needs to know whether an approved run can finish before a deadline. · Project lead or authorized planning host
+
+**edge.capacity** · capacity · 2 entries
+
+Match authority, schedule assumptions and the approved revision before acting. Verify the historical start separately from acceptance.
+
+~~~mermaid
+flowchart TD
+  a["A team needs to know whether an approved run can finish before a deadline."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The pinned workflow, historical check and workspace signature agree with an independently validated placement."]
+  b -->|"Interrupted"| d["A reviewer is unavailable, the snapshot expires, policy changes or the schedule cannot be verified."]
+  d --> e["Reconcile any prior occurrence. Inspect current limits and check a revised scenario. Confirm availability and independent sponsors."]
   e --> b
 ~~~
