@@ -4,6 +4,12 @@
 
 This package serves the project application, command API, direct MCP server and workspace engine. See [the root application](../../README.md) for the original note editor and [Personal Spaces](../spaces) for the private archive. Sign-in, project access and sharing private context are separate decisions.
 
+## Product verification
+
+`POST /api/v1/verify` uses the native product envelope. Compare `data.subject` with the requested URN and `data.suite.slug` with the submitted standard. The HTTP field `data.suite` is now the revision object with id, slug and name. Clients that previously read the HTTP slug string should read `data.suite_slug`. The `verify` command, MCP, run history and signed record keep the slug in `suite`. Match the approved version, suite digest, subject revision and output digest before acting. Older cached requests can replay the earlier shape. Never promote an unreadable grade.
+
+For Fabric1 pair each journal by ID. Check `lost` even when the overall comparison improves. A positive grade does not override the producing product’s review, corrected journals or authority to activate a revision.
+
 ## Run from source
 
 Use Node 24+ in this directory and the full repository checkout. The platform imports the product map, historical verification helpers, ZIP reader and skills from the repository.
@@ -25,7 +31,7 @@ npm run verify:release
 | Decisions | `INFORMATION_PRO=/path/to/information-pro npm run recovery` writes deterministic cases and verified reports under `generated/recovery`. It checks an explicit finite policy. It cannot approve an action. |
 | Workflows and fixed processors | `EDGE_BUNDLE=dist/index.js npm run workflows` and `EDGE_BUNDLE=dist/index.js npm run processor-matrix`. See the [exercise record](../../blueprints/poggle/2026-12-26/exercises.md) for exact versions and limits. |
 | Hosted reader | `npm run readers` drives 5,120 synthetic assignments through SQLite without calling a provider. `npm run reader:study -- --score test/fixtures/reading-validation.json --validation` scores recorded synthetic replies. Only the provider trials described below used a live model. |
-| Product contracts | `npm run clients` uses `PRODUCT_SOURCES` containing approved Fabric1, Pipes and Symbolic checkouts and `ADMETOS_PLATFORM` pointing at the private platform tree. Check each emitted revision before relying on it. |
+| Product contracts | `npm run clients` uses `PRODUCT_SOURCES` containing approved Fabric1, Pipes and Symbolic checkouts and `ADMETOS_PLATFORM` pointing at the private platform tree. Install the Fabric1 lockfile dependencies with `npm ci --omit=dev --ignore-scripts` there first. The test exercises its actual paired comparisons and rollout holds. Check each emitted revision before relying on it. |
 | Accounts service | Set `POGGLE_RUNTIME` to this directory's absolute path in the [Poggle access package](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access). Run its tests with the dry-run bundle in place. Set `POGGLE_METRICS_E2E=1` for the aggregate delivery round trip. |
 
 ## Hosted evidence reader

@@ -129,13 +129,27 @@ test('Cloudflare · deterministic grades, JSON Schema, RE2 and native unknown ha
     { key: 'cost', grader: { kind: 'numeric', expected: 2, tolerance: 0.01 } },
     { key: 'text', grader: { kind: 'contains', expected: 'source' } },
   ]
-  await api.send('suite.publish', { name: 'Types', slug: 'types', expected: 0, cases, project })
+  const standard = await api.send('suite.publish', {
+    name: 'Types',
+    slug: 'types',
+    expected: 0,
+    cases,
+    project,
+  })
   const body = {
     urn: 'urn:admetos:pipes:run:abc',
     suite: 'types',
     outputs: { ok: 'yes', spec: { count: 7 }, stamp: 'build-14', cost: 2.001, text: 'see source' },
   }
-  const q = await api.post('/api/v1/verify', body, grant.secret)
+  const key = crypto.randomUUID()
+  const grade = () => api.post('/api/v1/verify', body, grant.secret, undefined, { 'idempotency-key': key })
+  const q = await grade()
+  assert.equal(q.body.data.subject, body.urn)
+  assert.equal(q.body.data.subject_urn, body.urn)
+  assert.deepEqual(q.body.data.suite, { id: standard.id, slug: 'types', name: 'Types' })
+  assert.equal(q.body.data.suite_slug, 'types')
+  assert.equal(q.body.data.regressed, false)
+  assert.equal(q.body.data.baseline_pass_rate, null)
   assert.equal(q.status, 200)
   assert.equal(q.body.data.verdict, 'pass', JSON.stringify(q.body.data.evidence))
   assert.equal(q.body.data.passed, 5)
@@ -150,7 +164,18 @@ test('Cloudflare · deterministic grades, JSON Schema, RE2 and native unknown ha
   const read = await m.dispatchFetch(origin + '/api/v1/verifications/' + q.body.data.run_id, {
     headers: api.headers(grant.secret),
   })
-  assert.equal((await read.json()).data.current, true)
+  const stored = (await read.json()).data
+  assert.equal(stored.current, true)
+  assert.equal(stored.suite, 'types')
+  assert.deepEqual(stored.suite_info, q.body.data.suite)
+  await api.send('suite.publish', { name: 'Updated', slug: 'types', expected: 1, cases, project })
+  const retry = await grade()
+  assert.equal(retry.body.meta.replayed, true)
+  assert.deepEqual(retry.body.data, q.body.data)
+  const next = await api.send('verify', body, grant.secret)
+  assert.equal(next.suite, 'types')
+  assert.equal(next.suite_info.name, 'Updated')
+  assert.notEqual(next.suite_info.id, standard.id)
 })
 test('Cloudflare · Admetos MCP route, scopes, compact focus, cursor recovery and report', async () => {
   const url = 'https://admetos.si/mcp/apps/poggle'

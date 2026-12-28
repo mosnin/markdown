@@ -442,7 +442,15 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   if (p === '/api/v1/verify') {
     // Existing product clients send no key. Deduplicate identical transport
     // retries only when the caller explicitly supplies the same key.
-    return response(await one({ op: 'verify', key: key ?? crypto.randomUUID(), input: body }))
+    const outcome = await one({ op: 'verify', key: key ?? crypto.randomUUID(), input: body })
+    if ('error' in outcome || !outcome.data.suite_info) return response(outcome)
+    // Match the product VerifyResult while commands, proofs and historical
+    // reads continue to use the compact suite slug. Keep both subject names.
+    const { suite_info, ...record } = outcome.data
+    return response({
+      ...outcome,
+      data: { ...record, subject: record.subject_urn, suite: suite_info, suite_slug: record.suite },
+    })
   }
   if (p === '/api/v1/batch') {
     check(

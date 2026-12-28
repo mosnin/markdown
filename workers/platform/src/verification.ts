@@ -283,6 +283,15 @@ export function grade(
     suite: suite?.slug ?? null,
     suite_revision: suite?.version ?? null,
     suite_digest: suite?.digest ?? null,
+    // Product clients verify who and what was graded. Capture these fields
+    // alongside the decision so a retry cannot pick up a later publication.
+    ...(!task && suite
+      ? {
+          suite_info: { id: suite.id, slug: suite.slug, name: suite.name },
+          baseline_pass_rate: summary.baselinePassRate,
+          regressed: summary.regressed,
+        }
+      : {}),
     verdict: summary.verdict,
     gate_verdict: OPERATE_VERDICT[summary.verdict],
     pass_rate: summary.passRate,

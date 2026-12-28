@@ -44,6 +44,16 @@ const { poggleGrader } = await bundle('pipes', resolve(root, 'Pipes/src/lib/pogg
 const fabric1 = await bundle('fabric1', resolve(root, 'fabric1/src/lib/poggle.ts'), {
   '@': resolve(root, 'fabric1/src'),
 })
+const fabricModule = (name, path) =>
+  bundle('fabric1-' + name, resolve(root, 'fabric1/src/' + path + '.ts'), {
+    '@': resolve(root, 'fabric1/src'),
+  })
+const { pairedCases, pairedOutputs, practiceResult } = await fabricModule(
+  'practice',
+  'domain/observed/practice',
+)
+const { compareReplays } = await fabricModule('replay', 'domain/observed/replay')
+const { objectUrn } = await fabricModule('urn', 'lib/admetos/events-contract')
 const m = await runtime({ artifact: process.env.EDGE_BUNDLE })
 try {
   const api = http(m)
@@ -103,7 +113,7 @@ try {
     assert.equal(retrieval.verdict, verdict)
     const subject = 'urn:admetos:pipes:replay:active'
     const active = await fabric.grade({ subject, outputs })
-    assert.equal(active.state, 'graded')
+    assert.equal(active.state, 'graded', active.reason)
     assert.equal(active.gate, gate)
     assert.equal(active.verdict, verdict)
     const ids = [
@@ -122,6 +132,85 @@ try {
     for (const r of records) assert.equal(r.status, 'fulfilled', r.reason?.code)
     tested.push({ verdict, gate, signed: records.length, producers: ['symbolic', 'pipes', 'fabric1'] })
   }
+  // Exercise the current paired rehearsal, including a net improvement
+  // which nevertheless loses a previously successful case. The producing
+  // system retains final authority even when its external checks pass.
+  const policy = await api.send('suite.publish', {
+    project,
+    slug: 'activation',
+    name: 'Retain every success',
+    expected: 0,
+    cases: [
+      { key: 'lost', expected: 0 },
+      { key: 'verdict', expected: 'improved' },
+    ],
+  })
+  const activation = fabric1.poggleGrader({ ...fabricConfig, suite: policy.slug }, send)
+  const rehearsals = []
+  for (const mode of ['recover', 'lost', 'correction']) {
+    const side = (statuses) => ({
+      runs: statuses.length,
+      completed: statuses.filter((x) => x === 'completed').length,
+      failed: statuses.filter((x) => x === 'failed').length,
+      stuck: 0,
+      costMicros: 0,
+      throughputPerWeek: 0,
+      results: statuses.map((status, i) => ({ runId: 'journal_' + i, status, costMicros: 0 })).reverse(),
+    })
+    const prior = side(['completed', 'failed', 'failed'])
+    const next = side([mode === 'lost' ? 'failed' : 'completed', 'completed', 'completed'])
+    const history = prior.results
+      .map((r) => ({
+        id: r.runId,
+        status: r.status,
+        markedWrong: mode === 'correction' && r.runId === 'journal_2',
+      }))
+      .reverse()
+    const source = {
+      history,
+      open: 0,
+      canceled: 0,
+      more: false,
+      admissions: { refId: 'example', keys: history },
+    }
+    const cases = pairedCases(history, prior, next)
+    const comparison = compareReplays(prior, next)
+    assert.equal(comparison.verdict, 'improved')
+    const outputs = {
+      verdict: comparison.verdict,
+      runs: next.runs,
+      completed_delta: comparison.delta.completed,
+      failed_delta: comparison.delta.failed,
+      stuck_delta: comparison.delta.stuck,
+      cost_delta_micros: comparison.delta.costMicros,
+      throughput_delta_per_week: comparison.delta.throughputPerWeek,
+      ...pairedOutputs(cases, source, false),
+    }
+    const subject = objectUrn('simulation', 'paired_' + mode)
+    const grade = await activation.grade({ subject, outputs })
+    assert.equal(grade.state, 'graded', grade.reason)
+    assert.equal(grade.verdict, mode === 'lost' ? 'fail' : 'pass')
+    const result = practiceResult(source, cases, comparison, grade, true)
+    assert.equal(result.holds.length === 0, mode === 'recover')
+    const [record] = await reader.evidenceMany(
+      [
+        {
+          run: grade.verificationId,
+          expect: {
+            source: subject,
+            output_digest: await digestJson({ outputs }),
+            grade: grade.verdict,
+            current: true,
+            accepted: false,
+            suite_digest: policy.digest,
+          },
+        },
+      ],
+      { pin: fingerprint },
+    )
+    assert.equal(record.status, 'fulfilled', record.reason?.code)
+    rehearsals.push({ mode, graded: grade.verdict, held: result.holds.length > 0, signed: 1 })
+  }
   const readonly = await api.grant(project, 'Read back only', ['read'])
   const declined = await fabric1.poggleGrader({ ...fabricConfig, token: readonly.secret }, send).grade({
     subject: 'urn:admetos:pipes:replay:readonly',
@@ -132,7 +221,7 @@ try {
   assert.equal(forbidden.status, 403)
   console.log(
     JSON.stringify(
-      { commits, manifestTools: app.mcp.tools.length, tested, verificationOnly: true },
+      { commits, manifestTools: app.mcp.tools.length, tested, rehearsals, verificationOnly: true },
       null,
       2,
     ),
