@@ -64537,7 +64537,7 @@
     "open": [],
     "response": {
       "critique": "Several workers can all finish in time yet leave insufficient review minutes. Shared targets, independent reproduction and current leases consume finite capacity. A saved timetable alone cannot promise a delivery.",
-      "reference": "Poggle release f10585d7915af5c698866cabeb224cb9a0b7616f and Structures Pro f9c4c30",
+      "reference": "Poggle release dc29da7230bca49cdcdb9a0da36e63dd426dd02d and Structures Pro f9c4c30",
       "change": "Check the first-pass calendar independently, distinguish proof of a conflict from inconclusive searches, and recheck the exact assumptions and live allowances before a checked launch. Keep the historical schedule separate from the current output decision.",
       "recheck": "Compare finite schedules with independent minute enumeration and Structures Pro. Exercise target conflicts, calendar changes, authorization, expired snapshots, interrupted retries, signed replay and both Fabric1 readers through one Admetos installation."
     }
