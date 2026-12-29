@@ -1,4 +1,4 @@
-# poggle · blueprint 26
+# poggle · blueprint 27
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1510,6 +1510,44 @@ flowchart TD
 
 **Admetos** · approved project identity, host permissions and workspace → the project runner with its pinned evidence choice and original journal. Hold on a change of identity or grant. Never switch transport during recovery.
 
+## Check every required result and report a bounded decision for the approved selection. · Project reviewer or approved runner
+
+**deliveries** · Several accepted deliverables share prerequisites and require a single decision.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Confirm the selection"]
+  n2 --> n3
+  n4["Poggle · Standard"]
+  n3 --> n4
+  n5["Poggle · Evaluation"]
+  n4 --> n5
+  n6["Poggle · Decision"]
+  n5 --> n6
+  n7["Poggle · Verify shared prerequisites"]
+  n6 --> n7
+  n8["Poggle · Compare a saved selection"]
+  n7 --> n8
+  n8 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Check every required result and report a bounded decision for the approved selection."]
+  q -->|"unconfirmed"| b1["Keep the work on hold. Never narrow the list or change a rule to obtain a pass."]
+~~~
+
+**Interruption** · A signature, task, version, digest or page differs. Required evidence is missing or live access has ended. Keep the work on hold. Never narrow the list or change a rule to obtain a pass. Confirm the original selection, current permissions and missing evidence. Rerun from the first page and compare with saved history.
+
+**Proof** · One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired.
+
+**confirmed** · One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired. → Check every required result and report a bounded decision for the approved selection.
+
+**unconfirmed** · A signature, task, version, digest or page differs. Required evidence is missing or live access has ended. → Keep the work on hold. Never narrow the list or change a rule to obtain a pass.
+
+**Admetos** · selected organization, project and approved read access → the reviewer comparing one approved selection with current signed decisions. Keep the local history private. Require fresh authorization before comparing live.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1632,7 +1670,7 @@ flowchart TD
 
 ## A task has a submitted result and an approved rubric. · Reviewer or verification agent
 
-**product.assurance** · score, review, witness, grade, submitchecked, operate, join, attest, replay, trace, projected, compare, capture, revisit, selectevidence · 17 entries
+**product.assurance** · score, review, witness, grade, submitchecked, operate, join, attest, replay, trace, projected, compare, capture, revisit, deliveries, selectevidence · 18 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1647,7 +1685,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, mixfleet, submitchecked, compare, reviewplan, oneread, enroll · 18 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, mixfleet, submitchecked, deliveries, compare, reviewplan, oneread, enroll · 18 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1707,7 +1745,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, reconcile, enroll, checkscope, capture, revisit, capacity · 64 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, reconcile, enroll, checkscope, capture, revisit, deliveries, capacity · 64 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1737,7 +1775,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, reconcile, enroll, checkscope, capture, revisit · 38 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, reconcile, enroll, checkscope, capture, revisit, deliveries · 38 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1767,7 +1805,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan, mixfleet, registration · 34 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, deliveries, score, selectevidence, reconcile, reviewplan, mixfleet, registration · 39 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1887,7 +1925,7 @@ flowchart TD
 
 ## A receiving team needs a private handoff for one accepted task · Project reviewer
 
-**edge.results** · capture, revisit · 4 entries
+**edge.results** · capture, revisit, deliveries · 4 entries
 
 Keep signatures and optional outputs on the host. A file can verify historical decisions without proving current acceptance.
 
@@ -1902,7 +1940,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 43 entries
+**edge.path** · discover · 44 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -2137,5 +2175,35 @@ flowchart TD
   b -->|"Confirmed"| c["The local artifact, approved inputs and pinned signing key match a current, accepted decision."]
   b -->|"Interrupted"| d["A response is lost, a key changes or the signed result needs review."]
   d --> e["Reconcile by the original key and use a fresh signed read. Request independent review when needed."]
+  e --> b
+~~~
+
+## Several accepted deliverables share prerequisites and require a single decision. · Project reviewer or approved runner
+
+**edge.deliveries** · deliveries · 5 entries
+
+Verify each required signed result and the scope of the decision before returning a short summary.
+
+~~~mermaid
+flowchart TD
+  a["Several accepted deliverables share prerequisites and require a single decision."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired."]
+  b -->|"Interrupted"| d["A signature, task, version, digest or page differs. Required evidence is missing or live access has ended."]
+  d --> e["Confirm the original selection, current permissions and missing evidence. Rerun from the first page and compare with saved history."]
+  e --> b
+~~~
+
+## Several accepted deliverables share prerequisites and require a single decision. · Project reviewer or approved runner
+
+**edge.selection** · deliveries · 3 entries
+
+Separate local selection approval and signed history from an online comparison.
+
+~~~mermaid
+flowchart TD
+  a["Several accepted deliverables share prerequisites and require a single decision."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired."]
+  b -->|"Interrupted"| d["A signature, task, version, digest or page differs. Required evidence is missing or live access has ended."]
+  d --> e["Confirm the original selection, current permissions and missing evidence. Rerun from the first page and compare with saved history."]
   e --> b
 ~~~
