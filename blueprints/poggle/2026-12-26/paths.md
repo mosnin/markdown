@@ -1,4 +1,4 @@
-# poggle · blueprint 22
+# poggle · blueprint 23
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1334,6 +1334,46 @@ flowchart TD
 
 **Admetos** · current workspace and manager membership → the authorized Monitoring view. Require a fresh sign-in before loading any history.
 
+## Report whether the approved observations agree with current records. · Supervisor and authorized runner
+
+**reviewplan** · A project relies on several product records.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Admetos object"]
+  n2 --> n3
+  n4["Poggle · Reviewed source plan"]
+  n3 --> n4
+  n5["Poggle · Check the approved file"]
+  n4 --> n5
+  n6["Poggle · Runner connection"]
+  n5 --> n6
+  n7["Poggle · Check all installed definitions"]
+  n6 --> n7
+  n8["Poggle · Product and graph comparison"]
+  n7 --> n8
+  n9["Poggle · Report the comparisons"]
+  n8 --> n9
+  n9 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Report whether the approved observations agree with current records."]
+  q -->|"unconfirmed"| b1["Keep the dependent work on hold. Do not change the expected values or increase the limit."]
+~~~
+
+**Interruption** · The read cap is too low, a definition changed, a page was interrupted or a field differs. Keep the dependent work on hold. Do not change the expected values or increase the limit. Review changed inputs, wait out limits and run the reviewed plan again. Use separate signed evidence where required.
+
+**Proof** · The fingerprints match, the active project and definitions are confirmed and each expected field matches.
+
+**confirmed** · The fingerprints match, the active project and definitions are confirmed and each expected field matches. → Report whether the approved observations agree with current records.
+
+**unconfirmed** · The read cap is too low, a definition changed, a page was interrupted or a field differs. → Keep the dependent work on hold. Do not change the expected values or increase the limit.
+
+**Admetos** · authorized workspace and team principal → the approved record plan. Stop before any product read.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1471,7 +1511,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, oneread, enroll · 15 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, reviewplan, oneread, enroll · 16 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1591,7 +1631,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile · 30 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan · 31 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1651,7 +1691,7 @@ flowchart TD
 
 ## A handoff depends on a record held by another product · Verification host
 
-**edge.sources** · compare, oneread · 7 entries
+**edge.sources** · compare, oneread, reviewplan · 13 entries
 
 Review exact scope and field contracts. A host check is separate from a signed condition.
 
@@ -1726,7 +1766,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 39 entries
+**edge.path** · discover · 40 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1856,5 +1896,20 @@ flowchart TD
   b -->|"Confirmed"| c["A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently."]
   b -->|"Interrupted"| d["A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs."]
   d --> e["Read the queue and refresh. Check persistent differences with the Admetos operator, then verify a new report against approved inputs."]
+  e --> b
+~~~
+
+## A project relies on several product records. · Supervisor and authorized runner
+
+**edge.sourcePlan** · reviewplan · 2 entries
+
+Verify scope, plan details and the selected product adapters independently of a credential.
+
+~~~mermaid
+flowchart TD
+  a["A project relies on several product records."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The fingerprints match, the active project and definitions are confirmed and each expected field matches."]
+  b -->|"Interrupted"| d["The read cap is too low, a definition changed, a page was interrupted or a field differs."]
+  d --> e["Review changed inputs, wait out limits and run the reviewed plan again. Use separate signed evidence where required."]
   e --> b
 ~~~

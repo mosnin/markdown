@@ -1,6 +1,6 @@
 # Poggle product map
 
-**29 December 2026 · Revision 22 · Engineering inventory · Owner design review open**
+**29 December 2026 · Revision 23 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -32,6 +32,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Context | [Selections](../../workers/platform/src/memory.ts), [project search](../../workers/platform/src/discovery.ts) and [optional meaning index](../../workers/platform/src/semantic.ts) | Short, authorized selections expire. Text search is local. Workers AI needs administrator consent for shared notes, a daily input ceiling and separate permission for connected agents. |
 | Supervision | [Guidance](../../workers/platform/src/control.ts), [dispatch](../../workers/platform/src/tool-calls.ts) and [runner](../../workers/platform/sdk/client.mjs) | A host must observe instructions and cancel its own external work. A single-use approval and a missing reply require reconciliation at the provider. |
 | Release | [Client checks](../../workers/platform/src/delivery.ts), [observations](../../workers/platform/src/observations.ts) and [rollouts](../../workers/platform/src/rollouts.ts) | Check independent seals, assumptions, approvals and measurement intervals. The receiving owner controls actual exposure. |
+| Source review | [Plan and digest](../../workers/platform/shared/source-plan.ts), [runner](../../workers/platform/sdk/products.mjs), [read contract](../../workers/platform/sdk/read-contract.mjs) and [handoff guide](https://docs.admetos.si/poggle/source-review) | Review up to 256 checks offline. Cap business reads and check every required definition on the team gateway. Direct Scalar reads require the summary projection from [Sicarii 121](https://github.com/mosnin/Sicarii/pull/121). Unknowns remain on hold. |
 | Product comparisons | [Record picker](../../workers/platform/ui/product-reference.tsx), [host](../../workers/platform/sdk/products.mjs), [Admetos read guard](https://github.com/mosnin/Admetos/blob/3925242/platform/apps/mcp/src/gateway.ts) and [comparison guide](https://docs.admetos.si/poggle/products) | The release kit supports 78 declared record kinds and nine direct product read profiles across eight products. Shared team routing and conditional reads require a separate Admetos gateway deployment and workspace installation. A match is a host observation. Only a separately approved rule produces signed task evidence. |
 | Source checks | [Conditions](../../workers/platform/src/effects.ts), [signatures](../../workers/platform/shared/attest.ts) and [the verifier skill](../../skills/poggle-effects/SKILL.md) | Verify one approved source. Keep an answer reproducible with observation pointers outside its bytes. Expired and unknown evidence cannot pass. A graph check requires a separate read permission. |
 | Event subscriptions | [Journal](../../workers/platform/src/streams.ts), [receiver](../../workers/platform/sdk/inbox.mjs) and [Admetos adapter](https://github.com/mosnin/Admetos/blob/2c7d3e2/platform/apps/poggle-access/src/event-link.ts) | Project grants receive ordered batches. An installed Admetos application can opt in to verification signals. A receiver report is separate from a source confirmation. The private binding is deployed. Live machine identity and installation are pending. |
@@ -49,7 +50,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 79 nodes, 39 decision paths, 105 evidence records and 629 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 82 nodes, 40 decision paths, 113 evidence records and 640 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -228,6 +229,10 @@ The machine audit removed individual obligations from the draft and checked whet
 16. Preview the exact text of a hosted reading request. Confirm an empty selection cannot advance. Interrupt a paid request, edit a source and recheck the budget on both sides of midnight. Inspect a citation with its surrounding lines, then require a separate reviewer to accept it. Verify the live counts without exposing the text.
 
 17. Give two independent deliverables a single review window. Check the conflict and test an alternative without creating work. Change the available budget before starting. Check a concurrent start through three transports, then verify one signed launch schedule with an independently pinned host. Check the separate current work decision before release.
+
+18. Confirm a runner against a specific project, key and build. Compare closed telemetry windows with Admetos. Hold on partial delivery or a mismatch and confirm the receipt again after recovery.
+
+19. Select several targets. Price the exact plan before contacting any service and stop for a changed input or unsupported company summary. Interrupt shared relationship pages and compare every answer with a separate read. Confirm only approved work with a signed condition.
 
 ## Maintain the map
 
