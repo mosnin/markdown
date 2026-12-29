@@ -347,7 +347,7 @@ export class Poggle {
   }
   // Show readiness without writing or disclosing assignments, titles, cursors
   // or transcripts. The caller compares the fingerprint independently.
-  async doctor({ witness = false, signal } = {}) {
+  async doctor({ witness = false, signal, reports = false } = {}) {
     const f = await this.focus({ limit: 1 }, { witness, signal })
     guard(
       typeof f.active === 'boolean' &&
@@ -371,7 +371,7 @@ export class Poggle {
     if (!witness) {
       const keys = await this.read('proof.key', {}, { signal })
       try {
-        reportEvidence = this.transport === 'api' && keys?.reportEvidence === true
+        reportEvidence = reports === true && this.transport === 'api' && keys?.reportEvidence === true
         const chosen = this.#pin ? keys.keys.find((k) => k.kid === this.#pin) : keys.keys[0]
         fingerprint = (await trustedSigningKey(chosen, this.#pin)).kid
       } catch {

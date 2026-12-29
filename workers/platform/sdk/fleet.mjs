@@ -137,7 +137,7 @@ export async function approvedFleetOptions(client, input, { profilePin } = {}) {
 }
 export async function checkFleet(client, input, { profilePin, signal, summary = false } = {}) {
   const { plan, config, digest } = await approved(client, input, profilePin)
-  const status = await client.doctor({ signal })
+  const status = await client.doctor({ signal, reports: config.observe === 'attached' })
   requireThat(status.pinned, 'key_pin_required')
   requireThat(status.permissions.includes('work'), 'scope_required')
   requireThat(status.active, 'inactive_project')
@@ -269,7 +269,10 @@ async function prepare(client, options, mode) {
   )
   const deadline = AbortSignal.timeout(cfg.maxWallMs)
   const signal = outer ? AbortSignal.any([outer, deadline]) : deadline
-  const { permissions, active, pinned, fingerprint, reportEvidence } = await client.doctor({ signal })
+  const { permissions, active, pinned, fingerprint, reportEvidence } = await client.doctor({
+    signal,
+    reports: cfg.observe === 'attached',
+  })
   // A rolled back server must still allow recovery and retirement from the
   // original journal. Only fresh live execution needs attached evidence.
   if (mode === 'run' && cfg.observe === 'attached')
