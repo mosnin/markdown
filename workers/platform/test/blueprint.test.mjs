@@ -20,6 +20,15 @@ test('pinned product inventory resolves all work paths, skills, components, supp
   const d = await blueprint()
   const rows = buildIndex(d)
   const paths = findPaths({})
+  for (const skill of Object.keys(d.skills)) {
+    for (const q of [skill, '  ' + skill.toUpperCase() + '  ']) {
+      const top = findPaths({ q })[0]
+      assert.ok(top?.skills.includes(skill), q)
+      if (paths.some((p) => p.skills[0] === skill)) assert.equal(top.skills[0], skill)
+      assert.equal(filtered(rows.paths, q)[0]?.key, top.id, q)
+    }
+  }
+  assert.equal(filtered(rows.paths, 'poggle health')[0]?.key, 'workspacehealth')
   for (const { id, ...p } of d.paths) {
     const source = paths.find((r) => r.id === id)
     assert.deepEqual(

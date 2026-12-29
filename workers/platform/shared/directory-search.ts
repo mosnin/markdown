@@ -1,11 +1,21 @@
 // An exact command, path ID or title comes before incidental words in
 // supporting materials. Equal scores keep the original directory order.
 export const terms = (q: string) => q.toLowerCase().trim().split(/\s+/u).filter(Boolean)
-export function rank(key: string, title: string, role: string | undefined, words: string[], match = '') {
+export function rank(
+  key: string,
+  title: string,
+  role: string | undefined,
+  words: string[],
+  match = '',
+  skills?: readonly string[],
+) {
   const phrase = words.join(' ')
   const name = title.toLowerCase()
   if (key.toLowerCase() === phrase) return 1000
   if (name === phrase) return 900
+  // A skill can be named verbatim in a product title or search alias.
+  // Prefer an actual skill reference and keep its primary job first.
+  if (words.length === 1 && skills?.includes(phrase)) return skills[0] === phrase ? 850 : 800
   const who = role?.toLowerCase() ?? ''
   return (
     (name.startsWith(phrase)

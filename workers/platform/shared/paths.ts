@@ -48,8 +48,8 @@ export function findPaths({
     .map(({ path: p }) => p)
     .sort(
       (a, b) =>
-        rank(b.id, b.title, b.role, words, jobText(b.id)) -
-        rank(a.id, a.title, a.role, words, jobText(a.id)),
+        rank(b.id, b.title, b.role, words, jobText(b.id), b.skills) -
+        rank(a.id, a.title, a.role, words, jobText(a.id), a.skills),
     )
 }
 export function pathPart(p: Path, part: 'start' | 'decision' | 'recovery') {

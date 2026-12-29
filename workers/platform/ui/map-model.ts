@@ -125,6 +125,7 @@ export type Item = {
   search: string
   ref?: string
   role?: string
+  skills?: readonly string[]
 }
 type Rows = Record<Section, Item[]>
 export function groupLabel(data: Inventory, id: string) {
@@ -140,6 +141,7 @@ export function buildIndex(d: Inventory): Rows {
     return {
       key: id,
       role: p.role,
+      skills: p.skills,
       title,
       group,
       search: keys(
@@ -211,7 +213,8 @@ export function buildIndex(d: Inventory): Rows {
 export function filtered(items: Item[], q: string) {
   const words = terms(q)
   if (!words.length) return items
-  const score = (row: Item) => rank(row.key, row.title, row.role, words, row.role ? jobText(row.key) : '')
+  const score = (row: Item) =>
+    rank(row.key, row.title, row.role, words, row.role ? jobText(row.key) : '', row.skills)
   return items
     .filter((row) => words.every((w) => row.search.includes(w)))
     .sort((a, b) => score(b) - score(a))

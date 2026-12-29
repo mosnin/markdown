@@ -100,6 +100,10 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
   assert.ok(ids.size >= 45)
   assert.equal(caps.size, catalog.records.length)
   assert.equal(skills.size, 29)
+  for (const q of skills) {
+    const id = page({ q, limit: 1 }).items[0].id
+    assert.ok(page({ id }).items[0].skills.includes(q), String(q))
+  }
   for (const q of ['attached', 'reportMany', 'reports_unavailable', 'separate read'])
     assert.equal(page({ q, limit: 1 }).items[0].id, 'submitchecked')
   for (const q of [
