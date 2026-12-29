@@ -1,4 +1,4 @@
-# poggle · blueprint 24
+# poggle · blueprint 25
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1416,6 +1416,44 @@ flowchart TD
 
 **Admetos** · project grant, team and signed-in supervisor → the assigned host and approved profile. Hold during any change in access or consent.
 
+## Establish the approved service and confirm the workspace choice before assigning a runner. · Workspace manager and Admetos operator
+
+**registration** · A shared service is missing or its declaration changed.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Service access"]
+  n2 --> n3
+  n4["Poggle · Check the service declaration"]
+  n3 --> n4
+  n5["Admetos · Review Poggle in Accounts"]
+  n4 --> n5
+  n6["Poggle · Project"]
+  n5 --> n6
+  n7["Poggle · Check the selected workspace"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Establish the approved service and confirm the workspace choice before assigning a runner."]
+  q -->|"unconfirmed"| b1["Keep browser sign-in intact. Do not send work to an unconfirmed gateway."]
+~~~
+
+**Interruption** · The operator, deployment, registration, installation or tool approval is unavailable or changed. Keep browser sign-in intact. Do not send work to an unconfirmed gateway. Compare a fresh release, finish operator review and open Service access in the exact workspace again.
+
+**Proof** · The declaration matches, the service is current and the selected workspace separately approves the tools it needs.
+
+**confirmed** · The declaration matches, the service is current and the selected workspace separately approves the tools it needs. → Establish the approved service and confirm the workspace choice before assigning a runner.
+
+**unconfirmed** · The operator, deployment, registration, installation or tool approval is unavailable or changed. → Keep browser sign-in intact. Do not send work to an unconfirmed gateway.
+
+**Admetos** · signed-in manager and selected organization → the workspace Service access page. Require fresh membership.
+
+**Admetos** · the public product and reviewed declaration fingerprint → the current registration and installation status in Poggle. Stop for a platform operator. No direct access is granted.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1568,7 +1606,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway, triage, reconcile, enroll, confirmrunner, checkscope, discover · 13 entries
+**product.access** · govern, registration, respond, notify, gateway, triage, reconcile, enroll, confirmrunner, checkscope, discover · 14 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1673,7 +1711,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan, mixfleet · 33 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan, mixfleet, registration · 34 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1778,7 +1816,7 @@ flowchart TD
 
 ## A project needs a new human or autonomous executor · Workspace administrator
 
-**edge.accessPath** · enroll, checkscope · 5 entries
+**edge.accessPath** · enroll, checkscope, registration · 5 entries
 
 Only current workspace managers can inspect these paths. Confirmation is specific to one identity or one scope.
 
@@ -1808,7 +1846,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 41 entries
+**edge.path** · discover · 42 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1983,5 +2021,35 @@ flowchart TD
   b -->|"Confirmed"| c["The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch."]
   b -->|"Interrupted"| d["A shared backup cannot cover every job, an approval changed or too few slots match."]
   d --> e["Review any new profile independently and repeat both checks on the authorized host."]
+  e --> b
+~~~
+
+## A shared service is missing or its declaration changed. · Workspace manager and Admetos operator
+
+**edge.registration** · registration · 1 entries
+
+A bounded public check compares the release. Only the verified platform operator can approve a service.
+
+~~~mermaid
+flowchart TD
+  a["A shared service is missing or its declaration changed."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The declaration matches, the service is current and the selected workspace separately approves the tools it needs."]
+  b -->|"Interrupted"| d["The operator, deployment, registration, installation or tool approval is unavailable or changed."]
+  d --> e["Compare a fresh release, finish operator review and open Service access in the exact workspace again."]
+  e --> b
+~~~
+
+## A shared service is missing or its declaration changed. · Workspace manager and Admetos operator
+
+**edge.handoff** · registration · 1 entries
+
+A review link binds the public origin and fingerprint. It carries no client or workspace authority.
+
+~~~mermaid
+flowchart TD
+  a["A shared service is missing or its declaration changed."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The declaration matches, the service is current and the selected workspace separately approves the tools it needs."]
+  b -->|"Interrupted"| d["The operator, deployment, registration, installation or tool approval is unavailable or changed."]
+  d --> e["Compare a fresh release, finish operator review and open Service access in the exact workspace again."]
   e --> b
 ~~~
