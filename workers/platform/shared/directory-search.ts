@@ -54,6 +54,8 @@ export const aliases: Record<string, string> = {
   witness: 'blind worker independent reproduce grader verification',
   replay: 'recompute compare outputs calculation replay',
   trace: 'graph dependency dependencies downstream upstream impact prerequisites',
+  deliveries:
+    'deliverables multiple selected selection batch signoff check-deliveries export-deliveries verify-deliveries recheck-deliveries inspect-deliveries shared prerequisites review bundle',
   capture: 'save archive download export results proof history receipts',
   revisit: 'verify archive offline live recheck signature file output extract',
   attest: 'external effects verify observation source condition',

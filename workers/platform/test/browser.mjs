@@ -2393,7 +2393,10 @@ async function checkTrace() {
     })
   const afterEdit = await checkArchive(project, run)
   if (process.env.POGGLE_FLOW === 'archive') {
+    const key = (await command(p, 'proof.key', {})).keys[0].kid
+    const changed = await checkDeliveries(p, phone, project, plan, key)
     await invalidate()
+    await changed()
     await afterEdit()
     await p.context().close()
     await phone.context().close()
@@ -3003,6 +3006,147 @@ async function checkActivation({ project }) {
   assert.equal(sent, 0)
   for (const q of [p, peer, solo, phone]) await q.context().close()
   stage('five service access paths, grant return, export privacy and workspace roles')
+}
+
+async function checkDeliveries(p, phone, project, rows, pin) {
+  const { deliveryPlan, verifyDeliveries } =
+    await import('../generated/site/skills/poggle/scripts/poggle.mjs')
+  const fitDelivery = async (screen, name) => {
+    await fit(screen, name)
+    const overflows = await dialog(screen).evaluate((el) =>
+      [
+        el,
+        ...el.querySelectorAll(
+          '.modal-fields,.dialog-footer,.delivery-pick,.delivery-policies,.code-command',
+        ),
+      ]
+        .filter((d) => d.scrollWidth > d.clientWidth + 2)
+        .map((d) => d.className),
+    )
+    assert.deepEqual(overflows, [])
+    await shot(screen, name)
+  }
+  const download = async (dlg, title) => {
+    const pending = p.waitForEvent('download')
+    await click(dlg, title)
+    const file = await pending
+    const content = readFileSync(await file.path(), 'utf8')
+    await file.delete()
+    return JSON.parse(content)
+  }
+  const [desktop, mobile] = [dialog(p), dialog(phone)]
+  for (const screen of [p, phone]) {
+    await go(screen, (screen === p ? 'runs?' : 'work?state=accepted&') + 'project=' + project)
+    await waitLive(screen)
+    await click(screen, 'Review deliverables')
+    const dlg = dialog(screen)
+    await expect(field(dlg, 'Delivery project')).toHaveValue(project)
+    await expect(dlg.getByRole('checkbox')).toHaveCount(7)
+    await expect(button(dlg, 'Review selection')).toBeDisabled()
+    if (screen === p) {
+      await click(dlg, 'Add page')
+      await expect(dlg.getByText('7 selected', { exact: true })).toBeVisible()
+      await field(dlg, 'Delivery project').selectOption('')
+      await field(dlg, 'Delivery project').selectOption(project)
+      await expect(dlg.getByText('0 selected', { exact: true })).toBeVisible()
+      await field(dlg, 'Search accepted work').fill('release')
+      await expect(dlg.getByRole('checkbox')).toHaveCount(2)
+      await click(dlg, 'Add page')
+      await field(dlg, 'Search accepted work').fill('')
+      await expect(dlg.getByRole('checkbox')).toHaveCount(7)
+    } else {
+      for (const [title] of rows.slice(-2)) await field(dlg, title).check()
+    }
+    await expect(dlg.getByText('2 selected', { exact: true })).toBeVisible()
+    await fitDelivery(screen, screen === p ? 'delivery-choose' : 'delivery-phone-choose')
+    await click(dlg, 'Review selection')
+    await field(dlg, 'Read limit').fill('1')
+    await expect(button(dlg, 'Verify selection')).toBeDisabled()
+    await field(dlg, 'Read limit').fill('32')
+    await field(dlg, 'Independent review coverage').selectOption('all')
+    if (screen === phone) {
+      await field(dlg, 'Reproduction coverage').selectOption('selected')
+      await click(dlg, 'Verify selection')
+      await expect(dlg.getByText('More evidence needed')).toBeVisible()
+      await expect(dlg.getByText(/2 missing reproductions/)).toBeVisible()
+      await fitDelivery(screen, 'delivery-phone-hold')
+      await field(dlg, 'Reproduction coverage').selectOption('project')
+      await expect(dlg.getByText('More evidence needed')).toHaveCount(0)
+    }
+    await click(dlg, 'Verify selection')
+    await expect(dlg.getByText('Selection verified')).toBeVisible()
+    await expect(dlg.getByText(/7 results checked · 8 links/)).toBeVisible()
+    await fitDelivery(screen, screen === p ? 'delivery-verified' : 'delivery-phone-verified')
+  }
+  focused = p
+  const file = await download(desktop, 'Save historical evidence')
+  await desktop.getByText('Hand off to a runner').click()
+  const plan = await download(desktop, 'Download selection')
+  const { fingerprint } = await deliveryPlan(plan)
+  await expect(desktop.getByText(fingerprint, { exact: true })).toBeVisible()
+  await expect(desktop.getByText(pin, { exact: true })).toBeVisible()
+  const report = await verifyDeliveries(file, plan, { org: 'org_acme', project, pin, planPin: fingerprint })
+  assert.equal(report.status, 'historical')
+  assert.equal(report.selected, 2)
+  assert.equal(report.checked, 7)
+  assert.equal(report.independent, 7)
+  assert.equal(report.meetsPolicy, true)
+  assert.ok(!JSON.stringify(file).includes('durable'))
+  await fitDelivery(p, 'delivery-handoff')
+  await phone.setViewportSize({ width: 320, height: 690 })
+  await mobile.getByText('Hand off to a runner').click()
+  await mobile.getByText(pin, { exact: true }).scrollIntoViewIfNeeded()
+  await fitDelivery(phone, 'delivery-narrow')
+  await click(mobile, 'Close dialog')
+  await click(phone, 'Review deliverables')
+  await click(mobile, 'Open files')
+  const sent = []
+  const track = (request) => {
+    if (request.postData()) sent.push(request.postData())
+  }
+  phone.on('request', track)
+  const attach = (label, body) =>
+    field(mobile, label + ' JSON').setInputFiles({
+      name: 'private-selection-with-a-long-name-to-check-file-widths.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(body)),
+    })
+  const proof = field(mobile, 'Selection fingerprint')
+  await proof.fill(fingerprint)
+  await attach('Choose selection', { ...plan, review: 'project' })
+  await click(mobile, 'Check files')
+  await expect(mobile.getByText(/fingerprint and evidence must match/)).toBeVisible()
+  await attach('Choose selection', plan)
+  await attach('Add evidence', { ...file, closing: 'wrong' })
+  await click(mobile, 'Check files')
+  await expect(mobile.getByText(/signature could not be verified/)).toBeVisible()
+  await attach('Add evidence', file)
+  await fitDelivery(phone, 'delivery-files')
+  await click(mobile, 'Check files')
+  await expect(mobile.getByText(/Signed history verified/)).toBeVisible()
+  await expect(field(mobile, 'Read limit')).toHaveCount(0)
+  await expect(mobile.locator('.delivery-rules')).toContainText('Every result')
+  await expect(field(mobile, 'Reproduction coverage')).toHaveCount(0)
+  await expect(mobile.getByText('Selection verified')).toHaveCount(0)
+  await fitDelivery(phone, 'delivery-historical')
+  assert.ok(sent.every((data) => !data.includes('result.page')))
+  await click(mobile, 'Compare live')
+  await expect(mobile.getByText('Selection verified')).toBeVisible()
+  await expect(mobile.getByText(/Live evidence matches/)).toBeVisible()
+  phone.off('request', track)
+  assert.equal(sent.filter((data) => data.includes('result.page')).length, report.pages)
+  assert.ok(sent.every((data) => !data.includes(file.pages[0]) && !data.includes(fingerprint)))
+  await fitDelivery(phone, 'delivery-rechecked')
+  return async () => {
+    for (const screen of [p, phone]) {
+      await expect(dialog(screen).getByText('Check again before use')).toBeVisible({ timeout: 12000 })
+      await expect(dialog(screen).getByText('Selection verified')).toHaveCount(0)
+      await expect(button(dialog(screen), 'Save historical evidence')).toBeEnabled()
+    }
+    stage(
+      'independent delivery checks, policy hold, kit replay, stale results and workspace selection at three widths',
+    )
+  }
 }
 
 async function checkArchive(project, run) {

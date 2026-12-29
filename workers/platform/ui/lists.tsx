@@ -285,6 +285,11 @@ function Collection({ view }: { view: Catalog }) {
             Project search
           </Button>
         )}
+        {(view === 'runs' || (view === 'work' && state === 'accepted')) && ws.projects.length > 0 && (
+          <Button icon={ShieldCheck} onClick={() => open('deliveries', { project: project?.id })}>
+            Review deliverables
+          </Button>
+        )}
         {view === 'sessions' && ws.projects.length > 0 && (
           <Button icon={Search} onClick={() => open('recall', { project: project?.id })}>
             Find by file

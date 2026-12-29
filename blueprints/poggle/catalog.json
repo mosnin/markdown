@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 26,
+  "revision": 27,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1169,6 +1169,21 @@
         "attestation",
         "proof.key",
         "receipt"
+      ]
+    },
+    {
+      "id": "81",
+      "group": "assurance",
+      "title": "Review deliverables",
+      "state": "project",
+      "description": "Check selected accepted results and their shared prerequisites at one project revision. Require independent review or reproduction, save signed evidence and compare it with live work.",
+      "route": "runs",
+      "guide": "delivery-review",
+      "source": "workers/platform/shared/delivery-review.ts",
+      "commands": [
+        "result.page",
+        "work",
+        "proof.key"
       ]
     }
   ]

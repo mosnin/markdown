@@ -6,7 +6,15 @@ export { verifyCollection }
 import { parseMaterial } from '../shared/material.ts'
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
-import { fromEnvironment, PoggleError, verifyResultFile, resultSummary } from './client.mjs'
+import {
+  fromEnvironment,
+  PoggleError,
+  verifyResultFile,
+  resultSummary,
+  verifyDeliveries,
+  deliveryPlan,
+  deliverySummary,
+} from './client.mjs'
 import { loadResultFile, saveResultFile, saveGradePacket } from './result-file.mjs'
 import { passedRubric, rubricSummary } from './rubrics.mjs'
 import { inspectFleet, checkFleet, fleetCoverage } from './fleet.mjs'
@@ -47,6 +55,9 @@ export {
   PoggleError,
   verifyResultFile,
   resultSummary,
+  verifyDeliveries,
+  deliveryPlan,
+  deliverySummary,
   checkAttestation,
   checkEffectProof,
   assignmentBrief,
@@ -70,6 +81,13 @@ Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs check-manifest [--summary] (public declaration only, requires POGGLE_MANIFEST_PIN)
 node poggle.mjs doctor [witness]
+node poggle.mjs inspect-deliveries < approved.json (offline profile, no token)
+node poggle.mjs check-deliveries [--summary] < approved.json
+node poggle.mjs export-deliveries evidence.json < approved.json
+node poggle.mjs verify-deliveries evidence.json < approved.json (offline)
+node poggle.mjs recheck-deliveries evidence.json < approved.json
+Delivery checks require POGGLE_DELIVERY_PIN, POGGLE_KEY_PIN, POGGLE_ORG and POGGLE_PROJECT.
+A verified file is historical. Use a current check before relying on the result.
 node poggle.mjs check-access < request.json
 node poggle.mjs verify-collection END_MS MINUTES < comparison.json
 node poggle.mjs fleet-status JOURNAL_PATH
@@ -145,6 +163,8 @@ export async function runCommand(client, argv, stdin, options = {}) {
         'doctor',
         'check-manifest',
         'check-access',
+        'inspect-deliveries',
+        'check-deliveries',
         'check-fleet',
         'fleet-coverage',
         'inspect-sources',
@@ -154,6 +174,32 @@ export async function runCommand(client, argv, stdin, options = {}) {
   )
     throw new PoggleError('usage')
   switch (verb) {
+    case 'inspect-deliveries':
+      if (arg !== undefined) throw new PoggleError('usage')
+      return deliveryPlan(await jsonInput(stdin))
+    case 'check-deliveries':
+    case 'verify-deliveries':
+    case 'export-deliveries':
+    case 'recheck-deliveries': {
+      const live = verb === 'check-deliveries'
+      if (live ? arg !== undefined && arg !== '--summary' : !arg || arg.startsWith('-'))
+        throw new PoggleError('usage')
+      const plan = await jsonInput(stdin)
+      const planPin = options.deliveryPin
+      if (verb === 'verify-deliveries')
+        return verifyDeliveries(await loadResultFile(arg), plan, {
+          org: options.org,
+          project: options.project,
+          pin: options.pin,
+          planPin,
+        })
+      const opts = { planPin, signal: options.signal }
+      if (verb === 'recheck-deliveries')
+        return client.recheckDeliveries(await loadResultFile(arg), plan, opts)
+      const { file, report } = await client.checkDeliveries(plan, opts)
+      if (verb === 'export-deliveries') await saveResultFile(arg, file)
+      return live && arg ? deliverySummary(report) : report
+    }
     case 'check-manifest':
       if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
       return checkManifest({
@@ -441,6 +487,8 @@ if (
           'check-manifest',
           'fleet-status',
           'fleet-coverage',
+          'verify-deliveries',
+          'inspect-deliveries',
           'verify-results',
           'extract-results',
           'verify-collection',
@@ -452,6 +500,7 @@ if (
         pin: process.env.POGGLE_KEY_PIN,
         release: process.env.POGGLE_RELEASE,
         profilePin: process.env.POGGLE_FLEET_PIN,
+        deliveryPin: process.env.POGGLE_DELIVERY_PIN,
         sourcePin: process.env.POGGLE_SOURCE_PIN,
         team: process.env.POGGLE_TEAM,
         maxReads: process.env.POGGLE_SOURCE_MAX_READS,
@@ -461,6 +510,13 @@ if (
       })
       console.log(JSON.stringify(result))
       if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
+      if (
+        ['check-deliveries', 'export-deliveries', 'verify-deliveries', 'recheck-deliveries'].includes(
+          argv[0],
+        ) &&
+        (result.status === 'hold' || result.meetsPolicy === false)
+      )
+        process.exitCode = 2
       if (argv[0] === 'check-fleet' && result.reason !== 'ready') process.exitCode = 2
       if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
       if (['verify-collection', 'check-manifest'].includes(argv[0]) && result.status !== 'matched')

@@ -334,6 +334,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
         ['Evidence checks', 'verify'],
         ['Recheck a weighted score', 'evidence'],
         ['Review a result archive', 'results'],
+        ['Check multiple deliverables', 'deliveries'],
         ['Independent reproduction', 'witness'],
         ['Review tool calls', 'tools'],
         ['Check a source condition', 'effects'],

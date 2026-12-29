@@ -170,6 +170,21 @@ EDGE_BUNDLE=dist/index.js node scripts/rubric-bench.mjs 128 65
 
 Run `node scripts/architecture.mjs NEW_SOURCE_DIRECTORY` for the source inventory and `node scripts/architecture.mjs NEW_MODULE_DIRECTORY --runtime` for the complementary module graph. Run Architecture Pro's `framework.py` on each directory. The source scanner cannot resolve the two JSON maps and a declaration extension. The second check emits ESM from the Worker and kit entry points, retains the source inputs separately, and fails if esbuild reports any changed module, dependency, external package or import kind. `modules.json` records the compared paths and digests. This check covers the first-party service and kit. Browser behavior and third-party packages require their own checks.
 
+### Review a set of deliverables
+
+From **Verifications** or **Work → Accepted**, choose **Review deliverables**. Search within one project and review the exact accepted task versions. The browser and the [agent host](../../skills/poggle-deliveries/SKILL.md) check the same signed facts. Every result needs a passing standard. Extra independent reviews and blind reproduction can be required on selected results or the entire prerequisite graph. A missing decision holds the selection.
+
+A `poggle.delivery-plan/1` file pins the organization, project, ordered task, version and run triples, the read limit and both rules. A host can add expected digests for `output`, `inputs`, `requirement` and `standard` to any selected target. The output digest covers the full artifact. Review the file before setting `POGGLE_DELIVERY_PIN` independently of `POGGLE_KEY_PIN`. Use the [documented CLI and host calls](https://docs.admetos.si/poggle/delivery-review) with an approved read grant.
+
+The host authenticates the first result before following signed links. It checks shared prerequisites once, confirms the first decision again at the same project revision and retains no output. The limit covers logical result page requests, including a failed attempt. MCP discovery and authorization are separate. At most 512 selected tasks, 8,192 distinct results, 8,193 reads, 480,000 selection bytes and 16 MiB of evidence are supported. A live decision expires within five minutes or on a change. **Open files** accepts the approved fingerprint and selection with optional signed evidence. It checks files on the device. **Compare live** requires fresh authorization and matching evidence. These checks confer no release or external authority.
+
+After building the release, compare the signed selection with individual archives using synthetic local arithmetic and independently count the work with Systems Pro. Arguments specify deliverables, prerequisite width and how many individual exports to time. Set the last argument to zero to skip the individual timings.
+
+~~~sh
+npm run --silent deliveries -- 32 12 32 > /tmp/poggle-deliveries.json
+python3 scripts/delivery-replay.py /path/to/systems-pro /tmp/poggle-deliveries.json
+~~~
+
 ### Review a portable decision history
 
 Open **Verifications → Result archive** or use the [result skill](../../skills/poggle-results/SKILL.md). Use Node 24+ in the downloaded kit's `poggle/scripts` directory. Set `POGGLE_ORG`, `POGGLE_PROJECT` and `POGGLE_KEY_PIN` from a separate trusted source. Supply a reviewed `expect.json` with the intended `{"task":"TASK_ID","run":"RUN_ID","summary":true}`. Put `outputDigest` in the expectation when known. Use a read-only connection for the two online calls.

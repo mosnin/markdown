@@ -802,6 +802,41 @@
     ]
   },
   {
+    "id": "deliveries",
+    "title": "Review multiple deliverables",
+    "group": "assurance",
+    "role": "Project reviewer or approved runner",
+    "trigger": "Several accepted deliverables share prerequisites and require a single decision.",
+    "goal": "Check every required result and report a bounded decision for the approved selection.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Confirm the selection",
+      "Standard",
+      "Evaluation",
+      "Decision",
+      "Verify shared prerequisites",
+      "Compare a saved selection"
+    ],
+    "proof": "One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired.",
+    "interruption": "A signature, task, version, digest or page differs. Required evidence is missing or live access has ended.",
+    "stop": "Keep the work on hold. Never narrow the list or change a rule to obtain a pass.",
+    "resume": "Confirm the original selection, current permissions and missing evidence. Rerun from the first page and compare with saved history.",
+    "capabilities": [
+      "81",
+      "68",
+      "64",
+      "10",
+      "14"
+    ],
+    "skills": [
+      "poggle-deliveries",
+      "poggle-results",
+      "poggle-graph"
+    ]
+  },
+  {
     "id": "capture",
     "title": "Save a signed result archive",
     "group": "assurance",

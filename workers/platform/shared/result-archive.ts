@@ -174,7 +174,7 @@ class Closure {
   readonly first: ResultPage
   oldest: number
   newest: number
-  constructor(opts: ReturnType<typeof scope>, first: ResultPage) {
+  constructor(opts: ReturnType<typeof scope>, first: ResultPage, selected?: readonly ResultLink[]) {
     this.opts = opts
     this.first = first
     this.oldest = this.newest = first.observed
@@ -182,7 +182,13 @@ class Closure {
     ensure(first.first && root.task === opts.task && root.run === opts.run, 'scope_changed')
     ensure(!opts.outputDigest || root.output === opts.outputDigest, 'output_mismatch')
     ensure(!opts.requireOutput || first.included, 'output_required')
-    this.outstanding.set(root.task, root)
+    // For a delivery review, seed only the operator's pinned tasks. No
+    // extra top-level task can be introduced by an archive or response.
+    for (const r of selected ?? [root]) {
+      validLink(r)
+      ensure(!this.outstanding.has(r.task), 'dependency_mismatch')
+      this.outstanding.set(r.task, r)
+    }
     this.add(first)
   }
   add(page: ResultPage) {
@@ -217,9 +223,8 @@ class Closure {
     }
     return runs
   }
-  async report(file: ResultFile) {
+  counts() {
     ensure(!this.outstanding.size, 'archive_incomplete')
-    const root = this.first.records[0]
     const edgeCount = new Map<string, number>()
     let edges = 0,
       manual = 0,
@@ -236,8 +241,9 @@ class Closure {
       if (r.reproduction) reproduced++
       decisions.push([r.task, r.run, r.record, r.decision ?? '', r.reproduction ?? ''])
     }
-    ensure(!edgeCount.has(root.task), 'dependency_mismatch')
-    const queue = [root.task]
+    // A selected deliverable can itself be a prerequisite of another
+    // selection. Start at every sink and visit each task exactly once.
+    const queue = [...this.records.keys()].filter((task) => !edgeCount.has(task))
     for (let i = 0; i < queue.length; i++)
       for (const n of this.records.get(queue[i])!.needs) {
         const remaining = edgeCount.get(n.task)! - 1
@@ -245,6 +251,11 @@ class Closure {
         if (remaining === 0) queue.push(n.task)
       }
     ensure(queue.length === this.records.size, 'dependency_mismatch')
+    return { edges, manual, independent, reproduced, decisions }
+  }
+  async report(file: ResultFile) {
+    const root = this.first.records[0]
+    const { edges, manual, independent, reproduced, decisions } = this.counts()
     ensure(this.first.included === Object.hasOwn(file, 'artifact'), 'output_mismatch')
     if (this.first.included) {
       ensure(
@@ -289,6 +300,26 @@ class Closure {
   }
 }
 export type ResultReport = Awaited<ReturnType<Closure['report']>>
+
+// Reuse the single-result page verifier, scope checks, size bounds and
+// graph closure. A result selection never reads or contains the artifact.
+export async function openResultSet(
+  expected: ExpectedResult,
+  selected: readonly ResultLink[],
+  publicKey: JWK,
+  signed: string | SignedRecord,
+) {
+  const opts = scope({ ...expected, requireChecks: true, requireOutput: false })
+  const key = await verifier(publicKey, opts.pin)
+  const verify = async (value: string | SignedRecord) => {
+    const page = await authenticate(value, key, opts)
+    ensure(!page.included, 'output_mismatch')
+    return page
+  }
+  const first = await verify(signed)
+  const graph = new Closure(opts, first, selected)
+  return { graph, verify }
+}
 
 // Authenticate the first page before following any reference. Only the
 // project, task, run and key fingerprint supplied by the reviewer are trusted.

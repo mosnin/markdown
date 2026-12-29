@@ -1,0 +1,168 @@
+.modal-fields.delivery-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: var(--body-size);
+}
+.delivery-form > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.delivery-form p {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.delivery-filters,
+.delivery-policies {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.delivery-filters .select-wrap,
+.delivery-policies .select-wrap {
+  width: 100%;
+  min-width: 0;
+}
+.delivery-policies {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 96px;
+}
+.delivery-policies > * {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.delivery-pick ul {
+  margin: 6px 0 0;
+  list-style: none;
+  padding: 0;
+  border-block: 1px solid var(--strong);
+}
+details.delivery-pick ul {
+  max-height: min(30vh, 255px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.delivery-pick li + li {
+  border-top: 1px solid var(--line);
+}
+.delivery-pick li > :is(label, div) {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--row) + 12px);
+  padding: 6px;
+  gap: 10px;
+}
+.delivery-pick li > label {
+  cursor: pointer;
+}
+.delivery-pick li > label:has(:disabled) {
+  cursor: default;
+  color: var(--muted);
+}
+.delivery-pick li > label:is(:hover, :focus-within) {
+  background: var(--hover);
+}
+.delivery-pick input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.delivery-pick span {
+  min-width: 0;
+  line-height: 1.45;
+}
+.delivery-pick small,
+.delivery-pick code {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.delivery-pick code {
+  margin-left: auto;
+  flex: none;
+}
+.delivery-decision {
+  display: grid;
+  gap: 5px;
+  border-block: 1px solid var(--strong);
+  padding-block: 12px;
+}
+.delivery-decision h3 {
+  font-size: 14px;
+}
+.delivery-decision ul {
+  margin: 2px 0;
+  padding-left: 18px;
+  line-height: 1.65;
+}
+.delivery-decision small {
+  color: var(--muted);
+}
+.delivery-decision .btn {
+  margin-top: 5px;
+  justify-self: start;
+}
+@media (max-width: 550px) {
+  .delivery-filters,
+  .delivery-policies {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .delivery-form + .dialog-footer {
+    gap: 6px;
+    padding: 10px 13px;
+    flex-wrap: wrap;
+  }
+  .delivery-form + .dialog-footer .btn {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 360px) {
+  .delivery-pick code {
+    display: none;
+  }
+}
+
+.delivery-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 5px;
+}
+.delivery-input span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.delivery-fingerprint,
+.delivery-history {
+  display: grid;
+  gap: 6px;
+}
+.delivery-fingerprint input {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.delivery-history {
+  border-bottom: 1px solid var(--strong);
+  padding-bottom: 10px;
+}
+
+.delivery-rules {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  font-size: 12px;
+  margin: 0;
+}
+.delivery-rules dt {
+  color: var(--muted);
+}
+.delivery-rules dd {
+  margin: 0;
+  text-align: right;
+}

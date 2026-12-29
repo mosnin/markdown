@@ -45,6 +45,7 @@ import {
   TaskForm,
 } from './planners'
 import { ConnectionDialog } from './connection-dialog'
+import { DeliveryDialog } from './delivery-dialog'
 import { ResultsDialog } from './results-dialog'
 import { AccessDialog, CheckDialog, RevokeDialog, SuiteDialog } from './assurance'
 
@@ -54,6 +55,8 @@ export default function Dialogs() {
   switch (popup.type) {
     case 'verifyRunner':
       return <ConnectionDialog data={d} />
+    case 'deliveries':
+      return <DeliveryDialog data={d} />
     case 'resultsFile':
       return <ResultsDialog data={d} />
     case 'flowAction':

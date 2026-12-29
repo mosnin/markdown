@@ -35,7 +35,7 @@ export class Client {
   private waiting: Read[] = []
   org = ''
   onSession: (status: 'expired' | 'changed') => void = () => {}
-  private async transport(path: string, body?: Row, retry = true): Promise<Row> {
+  private async transport(path: string, body?: Row, retry = true, signal?: AbortSignal): Promise<Row> {
     const options: RequestInit = {
       method: body ? 'POST' : 'GET',
       mode: 'same-origin',
@@ -51,13 +51,18 @@ export class Client {
     }
     for (let n = 0; ; n++) {
       try {
-        const response = await fetch(path, { ...options, signal: AbortSignal.timeout(20000) })
+        const timeout = AbortSignal.timeout(20000)
+        const response = await fetch(path, {
+          ...options,
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        })
         const result = (await response.json()) as Row
         if (response.status === 401) this.onSession('expired')
         if (result?.error?.code === 'workspace_changed') this.onSession('changed')
         if (!response.ok) throw problem(result.error, response.status)
         return result.data
       } catch (e) {
+        signal?.throwIfAborted()
         if (e instanceof ClientError) throw e
         if (n || !retry)
           throw new ClientError(
@@ -111,6 +116,12 @@ export class Client {
       if (!rest.next) break
     }
     return result as Workspace
+  }
+  // Reviews use a strict page budget. Do not merge or retry a page behind the caller's back.
+  resultPage(input: Row, signal: AbortSignal) {
+    return this.transport('/api/v1/command', { op: 'result.page', input }, false, signal) as Promise<{
+      page: string
+    }>
   }
   read<T = Row>(op: string, input: Row = {}): Promise<T> {
     if (op === 'result.page' || op === 'workflow.capacity')

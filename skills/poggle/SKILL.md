@@ -21,6 +21,8 @@ Use poggle-source-review to price an approved batch and check installed definiti
 
 Use poggle-graph for a compact dependency trace, downstream impact or a signed prerequisite check. Use poggle-results to save, verify offline or recheck an accepted result and its prerequisites.
 
+To check a selection of accepted results and shared dependencies at one project revision, read poggle-deliveries.
+
 To check signed results with a report on an approved project API host, read poggle-submissions. Keep separate reads and approvals on MCP.
 
 To combine specialists or check a fleet profile on the host, use poggle-fleet-mix. Verify local coverage and the first batch before dispatch.

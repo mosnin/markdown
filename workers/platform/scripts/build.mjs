@@ -69,6 +69,7 @@ if (existsSync('../../skills')) {
     'poggle-products',
     'poggle-source-review',
     'poggle-results',
+    'poggle-deliveries',
     'poggle-evidence',
     'poggle-map',
   ]) {

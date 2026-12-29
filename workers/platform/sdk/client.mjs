@@ -1,5 +1,6 @@
 // Node 24 and newer. No dynamic service URLs or code from work items.
 import { walkGraph } from './graph.mjs'
+import { collectDeliveries, inspectDeliveries, reviewDeliveryPlan } from '../shared/delivery-review.ts'
 import {
   collectResultFile,
   inspectResultFile,
@@ -34,8 +35,40 @@ function archiveFailure(e) {
 export async function verifyResultFile(file, expected) {
   return inspectResultFile(file, expected).catch(archiveFailure)
 }
-// A convenience projection of the verified report for small model contexts.
-// Do not accept this summary in place of the signed pages.
+// A saved selection is compared with the host's approved plan and pins.
+export async function verifyDeliveries(file, plan, authority) {
+  return inspectDeliveries(file, plan, authority).catch(archiveFailure)
+}
+export async function deliveryPlan(plan) {
+  const { plan: checked, fingerprint, minimumReads } = await reviewDeliveryPlan(plan).catch(archiveFailure)
+  return {
+    status: 'local',
+    fingerprint,
+    selected: checked.targets.length,
+    review: checked.review,
+    reproduce: checked.reproduce,
+    minimumReads,
+    readLimit: checked.readLimit,
+  }
+}
+// Only pass this projection to a model after verifying the signed pages.
+export function deliverySummary({
+  status,
+  selected,
+  checked,
+  missingReviews,
+  missingReproductions,
+  expires,
+}) {
+  return {
+    status,
+    selected,
+    checked,
+    ...(missingReviews ? { missingReviews } : {}),
+    ...(missingReproductions ? { missingReproductions } : {}),
+    ...(expires ? { expires } : {}),
+  }
+}
 export function resultSummary(report) {
   const { status, checked, manual, independent, reproduced, included, digest, expires } = report
   return {
@@ -273,7 +306,7 @@ export class Poggle {
     const data = withProject.has(op) ? { ...input, project: this.project } : input
     return { op, input: data, ...(writes.has(op) ? { key } : {}) }
   }
-  async #request(path, payload, { key, signal } = {}) {
+  async #request(path, payload, { key, signal, retry = true } = {}) {
     signal?.throwIfAborted()
     const body = encode(payload)
     if (this.#onWrite && (key || payload.commands?.some((x) => x.key))) {
@@ -340,7 +373,7 @@ export class Poggle {
       }
       // Bound retry time. A client can explicitly schedule a later retry of the
       // same logical write using the operation key if the server requests it.
-      if (attempt === this.#attempts || error.afterSeconds > 2) throw error
+      if (!retry || attempt === this.#attempts || error.afterSeconds > 2) throw error
       const ms = Math.max((error.afterSeconds || 0) * 1000, 100 * 2 ** (attempt - 1) + Math.random() * 80)
       await delay(ms, undefined, { signal })
     }
@@ -451,7 +484,10 @@ export class Poggle {
   }
   read(op, input = {}, options = {}) {
     guard(reads.has(op), 'unknown_view')
-    return this.#request('/command', this.#envelope(op, input), { signal: options.signal })
+    return this.#request('/command', this.#envelope(op, input), {
+      signal: options.signal,
+      retry: options.retry !== false,
+    })
   }
   // Verify a contiguous history without retaining measurement content. An
   // independently retained receipt pins a specific version across later writes.
@@ -782,6 +818,46 @@ export class Poggle {
       guard,
       () => Math.max(Date.now(), this.now()),
     )
+  }
+  async checkDeliveries(
+    selection,
+    { planPin, signal, parallel = this.transport === 'admetos' ? 1 : 4, pageSize, ...extra } = {},
+  ) {
+    guard(!Object.keys(extra).length && (this.transport !== 'admetos' || parallel === 1), 'invalid_input')
+    const controller = new AbortController()
+    const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+    try {
+      const result = await collectDeliveries(
+        selection,
+        {
+          org: this.org,
+          project: this.project,
+          pin: this.#pin,
+          planPin,
+        },
+        // A delivery budget bounds page calls including failed transport attempts.
+        (op, input) => this.read(op, input, { signal: combined, retry: false }),
+        { parallel, pageSize, signal: combined },
+      )
+      combined.throwIfAborted()
+      return result
+    } catch (e) {
+      controller.abort()
+      signal?.throwIfAborted()
+      archiveFailure(e)
+    }
+  }
+  async recheckDeliveries(file, selection, { planPin, ...options } = {}) {
+    const plan = structuredClone(selection)
+    const saved = await verifyDeliveries(file, plan, {
+      org: this.org,
+      project: this.project,
+      pin: this.#pin,
+      planPin,
+    })
+    const { report } = await this.checkDeliveries(plan, { planPin, ...options })
+    guard(saved.evidence === report.evidence, 'delivery_changed')
+    return report
   }
   async exportResults(
     task,

@@ -119,6 +119,7 @@ export type Modal =
   | 'objective'
   | 'incident'
   | 'check'
+  | 'deliveries'
   | 'resultsFile'
   | 'verifyRunner'
   | 'access'

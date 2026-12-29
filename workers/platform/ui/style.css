@@ -709,6 +709,7 @@ main {
   align-items: flex-start;
 }
 .title-row > .actions {
+  max-width: 100%;
   padding-top: 3px;
 }
 .heading {

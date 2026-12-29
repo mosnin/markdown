@@ -388,3 +388,285 @@ test('wide exports respect concurrency, page budgets, interrupted reads and proj
   }
   assert.equal((await client.recheckResults(archive.file, task, { run })).digest, control.report.digest)
 })
+
+async function selection(t) {
+  const env = await scenario(t)
+  const { api, submit, project, pin, spec, requests } = env
+  const edge = (ref, ...requires) => ({ ...spec, ref, requires })
+  const { tasks } = await api.send('work.plan', {
+    project,
+    tasks: [edge('a'), edge('b', 'a'), edge('c', 'a'), edge('d', 'b', 'c'), edge('e', 'b', 'c'), edge('f')],
+  })
+  const targets = []
+  for (const { id: task } of tasks) {
+    const { run, version } = await submit(task)
+    targets.push({ task, run, version })
+  }
+  const plan = {
+    format: 'poggle.delivery-plan/1',
+    org,
+    project,
+    review: 'project',
+    reproduce: 'project',
+    readLimit: 64,
+    targets: [targets[3], targets[4], targets[1]],
+  }
+  const { fingerprint: planPin } = await runCommand(null, ['inspect-deliveries'], [JSON.stringify(plan)])
+  requests.length = 0
+  return { ...env, targets, plan, authority: { org, project, pin, planPin } }
+}
+test('selected accepted results share the exact signed graph including a selected prerequisite', async (t) => {
+  const { plan, authority, client, requests } = await selection(t)
+  const { planPin } = authority
+  const { file, report } = await client.checkDeliveries(plan, { planPin })
+  assert.deepEqual(
+    [report.selected, report.checked, report.edges, report.pages, report.status],
+    [3, 5, 6, 4, 'checked'],
+  )
+  assert.equal(requests.length, 4)
+  assert.equal(
+    requests.every((q) => q.op === 'result.page' && !q.input.includeOutput),
+    true,
+  )
+  assert.deepEqual(
+    requests.map((r) => r.input.runs.length),
+    [1, 3, 1, 1],
+  )
+  assert.deepEqual(requests.at(-1).input.runs, requests[0].input.runs)
+  assert.ok(!JSON.stringify([file, report]).includes(artifact.output))
+  const second = await client.checkDeliveries(plan, { planPin, parallel: 1, pageSize: 1 })
+  assert.equal(second.report.evidence, report.evidence)
+  assert.equal(second.report.pages, 6)
+  const summary = await runCommand(client, ['check-deliveries', '--summary'], [JSON.stringify(plan)], {
+    deliveryPin: planPin,
+  })
+  assert.deepEqual(Object.keys(summary).sort(), ['checked', 'expires', 'selected', 'status'])
+  assert.equal(summary.checked, 5)
+})
+
+test('delivery plans pin project, roles, limits, outputs and exact versions before any credit', async (t) => {
+  const { client, plan, authority, requests } = await selection(t)
+  const { deliveryPlan } = await import('../sdk/poggle.mjs')
+  const go = async (input) => {
+    const { fingerprint: planPin } = await deliveryPlan(input)
+    return client.checkDeliveries(input, { planPin })
+  }
+  for (const bad of [
+    { org: 'another' },
+    { targets: plan.targets.slice(1) },
+    { reproduce: 'all' },
+    { review: 'selected' },
+    { readLimit: 40 },
+  ]) {
+    await expectCode(
+      client.checkDeliveries({ ...plan, ...bad }, { planPin: authority.planPin }),
+      bad.org ? 'scope_changed' : 'delivery_plan_changed',
+    )
+  }
+  await expectCode(deliveryPlan({ ...plan, token: 'any' }), 'invalid_delivery_plan')
+  await expectCode(
+    deliveryPlan({ ...plan, targets: [plan.targets[0], plan.targets[0]] }),
+    'duplicate_delivery',
+  )
+  await expectCode(go({ ...plan, readLimit: 2 }), 'delivery_read_limit')
+  await expectCode(client.checkDeliveries(plan, {}), 'delivery_pin_required')
+  assert.equal(requests.length, 0)
+  await expectCode(go({ ...plan, readLimit: 3 }), 'delivery_read_limit')
+  assert.equal(requests.length, 2)
+  const prefix = (v) => [{ ...plan.targets[0], ...v }, ...plan.targets.slice(1)]
+  await expectCode(go({ ...plan, targets: prefix({ version: 999 }) }), 'dependency_mismatch')
+  await expectCode(go({ ...plan, targets: prefix({ output: 'a'.repeat(64) }) }), 'output_mismatch')
+  const { report } = await go({ ...plan, review: 'selected', reproduce: 'all' })
+  assert.deepEqual(
+    [report.status, report.meetsPolicy, report.missingReviews, report.missingReproductions],
+    ['hold', false, 3, 5],
+  )
+  assert.equal(report.issues.length, 5)
+})
+test('delivery files require the complete signed graph, a closing observation and independent selection', async (t) => {
+  const { client, plan, authority, project, api, targets, spec } = await selection(t)
+  const { verifyDeliveries } = await import('../sdk/poggle.mjs')
+  const opts = { planPin: authority.planPin }
+  const { file, report } = await client.checkDeliveries(plan, opts)
+  const offline = (change) => verifyDeliveries({ ...file, ...change }, plan, authority)
+  const saved = await offline({})
+  assert.equal(saved.status, 'historical')
+  assert.equal(saved.evidence, report.evidence)
+  assert.equal(saved.expires, undefined)
+  await expectCode(offline({ extra: true }), 'invalid_archive')
+  await expectCode(offline({ pages: file.pages.slice(0, -1) }), 'archive_incomplete')
+  await expectCode(offline({ closing: file.pages[0] }), 'snapshot_changed')
+  await expectCode(offline({ closing: 'wrong' }), 'invalid_result_signature')
+  await expectCode(offline({ pages: [...file.pages, file.pages[2]] }), 'dependency_mismatch')
+  const other = await client.read('result.page', { project, runs: [targets[5].run], at: report.cursor })
+  await expectCode(offline({ pages: [...file.pages, other.page] }), 'dependency_mismatch')
+  await expectCode(
+    verifyDeliveries(file, plan, { ...authority, pin: 'z'.repeat(43) }),
+    'proof_key_unconfirmed',
+  )
+  await api.send('work.plan', { project, tasks: [spec] })
+  const fresh = await client.recheckDeliveries(file, plan, opts)
+  assert.notEqual(fresh.cursor, report.cursor)
+  assert.equal(fresh.evidence, report.evidence)
+  const moved = await client.checkDeliveries(plan, opts)
+  await expectCode(offline({ closing: moved.file.closing }), 'snapshot_changed')
+  await api.send('suite.publish', {
+    project,
+    name: 'New standard',
+    expected: 1,
+    slug: spec.suite,
+    cases: [{ key: 'word', expected: 'new' }],
+  })
+  assert.equal((await offline({})).status, 'historical')
+  await assert.rejects(client.recheckDeliveries(file, plan, opts))
+})
+test('the last delivery read catches even an unrelated edit and a stopped host emits no partial file', async (t) => {
+  const { client, plan, authority, project, api, spec } = await selection(t)
+  const saved = client.read.bind(client)
+  const check = () => client.checkDeliveries(plan, { planPin: authority.planPin })
+  let calls = 0
+  client.read = async (...args) => {
+    if (++calls === 4) await api.send('work.plan', { project, tasks: [spec] })
+    return saved(...args)
+  }
+  await expectCode(check(), 'snapshot_changed')
+  assert.equal(calls, 4)
+  const ctrl = new AbortController()
+  client.read = async (...args) => {
+    const result = await saved(...args)
+    ctrl.abort()
+    return result
+  }
+  await assert.rejects(client.checkDeliveries(plan, { planPin: authority.planPin, signal: ctrl.signal }), {
+    name: 'AbortError',
+  })
+  const dir = await mkdtemp(join(tmpdir(), 'poggle-signed-deliveries-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'selection.json')
+  const cli = (host, command) =>
+    runCommand(host, [command, path], [JSON.stringify(plan)], {
+      ...authority,
+      deliveryPin: authority.planPin,
+    })
+  client.read = async () => {
+    throw new PoggleFailure()
+  }
+  class PoggleFailure extends Error {}
+  await assert.rejects(cli(client, 'export-deliveries'), PoggleFailure)
+  assert.deepEqual(await readdir(dir), [])
+  client.read = saved
+  const live = await cli(client, 'export-deliveries')
+  assert.equal(live.status, 'checked')
+  assert.equal((await stat(path)).mode & 0o777, 0o600)
+  await expectCode(cli(client, 'export-deliveries'), 'archive_exists')
+  const offline = await cli(null, 'verify-deliveries')
+  const recheck = await cli(client, 'recheck-deliveries')
+  assert.equal(offline.status, 'historical')
+  assert.equal(offline.evidence, recheck.evidence)
+  assert.equal(recheck.status, 'checked')
+})
+
+test('a failed page costs one attempt, an early mismatch stops traversal and stale evidence stays historical', async (t) => {
+  const { client, plan, authority, requests, token, pin, project } = await selection(t)
+  const { deliveryPlan, verifyDeliveries } = await import('../sdk/poggle.mjs')
+  let calls = 0
+  const busy = new Poggle({
+    org,
+    project,
+    token,
+    pin,
+    attempts: 5,
+    fetch: async () => {
+      calls++
+      return Response.json({ error: { code: 'overloaded' } }, { status: 503 })
+    },
+  })
+  const opts = { planPin: authority.planPin }
+  await expectCode(busy.checkDeliveries(plan, opts), 'overloaded')
+  assert.equal(calls, 1)
+  for (const name of ['standard', 'inputs', 'output', 'requirement']) {
+    const expected = structuredClone(plan)
+    expected.targets[0][name] = '0'.repeat(64)
+    const { fingerprint: planPin } = await deliveryPlan(expected)
+    requests.length = 0
+    await expectCode(client.checkDeliveries(expected, { planPin }), name + '_mismatch')
+    assert.equal(requests.length, 1)
+    expected.targets[0][name] = ''
+    await expectCode(deliveryPlan(expected), 'invalid_delivery_plan')
+  }
+  const observations = []
+  const read = client.read.bind(client)
+  client.read = async (...args) => {
+    const row = await read(...args)
+    observations.push(row)
+    return row
+  }
+  const { file, report } = await client.checkDeliveries(plan, opts)
+  const exact = structuredClone(plan)
+  const facts = file.pages.flatMap(
+    (data) => JSON.parse(Buffer.from(data.split('.')[1], 'base64url')).records,
+  )
+  for (const target of exact.targets) {
+    const r = facts.find((r) => r.run === target.run)
+    for (const key of ['output', 'standard', 'inputs', 'requirement']) target[key] = r[key]
+  }
+  const { fingerprint: planPin } = await deliveryPlan(exact)
+  const checked = await client.checkDeliveries(exact, { planPin })
+  assert.equal(checked.report.status, 'checked')
+  let n = 0
+  client.read = async () => observations[n++]
+  const clock = t.mock.method(Date, 'now', () => report.expires + 1)
+  await expectCode(client.checkDeliveries(plan, opts), 'stale_delivery')
+  assert.equal(n, 1)
+  assert.equal((await verifyDeliveries(file, plan, authority)).status, 'historical')
+  clock.mock.restore()
+})
+
+test('a cold host can inspect and verify files without credentials, including a signed policy hold', async (t) => {
+  const { client, plan, authority } = await selection(t)
+  const { deliveryPlan } = await import('../sdk/poggle.mjs')
+  const dir = await mkdtemp(join(tmpdir(), 'poggle-offline-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const path = join(dir, 'file.json')
+  function run(input, argv, env = {}) {
+    return spawnSync(process.execPath, ['sdk/poggle.mjs', ...argv], {
+      encoding: 'utf8',
+      input: JSON.stringify(input),
+      env: { PATH: process.env.PATH, ...env },
+    })
+  }
+  const local = run(plan, ['inspect-deliveries'])
+  assert.equal(local.status, 0, local.stderr)
+  assert.equal(JSON.parse(local.stdout).fingerprint, authority.planPin)
+  const env = {
+    POGGLE_ORG: org,
+    POGGLE_PROJECT: plan.project,
+    POGGLE_KEY_PIN: authority.pin,
+    POGGLE_DELIVERY_PIN: authority.planPin,
+  }
+  const cmd = ['verify-deliveries', path]
+  await runCommand(client, ['export-deliveries', path], [JSON.stringify(plan)], {
+    deliveryPin: authority.planPin,
+  })
+  const passed = run(plan, cmd, env)
+  assert.equal(passed.status, 0, passed.stderr)
+  assert.equal(JSON.parse(passed.stdout).status, 'historical')
+  assert.doesNotMatch(
+    passed.stdout,
+    /Private task|Secret progress|payload|private proof|org_acme|signature/,
+  )
+  const changed = { ...plan, review: 'all' }
+  const denied = run(changed, cmd, env)
+  assert.equal(denied.status, 1)
+  assert.equal(JSON.parse(denied.stderr).error, 'delivery_plan_changed')
+  const { fingerprint: deliveryPin } = await deliveryPlan(changed)
+  await runCommand(client, ['export-deliveries', path + '-hold'], [JSON.stringify(changed)], {
+    deliveryPin,
+  })
+  const hold = run(changed, ['verify-deliveries', path + '-hold'], {
+    ...env,
+    POGGLE_DELIVERY_PIN: deliveryPin,
+  })
+  assert.equal(hold.status, 2, hold.stderr)
+  assert.equal(JSON.parse(hold.stdout).meetsPolicy, false)
+})

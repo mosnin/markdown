@@ -4,8 +4,13 @@ export const resultFormat = 'poggle.results/1'
 export const resultType = 'poggle-result-page+jws'
 export const resultIssuer = 'https://poggle.admetos.si'
 export const resultAudience = 'urn:admetos:poggle:result-history'
+export const deliveryPlanType = 'poggle.delivery-plan/1'
+export const deliveryLimit = 512
 export const pageLimit = 24
 export const maxRecords = 8192
+export const maxDeliveryReads = maxRecords + 1
+export const minDeliveryReads = (count: number, width = pageLimit) =>
+  2 + Math.ceil(Math.max(0, count - 1) / width)
 export const byteLimit = 16 * 1024 * 1024
 export type ResultLink = { task: string; version: number; run: string }
 export interface ResultFact extends ResultLink {
