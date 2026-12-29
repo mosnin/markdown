@@ -1,0 +1,670 @@
+{
+  "as_of": "2026-12-29",
+  "blockers": [
+    "scenario:loss/interrupted",
+    "synthetic_evidence"
+  ],
+  "case_sha256": "ade50fca7bca2ffb0ca1ebe06623ad3c03cc95ecec23661fbb3d6266d44447b9",
+  "events": [
+    {
+      "case_sha256": "ade50fca7bca2ffb0ca1ebe06623ad3c03cc95ecec23661fbb3d6266d44447b9",
+      "previous": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sequence": 1,
+      "sha256": "3a58b6bdb6e6091a26f563c2b27367cecf22dbd84f8d4194e6ab8266e83b3e33",
+      "stage": "scope"
+    },
+    {
+      "cells": 2,
+      "previous": "3a58b6bdb6e6091a26f563c2b27367cecf22dbd84f8d4194e6ab8266e83b3e33",
+      "rows": 8192,
+      "sequence": 2,
+      "sha256": "9374e2a8ae286e55edcb6139ecb9d5caea302b3116b1fb37c10c8819d70aaa6e",
+      "stage": "scan"
+    },
+    {
+      "previous": "9374e2a8ae286e55edcb6139ecb9d5caea302b3116b1fb37c10c8819d70aaa6e",
+      "sequence": 3,
+      "sha256": "fc5dc2518718fabeb0bc3877e83772ec0b295a8c22c777e156b40109182be5a6",
+      "sha256_result": "d2e7cdf90da292cbd5aa2074881b245c3f9c0b4449c1b240b47a6c7bf391cd72",
+      "stage": "research"
+    },
+    {
+      "previous": "fc5dc2518718fabeb0bc3877e83772ec0b295a8c22c777e156b40109182be5a6",
+      "sequence": 4,
+      "sha256": "5e3530f312522bf8835894989fc7ee154b93794096e6c1088513e8047d6a40c3",
+      "sha256_result": "7d29824a4a2111e011e88a7bfe92856a7c15c5b47396feb023a66c386b4bac56",
+      "stage": "simulate"
+    },
+    {
+      "blockers": [
+        "scenario:loss/interrupted",
+        "synthetic_evidence"
+      ],
+      "previous": "5e3530f312522bf8835894989fc7ee154b93794096e6c1088513e8047d6a40c3",
+      "sequence": 5,
+      "sha256": "17208abbb9f04f205af7385c545f54c2f73d817e190f51f4f733de99e282ab6f",
+      "stage": "gate",
+      "status": "hold"
+    }
+  ],
+  "external_action_authorized": false,
+  "framework": "data-pro",
+  "next_step": "Use an independently reconciled observed cohort before considering action.",
+  "owner": "Poggle integrations",
+  "phase": "run",
+  "product": "poggle",
+  "question": "Can the shared walk cut the mean page fraction to at most half while preserving every verdict?",
+  "recommendation": null,
+  "research": {
+    "audit": null,
+    "case_sha256": "ade50fca7bca2ffb0ca1ebe06623ad3c03cc95ecec23661fbb3d6266d44447b9",
+    "documents": null,
+    "observations": {
+      "allocation": {},
+      "assumptions": [
+        "Synthetic, fixed views within a batch.",
+        "The baseline walks every relation by itself.",
+        "Page counts exclude discovery and project access checks."
+      ],
+      "basis": "synthetic",
+      "blockers": [
+        "synthetic_evidence"
+      ],
+      "candidate": "Send the checked host for review",
+      "columns": {
+        "file": [
+          "unit_id",
+          "assigned_on",
+          "arm",
+          "segment",
+          "disagreement",
+          "excess",
+          "read_bp"
+        ]
+      },
+      "conditional_finding": "candidate",
+      "decision_sha256": "7156f129a9b55773a49a3239f6262226cdeef4da0b8be88fe1606f9b967d606e",
+      "design": "census",
+      "fallback": "Keep independent walks and investigate",
+      "family_alpha": null,
+      "metrics": [
+        {
+          "adverse_mix_bps": {
+            "interrupted": 2000,
+            "normal": 8000
+          },
+          "aggregate_break_bps": null,
+          "bias": 0,
+          "bounds": [
+            0,
+            256
+          ],
+          "column": "disagreement",
+          "direction": "lower",
+          "drivers": {
+            "pooled_means": {
+              "candidate": 0.0
+            }
+          },
+          "each_segment": true,
+          "estimate": 0.0,
+          "failed_segments": [],
+          "fixed_mix_interval": [
+            0.0,
+            0.0
+          ],
+          "missing": 0,
+          "missing_only_range": [
+            0.0,
+            0.0
+          ],
+          "robust_interval": [
+            0.0,
+            0.0
+          ],
+          "role": "primary",
+          "safety_margin": 0.0,
+          "segments": {
+            "interrupted": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 0.0,
+                  "known_sum": 0,
+                  "mean_range": [
+                    0.0,
+                    0.0
+                  ],
+                  "missing": 0,
+                  "n": 1680
+                }
+              },
+              "estimate": 0.0,
+              "interval": [
+                0.0,
+                0.0
+              ]
+            },
+            "normal": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 0.0,
+                  "known_sum": 0,
+                  "mean_range": [
+                    0.0,
+                    0.0
+                  ],
+                  "missing": 0,
+                  "n": 6512
+                }
+              },
+              "estimate": 0.0,
+              "interval": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "threshold": 0,
+          "unit": "different answers per batch",
+          "unresolved_or_failed_segments": [],
+          "verdict": "pass"
+        },
+        {
+          "adverse_mix_bps": {
+            "interrupted": 2000,
+            "normal": 8000
+          },
+          "aggregate_break_bps": null,
+          "bias": 0,
+          "bounds": [
+            0,
+            1024
+          ],
+          "column": "excess",
+          "direction": "lower",
+          "drivers": {
+            "pooled_means": {
+              "candidate": 0.0
+            }
+          },
+          "each_segment": true,
+          "estimate": 0.0,
+          "failed_segments": [],
+          "fixed_mix_interval": [
+            0.0,
+            0.0
+          ],
+          "missing": 0,
+          "missing_only_range": [
+            0.0,
+            0.0
+          ],
+          "robust_interval": [
+            0.0,
+            0.0
+          ],
+          "role": "guardrail",
+          "safety_margin": 0.0,
+          "segments": {
+            "interrupted": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 0.0,
+                  "known_sum": 0,
+                  "mean_range": [
+                    0.0,
+                    0.0
+                  ],
+                  "missing": 0,
+                  "n": 1680
+                }
+              },
+              "estimate": 0.0,
+              "interval": [
+                0.0,
+                0.0
+              ]
+            },
+            "normal": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 0.0,
+                  "known_sum": 0,
+                  "mean_range": [
+                    0.0,
+                    0.0
+                  ],
+                  "missing": 0,
+                  "n": 6512
+                }
+              },
+              "estimate": 0.0,
+              "interval": [
+                0.0,
+                0.0
+              ]
+            }
+          },
+          "threshold": 0,
+          "unit": "extra pages per batch",
+          "unresolved_or_failed_segments": [],
+          "verdict": "pass"
+        },
+        {
+          "adverse_mix_bps": {
+            "interrupted": 2000,
+            "normal": 8000
+          },
+          "aggregate_break_bps": null,
+          "bias": 0,
+          "bounds": [
+            0,
+            10000
+          ],
+          "column": "read_bp",
+          "direction": "lower",
+          "drivers": {
+            "pooled_means": {
+              "candidate": 2523.543212890625
+            }
+          },
+          "each_segment": true,
+          "estimate": 2524.77015005265,
+          "failed_segments": [],
+          "fixed_mix_interval": [
+            2524.77015005265,
+            2524.77015005265
+          ],
+          "missing": 0,
+          "missing_only_range": [
+            2524.77015005265,
+            2524.77015005265
+          ],
+          "robust_interval": [
+            2524.77015005265,
+            2524.77015005265
+          ],
+          "role": "guardrail",
+          "safety_margin": 2426.907401719902,
+          "segments": {
+            "interrupted": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 2331.480357142857,
+                  "known_sum": 3916887,
+                  "mean_range": [
+                    2331.480357142857,
+                    2331.480357142857
+                  ],
+                  "missing": 0,
+                  "n": 1680
+                }
+              },
+              "estimate": 2331.480357142857,
+              "interval": [
+                2331.480357142857,
+                2331.480357142857
+              ]
+            },
+            "normal": {
+              "arms": {
+                "candidate": {
+                  "known_mean": 2573.092598280098,
+                  "known_sum": 16755979,
+                  "mean_range": [
+                    2573.092598280098,
+                    2573.092598280098
+                  ],
+                  "missing": 0,
+                  "n": 6512
+                }
+              },
+              "estimate": 2573.092598280098,
+              "interval": [
+                2573.092598280098,
+                2573.092598280098
+              ]
+            }
+          },
+          "threshold": 5000,
+          "unit": "basis points of independent reads",
+          "unresolved_or_failed_segments": [],
+          "verdict": "pass"
+        }
+      ],
+      "mix_shift_bps": 0,
+      "mode": "shadow",
+      "next_step": "Use an independently reconciled observed cohort before considering action.",
+      "outcomes_sha256": null,
+      "owner": "Poggle integrations",
+      "planned_looks": null,
+      "question": "Can the shared walk cut the mean page fraction to at most half while preserving every verdict?",
+      "rows": 8192,
+      "source": {
+        "as_of": "2026-12-29",
+        "end": "2026-12-29",
+        "expected_units": 8192,
+        "generation": "Count observed page requests and compare each result with the individual oracle",
+        "grain": "One local relationship batch",
+        "horizon_days": 0,
+        "key_order": "ascending",
+        "max_age_days": 0,
+        "observed_through": "2026-12-29",
+        "population": "The complete seeded replay",
+        "start": "2026-12-29"
+      },
+      "source_sha256": "d0dce7e88ee7d178861e495ad038f4e30cbacf4ad197dbab3381b30281d7d071",
+      "target_bps": {
+        "interrupted": 2000,
+        "normal": 8000
+      }
+    },
+    "plan": {
+      "allocation_bps": null,
+      "arms": [
+        "candidate"
+      ],
+      "assumptions": [
+        "Synthetic, fixed views within a batch.",
+        "The baseline walks every relation by itself.",
+        "Page counts exclude discovery and project access checks."
+      ],
+      "decision_sha256": "7156f129a9b55773a49a3239f6262226cdeef4da0b8be88fe1606f9b967d606e",
+      "design": "census",
+      "expected_units": 8192,
+      "external_action_authorized": false,
+      "first_mature_day": "2026-12-29",
+      "generation": "Count observed page requests and compare each result with the individual oracle",
+      "grain": "One local relationship batch",
+      "metrics": [
+        {
+          "bias": 0,
+          "bounds": [
+            0,
+            256
+          ],
+          "column": "disagreement",
+          "direction": "lower",
+          "each_segment": true,
+          "threshold": 0,
+          "unit": "different answers per batch"
+        },
+        {
+          "bias": 0,
+          "bounds": [
+            0,
+            1024
+          ],
+          "column": "excess",
+          "direction": "lower",
+          "each_segment": true,
+          "threshold": 0,
+          "unit": "extra pages per batch"
+        },
+        {
+          "bias": 0,
+          "bounds": [
+            0,
+            10000
+          ],
+          "column": "read_bp",
+          "direction": "lower",
+          "each_segment": true,
+          "threshold": 5000,
+          "unit": "basis points of independent reads"
+        }
+      ],
+      "mix_shift_bps": 0,
+      "otherwise": "Keep independent walks and investigate",
+      "owner": "Poggle integrations",
+      "population": "The complete seeded replay",
+      "product": "poggle",
+      "question": "Can the shared walk cut the mean page fraction to at most half while preserving every verdict?",
+      "required_columns": {
+        "file": [
+          "unit_id",
+          "assigned_on",
+          "arm",
+          "segment",
+          "disagreement",
+          "excess",
+          "read_bp"
+        ]
+      },
+      "schema": "data.plan.v1",
+      "target_bps": {
+        "interrupted": 2000,
+        "normal": 8000
+      },
+      "when_clear": "Send the checked host for review"
+    },
+    "summary": "8,192 assignments · 2 cells · registered finding candidate"
+  },
+  "research_sha256": "d2e7cdf90da292cbd5aa2074881b245c3f9c0b4449c1b240b47a6c7bf391cd72",
+  "schema": "harness.run.v1",
+  "scope_sha256": "60868046b77de1fa5600044d18fe957c3debad49ce649bc3503ebc19b1c6b9b7",
+  "simulation": {
+    "cases": {
+      "loss/interrupted": {
+        "changed": [
+          "disagreement",
+          "excess",
+          "read_bp"
+        ],
+        "finding": "unresolved",
+        "metrics": {
+          "disagreement": {
+            "missing": 1680,
+            "robust_interval": [
+              0.0,
+              51.2
+            ],
+            "safety_margin": -256.0,
+            "verdict": "uncertain"
+          },
+          "excess": {
+            "missing": 1680,
+            "robust_interval": [
+              0.0,
+              204.8
+            ],
+            "safety_margin": -1024.0,
+            "verdict": "uncertain"
+          },
+          "read_bp": {
+            "missing": 1680,
+            "robust_interval": [
+              2058.4740786240786,
+              4058.4740786240786
+            ],
+            "safety_margin": -5000.0,
+            "verdict": "uncertain"
+          }
+        },
+        "required": true
+      },
+      "loss/normal": {
+        "changed": [
+          "disagreement",
+          "excess",
+          "read_bp"
+        ],
+        "finding": "unresolved",
+        "metrics": {
+          "disagreement": {
+            "missing": 6512,
+            "robust_interval": [
+              0.0,
+              204.8
+            ],
+            "safety_margin": -256.0,
+            "verdict": "uncertain"
+          },
+          "excess": {
+            "missing": 6512,
+            "robust_interval": [
+              0.0,
+              819.2
+            ],
+            "safety_margin": -1024.0,
+            "verdict": "uncertain"
+          },
+          "read_bp": {
+            "missing": 6512,
+            "robust_interval": [
+              466.29607142857145,
+              8466.296071428571
+            ],
+            "safety_margin": -5000.0,
+            "verdict": "uncertain"
+          }
+        },
+        "required": false
+      },
+      "more_interruptions": {
+        "changed": [],
+        "finding": "candidate",
+        "metrics": {
+          "disagreement": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "excess": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "read_bp": {
+            "missing": 0,
+            "robust_interval": [
+              2488.5283138820637,
+              2488.5283138820637
+            ],
+            "safety_margin": 2426.907401719902,
+            "verdict": "pass"
+          }
+        },
+        "required": true
+      },
+      "normal_mix": {
+        "changed": [],
+        "finding": "candidate",
+        "metrics": {
+          "disagreement": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "excess": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "read_bp": {
+            "missing": 0,
+            "robust_interval": [
+              2524.77015005265,
+              2524.77015005265
+            ],
+            "safety_margin": 2426.907401719902,
+            "verdict": "pass"
+          }
+        },
+        "required": false
+      },
+      "registered": {
+        "changed": [],
+        "finding": "candidate",
+        "metrics": {
+          "disagreement": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "excess": {
+            "missing": 0,
+            "robust_interval": [
+              0.0,
+              0.0
+            ],
+            "safety_margin": 0.0,
+            "verdict": "pass"
+          },
+          "read_bp": {
+            "missing": 0,
+            "robust_interval": [
+              2524.77015005265,
+              2524.77015005265
+            ],
+            "safety_margin": 2426.907401719902,
+            "verdict": "pass"
+          }
+        },
+        "required": false
+      }
+    },
+    "investigation_order": [
+      {
+        "affected": [
+          "loss/interrupted",
+          "loss/normal"
+        ],
+        "effort": 1,
+        "first_break_bps": null,
+        "metric": "disagreement",
+        "missing": 0,
+        "required_flips": 1
+      },
+      {
+        "affected": [
+          "loss/interrupted",
+          "loss/normal"
+        ],
+        "effort": 1,
+        "first_break_bps": null,
+        "metric": "excess",
+        "missing": 0,
+        "required_flips": 1
+      },
+      {
+        "affected": [
+          "loss/interrupted",
+          "loss/normal"
+        ],
+        "effort": 1,
+        "first_break_bps": null,
+        "metric": "read_bp",
+        "missing": 0,
+        "required_flips": 1
+      }
+    ],
+    "required_failures": [
+      "loss/interrupted"
+    ],
+    "summary": "5 conditions · 2 change a metric verdict · 1 required failures",
+    "synthetic": true
+  },
+  "status": "hold",
+  "version": "0.4.0"
+}

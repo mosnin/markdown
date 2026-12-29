@@ -1,0 +1,116 @@
+{
+  "release": "a3349981cca031b4e57e8598a5d8aa0c8242554d",
+  "synthetic": true,
+  "sources": {
+    "admetos": "4f5e65869022177f9e551143b5b187cf2310f075",
+    "operate": "971d547453a78386976b496272eb8ecbe5754c0b",
+    "fabric1": "be1ac393908113becbabb4082fc9e911ad90ba81",
+    "glove": "fb763ad4ffd503a9265f37c73e02b7bb94718f7f",
+    "orbit": "3060e5fa468fec849bb59a207c36ff7456ed51fb",
+    "stored": "23ec2d542a836ad8f144feabfb54ee533f06eee3",
+    "scalar": "3b574eb3d6a504fa94ba25d7b0b2c6fbc2d5b755",
+    "symbolic": "26cee9d0527bc7e8d44132eb687fb3ff25701491",
+    "cadre": "f2c5d744095723a7bca8ac6720bcc04a2a71baf5",
+    "heatray": "8f8bc839e4bc2672657315df9268d65540b0dba9"
+  },
+  "scalar": {
+    "synthetic": true,
+    "oldContract": "held",
+    "current": "match",
+    "companies": 48,
+    "contacts": 1332,
+    "fullBytes": 940537,
+    "summaryBytes": 4912,
+    "comparisons": 96,
+    "recordCalls": 48,
+    "rpc": 63
+  },
+  "walks": {
+    "synthetic": true,
+    "seed": 70139,
+    "batches": 8192,
+    "decisions": 1440832,
+    "normal": 6512,
+    "interrupted": 1680,
+    "independentPages": 2531575,
+    "pages": 537698,
+    "excess": 0,
+    "disagreements": 0,
+    "evidence": 526125,
+    "maxSummary": 46,
+    "unit": "o200k_base",
+    "elapsedMs": 88186
+  },
+  "gateway": [
+    {
+      "rounds": 8,
+      "hosts": 4,
+      "width": 32,
+      "elapsedMs": 2279,
+      "p95WindowMs": 601,
+      "checks": 4096,
+      "match": 3486,
+      "different": 318,
+      "unknown": 292,
+      "reasons": {
+        "read_stale": 186,
+        "read_identity": 106
+      },
+      "matched": false,
+      "rpc": 2208,
+      "rateLimits": 0,
+      "exchanges": 32,
+      "catalogs": 1088,
+      "listings": 1056,
+      "data": 1024,
+      "graph": 1024,
+      "bytes": 699324,
+      "policyChecks": 1024,
+      "modelCalls": 0,
+      "tokens": {
+        "summary": 37,
+        "oneSyntheticRecord": 700
+      }
+    },
+    {
+      "rounds": 4,
+      "hosts": 5,
+      "width": 64,
+      "elapsedMs": 2582,
+      "p95WindowMs": 698,
+      "checks": 5120,
+      "match": 4012,
+      "different": 368,
+      "unknown": 740,
+      "reasons": {
+        "read_stale": 216,
+        "read_identity": 124,
+        "rate_limited": 400
+      },
+      "afterSeconds": 1,
+      "matched": false,
+      "rpc": 2512,
+      "rateLimits": 52,
+      "exchanges": 20,
+      "catalogs": 1220,
+      "listings": 1200,
+      "data": 1180,
+      "graph": 1180,
+      "bytes": 844880,
+      "policyChecks": 1180,
+      "modelCalls": 0,
+      "tokens": {
+        "summary": 48,
+        "oneSyntheticRecord": 701
+      }
+    }
+  ],
+  "decisionReplay": {
+    "external_action_authorized": false,
+    "framework": "data-pro",
+    "matched": true,
+    "report_sha256": "817266d1867676e66f676f5ba46591835e635cc637fdc13fcaf159d54523de97",
+    "schema": "harness.replay.v1",
+    "status": "hold"
+  }
+}

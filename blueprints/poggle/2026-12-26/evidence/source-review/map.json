@@ -1,0 +1,45 @@
+{
+  "revision": 23,
+  "source": "a3349981cca031b4e57e8598a5d8aa0c8242554d",
+  "files": 240,
+  "checks": [
+    {
+      "width": 1440,
+      "colorScheme": "dark",
+      "records": 952,
+      "links": 4734,
+      "targets": 418,
+      "external": 395,
+      "expanded": 326
+    },
+    {
+      "width": 1024,
+      "colorScheme": "light",
+      "records": 952,
+      "links": 4734,
+      "targets": 418,
+      "external": 395,
+      "expanded": 326
+    },
+    {
+      "width": 375,
+      "colorScheme": "dark",
+      "records": 952,
+      "links": 4734,
+      "targets": 418,
+      "external": 395,
+      "expanded": 326
+    },
+    {
+      "width": 320,
+      "colorScheme": "light",
+      "records": 952,
+      "links": 4734,
+      "targets": 418,
+      "external": 395,
+      "expanded": 326
+    }
+  ],
+  "networkRequests": 0,
+  "errors": 0
+}
