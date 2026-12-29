@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 22,
+  "revision": 23,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -945,7 +945,7 @@
       "group": "agents",
       "title": "Compare product records",
       "state": "approval",
-      "description": "Review one graph condition and an optional check at the owning product. Requires a team gateway and permission to read each source. Only a separately approved condition can produce signed evidence.",
+      "description": "Compare published graph fields and optional fields at the owning product. Requires a team gateway and permission to read each source. Only a separately approved condition can produce signed evidence.",
       "route": "settings/connections",
       "guide": "products",
       "source": "workers/platform/sdk/products.mjs",
@@ -1104,7 +1104,10 @@
       "route": "settings/activation",
       "guide": "runner-check",
       "source": "workers/platform/src/connection.ts",
-      "commands": ["connection.proof", "proof.key"]
+      "commands": [
+        "connection.proof",
+        "proof.key"
+      ]
     },
     {
       "id": "76",
@@ -1115,6 +1118,16 @@
       "route": "monitor",
       "guide": "receipt-history",
       "source": "workers/platform/shared/collection.ts"
+    },
+    {
+      "id": "77",
+      "group": "agents",
+      "title": "Review a read plan",
+      "state": "connector",
+      "description": "Choose several records and verify the plan fingerprint and read allowance offline. A team runner can check every installed definition before reading records. Stop for unsupported inputs or a changed plan.",
+      "route": "settings/connections",
+      "guide": "source-review",
+      "source": "workers/platform/sdk/products.mjs"
     }
   ]
 }

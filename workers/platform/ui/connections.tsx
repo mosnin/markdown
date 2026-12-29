@@ -87,7 +87,7 @@ export function Connections() {
       </Block>
       <Block
         title="Cross-product checks"
-        description="Compare a published graph record with its source. Export a read-only plan for a project agent."
+        description="Compare graph records with their sources. Review a read-only plan before handing it to a project agent."
       >
         <div className="source-entry">
           <Button onClick={() => open('sourcePlan', { project: p.id, urn: p.source ?? '' })}>

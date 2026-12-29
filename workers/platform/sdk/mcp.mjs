@@ -1,3 +1,4 @@
+import { supportsRequest } from './read-contract.mjs'
 import { PoggleError } from './errors.mjs'
 // Both endpoints speak JSON-RPC over Streamable HTTP, without session IDs.
 // The host selects the route. No command may change routes or supply a URL.
@@ -23,7 +24,7 @@ const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
 const valid = (ok, code) => {
   if (!ok) throw new PoggleError(code)
 }
-const validTeam = (slug) =>
+export const validTeam = (slug) =>
   typeof slug === 'string' && slug !== 'apps' && /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(slug)
 const known = (s) => typeof s === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(s)
 async function read(response) {
@@ -116,7 +117,8 @@ class McpChannel {
     let value
     try {
       value = await this.#credential()
-    } catch {
+    } catch (e) {
+      if (e instanceof PoggleError && e.code === 'reauthorize') throw new PoggleError('reauthorize')
       throw new PoggleError('token_required')
     }
     valid(typeof value === 'string' && /^[A-Za-z0-9._~-]{20,16000}$/.test(value), 'invalid_token')
@@ -422,9 +424,15 @@ export class ProductReader {
     const tag = Buffer.from(
       await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)),
     ).toString('hex')
-    if (!this.#cache || this.#cache.until <= Date.now() || this.#cache.tag !== tag) {
+    if (
+      !this.#cache ||
+      this.#cache.signal?.aborted ||
+      this.#cache.until <= Date.now() ||
+      this.#cache.tag !== tag
+    ) {
       this.#cache = {
         tag,
+        signal,
         until: Date.now() + 30000,
         listing: this.#channel.discover(token, signal, true),
         conditions: new Map(),
@@ -476,12 +484,10 @@ export class ProductReader {
     )
     return { name: condition, schema: d.inputSchema }
   }
-  async read({ app, name, args }, signal) {
-    const token = await this.#channel.token()
-    const { tools, names, conditions } = await this.#open(token, signal)
+  async #binding(token, { tools, names, conditions }, app, name, inputs, signal) {
     if (app === 'admetos') {
       valid(['admetos_object', 'admetos_related'].includes(name) && names.has(name), 'graph_unavailable')
-      return message(await this.#channel.call(token, name, args, signal), name).structuredContent
+      return
     }
     valid(
       names.has('admetos_search') &&
@@ -494,23 +500,53 @@ export class ProductReader {
     const pending = conditions.get(qualified)
     try {
       const bound = await pending
-      const { properties, required = [] } = bound.schema
       valid(
-        Array.isArray(required) &&
-          required.every((k) => typeof k === 'string' && Object.hasOwn(args, k)) &&
-          Object.entries(args).every(([k, value]) => {
-            const rule = Object.hasOwn(properties, k) && properties[k]
-            return (
-              rule &&
-              (rule.type === typeof value || (rule.type === 'integer' && Number.isSafeInteger(value))) &&
-              (typeof value !== 'number' ||
-                ((rule.minimum === undefined || value >= rule.minimum) &&
-                  (rule.maximum === undefined || value <= rule.maximum))) &&
-              (rule.enum === undefined || (Array.isArray(rule.enum) && rule.enum.includes(value)))
-            )
-          }),
+        inputs.length > 0 && inputs.every((args) => supportsRequest(bound.schema, args)),
         'read_contract',
       )
+      return {
+        name: bound.name,
+        drop: () => {
+          if (conditions.get(qualified) === pending) conditions.delete(qualified)
+        },
+      }
+    } catch (e) {
+      if (conditions.get(qualified) === pending) conditions.delete(qualified)
+      throw e
+    }
+  }
+  // Name and schema checks only. The returned closure deliberately cannot
+  // call a product, read a graph record, vote or deliver work.
+  async catalog(signal) {
+    const token = await this.#channel.token()
+    const current = await this.#open(token, signal)
+    return async (app, name, inputs) => {
+      signal?.throwIfAborted()
+      await this.#binding(token, current, app, name, inputs, signal)
+    }
+  }
+  // A continuation cursor always stays with its issuing principal. If the
+  // credential source has rotated between pages, start a fresh review.
+  async related(signal) {
+    const initial = await this.#channel.token()
+    const { names } = await this.#open(initial, signal)
+    valid(names.has('admetos_related'), 'graph_unavailable')
+    let first = true
+    return async (args) => {
+      signal.throwIfAborted()
+      if (!first) valid((await this.#channel.token()) === initial, 'reauthorize')
+      first = false
+      return message(await this.#channel.call(initial, 'admetos_related', args, signal), 'admetos_related')
+        .structuredContent
+    }
+  }
+  async read({ app, name, args }, signal) {
+    const token = await this.#channel.token()
+    const current = await this.#open(token, signal)
+    const bound = await this.#binding(token, current, app, name, [args], signal)
+    if (!bound) return message(await this.#channel.call(token, name, args, signal), name).structuredContent
+    const qualified = app + '_' + name
+    try {
       const response = message(
         await this.#channel.call(token, 'admetos_call', { name: bound.name, arguments: args }, signal),
         qualified,
@@ -523,7 +559,7 @@ export class ProductReader {
       }
       return resultOf(response, qualified)
     } catch (e) {
-      if (conditions.get(qualified) === pending) conditions.delete(qualified)
+      bound.drop()
       throw e
     }
   }

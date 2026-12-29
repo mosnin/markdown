@@ -9,8 +9,25 @@ import { loadResultFile, saveResultFile, saveGradePacket } from './result-file.m
 import { passedRubric, rubricSummary } from './rubrics.mjs'
 import { inspectFleet } from './fleet.mjs'
 export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
-import { compareSources, sourceSummary } from './products.mjs'
-export { AdmetosSources, sourceOptions, compareSources, sourceSummary } from './products.mjs'
+import {
+  compareSources,
+  sourceSummary,
+  quoteSources,
+  inspectSources,
+  inspectionSummary,
+  checkedSources,
+} from './products.mjs'
+export {
+  AdmetosSources,
+  sourceOptions,
+  compareSources,
+  sourceSummary,
+  quoteSources,
+  inspectSources,
+  inspectionSummary,
+  checkedSources,
+  sourcePlanDigest,
+} from './products.mjs'
 export { connectionRequest, verifyConnection } from '../shared/connection-proof.ts'
 export { openInbox } from './inbox.mjs'
 export {
@@ -34,13 +51,17 @@ Configure POGGLE_TOKEN, POGGLE_ORG and POGGLE_PROJECT using the host secret stor
 Use POGGLE_ACTOR and POGGLE_KEY_PIN to pin a grant and workspace signing key.
 For direct MCP set POGGLE_TRANSPORT=mcp. For a team gateway use POGGLE_TRANSPORT=admetos,
 POGGLE_TEAM and a separate ADMETOS_MCP_TOKEN. There is no fallback to a project token.
+inspect-sources --local validates and prices a plan offline with POGGLE_TEAM, POGGLE_ORG and POGGLE_PROJECT.
+POGGLE_SOURCE_MAX_READS (0..1024) caps business reads, including graph pages. Discovery is separate.
+inspect-sources checks metadata only. --checked requires independent POGGLE_SOURCE_PIN and POGGLE_KEY_PIN.
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs doctor [witness]
 node poggle.mjs check-access < request.json
 node poggle.mjs verify-collection END_MS MINUTES < comparison.json
 node poggle.mjs fleet-status JOURNAL_PATH
-node poggle.mjs compare-sources [--summary] < approved-plan.json
+node poggle.mjs inspect-sources [--summary | --local] < approved-plan.json
+node poggle.mjs compare-sources [--summary | --checked] < approved-plan.json
 node poggle.mjs focus [after]
 node poggle.mjs witness-focus
 node poggle.mjs brief TASK_ID
@@ -103,9 +124,15 @@ export async function runCommand(client, argv, stdin, options = {}) {
       ? rest.length !== 1 || !rest[0]
       : rest.length) ||
     (!arg &&
-      !['focus', 'witness-focus', 'doctor', 'check-access', 'compare-sources', 'check-rubrics'].includes(
-        verb,
-      ))
+      ![
+        'focus',
+        'witness-focus',
+        'doctor',
+        'check-access',
+        'inspect-sources',
+        'compare-sources',
+        'check-rubrics',
+      ].includes(verb))
   )
     throw new PoggleError('usage')
   switch (verb) {
@@ -150,12 +177,33 @@ export async function runCommand(client, argv, stdin, options = {}) {
       if (verb === 'extract-results') await saveResultFile(rest[0], file.artifact)
       return present(report)
     }
+    case 'inspect-sources':
     case 'compare-sources': {
-      if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
-      const report = await compareSources(client, await jsonInput(stdin), {
+      if (
+        arg !== undefined &&
+        arg !== '--summary' &&
+        !(verb === 'inspect-sources' && arg === '--local') &&
+        !(verb === 'compare-sources' && arg === '--checked')
+      )
+        throw new PoggleError('usage')
+      const plan = await jsonInput(stdin)
+      const raw = options.maxReads
+      const maxReads =
+        typeof raw === 'string' ? (/^(0|[1-9][0-9]{0,3})$/.test(raw) ? Number(raw) : NaN) : raw
+      if (arg === '--local')
+        return quoteSources(client ?? options, plan, { sourcePin: options.sourcePin, maxReads })
+      const route = {
         gatewayToken: options.gatewayToken,
         fetch: options.fetch,
-      })
+        sourcePin: options.sourcePin,
+        maxReads,
+      }
+      if (verb === 'inspect-sources') {
+        const report = await inspectSources(client, plan, route)
+        return arg ? inspectionSummary(report) : report
+      }
+      if (arg === '--checked') return checkedSources(client, plan, route)
+      const report = await compareSources(client, plan, route)
       return arg ? sourceSummary(report.results) : report
     }
     case 'fleet-status':
@@ -348,12 +396,17 @@ if (
   if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) console.log(help)
   else {
     try {
-      const c = ['fleet-status', 'verify-results', 'extract-results', 'verify-collection'].includes(argv[0])
-        ? undefined
-        : fromEnvironment()
+      const c =
+        (argv[0] === 'inspect-sources' && argv[1] === '--local') ||
+        ['fleet-status', 'verify-results', 'extract-results', 'verify-collection'].includes(argv[0])
+          ? undefined
+          : fromEnvironment()
       const result = await runCommand(c, argv, process.stdin, {
         pin: process.env.POGGLE_KEY_PIN,
         release: process.env.POGGLE_RELEASE,
+        sourcePin: process.env.POGGLE_SOURCE_PIN,
+        team: process.env.POGGLE_TEAM,
+        maxReads: process.env.POGGLE_SOURCE_MAX_READS,
         org: process.env.POGGLE_ORG,
         project: process.env.POGGLE_PROJECT,
         gatewayToken: process.env.ADMETOS_MCP_TOKEN,
@@ -362,6 +415,8 @@ if (
       if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
       if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
       if (argv[0] === 'verify-collection' && result.status !== 'matched') process.exitCode = 2
+      if (argv[0] === 'inspect-sources' && (result.supported === false || result.withinBudget === false))
+        process.exitCode = 2
       if (argv[0] === 'compare-sources' && !result.matched) process.exitCode = 2
     } catch (e) {
       const { code, status, key, request, afterSeconds, approval, trace, expiresAt } =

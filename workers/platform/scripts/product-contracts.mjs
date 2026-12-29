@@ -2,6 +2,7 @@
 // public kind mappings, never an installation, account or network endpoint.
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
+import { supportsRequest } from '../sdk/read-contract.mjs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
@@ -167,8 +168,28 @@ for (const [key, p] of Object.entries(productReads)) {
   assert.equal(tool?.annotations?.readOnlyHint, true, key)
   assert.notEqual(tool?.annotations?.destructiveHint, true, key)
   const schema = tool.inputSchema
-  const input = key === 'pipes.sweep' ? 'sw_' + 'a'.repeat(40) : 'sample'
+  const input =
+    key === 'pipes.sweep'
+      ? 'sw_' + 'a'.repeat(40)
+      : key === 'orbit.task'
+        ? orbitRequest.id
+        : p.form === 'urn'
+          ? 'urn:admetos:overkill:task:sample'
+          : 'sample'
   const args = { [p.argument]: input, ...p.fixed }
+  assert.ok(supportsRequest(schema, args), 'The host must recognize this exact input contract for ' + key)
+  if (key === 'scalar.company') {
+    assert.equal(args.summary, true)
+    assert.match(
+      await source('scalar/src/app/api/mcp/[transport]/route.ts'),
+      /"get_entity"[\s\S]{0,750}?summary:\s*z\.boolean\(\)\.optional\(\)[\s\S]{0,540}?summary\s*\?\s*getEntitySummary\(userIdFrom\(extra\),\s*id\)/,
+    )
+    const crm = await source('scalar/src/lib/crm-operations.ts')
+    assert.match(
+      crm,
+      /async function getEntitySummary[\s\S]{0,340}?where:\s*\{\s*id,\s*userId\s*\},\s*select:\s*\{\s*id:\s*true,\s*status:\s*true,\s*updatedAt:\s*true\s*\}/,
+    )
+  }
   if (key === 'pipes.sweep') {
     assert.equal(schema.properties.id.pattern, '^sw_[0-9a-f]{40}$')
     assert.ok(supportsDirectId(app, input, kind))

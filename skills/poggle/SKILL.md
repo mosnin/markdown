@@ -16,7 +16,7 @@ Use poggle-evidence to recheck a weighted score on the host with the approved st
 
 Use poggle-map to find the right operating path, evidence and recovery instructions for an unfamiliar job.
 
-Use poggle-products for a supervised comparison with another Admetos product. Use poggle-effects for separately signed source evidence.
+Use poggle-source-review to price an approved batch and check installed definitions before reading records. Use poggle-products for a supervised comparison with another Admetos product. Use poggle-effects for separately signed source evidence.
 
 Use poggle-graph for a compact dependency trace, downstream impact or a signed prerequisite check. Use poggle-results to save, verify offline or recheck an accepted result and its prerequisites.
 

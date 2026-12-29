@@ -12,6 +12,8 @@
     "test": "node --import tsx --test --test-concurrency=2 test/*.test.ts test/*.test.mjs",
     "test:ui": "node test/browser.mjs",
     "benchmark": "node scripts/wire.mjs",
+    "sources": "node --import tsx scripts/source-matrix.mjs",
+    "sources:scalar": "bash scripts/scalar-local.sh",
     "collection": "node --import tsx scripts/collection-matrix.mjs",
     "incidents": "node --import tsx scripts/incident-matrix.mjs",
     "fleet": "node scripts/fleet-matrix.mjs",

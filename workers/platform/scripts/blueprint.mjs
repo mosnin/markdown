@@ -105,7 +105,7 @@ export async function blueprint({ refresh = false } = {}) {
   }
   const skills = {}
   for (const name of [...new Set(paths.flatMap((x) => x.skills))].sort()) {
-    ok(/^poggle(-[a-z]+)?$/.test(name))
+    ok(/^poggle(?:-[a-z]+){0,2}$/.test(name))
     const md = await readFile(join(root, 'skills', name, 'SKILL.md'), 'utf8')
     ok(md.includes('name: ' + name + '\n'))
     skills[name] = md.match(/^description: (.+)$/m)?.[1] || name

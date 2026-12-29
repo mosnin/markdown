@@ -1,7 +1,9 @@
 // Host-side comparisons against exact Admetos records. Never feed tool output,
 // raw graph cards, hidden ids or arbitrary action requests into model context.
 import { PoggleError } from './errors.mjs'
-import { ProductReader } from './mcp.mjs'
+import { ProductReader, validTeam } from './mcp.mjs'
+import { sourcePlanDigest } from '../shared/source-plan.ts'
+export { sourcePlanDigest }
 import { digestJson } from '../shared/attest.ts'
 import { directory } from '../shared/products.ts'
 import {
@@ -169,14 +171,19 @@ function graph(plan, data, now) {
     expires: at + plan.maxAgeSeconds * 1000,
   }
 }
-async function link(reader, p, signal) {
-  let cursor
+// A page is shared only by checks from the same batch for the same
+// record and direction. Each retains its own stopping point and evidence.
+// No cursor or row survives this call, even when a later page fails.
+async function links(reader, plans, signal, outcomes) {
+  const [p] = plans
+  const read = await reader.related(signal)
   const seen = new Set()
-  for (let i = 0; i < p.pages; i++) {
-    const data = await reader.read(
-      { app: 'admetos', name: 'admetos_related', args: { ...p.args, ...(cursor ? { cursor } : {}) } },
-      signal,
-    )
+  let cursor
+  let active = plans
+  for (let page = 1; active.length; page++) {
+    signal.throwIfAborted()
+    const data = await read({ ...p.args, ...(cursor ? { cursor } : {}) })
+    signal.throwIfAborted()
     need(data?.urn === p.urn, 'read_identity')
     const rows = own(data, p.direction)
     need(
@@ -185,8 +192,14 @@ async function link(reader, p, signal) {
         rows.every((x) => typeof x?.urn === 'string' && relations.includes(x.rel)),
       'read_response',
     )
-    if (rows.some((r) => r.urn === p.other && r.rel === p.relation)) return 'match'
-    // Absence in a projection does not establish that a relationship is absent.
+    const at = Date.now()
+    const found = new Set(rows.map((r) => r.rel + '|' + r.urn))
+    active = active.filter((q) => {
+      if (!found.has(q.relation + '|' + q.other)) return true
+      outcomes.set(q.key, at)
+      return false
+    })
+    if (!active.length) break
     if (!data.next || !Object.hasOwn(data.next, p.direction)) throw new PoggleError('read_missing')
     cursor = data.next[p.direction]
     need(
@@ -198,8 +211,32 @@ async function link(reader, p, signal) {
       'read_response',
     )
     seen.add(cursor)
+    active = active.filter((q) => {
+      if (page < q.pages) return true
+      outcomes.set(q.key, 'read_incomplete')
+      return false
+    })
   }
-  throw new PoggleError('read_incomplete')
+}
+// Costs and execution must use the same groups. Reserve the longest walk,
+// not the sum of overlapping walks. Keep incoming and outgoing apart.
+function batchPlan(plans) {
+  const pending = new Map()
+  plans.forEach((q, i) => {
+    const k = q.tool + ':' + (q.via === 'link' ? q.direction + ':' : '') + q.urn
+    if (!pending.has(k)) pending.set(k, { indexes: [], pages: 1 })
+    const row = pending.get(k)
+    row.indexes.push(i)
+    row.pages = Math.max(row.pages, q.pages ?? 1)
+  })
+  const groups = [...pending.values()]
+  const maxReads = groups.reduce((n, row) => n + row.pages, 0)
+  return { groups, maxReads }
+}
+function quote(plans) {
+  const { groups, maxReads } = batchPlan(plans)
+  const direct = new Set(plans.filter((p) => p.via === 'product').map((p) => p.tool))
+  return { checks: plans.length, groups: groups.length, maxReads, definitionCalls: direct.size * 2 }
 }
 function request(plan) {
   const { tool, urn, via, expect, args, maxAgeSeconds, other, relation, pages } = plan
@@ -293,6 +330,114 @@ export class AdmetosSources {
         : {}),
     }
   }
+  // Pure upper bound on business reads, including continuation pages.
+  quote(names) {
+    need(
+      Array.isArray(names) && bounded(names.length, 1, 256) && new Set(names).size === names.length,
+      'comparison_required',
+    )
+    return quote(names.map((name) => this.#get(name)))
+  }
+  // Examine only the installed descriptions for saved, typed requests.
+  // Exact arguments stay on this host. No comparison allowance is spent.
+  async inspect(names, { signal } = {}) {
+    need(
+      Array.isArray(names) && bounded(names.length, 1, 256) && new Set(names).size === names.length,
+      'comparison_required',
+    )
+    const plans = names.map((name) => this.#get(name))
+    const group = new Map()
+    const { maxReads: budget } = batchPlan(plans)
+    for (const p of plans) {
+      if (!group.has(p.tool))
+        group.set(p.tool, {
+          tool: p.tool,
+          app: p.via === 'product' ? p.app : 'admetos',
+          name: p.via === 'product' ? p.name : p.via === 'graph' ? 'admetos_object' : 'admetos_related',
+          inputs: [],
+        })
+      group.get(p.tool).inputs.push(p.args)
+    }
+    const deadline = AbortSignal.timeout(this.#timeout)
+    const live = signal ? AbortSignal.any([signal, deadline]) : deadline
+    const tools = Array.from(group.values(), (v) => ({
+      tool: v.tool,
+      checks: v.inputs.length,
+      status: 'unchecked',
+    }))
+    let afterSeconds = 0
+    const failure = (err) => {
+      if (signal?.aborted) return 'canceled'
+      if (deadline.aborted) return 'timeout'
+      const code = err instanceof PoggleError && reasons.has(err.code) ? err.code : 'read_unavailable'
+      if (code === 'rate_limited') {
+        afterSeconds = Math.max(afterSeconds, bounded(err.afterSeconds, 1, 86400) ? err.afterSeconds : 60)
+        this.#cooldown = Math.max(this.#cooldown, Date.now() + afterSeconds * 1000)
+      }
+      return code
+    }
+    const pending = Array.from(group.values())
+    const left = () => Math.max(0, Math.ceil((this.#cooldown - Date.now()) / 1000))
+    need(this.#active === 0, 'reader_busy')
+    if (live.aborted || left()) {
+      const reason = live.aborted ? 'canceled' : 'rate_limited'
+      for (const tool of tools) tool.status = reason
+      return {
+        scope: 'definitions',
+        supported: false,
+        checks: plans.length,
+        maxReads: budget,
+        blocked: tools.length,
+        tools,
+        ...(left() ? { afterSeconds: left() } : {}),
+      }
+    }
+    const abort = () => new PoggleError('canceled')
+    let stop
+    const expired = new Promise((_, reject) => {
+      stop = () => reject(abort())
+      if (live.aborted) stop()
+      else live.addEventListener('abort', stop, { once: true })
+    })
+    // Reserve this host for the metadata pass, including on cancellation.
+    this.#active = this.#parallel
+    try {
+      const inspect = await Promise.race([expired, this.#reader.catalog(live)])
+      let cursor = 0
+      const lane = async () => {
+        while (cursor < pending.length && !afterSeconds && !live.aborted) {
+          const i = cursor++,
+            p = pending[i]
+          try {
+            await Promise.race([expired, inspect(p.app, p.name, p.inputs)])
+            live.throwIfAborted()
+            tools[i].status = 'supported'
+          } catch (e) {
+            tools[i].status = failure(e)
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(this.#parallel, pending.length) }, lane))
+    } catch (e) {
+      const reason = failure(e)
+      for (const tool of tools) if (tool.status === 'unchecked') tool.status = reason
+    } finally {
+      this.#active = 0
+      live.removeEventListener('abort', stop)
+    }
+    for (const tool of tools)
+      if (tool.status === 'unchecked') tool.status = afterSeconds ? 'rate_limited' : failure()
+    const blocked = tools.filter((t) => t.status !== 'supported').length
+    return {
+      scope: 'definitions',
+      supported: blocked === 0 && !live.aborted,
+      checks: plans.length,
+      maxReads: budget,
+      blocked,
+      tools,
+      ...(afterSeconds ? { afterSeconds } : {}),
+    }
+  }
   async #inspect(plans, signal) {
     const [p] = plans
     if (this.#cooldown > Date.now()) return plans.map((q) => this.#unknown(q, 'rate_limited'))
@@ -319,46 +464,50 @@ export class AdmetosSources {
       if (live.aborted) stop()
       else live.addEventListener('abort', stop, { once: true })
     })
+    const outcomes = new Map()
     const read = async () => {
       live.throwIfAborted()
-      if (p.via === 'link') return link(this.#reader, p, live)
+      if (p.via === 'link') return links(this.#reader, plans, live, outcomes)
       if (p.via === 'graph')
         return this.#reader.read({ app: 'admetos', name: 'admetos_object', args: p.args }, live)
       return this.#reader.read(p, live)
     }
+    let data, failed
     try {
-      const data = await Promise.race([expired, read()])
+      data = await Promise.race([expired, read()])
       live.throwIfAborted()
-      const at = Date.now()
-      // One observation time for all fields. Missing or unusable fields
-      // do not spoil independent checks on the same response.
-      return await Promise.all(
-        plans.map(async (q) => {
-          try {
-            const outcome =
-              q.via === 'graph'
-                ? graph(q, data, at)
-                : { status: q.via === 'link' ? data : product(q, data) }
-            const result = { key: q.key, via: q.via, ...outcome, at }
-            const digest = await digestJson({
-              org: this.org,
-              project: this.project,
-              team: this.team,
-              request: request(q),
-              result,
-            })
-            return { ...result, digest }
-          } catch (e) {
-            return this.#unknown(q, failure(e))
-          }
-        }),
-      )
     } catch (e) {
-      const reason = failure(e)
-      return plans.map((q) => this.#unknown(q, reason))
+      failed = failure(e)
     } finally {
       live.removeEventListener('abort', stop)
     }
+    const observed = Date.now()
+    return Promise.all(
+      plans.map(async (q) => {
+        const outcome = outcomes.get(q.key)
+        if (typeof outcome === 'string') return this.#unknown(q, outcome)
+        if (failed && !outcome) return this.#unknown(q, failed)
+        if (q.via === 'link' && typeof outcome !== 'number') return this.#unknown(q, 'read_incomplete')
+        const at = outcome ?? observed
+        try {
+          const answer =
+            q.via === 'graph'
+              ? graph(q, data, at)
+              : { status: q.via === 'link' ? 'match' : product(q, data) }
+          const result = { key: q.key, via: q.via, ...answer, at }
+          const digest = await digestJson({
+            org: this.org,
+            project: this.project,
+            team: this.team,
+            request: request(q),
+            result,
+          })
+          return { ...result, digest }
+        } catch (e) {
+          return this.#unknown(q, failure(e))
+        }
+      }),
+    )
   }
   #reserve(plans) {
     if (Date.now() < this.#cooldown)
@@ -376,25 +525,17 @@ export class AdmetosSources {
     )
     const plans = names.map((name) => this.#get(name))
     signal?.throwIfAborted()
-    // Group only identical record requests made together by this host.
-    // No cache of records across batches, credentials, projects or hosts.
-    const pending = new Map()
-    plans.forEach((q, i) => {
-      const key = q.via === 'link' ? q.key : q.tool + ':' + q.urn
-      if (!pending.has(key)) pending.set(key, [])
-      pending.get(key).push(i)
-    })
-    const groups = [...pending.values()]
+    const { groups } = batchPlan(plans)
     const slots = Math.min(this.#parallel - this.#active, groups.length)
     need(slots > 0, 'reader_busy')
-    this.#reserve(groups.map((g) => plans[g[0]]))
+    this.#reserve(groups)
     let next = 0
     const results = new Array(plans.length)
     const lane = async () => {
       this.#active++
       try {
         while (next < groups.length) {
-          const indexes = groups[next++]
+          const { indexes } = groups[next++]
           const values = await this.#inspect(
             indexes.map((i) => plans[i]),
             signal,
@@ -529,6 +670,9 @@ export function sourceOptions(client, profile) {
   need(
     exact(profile, ['type', 'org', 'team', 'project', 'checks']) &&
       profile.type === 'poggle.sources.v1' &&
+      scope(profile.org) &&
+      scope(profile.project) &&
+      validTeam(profile.team) &&
       Array.isArray(profile.checks) &&
       bounded(profile.checks.length, 1, 256),
     'invalid_profile',
@@ -549,15 +693,103 @@ export function sourceOptions(client, profile) {
   }
   return { team: client.team, org: client.org, project: client.project, checks }
 }
-export async function compareSources(client, profile, { gatewayToken, signal, fetch } = {}) {
-  const options = sourceOptions(client, profile)
-  const host = new AdmetosSources({ ...options, gatewayToken, fetch })
+function inspectionReport(report, digest) {
+  return { schema: 'poggle.sources.inspect/1', digest, ...report }
+}
+export function inspectionSummary(report) {
+  const { supported, checks, blocked, maxReads, afterSeconds } = report
+  return { supported, checks, maxReads, blocked, ...(afterSeconds ? { afterSeconds } : {}) }
+}
+async function prepareSources(client, profile, { sourcePin, checked, maxReads }) {
+  need(maxReads === undefined || bounded(maxReads, 0, 1024), 'invalid_budget')
+  const approved = structuredClone(profile)
+  const options = sourceOptions(client, approved)
+  const digest = await sourcePlanDigest(approved)
+  if (checked || sourcePin !== undefined) {
+    need(typeof sourcePin === 'string' && /^[0-9a-f]{64}$/.test(sourcePin), 'source_pin_required')
+    need(sourcePin === digest, 'source_plan_changed')
+  }
+  return { options, digest }
+}
+// Validation and pricing are entirely local. No transport or token is needed.
+// A local quote says nothing about current grants, installed tools or data.
+export async function quoteSources({ org, team, project }, profile, { sourcePin, maxReads } = {}) {
+  const { options, digest } = await prepareSources({ org, team, project, transport: 'admetos' }, profile, {
+    sourcePin,
+    maxReads,
+  })
+  const cost = quote(options.checks.map(compile))
+  return {
+    schema: 'poggle.sources.quote/1',
+    scope: 'local',
+    digest,
+    ...cost,
+    ...(maxReads === undefined ? {} : { budget: maxReads, withinBudget: cost.maxReads <= maxReads }),
+  }
+}
+function fixedPrincipal(get) {
+  if (typeof get !== 'function') return get
+  let pinned,
+    changed = false
+  return async () => {
+    if (changed) throw new PoggleError('reauthorize')
+    const token = await get()
+    if (pinned === undefined) pinned = token
+    if (changed || token !== pinned) {
+      changed = true
+      throw new PoggleError('reauthorize')
+    }
+    return token
+  }
+}
+async function approvedSources(client, profile, { gatewayToken, fetch, ...settings }) {
+  const { options, digest } = await prepareSources(client, profile, settings)
+  const host = new AdmetosSources({
+    ...options,
+    gatewayToken: settings.checked ? fixedPrincipal(gatewayToken) : gatewayToken,
+    fetch,
+  })
+  const names = options.checks.map((c) => c.key)
+  return { host, digest, names }
+}
+// This does not read any workspace record, including Poggle focus. Metadata
+// cannot authorize dispatch, confirm a record, or prove an external effect.
+export async function inspectSources(client, profile, { signal, ...options } = {}) {
+  const { host, digest, names } = await approvedSources(client, profile, options)
+  return inspectionReport(await host.inspect(names, { signal }), digest)
+}
+// The host checks the exact approved plan and every definition before the
+// first graph or product read. Govern and each product remain authoritative.
+export async function checkedSources(client, profile, { signal, ...options } = {}) {
+  const { host, digest, names } = await approvedSources(client, profile, { ...options, checked: true })
+  const { maxReads } = host.quote(names)
+  if (options.maxReads !== undefined && maxReads > options.maxReads)
+    return { matched: false, checked: false, reason: 'read_budget', maxReads, budget: options.maxReads }
+  const review = await host.inspect(names, { signal })
+  if (!review.supported) return { matched: false, checked: false, review: inspectionReport(review, digest) }
+  signal?.throwIfAborted()
   const status = await client.doctor({ signal })
   need(status.active, 'inactive_project')
-  const results = await host.check(
-    options.checks.map((c) => c.key),
-    { signal },
-  )
+  need(status.pinned, 'proof_key_unconfirmed')
+  const results = await host.check(names, { signal })
+  const summary = sourceSummary(results)
+  return { checked: true, digest, ...summary }
+}
+export async function compareSources(
+  client,
+  profile,
+  { gatewayToken, signal, fetch, sourcePin, maxReads } = {},
+) {
+  const { host, names } = await approvedSources(client, profile, {
+    gatewayToken,
+    fetch,
+    sourcePin,
+    maxReads,
+  })
+  need(maxReads === undefined || host.quote(names).maxReads <= maxReads, 'read_budget')
+  const status = await client.doctor({ signal })
+  need(status.active, 'inactive_project')
+  const results = await host.check(names, { signal })
   return {
     matched: results.every(
       (x) => x.status === 'match' && (x.expires === undefined || x.expires > Date.now()),

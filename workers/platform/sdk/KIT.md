@@ -19,6 +19,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Check staffing and deadlines, start with current limits and verify the saved schedule | [poggle-capacity](poggle-capacity/SKILL.md) |
 | Verify exact quotations and the independent decision | [poggle-reader](poggle-reader/SKILL.md) |
 | Recalculate a built-in result or perform a blind check | [poggle-processors](poggle-processors/SKILL.md) |
+| Price a read plan and check definitions before dispatch | [poggle-source-review](poggle-source-review/SKILL.md) |
 | Compare an Admetos record and its published state | [poggle-products](poggle-products/SKILL.md) |
 | Check approved source conditions | [poggle-effects](poggle-effects/SKILL.md) |
 | Receive and confirm project events | [poggle-delivery](poggle-delivery/SKILL.md) |

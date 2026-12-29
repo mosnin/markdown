@@ -196,6 +196,23 @@ Use the [product comparison skill](../../skills/poggle-products/SKILL.md) with a
 
 The [host](sdk/products.mjs) compares one exact field set at a time. It verifies workspace metadata, the target URN or record ID, scalar types, a bounded graph age and the approved direction of a linked relationship. For a direct read, [transport discovery](sdk/mcp.mjs) requires the [Admetos conditional read extension](https://github.com/mosnin/Admetos/blob/3925242/platform/apps/mcp/src/gateway.ts). The gateway revalidates the principal and effective declaration when it dispatches. Old gateways cannot run that read. A mismatch or absent record never authorizes a new action.
 
+For `scalar.company`, the approved profile supplies `summary: true` on every exact `get_entity` read. The [Scalar change](https://github.com/mosnin/Sicarii/pull/121) returns only the company ID, status and update time in that mode. The host must see this field in the installed schema before requesting a record. Update Scalar and its installation first. On an old installation the check stays unavailable. It never falls back to a company payload containing related people.
+
+For a batch, use [source review](../../skills/poggle-source-review/SKILL.md). Have a supervisor verify the team, records and expectations and send the plan fingerprint separately from the file. The digest includes each selected adapter and its fixed inputs. The plan contains identifiers and expected values. Keep it local. Never set `POGGLE_SOURCE_PIN` automatically from the input.
+
+~~~sh
+# Supply POGGLE_ORG, POGGLE_PROJECT, POGGLE_TEAM and the approved POGGLE_SOURCE_PIN.
+# This example allows twelve reads. The first command works offline.
+export POGGLE_SOURCE_MAX_READS=12
+node poggle/scripts/poggle.mjs inspect-sources --local < poggle-sources.json
+# On the host only, set POGGLE_TRANSPORT=admetos, ADMETOS_MCP_TOKEN and POGGLE_KEY_PIN.
+node poggle/scripts/poggle.mjs compare-sources --checked < poggle-sources.json
+~~~
+
+`quoteSources(scope, plan, {sourcePin, maxReads})` estimates business reads and the two definition calls per distinct direct tool on a cold connection. The optional ceiling limits business reads only. `inspectSources` checks installed metadata without opening Poggle or a business record. `checkedSources` needs the plan pin and validated workspace key, repeats discovery and compares only when every required definition fits. Stop for any nonzero exit. Use the single-approval path when policy requires it.
+
+For links with the same source and direction, a group reserves the greatest permitted page count. Each check still ends at its own limit. An incomplete page or interrupted walk never proves absence. A changed gateway token stops subsequent pages. Independent visits may see records at different times.
+
 The batch budget counts distinct reads in a batch and all permitted relationship pages. Discovery, signing and protocol calls add to the gateway quota. For approval policies use `request` then `dispatch`, which pins intent before spending a single-use approval and records `no_effect` for the read. `confirm` is for a separate approved condition. Only the Poggle observation has a workspace signature. A comparison digest is local evidence of a host decision.
 
 To reproduce the contract review, use trusted local product checkouts. The script imports engineering modules and runs their projections. It never requests a real product record.
@@ -204,10 +221,13 @@ To reproduce the contract review, use trusted local product checkouts. The scrip
 export ADMETOS_PLATFORM=/path/to/Admetos/platform
 export PRODUCT_SOURCES=/path/to/approved/checkouts
 node scripts/product-contracts.mjs
-node --import tsx --test test/products.test.mjs
+node --import tsx --test test/products.test.mjs test/source-review.test.mjs
 npm run build
 node scripts/product-matrix.mjs 128 59 5
 node scripts/product-matrix.mjs 3 64 5
+# Optional local simulations. The Scalar fixture needs PostgreSQL, pgvector and generated Prisma.
+npm run sources -- 32
+npm run sources:scalar
 ~~~
 
 The source directory needs `operate`, `fabric1`, `glove`, `orbit`, `stored`, `scalar`, `symbolic`, `cadre` and `heatray`. Build the Admetos contracts first. The script checks record declarations, product tool names, effects and argument schemas. Inspect `generated/contracts/product-audit.json`. Use `--write` only to regenerate the reviewed directory. For the two-Worker Accounts exercise, set `POGGLE_PRODUCT_CONTRACTS=1` alongside `POGGLE_RUNTIME` to use the collected tool schemas. Business records and installations in that exercise are synthetic. The matrix uses the actual local gateway and virtual time, with no live quotas, credentials or model calls.

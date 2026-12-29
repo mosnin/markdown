@@ -171,7 +171,22 @@ async function run(h, r) {
     parallel: 8,
     fetch: send,
   })
-  const outputs = await s.check(checks.map((c) => c.key))
+  const names = checks.map((c) => c.key)
+  assert.deepEqual(s.quote(names), {
+    checks: width * 4,
+    groups: width * 2,
+    maxReads: width * 2,
+    definitionCalls: 2,
+  })
+  const review = await s.inspect(names)
+  assert.equal(review.maxReads, width * 2)
+  if (!review.supported) {
+    assert.ok(review.afterSeconds > 0)
+    assert.equal(s.remaining, width * 4)
+  }
+  const outputs = review.supported
+    ? await s.check(names)
+    : names.map(() => ({ status: 'unknown', reason: 'rate_limited', afterSeconds: review.afterSeconds }))
   assert.ok(!JSON.stringify(outputs).includes('Raw private notes'))
   stats.bytes += Buffer.byteLength(JSON.stringify(outputs))
   const row = sourceSummary(outputs)

@@ -58,6 +58,8 @@ export const aliases: Record<string, string> = {
   notify: 'events subscriber delivery notifications stream receivers',
   compare:
     'source records products graph integration admetos operate stored scalar glove fabric1 symbolic orbit heat ray cadre',
+  reviewplan:
+    'cross product read plan reads inspect-sources fingerprint pin source budget quote metadata checked definitions before dispatch',
   oneread: 'read product field conditional comparison direct',
   projected: 'neo4j database graph snapshot projection',
   govern:

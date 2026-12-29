@@ -965,6 +965,42 @@
     ]
   },
   {
+    "id": "reviewplan",
+    "title": "Review cross-product reads before dispatch",
+    "group": "agents",
+    "role": "Supervisor and authorized runner",
+    "trigger": "A project relies on several product records.",
+    "goal": "Report whether the approved observations agree with current records.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Admetos object",
+      "Reviewed source plan",
+      "Check the approved file",
+      "Runner connection",
+      "Check all installed definitions",
+      "Product and graph comparison",
+      "Report the comparisons"
+    ],
+    "proof": "The fingerprints match, the active project and definitions are confirmed and each expected field matches.",
+    "interruption": "The read cap is too low, a definition changed, a page was interrupted or a field differs.",
+    "stop": "Keep the dependent work on hold. Do not change the expected values or increase the limit.",
+    "resume": "Review changed inputs, wait out limits and run the reviewed plan again. Use separate signed evidence where required.",
+    "capabilities": [
+      "77",
+      "65",
+      "75",
+      "62",
+      "09"
+    ],
+    "skills": [
+      "poggle-source-review",
+      "poggle-products",
+      "poggle-gateway"
+    ]
+  },
+  {
     "id": "compare",
     "title": "Compare work across products",
     "group": "agents",

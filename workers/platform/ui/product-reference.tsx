@@ -7,8 +7,11 @@ import { Field, Identifier } from './parts'
 
 const pattern = String.raw`urn:admetos:[a-z][a-z0-9\-]{0,38}[a-z0-9]:[a-z][a-z0-9_]{0,39}:[a-zA-Z0-9_.~\-]{1,128}`
 const apps = Object.entries(directory).sort(([, a], [, b]) => a.name.localeCompare(b.name))
+export const recordField = (v: string) =>
+  v === 'exists' ? 'Record exists' : capitalize(v.replace(/([A-Z])/g, ' $1').toLowerCase())
 export const labelKind = (kind: string) => capitalize(kind.replaceAll('_', ' '))
 export function referenceParts(text: string) {
+  if (text.length > 192) return
   const match =
     /^urn:admetos:([a-z][a-z0-9-]*[a-z0-9]):([a-z][a-z0-9_]{0,39}):([a-zA-Z0-9_.~-]{1,128})$/.exec(text)
   if (!match) return
