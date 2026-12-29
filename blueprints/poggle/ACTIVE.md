@@ -1,6 +1,6 @@
 # Poggle product map
 
-**29 December 2026 · Revision 23 · Engineering inventory · Owner design review open**
+**29 December 2026 · Revision 24 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -24,6 +24,7 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
 | Repeated work | [Workflow revisions](../../workers/platform/src/workflows.ts), [scheduler](../../workers/platform/src/engine.ts), [graph verifier](../../workers/platform/shared/attest.ts) | Human approval covers a finite number of starts and an exact definition. Manual, interval and accepted-result triggers issue immutable graphs. Connected hosts execute steps. Reports distinguish automatic passes from human decisions. |
+| Mixed fleets | [Skill coverage](../../workers/platform/shared/skill-coverage.ts), [priority selection](../../workers/platform/src/work.ts), [profile checks](../../workers/platform/sdk/fleet.mjs), [runner guide](https://docs.admetos.si/poggle/fleet-mix) and [Admetos exercise](https://github.com/mosnin/Admetos/blob/f77e5058cdcd4e8d95f6390d93a582110c2bdddf/platform/apps/poggle-access/test/worker.test.ts) | Review up to 16 distinct groups under one standard per host. Test first-batch skill combinations offline. Check the exact profile on the authorized runner. Repeat the claim under current constraints and verify each result. A coverage count assumes one job per skill and says nothing about active work. |
 | Deadline checks | [Calendar](../../workers/platform/shared/calendar.ts), [live limits](../../workers/platform/src/capacity.ts), [signature replay](../../workers/platform/shared/capacity-replay.ts) and [host procedure](../../skills/poggle-capacity/SKILL.md) | Check one manual launch against a first-pass calendar and current policy, targets and allowances. A host verifies the saved timetable separately from the actual outcome. No workers, slots or future funds are reserved. |
 | Hosted selections | [Model contract](../../workers/platform/shared/reading.ts), [assignments](../../workers/platform/src/readers.ts), [signed citations](../../workers/platform/shared/replay.ts), [agent procedure](../../skills/poggle-reader/SKILL.md) and [study](../../workers/platform/scripts/reader-study.mjs) | Off until a workspace administrator provides a daily allowance and an owner or administrator approves an exact workflow revision. A different person must judge each selection. Unconfirmed requests settle at the maximum reservation. |
 | Poggle calculations | [Approved inputs](../../workers/platform/src/builtin-config.ts), [alarm processor](../../workers/platform/src/processors.ts) and [graph replay](../../workers/platform/shared/replay.ts) | Eight deterministic operations. One daily allowance per workspace, disabled by default. Recalculation compares exact bytes. Independent reproduction needs another sponsor and a separate method. |
@@ -50,7 +51,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 82 nodes, 40 decision paths, 113 evidence records and 640 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 85 nodes, 41 decision paths, 122 evidence records and 651 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 

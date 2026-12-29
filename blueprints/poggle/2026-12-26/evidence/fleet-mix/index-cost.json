@@ -1,0 +1,619 @@
+{
+  "synthetic": true,
+  "engine": "node:sqlite",
+  "unit": "ms",
+  "runs": 4,
+  "repetitions": 11,
+  "jobs": 100000,
+  "order": [
+    "both,skill",
+    "skill,both",
+    "both,skill",
+    "skill,both"
+  ],
+  "description": "Each number in the series is the median after one warm-up in an isolated process. Claim time includes selection, lease construction, reservation and events. Index bytes cover only the two additions.",
+  "reads": {
+    "skill": {
+      "front": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          16.546,
+          14.254,
+          22.126,
+          14.116
+        ],
+        "selection": [
+          0.083,
+          0.075,
+          0.078,
+          0.075
+        ],
+        "claimMedian": 15.4,
+        "selectionMedian": 0.0765
+      },
+      "last": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          15.172,
+          12.893,
+          22.52,
+          14.218
+        ],
+        "selection": [
+          0.098,
+          0.097,
+          0.114,
+          0.081
+        ],
+        "claimMedian": 14.695,
+        "selectionMedian": 0.0975
+      },
+      "pinned": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          17.877,
+          14.174,
+          24.273,
+          15.437
+        ],
+        "selection": [
+          1.428,
+          1.215,
+          1.302,
+          1.206
+        ],
+        "claimMedian": 16.657,
+        "selectionMedian": 1.2585
+      },
+      "changed": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          1.042,
+          0.969,
+          1.051,
+          1.048
+        ],
+        "selection": [
+          0.736,
+          0.686,
+          0.7,
+          0.76
+        ],
+        "claimMedian": 1.045,
+        "selectionMedian": 0.718
+      },
+      "empty": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          0.39,
+          0.268,
+          0.307,
+          0.254
+        ],
+        "selection": [
+          0.082,
+          0.074,
+          0.078,
+          0.078
+        ],
+        "claimMedian": 0.2875,
+        "selectionMedian": 0.078
+      },
+      "multiple": {
+        "filled": 1,
+        "queries": 1,
+        "candidates": 1,
+        "claim": [
+          1.437,
+          1.249,
+          2.002,
+          1.233
+        ],
+        "selection": [
+          0.132,
+          0.122,
+          0.161,
+          0.122
+        ],
+        "claimMedian": 1.343,
+        "selectionMedian": 0.127
+      },
+      "specialists": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          15.804,
+          13.004,
+          25.063,
+          14.187
+        ],
+        "selection": [
+          0.24,
+          0.242,
+          0.269,
+          0.245
+        ],
+        "claimMedian": 14.9955,
+        "selectionMedian": 0.2435
+      },
+      "untyped": {
+        "filled": 16,
+        "queries": 2,
+        "candidates": 256,
+        "claim": [
+          18.815,
+          15.289,
+          27.127,
+          15.11
+        ],
+        "selection": [
+          0.819,
+          0.682,
+          1.015,
+          0.662
+        ],
+        "claimMedian": 17.052,
+        "selectionMedian": 0.7505
+      },
+      "mixed": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 32,
+        "claim": [
+          16.275,
+          13.762,
+          21.805,
+          15.309
+        ],
+        "selection": [
+          0.281,
+          0.232,
+          0.286,
+          0.205
+        ],
+        "claimMedian": 15.792,
+        "selectionMedian": 0.2565
+      },
+      "wide": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 128,
+        "claim": [
+          15.556,
+          13.041,
+          22.861,
+          14.131
+        ],
+        "selection": [
+          0.396,
+          0.397,
+          0.56,
+          0.381
+        ],
+        "claimMedian": 14.8435,
+        "selectionMedian": 0.3965
+      },
+      "sparse": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          43.664,
+          35.957,
+          48.404,
+          37.025
+        ],
+        "selection": [
+          23.353,
+          20.068,
+          24.86,
+          21.576
+        ],
+        "claimMedian": 40.3445,
+        "selectionMedian": 22.4645
+      },
+      "absent": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          1.931,
+          1.728,
+          1.807,
+          1.753
+        ],
+        "selection": [
+          0.393,
+          0.369,
+          0.423,
+          0.387
+        ],
+        "claimMedian": 1.78,
+        "selectionMedian": 0.39
+      },
+      "standards": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          42.065,
+          32.442,
+          44.494,
+          34.924
+        ],
+        "selection": [
+          22.272,
+          19.805,
+          22.615,
+          20.04
+        ],
+        "claimMedian": 38.4945,
+        "selectionMedian": 21.156
+      }
+    },
+    "both": {
+      "front": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          27.303,
+          16.742,
+          14.261,
+          13.943
+        ],
+        "selection": [
+          0.111,
+          0.094,
+          0.078,
+          0.1
+        ],
+        "claimMedian": 15.5015,
+        "selectionMedian": 0.097
+      },
+      "last": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          37.025,
+          17.361,
+          14.18,
+          15.398
+        ],
+        "selection": [
+          0.124,
+          0.108,
+          0.101,
+          0.082
+        ],
+        "claimMedian": 16.3795,
+        "selectionMedian": 0.1045
+      },
+      "pinned": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          29.352,
+          20.685,
+          15.129,
+          14.702
+        ],
+        "selection": [
+          0.134,
+          0.137,
+          0.11,
+          0.142
+        ],
+        "claimMedian": 17.907,
+        "selectionMedian": 0.1355
+      },
+      "changed": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          0.597,
+          0.556,
+          0.426,
+          0.506
+        ],
+        "selection": [
+          0.116,
+          0.126,
+          0.09,
+          0.099
+        ],
+        "claimMedian": 0.531,
+        "selectionMedian": 0.1075
+      },
+      "empty": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          0.345,
+          0.388,
+          0.282,
+          0.315
+        ],
+        "selection": [
+          0.093,
+          0.103,
+          0.077,
+          0.09
+        ],
+        "claimMedian": 0.33,
+        "selectionMedian": 0.0915
+      },
+      "multiple": {
+        "filled": 1,
+        "queries": 1,
+        "candidates": 1,
+        "claim": [
+          2.222,
+          1.968,
+          1.254,
+          1.474
+        ],
+        "selection": [
+          0.145,
+          0.183,
+          0.142,
+          0.153
+        ],
+        "claimMedian": 1.721,
+        "selectionMedian": 0.149
+      },
+      "specialists": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          30.258,
+          27.455,
+          15.123,
+          15.076
+        ],
+        "selection": [
+          0.319,
+          0.247,
+          0.223,
+          0.272
+        ],
+        "claimMedian": 21.289,
+        "selectionMedian": 0.2595
+      },
+      "untyped": {
+        "filled": 16,
+        "queries": 2,
+        "candidates": 256,
+        "claim": [
+          31.494,
+          19.422,
+          16.074,
+          16.863
+        ],
+        "selection": [
+          1.212,
+          0.79,
+          0.799,
+          0.943
+        ],
+        "claimMedian": 18.1425,
+        "selectionMedian": 0.871
+      },
+      "mixed": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 32,
+        "claim": [
+          31.777,
+          16.174,
+          15.305,
+          15.916
+        ],
+        "selection": [
+          0.422,
+          0.3,
+          0.241,
+          0.23
+        ],
+        "claimMedian": 16.045,
+        "selectionMedian": 0.2705
+      },
+      "wide": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 128,
+        "claim": [
+          28.023,
+          17.888,
+          14.134,
+          13.929
+        ],
+        "selection": [
+          0.518,
+          0.493,
+          0.433,
+          0.515
+        ],
+        "claimMedian": 16.011,
+        "selectionMedian": 0.504
+      },
+      "sparse": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          36.675,
+          20.192,
+          15.905,
+          17.505
+        ],
+        "selection": [
+          0.628,
+          0.553,
+          0.54,
+          0.551
+        ],
+        "claimMedian": 18.8485,
+        "selectionMedian": 0.552
+      },
+      "absent": {
+        "filled": 0,
+        "queries": 1,
+        "candidates": 0,
+        "claim": [
+          2.675,
+          1.876,
+          1.74,
+          1.577
+        ],
+        "selection": [
+          0.531,
+          0.472,
+          0.418,
+          0.39
+        ],
+        "claimMedian": 1.808,
+        "selectionMedian": 0.445
+      },
+      "standards": {
+        "filled": 16,
+        "queries": 1,
+        "candidates": 16,
+        "claim": [
+          33.296,
+          17.108,
+          14.828,
+          14.508
+        ],
+        "selection": [
+          0.431,
+          0.261,
+          0.226,
+          0.24
+        ],
+        "claimMedian": 15.968,
+        "selectionMedian": 0.2505
+      }
+    }
+  },
+  "writes": {
+    "synthetic": true,
+    "unit": "ms",
+    "total": 100000,
+    "rounds": 6,
+    "results": {
+      "baseline": {
+        "insert": {
+          "median": 2272.11,
+          "range": [
+            1632.15,
+            2383.57
+          ]
+        },
+        "change": {
+          "median": 210.02,
+          "range": [
+            181.05,
+            248.71
+          ]
+        },
+        "reopen": {
+          "median": 1.61,
+          "range": [
+            1.51,
+            2.07
+          ]
+        },
+        "rebuild": {
+          "median": 164.01,
+          "range": [
+            135.22,
+            190.81
+          ]
+        },
+        "indexBytes": 0,
+        "rows": 75000
+      },
+      "skill": {
+        "insert": {
+          "median": 2430.11,
+          "range": [
+            2143.19,
+            2953.83
+          ]
+        },
+        "change": {
+          "median": 247.19,
+          "range": [
+            231.44,
+            319.62
+          ]
+        },
+        "reopen": {
+          "median": 1.68,
+          "range": [
+            1.33,
+            1.93
+          ]
+        },
+        "rebuild": {
+          "median": 78.1,
+          "range": [
+            69.54,
+            126.64
+          ]
+        },
+        "indexBytes": 7122944,
+        "rows": 75000
+      },
+      "both": {
+        "insert": {
+          "median": 3635.68,
+          "range": [
+            2389.34,
+            4084.04
+          ]
+        },
+        "change": {
+          "median": 325.98,
+          "range": [
+            277.33,
+            426.06
+          ]
+        },
+        "reopen": {
+          "median": 1.62,
+          "range": [
+            1.22,
+            2.26
+          ]
+        },
+        "rebuild": {
+          "median": 2.03,
+          "range": [
+            1.53,
+            2.84
+          ]
+        },
+        "indexBytes": 13570048,
+        "rows": 75000
+      }
+    }
+  }
+}

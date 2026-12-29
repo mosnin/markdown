@@ -1,4 +1,4 @@
-# poggle · blueprint 23
+# poggle · blueprint 24
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1374,6 +1374,48 @@ flowchart TD
 
 **Admetos** · authorized workspace and team principal → the approved record plan. Stop before any product read.
 
+## Confirm the approved profile and current matches before dispatch. · Supervisor and assigned runner
+
+**mixfleet** · The next batch requires more than one skill.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Runner connection"]
+  n2 --> n3
+  n4["Poggle · Preferences"]
+  n3 --> n4
+  n5["Poggle · Standard"]
+  n4 --> n5
+  n6["Poggle · Dispatch"]
+  n5 --> n6
+  n7["Poggle · Bounded fleet profile"]
+  n6 --> n7
+  n8["Poggle · Test the skill mix"]
+  n7 --> n8
+  n9["Poggle · Verify the approved profile"]
+  n8 --> n9
+  n10["Poggle · Check the first batch"]
+  n9 --> n10
+  n10 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm the approved profile and current matches before dispatch."]
+  q -->|"unconfirmed"| b1["Preserve live leases. Do not treat a preview as a reservation."]
+~~~
+
+**Interruption** · A shared backup cannot cover every job, an approval changed or too few slots match. Preserve live leases. Do not treat a preview as a reservation. Review any new profile independently and repeat both checks on the authorized host.
+
+**Proof** · The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch.
+
+**confirmed** · The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch. → Confirm the approved profile and current matches before dispatch.
+
+**unconfirmed** · A shared backup cannot cover every job, an approval changed or too few slots match. → Preserve live leases. Do not treat a preview as a reservation.
+
+**Admetos** · project grant, team and signed-in supervisor → the assigned host and approved profile. Hold during any change in access or consent.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1451,7 +1493,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, selectevidence, capacity · 14 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, mixfleet, selectevidence, capacity · 14 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -1511,7 +1553,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, compare, reviewplan, oneread, enroll · 16 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, mixfleet, compare, reviewplan, oneread, enroll · 17 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1631,7 +1673,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan · 31 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile, reviewplan, mixfleet · 33 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1646,7 +1688,7 @@ flowchart TD
 
 ## A project needs bounded parallel work across a restart · Fleet operator
 
-**edge.host** · fleet · 6 entries
+**edge.host** · fleet, mixfleet · 9 entries
 
 Fleet operations accept only reviewed host configuration. Record a held request without repeating work.
 
@@ -1766,7 +1808,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 40 entries
+**edge.path** · discover · 41 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1911,5 +1953,35 @@ flowchart TD
   b -->|"Confirmed"| c["The fingerprints match, the active project and definitions are confirmed and each expected field matches."]
   b -->|"Interrupted"| d["The read cap is too low, a definition changed, a page was interrupted or a field differs."]
   d --> e["Review changed inputs, wait out limits and run the reviewed plan again. Use separate signed evidence where required."]
+  e --> b
+~~~
+
+## The next batch requires more than one skill. · Supervisor and assigned runner
+
+**edge.groups** · mixfleet · 3 entries
+
+An operator reviews an inert profile and sends the approved fingerprint separately.
+
+~~~mermaid
+flowchart TD
+  a["The next batch requires more than one skill."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch."]
+  b -->|"Interrupted"| d["A shared backup cannot cover every job, an approval changed or too few slots match."]
+  d --> e["Review any new profile independently and repeat both checks on the authorized host."]
+  e --> b
+~~~
+
+## The next batch requires more than one skill. · Supervisor and assigned runner
+
+**edge.coverage** · mixfleet · 1 entries
+
+Measure qualification only. A local result cannot promise capacity.
+
+~~~mermaid
+flowchart TD
+  a["The next batch requires more than one skill."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch."]
+  b -->|"Interrupted"| d["A shared backup cannot cover every job, an approval changed or too few slots match."]
+  d --> e["Review any new profile independently and repeat both checks on the authorized host."]
   e --> b
 ~~~
