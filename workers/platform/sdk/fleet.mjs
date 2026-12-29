@@ -1,6 +1,10 @@
 // Bounded, crash-aware Node host. Callbacks and policies come exclusively
 // from the host. No polling daemon, arbitrary code, or model credentials.
 import { Poggle, PoggleError, digestJson, leaseRunner } from './client.mjs'
+import { validTeam } from './mcp.mjs'
+import { skillCoverage } from '../shared/skill-coverage.ts'
+import { expandGroups, validGroups, fleetProfileDigest } from '../shared/fleet-profile.ts'
+export { fleetProfileDigest }
 import { openJournal } from './journal.mjs'
 import { recoveryHints } from './errors.mjs'
 export { inspectFleet } from './journal.mjs'
@@ -14,10 +18,13 @@ const identity = (v) => typeof v === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,12
 const hash = (v) => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 // A profile exported by Settings is inert data. It cannot set the
 // destination, grant, executor, journal path, pin, or recovery decisions.
-export function fleetOptions(client, input) {
+function profileOptions(input, client) {
+  const mixed = input?.type === 'poggle.fleet.v2'
   requireThat(
-    client instanceof Poggle &&
-      input?.type === 'poggle.fleet.v1' &&
+    (mixed || input?.type === 'poggle.fleet.v1') &&
+      !!input &&
+      typeof input === 'object' &&
+      !Array.isArray(input) &&
       Object.keys(input).every((k) =>
         [
           'type',
@@ -26,26 +33,40 @@ export function fleetOptions(client, input) {
           'transport',
           'team',
           'profile',
-          'skill',
+          ...(mixed ? ['groups'] : ['skill', 'slots']),
           'suite',
-          'slots',
           'maxJobs',
           'maxWallMs',
         ].includes(k),
       ),
     'invalid_profile',
   )
+  if (client)
+    requireThat(
+      input.org === client.org &&
+        input.project === client.project &&
+        input.transport === client.transport &&
+        input.team === (client.team ?? null),
+      'scope_changed',
+    )
   requireThat(
-    input.org === client.org &&
-      input.project === client.project &&
-      input.transport === client.transport &&
-      input.team === (client.team ?? null),
-    'scope_changed',
+    identity(input.org) &&
+      identity(input.project) &&
+      (input.transport === 'admetos'
+        ? validTeam(input.team)
+        : ['api', 'mcp'].includes(input.transport) && input.team === null),
+    'invalid_profile',
   )
-  const { profile, skill, suite, slots, maxJobs, maxWallMs } = input
+  const { profile, skill, suite, maxJobs, maxWallMs } = input
+  requireThat(
+    mixed ? validGroups(input.groups) : name(skill) && bounds(input.slots, 1, 128),
+    'invalid_profile',
+  )
+  const groups = mixed ? input.groups : [{ skills: [skill], slots: input.slots }]
+  const sequence = expandGroups(groups)
+  const slots = sequence.length
   requireThat(
     name(profile) &&
-      name(skill) &&
       name(suite?.slug) &&
       hash(suite.digest) &&
       Object.keys(suite).length === 2 &&
@@ -56,11 +77,99 @@ export function fleetOptions(client, input) {
   )
   return {
     profile,
-    slots: Array.from({ length: slots }, () => ({ skills: [skill] })),
+    slots: sequence.map((i) => ({ skills: [...groups[i].skills] })),
     match: { suites: [{ slug: suite.slug, digest: suite.digest }] },
     maxJobs,
     maxWallMs,
   }
+}
+
+export function fleetOptions(client, input) {
+  requireThat(client instanceof Poggle, 'invalid_profile')
+  return profileOptions(input, client)
+}
+// A local qualification question only. No lookup, grant or assumption about
+// active jobs. Return counts without echoing any task or skill name.
+export async function fleetCoverage(input, { profilePin, summary = false } = {}) {
+  const copy = structuredClone(input)
+  const config = profileOptions(copy)
+  const digest = await fleetProfileDigest(copy)
+  if (profilePin !== undefined) {
+    requireThat(hash(profilePin), 'fleet_pin_required')
+    requireThat(digest === profilePin, 'fleet_profile_changed')
+  }
+  const groups =
+    copy.type === 'poggle.fleet.v2' ? copy.groups : [{ skills: [copy.skill], slots: copy.slots }]
+  const result = skillCoverage(groups)
+  const counts = {
+    slots: result.slots,
+    skills: result.skills,
+    full: result.full.any,
+    oneSlot: result.oneSlot.any,
+    oneGroup: result.oneGroup.any,
+  }
+  if (summary) return counts
+  return {
+    schema: 'poggle.fleet.coverage/1',
+    scope: 'local',
+    digest,
+    configured: config.slots.length,
+    groups: groups.length,
+    ...counts,
+  }
+}
+
+// Validate the supervisor's copy and bind the exact scheduling order. A
+// reviewed profile cannot supply a transport, journal path or executor.
+async function approved(client, input, profilePin) {
+  const plan = structuredClone(input)
+  const config = fleetOptions(client, plan)
+  requireThat(hash(profilePin), 'fleet_pin_required')
+  const digest = await fleetProfileDigest(plan)
+  requireThat(profilePin === digest, 'fleet_profile_changed')
+  return { plan, config, digest }
+}
+export async function approvedFleetOptions(client, input, { profilePin } = {}) {
+  return (await approved(client, input, profilePin)).config
+}
+export async function checkFleet(client, input, { profilePin, signal, summary = false } = {}) {
+  const { plan, config, digest } = await approved(client, input, profilePin)
+  const status = await client.doctor({ signal })
+  requireThat(status.pinned, 'key_pin_required')
+  requireThat(status.permissions.includes('work'), 'scope_required')
+  requireThat(status.active, 'inactive_project')
+  const mixed = plan.type === 'poggle.fleet.v2'
+  const shape = mixed ? { groups: plan.groups } : { skill: plan.skill, slots: plan.slots }
+  const first = await client.read('fleet.preview', { suite: plan.suite, ...shape }, { signal })
+  const { reason, requested, matched, tokens, cents } = first ?? {}
+  requireThat(
+    ['ready', 'budget', 'capacity', 'no_match', 'suite_changed', 'paused'].includes(reason) &&
+      requested === Math.min(16, config.slots.length) &&
+      bounds(matched, 0, requested) &&
+      (reason === 'ready') === matched > 0 &&
+      bounds(tokens, matched, matched * 10000000) &&
+      bounds(cents, 0, matched * 100000000),
+    'invalid_preview',
+  )
+  const groups = []
+  if (mixed) {
+    requireThat(
+      Array.isArray(first.groups) && first.groups.length === plan.groups.length,
+      'invalid_preview',
+    )
+    const order = expandGroups(plan.groups).slice(0, 16)
+    let sum = 0
+    for (const [i, row] of first.groups.entries()) {
+      const n = order.filter((j) => i === j).length
+      requireThat(row?.requested === n && bounds(row.matched, 0, n), 'invalid_preview')
+      groups.push({ requested: n, matched: row.matched })
+      sum += row.matched
+    }
+    requireThat(sum === matched, 'invalid_preview')
+  }
+  const result = { reason, requested, matched, tokens, cents }
+  if (summary) return result
+  return { schema: 'poggle.fleet.preview/1', digest, ...result, ...(mixed ? { groups } : {}) }
 }
 
 function settings({

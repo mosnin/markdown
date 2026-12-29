@@ -1,32 +1,33 @@
 import { useState } from 'react'
 import { ArrowUpRight, Download } from 'lucide-react'
 import { useApp, useRead, useDebounce } from './use'
-import { Button, Copy, Failure, Field, Identifier, Load } from './parts'
+import { Button, Copy, Failure, Field, Identifier, Load, Segments } from './parts'
 import { downloadJson } from './lists'
 import { money, number, type Project, type Row } from './types'
 
-const valid = /^[a-z0-9][a-z0-9_-]{0,63}$/
+import {
+  skillName as valid,
+  validGroups,
+  type FleetProfile as Specification,
+} from '../shared/fleet-profile'
+import {
+  GroupEditor,
+  GroupResults,
+  SkillCoverage,
+  FleetHandoff,
+  draftGroups,
+  type DraftGroup,
+} from './fleet-groups'
 const bounded = (s: string, limit: number, min = 1) =>
   /^[1-9][0-9]{0,4}$/.test(s) && Number(s) >= min && Number(s) <= limit
-type Specification = {
-  type: 'poggle.fleet.v1'
-  org: string
-  project: string
-  transport: 'admetos' | 'mcp'
-  team: string | null
-  profile: string
-  skill: string
-  suite: { slug: string; digest: string }
-  slots: number
-  maxJobs: number
-  maxWallMs: number
-}
 function FirstBatch({ value }: { value: Specification }) {
-  const { project, skill, suite, slots } = value
-  const result = useRead('fleet.preview', { project, skill, suite, slots })
+  const { project, suite } = value
+  const mixed = value.type === 'poggle.fleet.v2'
+  const shape = mixed ? { groups: value.groups } : { skill: value.skill, slots: value.slots }
+  const result = useRead('fleet.preview', { project, suite, ...shape })
   return (
     <Load data={result}>
-      {({ matched, requested, reason, tokens, cents }) => {
+      {({ matched, requested, reason, tokens, cents, groups }) => {
         const canExport = ['ready', 'budget', 'capacity', 'no_match'].includes(reason)
         const notes: Record<string, string> = {
           ready:
@@ -39,7 +40,9 @@ function FirstBatch({ value }: { value: Specification }) {
             money(cents),
           budget: 'The current budget does not cover a matching task.',
           capacity: 'There are no free slots at the current limits.',
-          no_match: 'No ready tasks match this skill and standard.',
+          no_match: mixed
+            ? 'No ready tasks match these groups and standard.'
+            : 'No ready tasks match this skill and standard.',
           suite_changed: 'The standard changed. Choose its current version.',
           paused: 'Assignments are paused. Check the project and workspace policy.',
         }
@@ -49,10 +52,14 @@ function FirstBatch({ value }: { value: Specification }) {
               <strong>First batch</strong>
               <span>{notes[reason] ?? 'Preview unavailable.'}</span>
             </div>
+            {mixed && <GroupResults groups={value.groups} counts={groups} />}
             <p>
-              Preview uses your current capacity for up to 16 slots. The host checks its own grant and
-              limits when it claims work.
+              {mixed
+                ? 'Each group gets one slot before the next round, up to 16 slots in this preview.'
+                : 'Preview uses your current capacity for up to 16 slots.'}{' '}
+              The runner checks its own grant and limits when it claims work.
             </p>
+            {canExport && <FleetHandoff value={value} />}
             {canExport && (
               <div className="flex wrap fleet-actions">
                 <Button
@@ -75,7 +82,14 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
   const limit = Math.min(128, ws.policy.maxPerActor, ws.policy.maxActive, project.max_active)
   const [profile, setProfile] = useState('')
   const [skill, setSkill] = useState('')
-  const [slots, setSlots] = useState('1')
+  const [soloSlots, setSlots] = useState('1')
+  const [mixed, setMixed] = useState(false)
+  const [rows, change] = useState<DraftGroup[]>([{ skills: '', slots: '1' }])
+  const [edited, setEdited] = useState(false)
+  const groups = draftGroups(rows)
+  const slots = mixed ? String(groups.reduce((n, g) => n + g.slots, 0)) : soloSlots
+  const mixKey = JSON.stringify(groups)
+  const settled = useDebounce(mixKey)
   const [jobs, setJobs] = useState('8')
   const [minutes, setMinutes] = useState('5')
   const [standard, choose] = useState('')
@@ -90,21 +104,33 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
   const okSlots = bounded(slots, limit),
     okJobs = bounded(jobs, 50000, Number(slots)),
     okTime = bounded(minutes, 1440)
+  const verifiedGroups = mixed && validGroups(groups) && okSlots
   const ready =
     suite &&
     valid.test(profile) &&
-    valid.test(skill) &&
-    skillName === skill &&
+    (mixed ? verifiedGroups && mixKey === settled : valid.test(skill) && skillName === skill) &&
     okSlots &&
     okJobs &&
     okTime &&
     filter === q
   return (
     <section className="fleet-panel" aria-label="Fleet profile">
-      <p>
-        Match one skill to a specific standard in <strong>{project.name}</strong>. The profile contains no
-        credentials. It does not start work.
-      </p>
+      <div className="fleet-layout">
+        <strong>{project.name}</strong>
+        <Segments
+          label="Fleet skills"
+          value={mixed ? 'mixed' : 'one'}
+          options={[
+            ['one', 'One skill'],
+            ['mixed', 'Mixed skills'],
+          ]}
+          change={(next) => {
+            if (!edited && next === 'mixed') change([{ skills: skill, slots: soloSlots }])
+            setMixed(next === 'mixed')
+          }}
+        />
+      </div>
+      <p>Preview and export a profile. It contains no credentials and does not start work.</p>
       <div className="fleet-fields">
         <Field
           label="Executor profile"
@@ -119,19 +145,21 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
             spellCheck={false}
           />
         </Field>
-        <Field
-          label="Task skill"
-          hint={skill && !valid.test(skill) ? identifierHint : 'Use the exact skill from the task.'}
-        >
-          <input
-            value={skill}
-            onChange={(e) => setSkill(e.target.value)}
-            maxLength={64}
-            placeholder="reconcile"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </Field>
+        {!mixed && (
+          <Field
+            label="Task skill"
+            hint={skill && !valid.test(skill) ? identifierHint : 'Use the exact skill from the task.'}
+          >
+            <input
+              value={skill}
+              onChange={(e) => setSkill(e.target.value)}
+              maxLength={64}
+              placeholder="reconcile"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Field>
+        )}
         {(list.data?.next != null || !!q || !!filter) && (
           <Field label="Filter standards" wide>
             <input
@@ -146,7 +174,7 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
           </Field>
         )}
         <Field
-          wide
+          wide={!mixed}
           label="Verification standard"
           hint={
             suite ? (
@@ -178,6 +206,16 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
           </select>
         </Field>
         {list.error && <Failure message={list.error} reload={list.reload} />}
+        {mixed && (
+          <GroupEditor
+            rows={rows}
+            change={(r) => {
+              change(r)
+              setEdited(true)
+            }}
+            limit={limit}
+          />
+        )}
       </div>
       <div className="fleet-fields fleet-limits">
         <Field
@@ -190,6 +228,7 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
             min={1}
             max={limit}
             value={slots}
+            readOnly={mixed}
             aria-invalid={!okSlots}
             onChange={(e) => setSlots(e.target.value)}
           />
@@ -220,17 +259,18 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
           />
         </Field>
       </div>
+      {verifiedGroups && <SkillCoverage groups={groups} />}
       {ready ? (
         <FirstBatch
           value={{
-            type: 'poggle.fleet.v1',
+            ...(mixed
+              ? { type: 'poggle.fleet.v2' as const, groups }
+              : { type: 'poggle.fleet.v1' as const, skill, slots: Number(slots) }),
             project: project.id,
             org: ws.actor.org,
             transport: team ? 'admetos' : 'mcp',
             team: team ?? null,
             profile,
-            skill,
-            slots: Number(slots),
             maxJobs: Number(jobs),
             maxWallMs: Number(minutes) * 60000,
             suite: { slug: suite.slug, digest: suite.digest },
@@ -254,7 +294,9 @@ export function AgentResources({ personal }: { personal: boolean }) {
         ['Poggle agent skill', ''],
         ['Find a work path', 'map'],
         ['Connect through Admetos MCP', 'gateway'],
+        ['Review a product read plan', 'source-review'],
         ['Compare product records', 'products'],
+        ['Plan a mixed fleet', 'fleet-mix'],
         ['Run and recover a fleet', 'fleet'],
         ['Download Node client', '/skills/poggle/scripts/poggle.mjs'],
         ['File checksums', '/skills/SHA256SUMS.txt'],

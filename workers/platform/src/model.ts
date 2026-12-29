@@ -228,6 +228,11 @@ export const tables = [
  state TEXT NOT NULL, unmet INTEGER NOT NULL DEFAULT 0 CHECK(unmet>=0), version INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, ready_at INTEGER NOT NULL,
  session TEXT, assignee TEXT, result TEXT, reason TEXT, created INTEGER NOT NULL, updated INTEGER NOT NULL, author TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS ready ON tasks(project,state,unmet,priority DESC,(deadline IS NULL),deadline,ready_at)`,
+  // Indexed heads for narrow queues. Only eligible work needs an entry.
+  `CREATE INDEX IF NOT EXISTS ready_skill ON tasks(project,skill,priority DESC,(deadline IS NULL),deadline,ready_at)
+    WHERE state='queued' AND unmet=0 AND attempts<max_attempts`,
+  `CREATE INDEX IF NOT EXISTS ready_profile ON tasks(project,skill,suite,priority DESC,(deadline IS NULL),deadline,ready_at)
+    WHERE state='queued' AND unmet=0 AND attempts<max_attempts AND suite IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS by_state ON tasks(state,updated DESC)`,
   `CREATE INDEX IF NOT EXISTS project_graph ON tasks(project)`,
   `CREATE INDEX IF NOT EXISTS project_recent ON tasks(project,updated DESC,id)`,

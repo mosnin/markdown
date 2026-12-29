@@ -14,6 +14,10 @@ import {
   reconcileFleet,
   retireFleet,
   inspectFleet,
+  fleetOptions,
+  approvedFleetOptions,
+  checkFleet,
+  fleetProfileDigest,
   runCommand,
 } from '../sdk/poggle.mjs'
 
@@ -430,4 +434,146 @@ test('after the project lead stops an interrupted lease the reviewed retirement 
   const result = await retireFleet(client(), options, { session, review: '3'.repeat(64) })
   assert.equal(result.pending, 0)
   assert.equal((await inspectFleet(path)).recent[0].phase, 'dismissed')
+})
+
+test('reviewed group profiles preserve the dispatch order and mixed results through direct MCP and the durable host', async () => {
+  const { project, client, options, plan, path } = await setup(3)
+  const apiClient = client({ transport: 'mcp' })
+  await plan(Array.from({ length: 5 }, (_, i) => ({ ...base, skill: i % 2 ? 'receipt' : 'verify' })))
+  const spec = {
+    type: 'poggle.fleet.v2',
+    org,
+    project,
+    transport: 'mcp',
+    team: null,
+    profile: 'review-v2',
+    groups: [
+      { slots: 2, skills: ['count', 'verify'] },
+      { slots: 1, skills: ['verify'] },
+      { slots: 1, skills: ['receipt'] },
+    ],
+    suite: options.match.suites[0],
+    maxJobs: 8,
+    maxWallMs: 90000,
+  }
+  const profilePin = await fleetProfileDigest(spec)
+  const raw = await runCommand(apiClient, ['check-fleet'], [JSON.stringify(spec)], { profilePin })
+  assert.equal(raw.requested, 4)
+  assert.equal(raw.matched, 4)
+  assert.deepEqual(
+    raw.groups.map((g) => g.matched),
+    [2, 1, 1],
+  )
+  assert.equal(raw.digest, profilePin)
+  const first = await runCommand(apiClient, ['check-fleet', '--summary'], [JSON.stringify(spec)], {
+    profilePin,
+  })
+  assert.deepEqual(first, { reason: 'ready', requested: 4, matched: 4, tokens: 48000, cents: 400 })
+  assert.doesNotMatch(JSON.stringify(raw), /derived-value|confidential-title|counts|receipt|task_|ses_/)
+  const reviewed = await approvedFleetOptions(apiClient, spec, { profilePin })
+  assert.deepEqual(
+    reviewed.slots.map((x) => x.skills),
+    [['count', 'verify'], ['verify'], ['receipt'], ['count', 'verify']],
+  )
+  const actual = []
+  const result = await runFleet(apiClient, {
+    ...reviewed,
+    path,
+    perform: async (job) => {
+      actual.push(job.skill)
+      return answer
+    },
+  })
+  assert.equal(result.checked, 8, JSON.stringify(result))
+  assert.equal(result.accepted, 8)
+  assert.equal(result.pending, 0)
+  assert.deepEqual(actual.sort(), [
+    'count',
+    'count',
+    'count',
+    'receipt',
+    'receipt',
+    'verify',
+    'verify',
+    'verify',
+  ])
+  const idle = await checkFleet(apiClient, spec, { profilePin })
+  assert.equal(idle.reason, 'no_match')
+  assert.equal(idle.matched, 0)
+  const changed = structuredClone(spec)
+  changed.groups.reverse()
+  await assert.rejects(checkFleet(apiClient, changed, { profilePin }), { code: 'fleet_profile_changed' })
+  const afterChange = await approvedFleetOptions(apiClient, changed, {
+    profilePin: await fleetProfileDigest(changed),
+  })
+  await assert.rejects(runFleet(apiClient, { ...afterChange, path, perform: async () => answer }), {
+    code: 'journal_scope',
+  })
+})
+
+test('plan checks bind both profile versions, isolate callbacks, reject a drifted pin before network use and reduce output', async () => {
+  const { project, client, options } = await setup()
+  const v1 = {
+    type: 'poggle.fleet.v1',
+    org,
+    project,
+    transport: 'api',
+    team: null,
+    profile: 'count-v1',
+    skill: 'count',
+    slots: 1,
+    suite: options.match.suites[0],
+    maxJobs: 8,
+    maxWallMs: 90000,
+  }
+  const { slots: ignored, skill, ...base } = v1
+  const v2 = { ...base, type: 'poggle.fleet.v2', groups: [{ slots: 1, skills: [skill] }] }
+  const profilePin = await fleetProfileDigest(v1)
+  let calls = 0
+  const offline = client({
+    fetch: () => {
+      calls++
+      throw Error('offline')
+    },
+  })
+  await assert.rejects(checkFleet(offline, v1), { code: 'fleet_pin_required' })
+  for (const changed of [
+    v2,
+    { ...v1, maxJobs: 9 },
+    { ...v1, maxWallMs: 90001 },
+    { ...v1, profile: 'new' },
+    { ...v1, slots: 2 },
+    { ...v1, suite: { ...v1.suite, digest: '0'.repeat(64) } },
+  ])
+    await assert.rejects(checkFleet(offline, changed, { profilePin }), { code: 'fleet_profile_changed' })
+  assert.equal(calls, 0)
+  const config = fleetOptions(offline, v2)
+  v2.groups[0].skills[0] = 'modified'
+  assert.deepEqual(config.slots, [{ skills: ['count'] }])
+  for (const bad of [
+    { ...v2, slots: 1 },
+    { ...v1, groups: [] },
+    { ...v2, path: '/tmp' },
+    { ...v2, groups: [{ slots: 1, skills: ['count'], perform: 'no' }] },
+  ])
+    assert.throws(() => fleetOptions(offline, bad), { code: 'invalid_profile' })
+  assert.equal((await checkFleet(client(), v1, { profilePin })).matched, 1)
+  const unpinned = client({ pin: undefined })
+  await assert.rejects(checkFleet(unpinned, v1, { profilePin }), { code: 'key_pin_required' })
+  const modified = client()
+  const read = modified.read.bind(modified)
+  modified.read = async (op, ...args) =>
+    op === 'fleet.preview'
+      ? {
+          reason: 'ready',
+          matched: 1,
+          requested: 1,
+          tokens: 1,
+          cents: 0,
+          groups: [{ requested: 1, matched: 0 }],
+        }
+      : read(op, ...args)
+  await assert.rejects(checkFleet(modified, v2, { profilePin: await fleetProfileDigest(v2) }), {
+    code: 'invalid_preview',
+  })
 })

@@ -7,8 +7,18 @@ import { existsSync, realpathSync } from 'node:fs'
 import { fromEnvironment, PoggleError, verifyResultFile, resultSummary } from './client.mjs'
 import { loadResultFile, saveResultFile, saveGradePacket } from './result-file.mjs'
 import { passedRubric, rubricSummary } from './rubrics.mjs'
-import { inspectFleet } from './fleet.mjs'
-export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
+import { inspectFleet, checkFleet, fleetCoverage } from './fleet.mjs'
+export {
+  fleetOptions,
+  fleetCoverage,
+  approvedFleetOptions,
+  checkFleet,
+  fleetProfileDigest,
+  inspectFleet,
+  runFleet,
+  reconcileFleet,
+  retireFleet,
+} from './fleet.mjs'
 import {
   compareSources,
   sourceSummary,
@@ -60,6 +70,8 @@ node poggle.mjs doctor [witness]
 node poggle.mjs check-access < request.json
 node poggle.mjs verify-collection END_MS MINUTES < comparison.json
 node poggle.mjs fleet-status JOURNAL_PATH
+node poggle.mjs fleet-coverage [--summary] < reviewed-fleet.json (offline first-batch skills only)
+node poggle.mjs check-fleet [--summary] < reviewed-fleet.json (requires POGGLE_FLEET_PIN and POGGLE_KEY_PIN)
 node poggle.mjs inspect-sources [--summary | --local] < approved-plan.json
 node poggle.mjs compare-sources [--summary | --checked] < approved-plan.json
 node poggle.mjs focus [after]
@@ -129,6 +141,8 @@ export async function runCommand(client, argv, stdin, options = {}) {
         'witness-focus',
         'doctor',
         'check-access',
+        'check-fleet',
+        'fleet-coverage',
         'inspect-sources',
         'compare-sources',
         'check-rubrics',
@@ -206,6 +220,19 @@ export async function runCommand(client, argv, stdin, options = {}) {
       const report = await compareSources(client, plan, route)
       return arg ? sourceSummary(report.results) : report
     }
+    case 'fleet-coverage':
+      if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
+      return fleetCoverage(await jsonInput(stdin), {
+        profilePin: options.profilePin,
+        summary: arg === '--summary',
+      })
+    case 'check-fleet':
+      if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
+      return checkFleet(client, await jsonInput(stdin), {
+        profilePin: options.profilePin,
+        summary: arg === '--summary',
+        signal: options.signal,
+      })
     case 'fleet-status':
       return inspectFleet(arg)
     case 'verify-collection': {
@@ -398,12 +425,19 @@ if (
     try {
       const c =
         (argv[0] === 'inspect-sources' && argv[1] === '--local') ||
-        ['fleet-status', 'verify-results', 'extract-results', 'verify-collection'].includes(argv[0])
+        [
+          'fleet-status',
+          'fleet-coverage',
+          'verify-results',
+          'extract-results',
+          'verify-collection',
+        ].includes(argv[0])
           ? undefined
           : fromEnvironment()
       const result = await runCommand(c, argv, process.stdin, {
         pin: process.env.POGGLE_KEY_PIN,
         release: process.env.POGGLE_RELEASE,
+        profilePin: process.env.POGGLE_FLEET_PIN,
         sourcePin: process.env.POGGLE_SOURCE_PIN,
         team: process.env.POGGLE_TEAM,
         maxReads: process.env.POGGLE_SOURCE_MAX_READS,
@@ -413,6 +447,7 @@ if (
       })
       console.log(JSON.stringify(result))
       if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
+      if (argv[0] === 'check-fleet' && result.reason !== 'ready') process.exitCode = 2
       if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
       if (argv[0] === 'verify-collection' && result.status !== 'matched') process.exitCode = 2
       if (argv[0] === 'inspect-sources' && (result.supported === false || result.withinBudget === false))

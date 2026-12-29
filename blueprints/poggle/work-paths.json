@@ -42,6 +42,43 @@
     ]
   },
   {
+    "id": "mixfleet",
+    "title": "Plan a mixed fleet",
+    "group": "work",
+    "role": "Supervisor and assigned runner",
+    "trigger": "The next batch requires more than one skill.",
+    "goal": "Confirm the approved profile and current matches before dispatch.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Runner connection",
+      "Preferences",
+      "Standard",
+      "Dispatch",
+      "Bounded fleet profile",
+      "Test the skill mix",
+      "Verify the approved profile",
+      "Check the first batch"
+    ],
+    "proof": "The profile fingerprint, grant and standard agree. The required skills fit and the preview matches the planned first batch.",
+    "interruption": "A shared backup cannot cover every job, an approval changed or too few slots match.",
+    "stop": "Preserve live leases. Do not treat a preview as a reservation.",
+    "resume": "Review any new profile independently and repeat both checks on the authorized host.",
+    "capabilities": [
+      "78",
+      "63",
+      "75",
+      "62",
+      "05"
+    ],
+    "skills": [
+      "poggle-fleet-mix",
+      "poggle-fleet",
+      "poggle-connection"
+    ]
+  },
+  {
     "id": "fleet",
     "title": "Run a fleet and recover interrupted jobs",
     "group": "work",

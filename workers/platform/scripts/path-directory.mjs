@@ -3,6 +3,7 @@
 export const directory = {
   work: {
     delegate: ['Assign work and accept the result', '70 33 05 20 57 06 10 64 71', 'poggle verify graph'],
+    mixfleet: ['Plan a mixed fleet', '78 63 75 62 05', 'fleet-mix fleet connection'],
     fleet: ['Run a fleet and recover interrupted jobs', '63 05 57 03 04 58 64', 'fleet poggle graph'],
     supervise: ['Guide a session and review tool use', '35 34 04 32 36 47', 'tools poggle'],
     repeat: ['Schedule a recurring workflow', '37 20 48 57 60', 'workflows processors'],
@@ -179,4 +180,13 @@ export const titles = {
   sourceGateway: 'Team gateway checks',
   scalarProjection: 'Compact Scalar company read',
   scalarTrial: 'Local Scalar and database exercise',
+  groupEditor: 'Skill groups on two screens',
+  groupPin: 'Ordered fleet profile',
+  groupCoverage: 'Coverage after a loss',
+  coveragePro: 'Structures Pro outage check',
+  coverageTrial: 'Independent assignment comparison',
+  groupQueue: 'Queue selection and priority',
+  groupOracle: 'Full queue comparison',
+  groupRunner: 'Preview with the assigned grant',
+  groupGateway: 'Shared gateway and revoked access',
 }

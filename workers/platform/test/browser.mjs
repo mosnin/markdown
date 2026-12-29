@@ -169,7 +169,8 @@ async function checkRunnerConfig(p, project, small = false) {
   const dataFile = await spec
   const profile = JSON.parse(readFileSync(await dataFile.path(), 'utf8'))
   assert.equal(dataFile.suggestedFilename(), 'poggle-fleet-ledger-v1.json')
-  const { Poggle, fleetOptions } = await import('../generated/site/skills/poggle/scripts/poggle.mjs')
+  const { Poggle, fleetOptions, fleetProfileDigest, approvedFleetOptions } =
+    await import('../generated/site/skills/poggle/scripts/poggle.mjs')
   const config = new Poggle({
     transport: 'mcp',
     token: 'short-lived-synthetic-fixture',
@@ -188,6 +189,81 @@ async function checkRunnerConfig(p, project, small = false) {
     .evaluate((node) => node.scrollIntoView({ block: 'center' }))
   await fit(p, 'fleet profile')
   await shot(p, small ? 'mobile-fleet-config' : 'fleet-config')
+  const panel = p.getByRole('region', { name: 'Fleet profile' })
+  await click(panel, 'Mixed skills')
+  await expect(field(panel, 'Group 1 skills')).toHaveValue('ledger')
+  await expect(field(panel, 'Parallel slots')).toHaveAttribute('readonly', '')
+  await click(panel, 'Add group')
+  await expect(field(panel, 'Group 2 skills')).toBeFocused()
+  await expect(downloadProfile).toHaveCount(0)
+  await field(panel, 'Group 2 skills').fill('ledger')
+  await expect(panel.getByRole('alert')).toContainText('Same skills as group 1')
+  await expect(panel.locator('.fleet-coverage')).toHaveCount(0)
+  await field(panel, 'Executor profile').fill('')
+  await field(panel, 'Group 1 skills').fill('ledger, verify')
+  await field(panel, 'Group 2 skills').fill('publish')
+  await field(panel, 'Group 2 slots').fill('2')
+  await expect(downloadProfile).toHaveCount(0)
+  await panel.locator('.fleet-coverage summary').click()
+  await expect(panel.locator('.fleet-coverage')).toContainText('All 3 skills')
+  await expect(panel.locator('.fleet-coverage')).toContainText(
+    'ledger, verify need 2 slots but share only 1.',
+  )
+  await panel.locator('.fleet-coverage').evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await fit(p, 'shared backup before configuring a runner')
+  await shot(p, small ? 'mobile-fleet-backup' : 'fleet-backup')
+  await panel.locator('.fleet-coverage summary').click()
+  await field(panel, 'Executor profile').fill(profile.profile)
+  await field(panel, 'Group 1 skills').fill('ledger')
+  await field(panel, 'Group 2 skills').fill('verify, ledger')
+  await field(panel, 'Group 2 slots').fill('129')
+  await expect(downloadProfile).toHaveCount(0)
+  await field(panel, 'Group 2 slots').fill('1')
+  await expect(downloadProfile).toBeVisible()
+  await expect(field(panel, 'Parallel slots')).toHaveValue('3')
+  await expect(panel.getByRole('list', { name: 'First batch by group' }).locator('li')).toHaveCount(2)
+  const capture = p.waitForEvent('download')
+  await downloadProfile.click()
+  const mixed = JSON.parse(readFileSync(await (await capture).path(), 'utf8'))
+  assert.equal(mixed.type, 'poggle.fleet.v2')
+  assert.deepEqual(mixed.groups, [
+    { skills: ['ledger'], slots: 2 },
+    { skills: ['verify', 'ledger'], slots: 1 },
+  ])
+  const profilePin = await fleetProfileDigest(mixed)
+  const verified = await approvedFleetOptions(config, mixed, { profilePin })
+  assert.deepEqual(verified.slots, [
+    { skills: ['ledger'] },
+    { skills: ['verify', 'ledger'] },
+    { skills: ['ledger'] },
+  ])
+  await panel.evaluate((n) => n.scrollIntoView({ block: 'start' }))
+  await fit(p, 'mixed skill groups')
+  await shot(p, small ? 'mobile-fleet-mix' : 'fleet-mix')
+  await panel.locator('.fleet-coverage summary').click()
+  await expect(panel.locator('.fleet-coverage')).toContainText('A skill depends on one slot')
+  await expect(panel.locator('.fleet-coverage')).toContainText('If group 2 is offline, verify has no slot.')
+  await panel.locator('.fleet-coverage').evaluate((node) => node.scrollIntoView({ block: 'center' }))
+  await fit(p, 'fleet skill coverage')
+  await shot(p, small ? 'mobile-fleet-coverage' : 'fleet-coverage')
+  await panel.locator('.fleet-coverage summary').click()
+  await panel.locator('.fleet-handoff summary').click()
+  await expect(panel.locator('.fleet-handoff')).toContainText(profilePin)
+  await expect(panel.locator('.fleet-handoff')).toContainText('check-fleet --summary')
+  await panel.locator('.fleet-handoff').evaluate((n) => n.scrollIntoView({ block: 'center' }))
+  await fit(p, 'fleet review commands')
+  if (small) {
+    await p.setViewportSize({ width: 320, height: 680 })
+    await fit(p, 'minimum phone fleet preview')
+    await shot(p, 'small-fleet-mix')
+    await p.setViewportSize({ width: 390, height: 844 })
+  } else await shot(p, 'fleet-mix-review')
+  await click(panel, 'Remove group 1')
+  await expect(field(panel, 'Group 1 skills')).toHaveValue('verify, ledger')
+  await click(panel, 'One skill')
+  await expect(field(panel, 'Task skill')).toHaveValue('ledger')
+  await expect(field(panel, 'Parallel slots')).toHaveValue('2')
+  await expect(downloadProfile).toBeVisible()
   await field(p, 'Runner project').selectOption('')
   await expect(downloadProfile).toHaveCount(0)
   await field(p, 'Runner project').selectOption(project)
@@ -196,6 +272,15 @@ async function checkRunnerConfig(p, project, small = false) {
   await click(p, 'MCP')
   await expect(snippet).toContainText('POGGLE_TOKEN')
   await fit(p, 'project configuration')
+  for (const [name, path] of [
+    ['Plan a mixed fleet', 'fleet-mix'],
+    ['Review a product read plan', 'source-review'],
+  ]) {
+    await expect(p.getByRole('link', { name })).toHaveAttribute(
+      'href',
+      '/skills/poggle-' + path + '/SKILL.md',
+    )
+  }
   const fleet = p.getByRole('link', { name: 'Run and recover a fleet' })
   await expect(fleet).toHaveAttribute('href', '/skills/poggle-fleet/SKILL.md')
   await fleet.scrollIntoViewIfNeeded()

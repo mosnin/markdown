@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 23,
+  "revision": 24,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1128,6 +1128,19 @@
       "route": "settings/connections",
       "guide": "source-review",
       "source": "workers/platform/sdk/products.mjs"
+    },
+    {
+      "id": "78",
+      "group": "agents",
+      "title": "Plan a mixed fleet",
+      "state": "connector",
+      "description": "Group slots by skill and check whether every combination still fits after an outage. Send the profile fingerprint separately. A runner can preview its first batch and reservation totals before taking work.",
+      "route": "settings/agents",
+      "guide": "fleet-mix",
+      "source": "workers/platform/shared/skill-coverage.ts",
+      "commands": [
+        "fleet.preview"
+      ]
     }
   ]
 }

@@ -6,7 +6,15 @@ import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { Poggle, runFleet, runWave, inspectFleet } from '../generated/site/skills/poggle/scripts/poggle.mjs'
+import {
+  Poggle,
+  runFleet,
+  runWave,
+  inspectFleet,
+  checkFleet,
+  approvedFleetOptions,
+  fleetProfileDigest,
+} from '../generated/site/skills/poggle/scripts/poggle.mjs'
 import { http, org, runtime } from '../test/runtime.mjs'
 const [total = 256, hosts = 4, width = 8, slowMs = 100] = process.argv.slice(2).map(Number)
 const mode = process.env.FLEET_MODE ?? 'pool'
@@ -23,6 +31,25 @@ assert.ok(
     slowMs >= 0 &&
     slowMs <= 3000,
 )
+// In the mixed run each host independently reviews one of eight standards.
+// Contiguous blocks of a specialty force the selector beyond the head of
+// the queue. Neighboring specialists share some capacity.
+const mix = Number(process.env.FLEET_SKILLS ?? 0)
+assert.ok(
+  mix === 0 ||
+    (mode === 'pool' &&
+      Number.isInteger(mix) &&
+      mix >= 2 &&
+      mix <= 16 &&
+      width >= mix &&
+      hosts >= 8 &&
+      total >= width),
+)
+const kind = (i) => (i ? 'ledger-' + i : 'ledger')
+const groups = Array.from({ length: mix }, (_, i) => ({
+  slots: Math.floor(width / mix) + Number(i < width % mix),
+  skills: i % 2 || i + 1 === mix ? [kind(i)] : [kind(i), kind(i + 1)],
+}))
 const m = await runtime({ artifact: process.env.EDGE_BUNDLE ?? 'dist/index.js' })
 const dir = await mkdtemp(join(tmpdir(), 'poggle-trial-'))
 const { send, grant } = http(m)
@@ -111,12 +138,15 @@ try {
       entries.splice(random() % 24, 0, target(j) - entries.reduce((s, n) => s + n, 0))
       const review = j % 37 === 0,
         corrupt = j % 31 === 0
-      tasks.push({ ...template, suite: pins[j % 8].slug, brief: JSON.stringify(entries), review })
+      const skill = kind(Math.floor((j * mix) / total))
+      tasks.push({ ...template, skill, suite: pins[j % 8].slug, brief: JSON.stringify(entries), review })
       final.push({
         state: corrupt ? 'blocked' : review ? 'review' : 'accepted',
         corrupt,
         slow: j % 16 === 0,
         truth: target(j),
+        skill,
+        suite: pins[j % 8].slug,
       })
     }
     const added = await send('work.plan', { project, tasks })
@@ -138,7 +168,7 @@ try {
   const perform = async (job, ctx) => {
     const spec = expected.get(job.task)
     assert.ok(spec && !started.has(job.task))
-    assert.equal(job.skill, 'ledger')
+    assert.equal(job.skill, spec.skill)
     started.add(job.task)
     busy.add(job.session)
     peakCallbacks = Math.max(peakCallbacks, busy.size)
@@ -171,7 +201,37 @@ try {
     grants.map(async ({ secret: token }, i) => {
       const client = new Poggle({ ...base, token, pin })
       const slots = Array.from({ length: width }, () => ({ skills: ['ledger'] }))
-      const options = { slots, match: { suites: pins }, perform }
+      let options = { slots, match: { suites: pins }, perform }
+      if (mix) {
+        const suite = pins[i % 8]
+        const plan = {
+          type: 'poggle.fleet.v2',
+          org,
+          project,
+          team: null,
+          profile: 'ledger-v1',
+          transport: 'api',
+          suite,
+          groups,
+          maxJobs: total,
+          maxWallMs: 3600000,
+        }
+        const approval = { profilePin: await fleetProfileDigest(plan) }
+        const preview = await checkFleet(client, plan, approval)
+        assert.equal(preview.requested, Math.min(width, 16))
+        assert.equal(
+          preview.matched,
+          preview.groups.reduce((n, g) => n + g.matched, 0),
+        )
+        const config = await approvedFleetOptions(client, plan, approval)
+        options = {
+          ...config,
+          perform: async (job, ctx) => {
+            assert.equal(expected.get(job.task)?.suite, suite.slug)
+            return perform(job, ctx)
+          },
+        }
+      }
       if (mode === 'waves') {
         let completed = 0
         for (let offset = 0; offset < total; offset += width) {
@@ -213,6 +273,7 @@ try {
     JSON.stringify(
       {
         mode,
+        ...(mix ? { groupsPerHost: mix, profileVersion: 2, standards: 8 } : {}),
         total,
         hosts,
         width,

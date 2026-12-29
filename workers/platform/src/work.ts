@@ -1,3 +1,4 @@
+import { expandGroups, validGroups, type SkillGroup } from '../shared/fleet-profile'
 import { measure } from './meter'
 import { readerActor, readerSkill } from '../shared/reading'
 import { builtinActor, builtinSkill } from '../shared/builtin'
@@ -84,6 +85,27 @@ export function match(
     }
   }
   return { assigned, tooExpensive }
+}
+
+// Slots form an alternating path when an incumbent can move into a free
+// slot. A new job can use any slot reachable this way. Looking only at the
+// empty slots would miss work that requires a flexible incumbent to move.
+function availableSkills(slots: Slot[], assigned: Map<number, Row>) {
+  const result = new Set<string>()
+  const occupied = new Map(assigned)
+  for (const [i, slot] of slots.entries())
+    if (!occupied.has(i)) for (const skill of slot.skills) result.add(skill)
+  let advanced = true
+  while (advanced) {
+    advanced = false
+    for (const [i, job] of occupied) {
+      if (job.skill && !result.has(job.skill)) continue
+      occupied.delete(i)
+      for (const skill of slots[i]!.skills) result.add(skill)
+      advanced = true
+    }
+  }
+  return [...result]
 }
 
 export const unlocked = `NOT EXISTS(SELECT 1 FROM task_resources tr CROSS JOIN json_each(tr.resources) e
@@ -176,20 +198,23 @@ function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
       ? 'AND t.id IN (SELECT task FROM workflow_steps WHERE instance=?)'
       : ''
   const binds = a.task ? [a.task] : run ? [run.id] : []
-  // Match before the candidate window, including the second pass for specialists.
-  // Use the same latest revision as Context.inputs, inside the claim transaction.
-  const requirements =
+  // Resolve the supervisor's pins once per search in this transaction, not
+  // once per task. They use the same latest revision as Context.inputs.
+  let requirements =
     (a.match?.requireSkill ? ' AND t.skill IS NOT NULL' : '') +
-    (a.match?.requireSuite ? ' AND t.suite IS NOT NULL' : '') +
-    (a.match?.suites
-      ? ` AND EXISTS(
-      SELECT 1 FROM json_each(?) pin
-      WHERE t.suite=json_extract(pin.value,'$.slug')
-      AND json_extract(pin.value,'$.digest')=(
-        SELECT digest FROM suites WHERE project=t.project AND slug=t.suite ORDER BY version DESC LIMIT 1
+    (a.match?.requireSuite ? ' AND t.suite IS NOT NULL' : '')
+  const pin = a.match?.suites?.length === 1 ? a.match.suites[0] : undefined
+  if (pin) {
+    requirements += ` AND t.suite=? AND ?=(SELECT digest FROM suites WHERE project=? AND slug=? ORDER BY version DESC LIMIT 1)`
+    binds.push(pin.slug, pin.digest, a.project, pin.slug)
+  } else if (a.match?.suites) {
+    requirements += ` AND t.suite IN(
+      SELECT json_extract(pin.value,'$.slug') FROM json_each(?) pin
+      WHERE json_extract(pin.value,'$.digest')=(
+        SELECT digest FROM suites WHERE project=? AND slug=json_extract(pin.value,'$.slug') ORDER BY version DESC LIMIT 1
       ))`
-      : '')
-  if (a.match?.suites) binds.push(json(a.match.suites))
+    binds.push(json(a.match.suites), a.project)
+  }
   const exclusive = !!c.one('SELECT 1 FROM task_resources WHERE project=? LIMIT 1', a.project)
   const reserved = c.one(
     "SELECT 1 FROM tool_calls WHERE project=? AND state IN ('started','unknown') LIMIT 1",
@@ -202,48 +227,103 @@ function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
     remainingCents: number | null,
     remainingTokens: number | null,
     omit: string[] = [],
+    taken: string[] = [],
+    page = window,
   ) => {
-    const jobs = c.query(
-      `SELECT t.id,t.skill,t.cents,t.tokens${exclusive ? ',r.resources' : ''}
-   FROM tasks t ${a.task || run ? '' : 'INDEXED BY ready'} ${exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''}
-   WHERE t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
-    AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?))) ${filter} ${requirements} AND ${allowed}
-    AND t.cents<=? AND t.tokens<=?
-    ${omit.length ? 'AND NOT EXISTS(SELECT 1 FROM json_each(r.resources) o WHERE o.value IN (SELECT value FROM json_each(?)))' : ''}
-    ORDER BY t.priority DESC,t.deadline IS NULL,t.deadline,t.ready_at,t.rowid LIMIT ${window}`,
+    const columns = `t.id,t.skill,t.cents,t.tokens${exclusive ? ',r.resources' : ''}`
+    const resources = exclusive ? 'LEFT JOIN task_resources r ON r.task=t.id' : ''
+    const constraints = `t.project=? AND t.state='queued' AND t.ready_at<=? AND t.attempts<t.max_attempts
+     ${filter} ${requirements} AND ${allowed} AND t.cents<=? AND t.tokens<=?
+     ${omit.length ? 'AND NOT EXISTS(SELECT 1 FROM json_each(r.resources) o WHERE o.value IN (SELECT value FROM json_each(?)))' : ''}
+     ${taken.length ? 'AND t.id NOT IN(SELECT value FROM json_each(?))' : ''}`
+    const args = [
       a.project,
       c.now,
-      json(skills),
       ...binds,
       remainingCents ?? Number.MAX_SAFE_INTEGER,
       remainingTokens ?? Number.MAX_SAFE_INTEGER,
       ...(omit.length ? [json(omit)] : []),
-    )
+      ...(taken.length ? [json(taken)] : []),
+    ]
+    const order = 'ORDER BY t.priority DESC,t.deadline IS NULL,t.deadline,t.ready_at,t.rowid'
+    const queue = pin ? 'ready_profile' : 'ready_skill'
+    // Unconstrained jobs cannot crowd out another job of the same skill
+    // except by filling a slot. With bounded money, tokens or resources a
+    // later, cheaper row can still be relevant.
+    let atMost = page
+    if (!exclusive && remainingCents === null && remainingTokens === null) {
+      // Only keep as many jobs of one skill as there are eligible
+      // slots. A general job without a skill can fill any slot.
+      const demand = a.match?.requireSkill
+        ? Math.max(
+            0,
+            ...skills.map((skill) => a.slots.reduce((n, s) => n + Number(s.skills.includes(skill)), 0)),
+          )
+        : count
+      atMost = Math.min(page, count, demand)
+    }
+    const keys = a.match?.requireSkill ? skills : [null, ...skills]
+    let jobs: Row[]
+    if (!a.task && !run && keys.length === 1) {
+      jobs = c.query(
+        `SELECT ${columns} FROM tasks t INDEXED BY ${queue} ${resources}
+        WHERE ${constraints} AND t.skill IS ? ${order} LIMIT ${atMost}`,
+        ...args,
+        keys[0]!,
+      )
+    } else if (!a.task && !run && (keys.length <= 32 || keys.length * atMost <= 512)) {
+      jobs = c.query(
+        `SELECT ${columns} FROM json_each(?) AS skills CROSS JOIN tasks t ${resources}
+       WHERE t.rowid IN(SELECT t.rowid FROM tasks t INDEXED BY ${queue} ${resources}
+        WHERE ${constraints} AND t.skill IS skills.value ${order} LIMIT ${atMost})
+       ${order} LIMIT ${page}`,
+        json(keys),
+        ...args,
+      )
+    } else {
+      jobs = c.query(
+        `SELECT ${columns} FROM tasks t ${a.task || run ? '' : 'INDEXED BY ready'} ${resources}
+       WHERE ${constraints} AND (t.skill IS NULL OR t.skill IN(SELECT value FROM json_each(?)))
+       ${order} LIMIT ${page}`,
+        ...args,
+        json(skills),
+      )
+    }
     if (exclusive) for (const row of jobs) row.resources = row.resources ? JSON.parse(row.resources) : []
     return jobs
   }
-  const candidates = find(skills, cents, budget.tokens)
-  const { assigned } = match(candidates, a.slots, count, { tokens: budget.tokens, cents })
-  // A long queue for one specialty should not hide the first eligible job
-  // for a different slot. Narrow the next search to unmatched skills and
-  // remaining budget. Re-run the same exchange on the combined candidates.
-  if (candidates.length === window && assigned.size < count && !a.task) {
-    const open = a.slots.flatMap((s, i) => (assigned.has(i) ? [] : s.skills))
-    const used = [...assigned.values()]
-    const left = (available: number | null, key: string) =>
-      available === null ? null : available - used.reduce((n, t) => n + t[key], 0)
-    const other = find(
-      [...new Set(open)],
-      left(cents, 'cents'),
-      left(budget.tokens, 'tokens'),
-      used.flatMap((j) => j.resources ?? []),
+  // A full page may contain only one skill, one resource or jobs that
+  // cannot share the remaining budget. After each page we retain accepted
+  // jobs in priority order and discard only candidates that cannot become
+  // feasible as slots, money, resources and tokens are consumed.
+  let assigned = new Map<number, Row>()
+  let chosen: Row[] = []
+  let eligible = skills
+  let availableCents = cents
+  let availableTokens = budget.tokens
+  while (assigned.size < count) {
+    const candidates = find(
+      eligible,
+      availableCents,
+      availableTokens,
+      chosen.flatMap((j) => j.resources ?? []),
+      chosen.map((j) => j.id),
     )
-    const visible = new Set(candidates.map((t) => t.id))
-    const more = other.filter((t) => !visible.has(t.id))
-    if (more.length) {
-      const second = match([...candidates, ...more], a.slots, count, { tokens: budget.tokens, cents })
-      for (const [i, t] of second.assigned) assigned.set(i, t)
-    }
+    if (!candidates.length) break
+    const jobs = [...chosen, ...candidates]
+    const before = assigned.size
+    assigned = match(jobs, a.slots, count, { tokens: budget.tokens, cents }).assigned
+    if (a.task || assigned.size === count || candidates.length < window || assigned.size === before) break
+    // Every non-terminal pass adds a lease, so at most one search per
+    // requested slot (16). Never grow a local list with the queue depth.
+    const used = new Set(assigned.values())
+    chosen = jobs.filter((j) => used.has(j))
+    const left = (available: number | null, key: string) =>
+      available === null ? null : available - chosen.reduce((n, j) => n + j[key], 0)
+    availableCents = left(cents, 'cents')
+    availableTokens = left(budget.tokens, 'tokens')
+    eligible = availableSkills(a.slots, assigned)
+    if (!eligible.length && a.match?.requireSkill) break
   }
   if (!assigned.size) {
     if (
@@ -256,14 +336,8 @@ function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
       )
     )
       return { reason: 'resource_busy', afterSeconds: 10 }
-    const constrained = c.one(
-      `SELECT 1 FROM tasks t WHERE t.project=? AND t.state='queued' AND t.ready_at<=?
-   AND (t.skill IS NULL OR t.skill IN (SELECT value FROM json_each(?))) ${filter} ${requirements} AND t.attempts<t.max_attempts AND ${allowed} LIMIT 1`,
-      a.project,
-      c.now,
-      json(skills),
-      ...binds,
-    )
+    const constrained =
+      (budget.tokens !== null || cents !== null) && find(skills, null, null, [], [], 1).length
     return { reason: constrained ? 'budget' : 'no_match', afterSeconds: constrained ? 60 : 10 }
   }
   return { assigned, run }
@@ -273,20 +347,32 @@ function selectWork(c: Context, a: z.infer<typeof claimSchema>) {
 // reserves or mutates a lease and returns no task text or identifiers.
 export function previewPool(c: Context, input: unknown) {
   if (!c.human) c.permit('work')
+  const suitePin = z.strictObject({ slug, digest: z.string().regex(/^[0-9a-f]{64}$/) })
   const a = parse(
-    z.strictObject({
-      project: id,
-      skill: slug,
-      suite: z.strictObject({ slug, digest: z.string().regex(/^[0-9a-f]{64}$/) }),
-      slots: z.number().int().min(1).max(128),
-    }),
+    z.union([
+      z.strictObject({
+        project: id,
+        skill: slug,
+        suite: suitePin,
+        slots: z.number().int().min(1).max(128),
+      }),
+      z.strictObject({ project: id, suite: suitePin, groups: z.custom<SkillGroup[]>(validGroups) }),
+    ]),
     input,
   )
   const p = c.project(a.project)
-  const requested = Math.min(16, a.slots)
+  const mixed = 'groups' in a
+  const groups = mixed ? a.groups : [{ skills: [a.skill], slots: a.slots }]
+  const order = expandGroups(groups).slice(0, 16)
+  const requested = order.length
+  const byGroup = groups.map((_, index) => ({
+    requested: order.filter((i) => i === index).length,
+    matched: 0,
+  }))
   const summary = (reason: string, n = 0, tokens = 0, cents = 0) => ({
     requested,
     matched: n,
+    ...(mixed ? { groups: byGroup } : {}),
     tokens,
     cents,
     reason,
@@ -301,10 +387,11 @@ export function previewPool(c: Context, input: unknown) {
   if (!suite || suite.digest !== a.suite.digest) return summary('suite_changed')
   const result = selectWork(c, {
     project: a.project,
-    slots: Array.from({ length: requested }, () => ({ skills: [a.skill] })),
+    slots: order.map((i) => ({ skills: groups[i]!.skills })),
     match: { requireSkill: true, requireSuite: true, suites: [a.suite] },
   })
   if (!result.assigned) return summary(result.reason)
+  for (const i of result.assigned.keys()) byGroup[order[i]!]!.matched++
   const jobs = [...result.assigned.values()]
   return summary(
     'ready',

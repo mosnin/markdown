@@ -22,7 +22,7 @@ const config = {
 const status = await runFleet(client, config)
 ```
 
-The second import belongs to your host. You can also export a profile in Settings → Agent setup → Fleet. Choose the project, verify the displayed suite revision and preview the first batch. Import `fleetOptions` from the kit and use `{...fleetOptions(client, approvedJson), path: stateFile, perform: countRows}` after confirming the settings with the operator. The loader checks the route and workspace. Keep authorization and the expected digest in trusted host policy.
+The second import belongs to your host. You can also export a profile in Settings → Agent setup → Fleet. Choose the project, verify the displayed suite revision and preview the first batch. Use poggle-fleet-mix for a mixed fleet or to pin either profile version. Send the fingerprint separately. Before dispatch call `approvedFleetOptions(client, profile, { profilePin })` with the operator-approved value. Supply the journal and executor separately on the host. The original `fleetOptions` loader validates shape and route only. Its caller must verify the entire profile independently.
 
 Use `fleet.preview {project,skill,suite:{slug,digest},slots}` to check up to 16 candidate slots without reserving. The count and upper cost reflect the caller and current instant. A claim rechecks the limits. The default refill window is 90 ms. Use `refillMs: 0` for immediate refills when throughput matters more than call volume.
 

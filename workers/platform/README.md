@@ -27,6 +27,9 @@ npm run verify:release
 | Compiled Worker | `EDGE_BUNDLE=dist/index.js npm test`. The loopback fixture isolates identities and data. Set the optional graph environment below to include the database test. |
 | Frontend | `EDGE_BUNDLE=dist/index.js npm run test:ui` with the approved assets and Chromium. Set `CHROME_BIN` to an installed browser if needed. For a targeted run add `POGGLE_FLOW=gateway`. For dictation use `POGGLE_VOICE_FIXTURE` with a non-sensitive test WAV. |
 | Product map | `EDGE_BUNDLE=dist/index.js node scripts/path-bench.mjs` compares the release API and MCP directory with the offline map, including partial reads and operation bindings. Add `gpt-tokenizer` to an external `NODE_PATH` to count returned JSON with o200k_base. `node scripts/reader-matrix.mjs --sources` needs Chromium and the full Git history. |
+| Profile dispatch | After a release build, `FLEET_SKILLS=16 npm run fleet -- 1024 8 16 135` assigns eight reviewed standards across eight hosts with sixteen groups per host. Each job must reach a compatible grant and host. Four off-profile controls stay queued. Increase to `50000 32 32 350` for 1,024 configured slots. |
+| Mixed skills | `npm run assignment -- 16384 132071` compares real SQLite claims with an independent priority scan over synthetic jobs. Run `npm run assignment:bench -- 100000 11 both` and repeat with `skill` for the single-index control. Use `npm run assignment:storage -- 100000 6` for the write and migration cost. |
+| Skill coverage | With an approved Structures Pro checkout, set `PYTHONPATH` to its root and run `npm run coverage:replay`. This compares all 54,240 provider matrices with one to four skills and four slots. Ordinary tests use a standalone assignment oracle. |
 | Fleet | `npm run fleet -- 512 4 8 210` for 512 jobs, four grants, eight slots per host and occasional 210 ms delays. Set `FLEET_MODE=waves` for grouped claims. Use `npm run fleet -- 4096 8 16 210` for the larger exercise. |
 | Decisions | `INFORMATION_PRO=/path/to/information-pro npm run recovery` writes deterministic cases and verified reports under `generated/recovery`. It checks an explicit finite policy. It cannot approve an action. |
 | Workflows and fixed processors | `EDGE_BUNDLE=dist/index.js npm run workflows` and `EDGE_BUNDLE=dist/index.js npm run processor-matrix`. See the [exercise record](../../blueprints/poggle/2026-12-26/exercises.md) for exact versions and limits. |
@@ -69,16 +72,16 @@ For a release, reconcile [the Product Pro inputs](../../blueprints/poggle/ACTIVE
 
 ### Host contract
 
-Use a short-lived grant, its matching route, and a separately checked signing-key fingerprint. Read [the fleet skill](../../skills/poggle-fleet/SKILL.md). In Agent setup choose Fleet, pick a standard and download the profile. Bind it to a reviewed host implementation. The file carries no authority and no executable code.
+Use a short-lived grant, its matching route, and a separately checked signing-key fingerprint. Read [the fleet skill](../../skills/poggle-fleet/SKILL.md). In Agent setup choose Fleet, pick a standard and download the profile. Use [mixed skills](../../skills/poggle-fleet-mix/SKILL.md) for specialist groups. Review the whole profile and transfer its fingerprint independently. On the host run `fleet-coverage --summary` offline and `check-fleet --summary` with the runner’s credentials. Both read the file from stdin. Bind it to a reviewed host implementation. The file carries no authority and no executable code.
 
 ~~~js
 import { readFile } from 'node:fs/promises'
-import { fleetOptions, fromEnvironment, runFleet } from './poggle/scripts/poggle.mjs'
+import { approvedFleetOptions, fromEnvironment, runFleet } from './poggle/scripts/poggle.mjs'
 import { executor, journal, approvedDigest } from './trusted-host.mjs'
 
 const client = fromEnvironment()
 const profile = JSON.parse(await readFile('./approved-profile.json', 'utf8'))
-const options = fleetOptions(client, profile)
+const options = await approvedFleetOptions(client, profile, { profilePin: process.env.POGGLE_FLEET_PIN })
 if (options.match.suites[0].digest !== approvedDigest) throw Error('Review the standard')
 const status = await runFleet(client, { ...options, path: journal, perform: executor })
 if (status.pending || status.unconfirmed) process.exitCode = 2
