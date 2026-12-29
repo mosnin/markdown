@@ -372,6 +372,13 @@ export class Workspace extends DurableObject<Env> {
     if (report.status === 'unavailable') return null
     return this.signer.collection(report, release)
   }
+  async closedReceipts(org: string, end: number, minutes: number) {
+    // An administrator can open the Admetos product directory before the
+    // first Poggle visit. Never initialize its workspace or run an alarm.
+    if (!this.org && !this.telemetry) return { end, rows: [] }
+    if (this.org !== org) return
+    return this.telemetry?.receipts(end, minutes)
+  }
   async monitoring(org: string, closedEnd?: number, minutes?: number) {
     this.open(org)
     return {

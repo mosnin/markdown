@@ -4,7 +4,19 @@ import { Economics, Outcomes, Pressure, pressureAlerts } from './health'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowUpRight, Clock, Download, History, RefreshCw, ShieldCheck } from 'lucide-react'
 import { api, useApp, useRemote } from './use'
-import { Button, Block, Facts, Identifier, Load, PageTitle, Segments, Select, Subhead, When } from './parts'
+import {
+  IconButton,
+  Button,
+  Block,
+  Facts,
+  Identifier,
+  Load,
+  PageTitle,
+  Segments,
+  Select,
+  Subhead,
+  When,
+} from './parts'
 import { capitalize, date, number, type Row } from './types'
 import { downloadJson } from './lists'
 
@@ -307,9 +319,10 @@ export default function Monitoring() {
   return route.id === 'rules' || route.id === 'incidents' ? <IncidentBoard /> : <Overview />
 }
 function Overview() {
-  const { ws, revision } = useApp()
-  const [minutes, set] = useState('60'),
-    [live, auto] = useState(true)
+  const { ws, revision, route, go } = useApp()
+  const minutes = ['360', '1440'].includes(route.params.minutes ?? '') ? route.params.minutes! : '60'
+  const slug = ws.actor.gateway?.slug
+  const [live, auto] = useState(true)
   const source = useRemote(() => api.monitor(Number(minutes)), minutes, false)
   const [fresh, update] = useState<Row>()
   const revisionNow = useRef(revision)
@@ -372,6 +385,21 @@ function Overview() {
           </>
         }
       >
+        {slug && (ws.actor.role === 'owner' || ws.actor.role === 'admin') && (
+          <a
+            className="btn"
+            href={
+              'https://admetos.si/dashboard/products/poggle?org=' +
+              encodeURIComponent(slug) +
+              '&view=health&minutes=' +
+              minutes
+            }
+            rel="noreferrer"
+            target="_blank"
+          >
+            Admetos health <ArrowUpRight size={14} aria-hidden />
+          </a>
+        )}
         <Button
           icon={Download}
           disabled={!source.data}
@@ -379,9 +407,7 @@ function Overview() {
         >
           Export JSON
         </Button>
-        <Button icon={RefreshCw} onClick={source.reload}>
-          Refresh
-        </Button>
+        <IconButton label="Refresh" icon={RefreshCw} onClick={source.reload} />
       </PageTitle>
       <MonitorTabs />
       <div className="flex wrap between">
@@ -393,7 +419,7 @@ function Overview() {
             ['360', '6 hours'],
             ['1440', '24 hours'],
           ]}
-          change={set}
+          change={(value) => go('monitor', undefined, { minutes: value }, true)}
         />
         <label className="check-line">
           <input type="checkbox" checked={live} onChange={(e) => auto(e.target.checked)} />

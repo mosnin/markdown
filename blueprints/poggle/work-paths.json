@@ -1406,6 +1406,40 @@
     ]
   },
   {
+    "id": "workspacehealth",
+    "title": "Review workspace health",
+    "group": "access",
+    "role": "Workspace owner or administrator",
+    "trigger": "An administrator needs recent Poggle outcomes in the Admetos product dashboard.",
+    "goal": "Decide which current activity and estimates can inform the workspace review.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Choose the workspace and period",
+      "Activity",
+      "Monitoring",
+      "Check a closed period",
+      "Check both receipt histories",
+      "Review the workspace totals"
+    ],
+    "proof": "A current manager sees the correct workspace and duration. Only totals for matched minutes appear. The end and coverage are checked before handoff.",
+    "interruption": "The manager changed, the report expired or an observation is waiting, incomplete or inconsistent.",
+    "stop": "Withhold totals. Never infer zero work, availability, billing or result quality from missing minutes.",
+    "resume": "Refresh after a minute closes. Inspect Receipt comparison, preserve the affected period and confirm both services before using new totals.",
+    "capabilities": [
+      "82",
+      "76",
+      "52",
+      "66",
+      "67"
+    ],
+    "skills": [
+      "poggle-collection",
+      "poggle-observe",
+      "poggle-map"
+    ]
+  },
+  {
     "id": "reconcile",
     "title": "Compare Admetos telemetry receipts",
     "group": "access",

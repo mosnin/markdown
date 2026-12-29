@@ -121,6 +121,13 @@ export interface Env {
         central: import('../shared/collection').ReceiptList & { truncated: boolean },
         fetched: number,
       ): Promise<Row | null>
+      // Receipt rows never leave the platform. The named Admetos
+      // entrypoint returns counts only after comparing central receipts.
+      closedReceipts(
+        org: string,
+        end: number,
+        minutes: number,
+      ): Promise<import('../shared/collection').ReceiptList | undefined>
       monitoring(
         org: string,
         closedEnd?: number,

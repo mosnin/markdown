@@ -2392,9 +2392,13 @@ async function checkTrace() {
       body: 'Replay twice, including a restart.',
     })
   const afterEdit = await checkArchive(project, run)
+  const key = (await command(p, 'proof.key', {})).keys[0].kid
+  const { desktop, small } =
+    process.env.POGGLE_FLOW === 'archive'
+      ? { desktop: p, small: phone }
+      : { desktop: await newPage('owner'), small: await newPage('reviewer', 390, 844) }
+  const changed = await checkDeliveries(desktop, small, project, plan, key)
   if (process.env.POGGLE_FLOW === 'archive') {
-    const key = (await command(p, 'proof.key', {})).keys[0].kid
-    const changed = await checkDeliveries(p, phone, project, plan, key)
     await invalidate()
     await changed()
     await afterEdit()
@@ -2443,6 +2447,9 @@ async function checkTrace() {
   await fit(phone, 'mobile proof')
   await shot(phone, 'mobile-checked')
   await invalidate()
+  await changed()
+  await desktop.context().close()
+  await small.context().close()
   await afterEdit()
   for (const page of [p, phone]) {
     await expect(button(page, 'Unaccepted 7')).toBeVisible({ timeout: 12000 })
@@ -2664,6 +2671,19 @@ async function checkIncidents({ project }) {
     expected: original.policyVersion,
     values: { ...original.policy, dailyTokens },
   })
+  for (const page of [p, phone]) {
+    await go(page, 'monitor?minutes=360')
+    const health = page.getByRole('link', { name: 'Admetos health' })
+    await expect(health).toHaveAttribute(
+      'href',
+      'https://admetos.si/dashboard/products/poggle?org=admetos&view=health&minutes=360',
+    )
+    await fit(page, 'workspace health')
+    await shot(page, page === p ? 'workspace-health' : 'workspace-health-phone')
+    await click(page, '24 hours')
+    await expect(health).toHaveAttribute('href', /minutes=1440$/)
+    await expect(page).toHaveURL(/monitor\?minutes=1440$/)
+  }
   await go(p, 'monitor/rules')
   await show(p, 'Workspace rules')
   await fit(p, 'alert presets')

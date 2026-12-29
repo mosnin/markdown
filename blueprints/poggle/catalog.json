@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 27,
+  "revision": 28,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1185,6 +1185,16 @@
         "work",
         "proof.key"
       ]
+    },
+    {
+      "id": "82",
+      "group": "access",
+      "title": "Review workspace health",
+      "state": "project",
+      "description": "Workspace owners and administrators can compare Poggle and Admetos receipts from the product dashboard. Inspect totals only for matched periods and keep the same workspace and range when opening Monitoring.",
+      "route": "monitor",
+      "guide": "workspace-health",
+      "source": "workers/platform/ui/monitoring.tsx"
     }
   ]
 }

@@ -33,7 +33,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Review verification evidence | [poggle-verify](poggle-verify/SKILL.md) |
 | Independently reproduce a submission | [poggle-witness](poggle-witness/SKILL.md) |
 | Propose exact note changes | [poggle-changes](poggle-changes/SKILL.md) |
-| Verify a signed telemetry comparison offline | [poggle-collection](poggle-collection/SKILL.md) |
+| Check workspace health and verify a signed telemetry comparison offline | [poggle-collection](poggle-collection/SKILL.md) |
 | Report a canary interval or check decision history | [poggle-observe](poggle-observe/SKILL.md) |
 | Follow guidance and request a tool action | [poggle-tools](poggle-tools/SKILL.md) |
 | Read a file, skill or agent profile by version | [poggle-library](poggle-library/SKILL.md) |

@@ -36,7 +36,7 @@ test('catalog ties capabilities to source, current routes and real commands', ()
         op,
       )
   }
-  for (let i = 1; i <= 81; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 82; i++) assert.ok(names.has(String(i).padStart(2, '0')))
   assert.equal(
     findCapabilities({ q: 'service access' }).some((r) => r.id === '67'),
     true,
@@ -97,7 +97,7 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
     offset = r.next
   } while (offset)
   assert.equal(ids.size, first.total)
-  assert.ok(ids.size >= 44)
+  assert.ok(ids.size >= 45)
   assert.equal(caps.size, catalog.records.length)
   assert.equal(skills.size, 29)
   for (const q of ['attached', 'reportMany', 'reports_unavailable', 'separate read'])
@@ -119,6 +119,9 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
   assert.equal(page({ id: 'mixfleet' }).items[0].skills[0], 'poggle-fleet-mix')
   assert.equal(page({ q: 'inspect-sources', limit: 1 }).items[0].id, 'reviewplan')
   assert.equal(page({ id: 'reviewplan' }).items[0].skills[0], 'poggle-source-review')
+  for (const q of ['workspace health', 'poggle health', 'admetos dashboard'])
+    assert.equal(page({ q, limit: 1 }).items[0].id, 'workspacehealth')
+  assert.equal(page({ id: 'workspacehealth' }).items[0].skills[0], 'poggle-collection')
   assert.equal(page({ q: 'telemetry receipts', limit: 1 }).items[0].id, 'reconcile')
   assert.equal(page({ id: 'reconcile' }).items[0].skills[0], 'poggle-collection')
   assert.equal(page({ q: 'runner verification', limit: 1 }).items[0].id, 'confirmrunner')

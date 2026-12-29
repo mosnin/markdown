@@ -1,5 +1,6 @@
+import { WorkerEntrypoint } from 'cloudflare:workers'
 import { validateSubmissions } from './submissions'
-import { compareCollection, interval } from '../shared/collection'
+import { compareCollection, interval, type ReceiptList } from '../shared/collection'
 import { serviceReturn } from '../shared/activation'
 import { transcribe } from './voice'
 import { canonical, check, digest, Problem, type Principal, type Row } from './model'
@@ -36,6 +37,56 @@ function workspace(env: Env, org: string) {
   return env.WORKSPACES.getByName(digest('poggle-workspace/v1/' + org))
 }
 const serviceId = 'poggle_platform_status_v1'
+// The only caller is Admetos' internal meter service. No public route,
+// no workspace initialization, no raw local receipts or activity details.
+export class PoggleReceipts extends WorkerEntrypoint<Env> {
+  async compare(
+    org: string,
+    minutes: number,
+    central: ReceiptList & { truncated: boolean },
+    fetched: number,
+  ) {
+    const end = central?.end
+    const latest = Math.floor(Date.now() / interval) * interval
+    if (
+      typeof org !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(org) ||
+      org === serviceId ||
+      ![60, 360, 1440].includes(minutes) ||
+      !Number.isSafeInteger(end) ||
+      end % interval ||
+      end > latest ||
+      end < latest - interval ||
+      central.truncated !== false ||
+      !Array.isArray(central.rows) ||
+      central.rows.length > 2000 ||
+      central.rows.length !== fetched
+    )
+      return null
+    try {
+      const local = await workspace(this.env, org).closedReceipts(org, end, minutes)
+      const checked = Date.now()
+      const result = compareCollection(checked, minutes, local, central, fetched, end)
+      if (result.status === 'unavailable') return null
+      const { status, counts, outstanding, discrepancies, p95DelayMs } = result
+      return {
+        schema: 'poggle.meter-check/1',
+        org,
+        minutes,
+        end,
+        checked,
+        status,
+        matched: counts.matched,
+        unobserved: counts.unobserved,
+        outstanding,
+        discrepancies,
+        p95DelayMs,
+      }
+    } catch {
+      return null
+    }
+  }
+}
 function statusObject(env: Env) {
   return env.WORKSPACES.getByName('poggle-health/v1')
 }
@@ -213,6 +264,9 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
         return redirect('/auth/start?next=' + encodeURIComponent(next))
       }
       const keep = new URLSearchParams()
+      const minutes = url.searchParams.get('minutes')
+      if (p === '/app/monitor' && minutes && ['60', '360', '1440'].includes(minutes))
+        keep.set('minutes', minutes)
       if (!p.startsWith('/app/spaces')) {
         for (const name of ['project', 'version', 'root', 'session', 'tab', 'at', 'layout']) {
           const value = url.searchParams.get(name)
