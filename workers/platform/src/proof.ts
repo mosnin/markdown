@@ -1,5 +1,12 @@
 import { effectRecordType, verificationRecordType, type SignedRecord } from '../shared/signed-record'
 import { CompactSign, FlattenedSign, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import {
+  collectionFormat,
+  collectionIssuer,
+  collectionAudience,
+  collectionType,
+  type Comparison,
+} from '../shared/collection'
 import { connectionType } from '../shared/connection'
 import { resultType, type ResultPage } from '../shared/result-format'
 import { canonical, digest, type Row } from './model'
@@ -115,6 +122,16 @@ export class ProofSigner {
           .setProtectedHeader({ typ: capacityType, alg: 'ES256', kid: key.kid })
           .sign((await this.load()).privateKey)
     return { receipt, key }
+  }
+  async collection(report: Comparison, release: string) {
+    const key = await this.jwk()
+    const data = { format: collectionFormat, release, report }
+    const claims = {
+      issuer: collectionIssuer,
+      audience: collectionAudience,
+      digest: digest(canonical(data)),
+    }
+    return { ...data, key, seal: await this.document(claims, collectionType, key.kid) }
   }
   async connection(record: Row) {
     const key = await this.jwk()

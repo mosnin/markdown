@@ -11,4 +11,6 @@ description: Report an authorized canary interval to a Poggle rollout or check t
 4. Call `sample` once with `key,id,expected,build,at,samples,errors,latencyMs,spentCents,exposureBps,evidence`. Use the returned version as `expected` and the interval end as ISO time `at`, strictly after the last reading. Keep the exact request and key for reconciliation. On an uncertain response read `receipt` by key before retrying. On conflict, re-read. Never relabel a stale interval.
 5. Save the receipt independently. Report a stop immediately and leave approval, resumption, completion and external release to their owners.
 
+For workspace telemetry, use [poggle-collection](../poggle-collection/SKILL.md) to compare receipts separately. A matching receipt cannot replace a canary measurement.
+
 The agent kit supports `client.sample(input,{key})` and `client.checkRollout(id,{receipt})`. The latter checks every digest, link, current snapshot and retained head. Without an independently retained receipt, `node poggle.mjs history ROLLOUT_ID` checks internal consistency only. Neither check authenticates the external measurement source.

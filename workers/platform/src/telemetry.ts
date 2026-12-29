@@ -1,3 +1,4 @@
+import type { ReceiptList, Receipt } from '../shared/collection'
 import type { AccessBinding, Bin, Observation } from './interfaces'
 import type { Sql } from './model'
 import { metricTables, windowFacts } from './meter'
@@ -154,6 +155,27 @@ export class Telemetry {
       reserved: { tokens, cents },
       ...tasks,
     }
+  }
+  // The primary key is a UTC minute. Query only the chosen closed range.
+  // A null receipt explicitly identifies work still in the durable outbox.
+  receipts(end: number, minutes: number, now = Date.now()): ReceiptList | undefined {
+    const last = Math.floor(now / minute) * minute
+    if (
+      !Number.isSafeInteger(end) ||
+      end % minute ||
+      end > last ||
+      end < last - 2 * minute ||
+      ![60, 360, 1440].includes(minutes)
+    )
+      return
+    const rows: Receipt[] = this.db
+      .query(
+        'SELECT start,receipt,delivered FROM metric_queue WHERE start>=? AND start<? ORDER BY start DESC LIMIT 1441',
+        end - minutes * minute,
+        end,
+      )
+      .map(({ start, receipt, delivered }) => [start, receipt, delivered])
+    return { end, rows }
   }
   status() {
     const { pending, next, oldest, attempts } = this.db.query(

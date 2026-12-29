@@ -1,3 +1,5 @@
+import { compareCollection, type ReceiptList } from '../shared/collection'
+import { releaseId } from '../shared/connection'
 import { readerModel } from '../shared/reading'
 import { readerClock } from './reader-schema'
 import type { Dispatch, ReadingResult } from './readers'
@@ -336,9 +338,41 @@ export class Workspace extends DurableObject<Env> {
       if (s?.actor === agent) socket.close(1000, 'Revoked')
     }
   }
-  async monitoring(org: string) {
+  // The boundary supplies only the independently read central list. Derive
+  // the report here from the actual outbox. Never sign a client summary.
+  async collectionReceipt(
+    actor: Principal,
+    minutes: number,
+    end: number,
+    central: ReceiptList & { truncated: boolean },
+    fetched: number,
+  ) {
+    const now = Date.now()
+    if (
+      !actor.browser ||
+      actor.kind !== 'person' ||
+      !['owner', 'admin'].includes(actor.role) ||
+      actor.expires <= now
+    )
+      return null
+    const release = this.env.RELEASE?.id
+    if (!release || !releaseId.test(release)) return null
+    this.open(actor.org)
+    const local = this.telemetry!.receipts(end, minutes, now)
+    if (!local) return null
+    const report = compareCollection(now, minutes, local, central, fetched, end)
+    if (report.status === 'unavailable') return null
+    return this.signer.collection(report, release)
+  }
+  async monitoring(org: string, closedEnd?: number, minutes?: number) {
     this.open(org)
-    return { ...this.telemetry!.status(), live: this.telemetry!.live() }
+    return {
+      ...this.telemetry!.status(),
+      live: this.telemetry!.live(),
+      ...(closedEnd !== undefined && minutes !== undefined
+        ? { receiptList: this.telemetry!.receipts(closedEnd, minutes) }
+        : {}),
+    }
   }
   async fetch(req: Request): Promise<Response> {
     try {

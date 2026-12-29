@@ -102,7 +102,7 @@ export interface AccessBinding {
     bins: Bin[]
     signals?: Record<string, number>
   }): Promise<Reply<{ id: string; digest: string }>>
-  monitor(auth: Auth, minutes: number, org?: string): Promise<Reply<Row>>
+  monitor(auth: Auth, minutes: number, org?: string, closedEnd?: number): Promise<Reply<Row>>
 }
 export interface Env {
   RELEASE?: WorkerVersionMetadata
@@ -113,7 +113,19 @@ export interface Env {
       ready(): Promise<boolean>
       observe(org: string, sample: Observation | Observation[]): Promise<void>
       fetch(req: Request): Promise<Response>
-      monitoring(org: string): Promise<{
+      collectionReceipt(
+        actor: Principal,
+        minutes: number,
+        end: number,
+        central: import('../shared/collection').ReceiptList & { truncated: boolean },
+        fetched: number,
+      ): Promise<Row | null>
+      monitoring(
+        org: string,
+        closedEnd?: number,
+        minutes?: number,
+      ): Promise<{
+        receiptList?: import('../shared/collection').ReceiptList
         live: Row
         pending: number
         next: number | null

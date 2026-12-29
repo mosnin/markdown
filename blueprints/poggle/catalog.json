@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 21,
+  "revision": 22,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1105,6 +1105,16 @@
       "guide": "runner-check",
       "source": "workers/platform/src/connection.ts",
       "commands": ["connection.proof", "proof.key"]
+    },
+    {
+      "id": "76",
+      "group": "access",
+      "title": "Compare telemetry receipts",
+      "state": "project",
+      "description": "Workspace administrators compare stored Admetos data with Poggle acknowledgements, inspect gaps and save a signed report. An agent can verify the period offline using an approved workspace key.",
+      "route": "monitor",
+      "guide": "receipt-history",
+      "source": "workers/platform/shared/collection.ts"
     }
   ]
 }

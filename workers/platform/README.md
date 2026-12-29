@@ -36,6 +36,8 @@ npm run verify:release
 
 ## Hosted evidence reader
 
+Use [receipt history](../../skills/poggle-collection/SKILL.md) to compare the last 60, 360 or 1,440 closed minutes. Workspace administrators can save a signed comparison from Monitoring. The standalone verifier requires an independent workspace key pin, period and optional Worker release. A missing observation is never proof of uptime. Run `npm run collection` for local histories with interrupted delivery, clock boundaries, retries, restarts and a missing retained receipt. The separate Admetos receiver tests use a real local SQLite store. See [receiver operations](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access).
+
 Use [the connection procedure](../../skills/poggle-connection/SKILL.md) for a release and grant check without taking work. An owner or admin initiates the check in Service access. The kit requires a configured actor and independent workspace key pin. The public Worker and workspace object require the Cloudflare RELEASE version metadata binding. Direct API and direct MCP evidence retain the compact form. A delegated gateway returns RFC 7515 flattened JSON documents with unencoded UTF-8 payloads for result, source, schedule and archive evidence. The current kit verifies both formats. The application never treats these documents as credentials.
 
 Use the [private deployment check](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access/ops) to compare the served build, Worker versions and routing, account bindings and a closed telemetry window. Keep the resulting report private. A configuration check cannot approve an installation, grant or workload.

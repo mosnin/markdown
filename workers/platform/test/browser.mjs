@@ -2,6 +2,7 @@ import { question as readerQuestion, body as readerBody } from './reading-fixtur
 // End-to-end checks against the bundled UI, application Worker, HTTPS, a real
 // workerd SQLite object and its live WebSocket. Identity and inference use offline fixtures.
 import { pairs } from './search-fixture.mjs'
+import { compareCollection } from '../shared/collection.ts'
 import { chromium, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -1726,6 +1727,54 @@ async function checkMonitoring({ project }, settle) {
   await expect(phone.getByText('Missing reports')).toBeVisible()
   await fit(phone, 'phone monitoring')
   await shot(phone, 'mobile-metrics')
+  const inspect = async (page, name, match = false) => {
+    const view = page.locator('.receipt-comparison')
+    await view.locator('summary').click()
+    if (match) await expect(view.locator('summary')).toContainText(/minute(s)? matched/)
+    await expect(view).toContainText('Unobserved')
+    await expect(view).toContainText('p95 delay')
+    await view.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await fit(page, 'closed receipt list')
+    await shot(page, 'receipt-' + name)
+    const file = page.waitForEvent('download')
+    await click(page, 'Save signed copy')
+    const body = readFileSync(await (await file).path(), 'utf8')
+    const archive = JSON.parse(body)
+    const evidence = archive.report
+    const script = await import('../generated/site/skills/poggle/scripts/poggle.mjs')
+    const auth = await page.request.post(origin + '/api/v1/command', {
+      headers,
+      data: { op: 'proof.key', input: {} },
+    })
+    const { keys } = (await auth.json()).data
+    const verified = await script.runCommand(
+      undefined,
+      ['verify-collection', String(evidence.end), String(evidence.minutes)],
+      [body],
+      { pin: keys[0].kid },
+    )
+    assert.equal(verified.signature, 'verified')
+    assert.equal(verified.status, evidence.status)
+    await expect(view).toContainText('Signature checked')
+    await view.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await fit(page, 'signed copy command')
+    await shot(page, 'receipt-saved-' + name)
+    assert.equal(evidence.schema, 'poggle.collection/1')
+    assert.ok(['matched', 'empty', 'waiting'].includes(evidence.status))
+    assert.equal(evidence.end - evidence.since, evidence.minutes * 60000)
+    assert.equal(
+      Object.values(evidence.counts).reduce((n, v) => n + v, 0),
+      evidence.minutes,
+    )
+    assert.ok(
+      !/org_acme|receiptList|lastDigest|task_|user:|agent:|@|cursor|windowId|monitorLive/.test(body),
+    )
+    await view.locator('summary').click()
+  }
+  if (!settle) {
+    await inspect(p, 'wide')
+    await inspect(phone, 'phone')
+  }
   if (settle) {
     // Use a real DO clock and receipt. Complete the first two attempts if
     // seeding happened to cross the minute boundary.
@@ -1754,7 +1803,72 @@ async function checkMonitoring({ project }, settle) {
     await fit(phone, 'confirmed cost scenario on mobile')
     await phone.locator('.cost-forecast').evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await shot(phone, 'mobile-cost')
+    await inspect(p, 'verified', true)
+    await inspect(phone, 'phone-verified', true)
   }
+  // Exercise late arrivals, offline periods and a concurrent refresh in a
+  // separate browser only. Underlying history in both stores stays untouched.
+  await field(phone, 'Live updates').uncheck()
+  const pane = phone.locator('.receipt-comparison')
+  const scenario = async (mode, expected) => {
+    await phone.route(
+      '**/api/v1/monitor?minutes=*',
+      async (route) => {
+        const response = await route.fetch(),
+          json = await response.json()
+        const { end, checked, minutes } = json.data.collection
+        const a = 'a'.repeat(43)
+        const b = 'b'.repeat(43)
+        const start = end - 120000
+        const pending = [start - 60000, null, null]
+        const copy = [start, a, start + 61000]
+        json.data.collection =
+          mode === 'unavailable'
+            ? compareCollection(checked, minutes)
+            : mode === 'waiting'
+              ? compareCollection(
+                  checked,
+                  minutes,
+                  { end, rows: [pending] },
+                  { end, rows: [], truncated: false },
+                  0,
+                )
+              : compareCollection(
+                  checked,
+                  minutes,
+                  { end, rows: [copy, pending] },
+                  { end, rows: [[start, b, start + 62000]], truncated: false },
+                  1,
+                )
+        await route.fulfill({ response, json })
+      },
+      { times: 1 },
+    )
+    await click(phone, 'Refresh')
+    await expect(pane.locator('summary')).toContainText(expected)
+    if (!(await pane.evaluate((el) => el.open))) await pane.locator('summary').click()
+    await expect(phone.locator('.cost-forecast')).toHaveCount(0)
+    await pane.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await fit(phone, 'receipt ' + mode)
+    await shot(phone, 'receipt-' + mode)
+  }
+  await scenario('review', '1 to review')
+  await expect(pane).toContainText('Receipts differ')
+  await expect(pane).toContainText('Waiting for delivery')
+  // Export reads the original history again. The UI must not save a changed file.
+  let changedDownload = false
+  phone.on('download', () => {
+    changedDownload = true
+  })
+  await click(phone, 'Save signed copy')
+  await expect(pane.getByRole('alert')).toContainText('Refresh the period')
+  assert.equal(changedDownload, false)
+  await fit(phone, 'receipt changed')
+  await scenario('waiting', '1 pending')
+  await expect(pane).toContainText('Waiting for delivery')
+  await scenario('unavailable', 'Unavailable')
+  await expect(pane).toContainText('Could not compare')
+  await expect(button(pane, 'Save signed copy')).toHaveCount(0)
   await click(p, 'Export JSON')
   await row.click()
   await expect(p).toHaveURL(/work.*state=queued/)

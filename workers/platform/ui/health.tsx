@@ -187,7 +187,9 @@ export function Outcomes({ report: r }: { report: Row }) {
             <tr>
               <th>Event</th>
               <th>Open minute</th>
-              <th>Confirmed · {r.minutes / 60}h</th>
+              <th>
+                {r.collection?.status === 'matched' ? 'Confirmed' : 'Reported'} · {r.minutes / 60}h
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -205,8 +207,9 @@ export function Outcomes({ report: r }: { report: Row }) {
         </table>
       </div>
       <p>
-        The open minute comes directly from the workspace. Confirmed totals count events in acknowledged
-        windows, including later retries with new work. Replaying a receipt adds nothing.
+        The open minute comes directly from the workspace. Admetos totals include later retries with new
+        work. Confirmed totals require matching receipts for all observed minutes. Replaying a receipt adds
+        nothing.
         {area === 'Quality'
           ? ' Verification includes standalone runs. Passing a check and accepting a task are separate decisions.'
           : ''}

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { verifyCollection } from '../shared/collection-proof.ts'
+export { verifyCollection }
 import { parseMaterial } from '../shared/material.ts'
 import { pathToFileURL } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
@@ -36,6 +38,7 @@ Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs doctor [witness]
 node poggle.mjs check-access < request.json
+node poggle.mjs verify-collection END_MS MINUTES < comparison.json
 node poggle.mjs fleet-status JOURNAL_PATH
 node poggle.mjs compare-sources [--summary] < approved-plan.json
 node poggle.mjs focus [after]
@@ -96,7 +99,9 @@ async function jsonInput(input) {
 export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
   if (
-    (['extract-results', 'export-rubric'].includes(verb) ? rest.length !== 1 || !rest[0] : rest.length) ||
+    (['extract-results', 'export-rubric', 'verify-collection'].includes(verb)
+      ? rest.length !== 1 || !rest[0]
+      : rest.length) ||
     (!arg &&
       !['focus', 'witness-focus', 'doctor', 'check-access', 'compare-sources', 'check-rubrics'].includes(
         verb,
@@ -155,6 +160,22 @@ export async function runCommand(client, argv, stdin, options = {}) {
     }
     case 'fleet-status':
       return inspectFleet(arg)
+    case 'verify-collection': {
+      if (!/^[1-9]\d{11,14}$/.test(arg) || !['60', '360', '1440'].includes(rest[0]))
+        throw new PoggleError('usage')
+      if (!options.pin) throw new PoggleError('proof_key_unconfirmed')
+      const source = await jsonInput(stdin)
+      try {
+        return await verifyCollection(source, {
+          pin: options.pin,
+          end: Number(arg),
+          minutes: Number(rest[0]),
+          release: options.release,
+        })
+      } catch {
+        throw new PoggleError('collection_unverified')
+      }
+    }
     case 'check-access':
       if (arg !== undefined) throw new PoggleError('usage')
       return client.checkAccess(await jsonInput(stdin))
@@ -327,11 +348,12 @@ if (
   if (!argv.length || ['help', '--help', '-h'].includes(argv[0])) console.log(help)
   else {
     try {
-      const c = ['fleet-status', 'verify-results', 'extract-results'].includes(argv[0])
+      const c = ['fleet-status', 'verify-results', 'extract-results', 'verify-collection'].includes(argv[0])
         ? undefined
         : fromEnvironment()
       const result = await runCommand(c, argv, process.stdin, {
         pin: process.env.POGGLE_KEY_PIN,
+        release: process.env.POGGLE_RELEASE,
         org: process.env.POGGLE_ORG,
         project: process.env.POGGLE_PROJECT,
         gatewayToken: process.env.ADMETOS_MCP_TOKEN,
@@ -339,6 +361,7 @@ if (
       console.log(JSON.stringify(result))
       if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
       if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
+      if (argv[0] === 'verify-collection' && result.status !== 'matched') process.exitCode = 2
       if (argv[0] === 'compare-sources' && !result.matched) process.exitCode = 2
     } catch (e) {
       const { code, status, key, request, afterSeconds, approval, trace, expiresAt } =

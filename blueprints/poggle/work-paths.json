@@ -1221,6 +1221,40 @@
     ]
   },
   {
+    "id": "reconcile",
+    "title": "Compare Admetos telemetry receipts",
+    "group": "access",
+    "role": "Workspace administrator and evidence reviewer",
+    "trigger": "An incident or cost review depends on stored Admetos telemetry.",
+    "goal": "Confirm agreement for the observed minutes and record the coverage limits.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Activity",
+      "Monitoring",
+      "Check a closed period",
+      "Save the checked report",
+      "Verify the period offline"
+    ],
+    "proof": "A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently.",
+    "interruption": "A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs.",
+    "stop": "Withhold the decision. Preserve the original period and records privately.",
+    "resume": "Read the queue and refresh. Check persistent differences with the Admetos operator, then verify a new report against approved inputs.",
+    "capabilities": [
+      "76",
+      "52",
+      "66",
+      "47",
+      "67"
+    ],
+    "skills": [
+      "poggle-collection",
+      "poggle-map",
+      "poggle-observe"
+    ]
+  },
+  {
     "id": "triage",
     "title": "Investigate a workspace incident",
     "group": "access",

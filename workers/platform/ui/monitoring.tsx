@@ -1,3 +1,4 @@
+import { Collection } from './collection'
 import { IncidentBoard, MonitorTabs } from './incidents'
 import { Economics, Outcomes, Pressure, pressureAlerts } from './health'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -144,8 +145,18 @@ function Report({ data: r }: { data: Row }) {
   const b = r.summary,
     q = r.queue
   const delayed = q.pending > 0 && (q.oldest ?? q.next) < Date.now() - 150000
+  const reliable = r.collection?.status === 'matched'
   const warnings = [
     ...r.warnings,
+    ...(r.collection?.status === 'review'
+      ? ['Some telemetry receipts do not agree. Open Receipt comparison before using the totals.']
+      : []),
+    ...(r.collection?.status === 'waiting'
+      ? ['Receipts are pending. Totals can change until delivery is complete.']
+      : []),
+    ...(r.collection?.status === 'unavailable' && !r.unavailable
+      ? ['The complete receipt history could not be verified. Refresh the selected period.']
+      : []),
     ...(q.live ? pressureAlerts(q.live) : []),
     ...(delayed
       ? ['A telemetry window is waiting for delivery. Check the queue and the last verified receipt.']
@@ -197,6 +208,7 @@ function Report({ data: r }: { data: Row }) {
           </div>
         </div>
       )}
+      <Collection data={r.collection} />
       <div className="monitor-sections">
         {r.signals?.incidentsOpened > 0 ||
         r.signals?.incidentsAcknowledged > 0 ||
@@ -232,7 +244,13 @@ function Report({ data: r }: { data: Row }) {
                 Charts populate after Admetos confirms the first complete minute of requests.
               </p>
             )}
-            {r.signals && Object.keys(r.signals).length > 0 && <Economics signals={r.signals} />}
+            {r.signals &&
+              Object.keys(r.signals).length > 0 &&
+              (reliable ? (
+                <Economics signals={r.signals} />
+              ) : (
+                <p className="muted">Cost estimates resume when receipts for this period match.</p>
+              ))}
             <Breakdown title="By channel" rows={[...r.channels]} />
             <Breakdown title="By operation" rows={[...r.operations]} />
           </>

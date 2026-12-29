@@ -79,6 +79,13 @@ function HistoryPreview({ rule }: { rule: Rule }) {
         {(r) => {
           if (r.unavailable || r.group !== 1)
             return <p>Admetos history is unavailable. The rule can still monitor new activity.</p>
+          if (!r.collection || ['unavailable', 'review'].includes(r.collection.status))
+            return (
+              <p>
+                Check receipt history in Monitoring before previewing this rule. New activity is still
+                monitored.
+              </p>
+            )
           const until = Number(r.since) + 60 * interval
           const trial = replayRule(rule, r.series, until)
           const { eligible, possible, small, silent, missing } = trial.coverage
@@ -110,6 +117,9 @@ function HistoryPreview({ rule }: { rule: Rule }) {
           const shown = selected != null ? trial.results[selected] : undefined
           return (
             <>
+              {r.collection.status === 'waiting' && (
+                <p>Some receipts are pending. This preview may change.</p>
+              )}
               <div
                 className="rule-plot"
                 role="group"

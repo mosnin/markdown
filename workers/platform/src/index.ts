@@ -1,3 +1,4 @@
+import { compareCollection, interval } from '../shared/collection'
 import { serviceReturn } from '../shared/activation'
 import { transcribe } from './voice'
 import { check, digest, Problem, type Principal, type Row } from './model'
@@ -373,6 +374,42 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     canManage(actor)
     return success(unwrap(await env.ACCESS.busState(actor.org)))
   }
+  if (p === '/api/v1/monitor/export') {
+    verb(r, 'POST')
+    t.name = 'monitor'
+    canManage(actor)
+    check(hint === actor.org, 409, 'workspace_changed', 'Confirm your active workspace.')
+    const query = await readBody(r, 256)
+    const { minutes, end } = query
+    const latest = Math.floor(Date.now() / interval) * interval
+    check(
+      Object.keys(query).sort().join(',') === 'end,minutes' &&
+        [60, 360, 1440].includes(minutes) &&
+        Number.isSafeInteger(end) &&
+        end % interval === 0 &&
+        end <= latest &&
+        end >= latest - 2 * interval,
+      400,
+      'invalid_range',
+      'Refresh the monitoring period before saving.',
+    )
+    if (env.LOGIN_LIMIT)
+      check(
+        (await env.LOGIN_LIMIT.limit({ key: 'monitor-export:' + digest(actor.org) })).success,
+        429,
+        'rate_limited',
+        'Wait one minute before saving another comparison.',
+      )
+    const { receiptList, fetched } = unwrap(await env.ACCESS.monitor(auth, minutes, actor.org, end))
+    const copy = await space.collectionReceipt(actor, minutes, end, receiptList, fetched)
+    check(
+      copy,
+      503,
+      'comparison_unavailable',
+      'Could not confirm a complete comparison. Refresh the period.',
+    )
+    return success(copy)
+  }
   if (p === '/api/v1/monitor') {
     t.name = 'monitor'
     verb(r, 'GET')
@@ -380,23 +417,29 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     if (url.searchParams.get('live') === '1') return success(await space.monitoring(actor.org))
     const minutes = Number(url.searchParams.get('minutes') || 60)
     check([60, 360, 1440].includes(minutes), 400, 'invalid_range', 'Choose a supported monitoring period.')
-    const [metrics, queue] = await Promise.all([
-      env.ACCESS.monitor(auth, minutes, actor.org).catch(() => ({
+    // Pin both calls to the same closed UTC range even across a minute tick.
+    const checked = Date.now()
+    const end = Math.floor(checked / interval) * interval
+    const [metrics, { receiptList: local, ...queue }] = await Promise.all([
+      env.ACCESS.monitor(auth, minutes, actor.org, end).catch(() => ({
         ok: false as const,
         status: 503,
         code: 'metrics_unavailable',
       })),
-      space.monitoring(actor.org),
+      space.monitoring(actor.org, end, minutes),
     ])
     if (!metrics.ok && metrics.status >= 500)
       return success({
         source: 'Workspace only',
         minutes,
         unavailable: true,
+        collection: compareCollection(checked, minutes),
         queue,
         warnings: ['Admetos history is unavailable. Local work and receipt status are shown below.'],
       })
-    return success({ ...unwrap(metrics), queue })
+    const { receiptList: central, fetched, ...history } = unwrap(metrics)
+    const collection = compareCollection(checked, minutes, local, central, fetched)
+    return success({ ...history, queue, collection })
   }
   if (p === '/api/v1/grants') {
     verb(r, 'POST')

@@ -306,7 +306,6 @@ export class Fixture extends WorkerEntrypoint {
     return ok(true)
   }
   async metrics(frame) {
-    if (!frames.some((f) => f.id === frame.id && f.org === frame.org)) frames.push(frame)
     const hash = async (v) =>
       btoa(
         String.fromCharCode(
@@ -328,13 +327,16 @@ export class Fixture extends WorkerEntrypoint {
       bins: frame.bins,
       ...(frame.signals ? { signals: frame.signals } : {}),
     })
-    return ok({ id: frame.id, digest: await hash(key + '\n' + payload) })
+    const digest = await hash(key + '\n' + payload)
+    if (!frames.some((f) => f.id === frame.id && f.org === frame.org))
+      frames.push({ ...frame, digest, at: Date.now() })
+    return ok({ id: frame.id, digest })
   }
-  async monitor(auth, minutes) {
+  async monitor(auth, minutes, _workspace, end = Math.floor(Date.now() / 60000) * 60000) {
     const org = (await this.resolve(auth)).value?.org
     if (!org) return fail()
-    const since = Math.floor(Date.now() / 60000) * 60000 - minutes * 60000
-    const subset = frames.filter((x) => x.org === org && x.start >= since)
+    const since = end - minutes * 60000
+    const subset = frames.filter((x) => x.org === org && x.start >= since && x.start < end)
     const signals = {}
     for (const frame of subset)
       for (const [key, amount] of Object.entries(frame.signals || {}))
@@ -358,6 +360,8 @@ export class Fixture extends WorkerEntrypoint {
       signals,
       since,
       windows: subset.length,
+      fetched: subset.length,
+      receiptList: { end, truncated: false, rows: subset.map((x) => [x.start, x.digest, x.at]) },
       operations: Array.from(new Set(bins.map((x) => x.operation)), (name) => ({
         name,
         calls: bins.filter((x) => x.operation === name).reduce((a, b) => a + b.calls, 0),

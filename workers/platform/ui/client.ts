@@ -162,6 +162,9 @@ export class Client {
   connections() {
     return this.transport('/api/v1/connections')
   }
+  saveCollection(minutes: number, end: number) {
+    return this.transport('/api/v1/monitor/export', { minutes, end }, false)
+  }
   monitorLive() {
     return this.transport('/api/v1/monitor?live=1')
   }
