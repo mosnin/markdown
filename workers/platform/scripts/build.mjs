@@ -64,6 +64,7 @@ if (existsSync('../../skills')) {
     'poggle-collection',
     'poggle-fleet',
     'poggle-fleet-mix',
+    'poggle-submissions',
     'poggle-graph',
     'poggle-products',
     'poggle-source-review',

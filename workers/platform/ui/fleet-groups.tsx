@@ -231,6 +231,20 @@ export function SkillCoverage({ groups }: { groups: SkillGroup[] }) {
   )
 }
 
+export function runnerEnvironment({
+  transport,
+  org,
+  project,
+  team,
+}: Pick<FleetProfile, 'transport' | 'org' | 'project' | 'team'>) {
+  return [
+    'POGGLE_TRANSPORT=' + transport,
+    ...(team ? ['POGGLE_TEAM=' + team] : []),
+    'POGGLE_ORG=' + org,
+    'POGGLE_PROJECT=' + project,
+  ].join('\n')
+}
+
 export function FleetHandoff({ value }: { value: FleetProfile }) {
   const input = JSON.stringify(value)
   const [result, setResult] = useState<{ input: string; digest: string }>()
@@ -249,11 +263,22 @@ export function FleetHandoff({ value }: { value: FleetProfile }) {
     }
   }, [input])
   const pin = result?.input === input ? result.digest : undefined
+  const environment = runnerEnvironment(value)
   const command =
-    'node poggle/scripts/poggle.mjs check-fleet --summary < poggle-fleet-' + value.profile + '.json'
+    'node --env-file=runner.env poggle/scripts/poggle.mjs check-fleet --summary < poggle-fleet-' +
+    value.profile +
+    '.json'
   return (
     <details className="source-host unfold fleet-handoff">
       <summary>Verify on the runner</summary>
+      <p>
+        Save as <code>runner.env</code>. Set <code>POGGLE_ACTOR</code> and{' '}
+        <code>{value.team ? 'ADMETOS_MCP_TOKEN' : 'POGGLE_TOKEN'}</code> separately on the host.
+      </p>
+      <div className="code-command">
+        <code className="fleet-env">{environment}</code>
+        <Copy value={environment} compact label="Copy fleet environment" />
+      </div>
       <p>
         Send the approved profile fingerprint separately. On the runner, set <code>POGGLE_FLEET_PIN</code>{' '}
         to this value and <code>POGGLE_KEY_PIN</code> to the trusted workspace key fingerprint.
@@ -268,14 +293,26 @@ export function FleetHandoff({ value }: { value: FleetProfile }) {
       ) : (
         <p role="status">Checking the profile…</p>
       )}
-      <p>Preview the first batch with the runner’s access. This does not reserve work.</p>
+      <p>
+        Preview the first batch with the runner’s access. This does not reserve work.
+        {value.observe === 'attached' && (
+          <>
+            {' '}
+            Confirm the preview reports <code>attached</code>. Keep unverified results pending for recovery.
+          </>
+        )}
+      </p>
       <div className="code-command">
         <code>{command}</code>
         <Copy value={command} compact label="Copy fleet check" />
       </div>
       <a
         className="text-link"
-        href="https://docs.admetos.si/poggle/fleet-mix"
+        href={
+          value.observe === 'attached'
+            ? 'https://docs.admetos.si/poggle/submission-checks'
+            : 'https://docs.admetos.si/poggle/fleet-mix'
+        }
         rel="noreferrer"
         target="_blank"
       >

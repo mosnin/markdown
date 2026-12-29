@@ -1,3 +1,4 @@
+import { validateSubmissions } from './submissions'
 import { compareCollection, interval } from '../shared/collection'
 import { serviceReturn } from '../shared/activation'
 import { transcribe } from './voice'
@@ -500,6 +501,26 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
       ...outcome,
       data: { ...record, subject: record.subject_urn, suite: suite_info, suite_slug: record.suite },
     })
+  }
+  if (p === '/api/v1/reports') {
+    check(
+      !key && Object.keys(body).length === 1,
+      400,
+      'invalid_report',
+      'Supply only commands with individual keys.',
+    )
+    validateSubmissions(actor, body.commands, !!(pinnedProject && pinnedActor && hint))
+    t.name = ''
+    t.items = body.commands.map(() => ({ op: 'progress' }))
+    const batch = await space.submissions(actor, body.commands)
+    for (const [i, row] of batch.results.entries()) {
+      t.items[i]!.status = row.status
+      t.items[i]!.replayed = 'replayed' in row && row.replayed
+    }
+    for (const reading of [...batch.evidence, batch.signing]) {
+      if (reading) t.items.push({ op: 'proof', status: reading.status })
+    }
+    return success(batch)
   }
   if (p === '/api/v1/batch') {
     check(

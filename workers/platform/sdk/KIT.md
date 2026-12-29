@@ -11,6 +11,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Job | Read |
 | --- | --- |
 | Trace a change or check an entire chain | [poggle-graph](poggle-graph/SKILL.md) |
+| Verify committed reports and handle uncertain delivery on a project API runner | [poggle-submissions](poggle-submissions/SKILL.md) |
 | Mix specialists, test coverage offline and check a runner’s first batch | [poggle-fleet-mix](poggle-fleet-mix/SKILL.md) |
 | Keep slots busy and recover after a crash | [poggle-fleet](poggle-fleet/SKILL.md) |
 | Compare the public release before operator registration | [poggle-registration](poggle-registration/SKILL.md) |

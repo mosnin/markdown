@@ -110,6 +110,7 @@ export interface Env {
     getByName(name: string): {
       voice(actor: Principal, version: number, key: string, duration: number): Promise<Outcome>
       commands(actor: Principal, items: unknown[]): Promise<Outcome[]>
+      submissions(actor: Principal, items: unknown[]): Promise<SubmissionBatch>
       ready(): Promise<boolean>
       observe(org: string, sample: Observation | Observation[]): Promise<void>
       fetch(req: Request): Promise<Response>
@@ -146,6 +147,11 @@ export interface Env {
   CLIENT_LIMIT?: { limit(key: { key: string }): Promise<{ success: boolean }> }
 }
 export type Failure = { status: number; error: { code: string; message: string; details?: unknown } }
+export type SubmissionBatch = {
+  results: Outcome[]
+  evidence: (Outcome | null)[]
+  signing: Outcome | null
+}
 export type Outcome = { status: 200; data: Row; replayed: boolean } | Failure
 export function operation(name: string): Operation {
   switch (name) {

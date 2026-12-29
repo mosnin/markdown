@@ -1,6 +1,6 @@
 // Bounded, crash-aware Node host. Callbacks and policies come exclusively
 // from the host. No polling daemon, arbitrary code, or model credentials.
-import { Poggle, PoggleError, digestJson, leaseRunner } from './client.mjs'
+import { Poggle, PoggleError, digestJson, leaseRunner, submittedClaims } from './client.mjs'
 import { validTeam } from './mcp.mjs'
 import { skillCoverage } from '../shared/skill-coverage.ts'
 import { expandGroups, validGroups, fleetProfileDigest } from '../shared/fleet-profile.ts'
@@ -31,6 +31,7 @@ function profileOptions(input, client) {
           'org',
           'project',
           'transport',
+          'observe',
           'team',
           'profile',
           ...(mixed ? ['groups'] : ['skill', 'slots']),
@@ -50,7 +51,8 @@ function profileOptions(input, client) {
       'scope_changed',
     )
   requireThat(
-    identity(input.org) &&
+    (!Object.hasOwn(input, 'observe') || (input.observe === 'attached' && input.transport === 'api')) &&
+      identity(input.org) &&
       identity(input.project) &&
       (input.transport === 'admetos'
         ? validTeam(input.team)
@@ -77,6 +79,7 @@ function profileOptions(input, client) {
   )
   return {
     profile,
+    ...(input.observe === 'attached' ? { observe: 'attached' } : {}),
     slots: sequence.map((i) => ({ skills: [...groups[i].skills] })),
     match: { suites: [{ slug: suite.slug, digest: suite.digest }] },
     maxJobs,
@@ -138,6 +141,7 @@ export async function checkFleet(client, input, { profilePin, signal, summary = 
   requireThat(status.pinned, 'key_pin_required')
   requireThat(status.permissions.includes('work'), 'scope_required')
   requireThat(status.active, 'inactive_project')
+  if (config.observe === 'attached') requireThat(status.reportEvidence === true, 'reports_unavailable')
   const mixed = plan.type === 'poggle.fleet.v2'
   const shape = mixed ? { groups: plan.groups } : { skill: plan.skill, slots: plan.slots }
   const first = await client.read('fleet.preview', { suite: plan.suite, ...shape }, { signal })
@@ -167,7 +171,14 @@ export async function checkFleet(client, input, { profilePin, signal, summary = 
     }
     requireThat(sum === matched, 'invalid_preview')
   }
-  const result = { reason, requested, matched, tokens, cents }
+  const result = {
+    reason,
+    requested,
+    matched,
+    tokens,
+    cents,
+    ...(config.observe === 'attached' ? { observe: 'attached' } : {}),
+  }
   if (summary) return result
   return { schema: 'poggle.fleet.preview/1', digest, ...result, ...(mixed ? { groups } : {}) }
 }
@@ -182,7 +193,9 @@ function settings({
   heartbeatMs = 60000,
   maxRunMs = 900000,
   refillMs = 90,
+  observe = 'separate',
 }) {
+  requireThat(['separate', 'attached'].includes(observe), 'invalid_observation')
   requireThat(name(profile), 'executor_profile')
   requireThat(Array.isArray(slots) && bounds(slots.length, 1, 128), 'invalid_slots')
   requireThat(
@@ -231,6 +244,7 @@ function settings({
   return {
     profile,
     slots: configured,
+    observe,
     match: pins,
     workflow: workflow ? { id: workflow.id, digest: workflow.digest } : null,
     maxJobs,
@@ -244,6 +258,7 @@ function settings({
 async function prepare(client, options, mode) {
   requireThat(client instanceof Poggle, 'client_required')
   const cfg = settings(options)
+  if (cfg.observe === 'attached') requireThat(client.transport === 'api', 'invalid_transport')
   const { path, signal: outer, perform, resume, onOutcome } = options
   requireThat(
     mode !== 'run' ||
@@ -254,7 +269,11 @@ async function prepare(client, options, mode) {
   )
   const deadline = AbortSignal.timeout(cfg.maxWallMs)
   const signal = outer ? AbortSignal.any([outer, deadline]) : deadline
-  const { permissions, active, pinned, fingerprint } = await client.doctor({ signal })
+  const { permissions, active, pinned, fingerprint, reportEvidence } = await client.doctor({ signal })
+  // A rolled back server must still allow recovery and retirement from the
+  // original journal. Only fresh live execution needs attached evidence.
+  if (mode === 'run' && cfg.observe === 'attached')
+    requireThat(reportEvidence === true, 'reports_unavailable')
   requireThat(pinned, 'key_pin_required')
   requireThat(permissions.includes('work'), 'scope_required')
   const scope = await digestJson({
@@ -264,6 +283,7 @@ async function prepare(client, options, mode) {
     actor: client.actor,
     team: client.team ?? null,
     transport: client.transport,
+    ...(cfg.observe === 'attached' ? { observe: 'attached' } : {}),
     fingerprint,
     permissions: [...permissions].sort(),
     profile: cfg.profile,
@@ -367,6 +387,7 @@ async function beforeReport(ctx, job, data, key) {
         }
       : null
   await ctx.journal.prepare(job.session, key, data.action, expected)
+  return expected
 }
 function proofBatch(ctx) {
   let queue = [],
@@ -397,7 +418,7 @@ function proofBatch(ctx) {
       else if (queue.length === 1) timer = setTimeout(flush, 2)
     })
 }
-async function confirm(ctx, local, r) {
+async function confirm(ctx, local, r, attached = false) {
   requireThat(
     local.phase === 'prepared' &&
       r?.task === local.task &&
@@ -413,10 +434,12 @@ async function confirm(ctx, local, r) {
         ['pass', 'fail', 'hold'].includes(r.verdict),
       'invalid_report_receipt',
     )
-    const claims = await ctx.verify({
-      run: r.run,
-      expect: { ...JSON.parse(local.expected), grade: r.verdict },
-    })
+    const expect = { ...JSON.parse(local.expected), grade: r.verdict }
+    const claims = attached ? submittedClaims(r) : await ctx.verify({ run: r.run, expect })
+    requireThat(
+      claims?.run === r.run && Object.entries(expect).every(([name, value]) => claims[name] === value),
+      'evidence_mismatch',
+    )
     // A reviewer can decide after the write. Trust the live signed decision
     // only. No score or successful transport can raise acceptance by itself.
     requireThat(
@@ -681,6 +704,7 @@ async function drive(ctx, ready) {
       heartbeatMs: cfg.heartbeatMs,
       maxRunMs: cfg.maxRunMs,
       count: group.length,
+      observe: cfg.observe,
       beforeReport: (...args) => beforeReport(ctx, ...args),
     })
     for (const { job, decision, phase } of group) {
@@ -696,7 +720,7 @@ async function drive(ctx, ready) {
             return (decision === 'resume' ? ctx.resume : ctx.perform)(copy, context)
           })
           if (outcome.state === 'unconfirmed') throw new PoggleError(outcome.error, 0, outcome)
-          ctx.publish(await confirm(ctx, journal.job(job.session), outcome))
+          ctx.publish(await confirm(ctx, journal.job(job.session), outcome, cfg.observe === 'attached'))
         } catch (e) {
           ctx.hold('job', job.session, e)
         }

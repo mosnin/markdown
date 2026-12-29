@@ -577,3 +577,321 @@ test('plan checks bind both profile versions, isolate callbacks, reject a drifte
     code: 'invalid_preview',
   })
 })
+
+const attached = { observe: 'attached' }
+function reportItems(leases) {
+  return leases.map(({ task, session }) => ({
+    key: crypto.randomUUID(),
+    input: { task, session, ...answer },
+  }))
+}
+function reviewedApi(project, options) {
+  return {
+    type: 'poggle.fleet.v1',
+    org,
+    project,
+    profile: options.profile,
+    transport: 'api',
+    team: null,
+    skill: 'count',
+    slots: 3,
+    suite: options.match.suites[0],
+    maxJobs: 3,
+    maxWallMs: 45000,
+    ...attached,
+  }
+}
+test('the project API binds attached evidence to the reviewed route and negotiates before any claim', async () => {
+  const { client, project, options } = await setup(3)
+  const spec = reviewedApi(project, options)
+  const c = client()
+  const { observe, ...old } = spec
+  const approval = { profilePin: await fleetProfileDigest(spec) }
+  assert.notEqual(approval.profilePin, await fleetProfileDigest(old))
+  await assert.rejects(checkFleet(c, old, approval), { code: 'fleet_profile_changed' })
+  assert.equal(fleetOptions(c, old).observe, undefined)
+  assert.equal((await approvedFleetOptions(c, spec, approval)).observe, 'attached')
+  assert.equal((await checkFleet(c, spec, { ...approval, summary: true })).observe, 'attached')
+  const mcp = client({ transport: 'mcp' })
+  assert.equal((await mcp.doctor()).reportEvidence, undefined)
+  assert.throws(() => fleetOptions(mcp, { ...spec, transport: 'mcp' }), { code: 'invalid_profile' })
+  assert.throws(() => fleetOptions(c, { ...spec, observe: true }), { code: 'invalid_profile' })
+  await assert.rejects(runFleet(mcp, { ...options, ...attached }), { code: 'invalid_transport' })
+  await assert.rejects(mcp.reportMany([], attached), { code: 'invalid_transport' })
+  await assert.rejects(client({ pin: undefined }).reportMany([], attached), { code: 'key_pin_required' })
+  await assert.rejects(runFleet(c, { ...options, observe: 'auto' }), { code: 'invalid_observation' })
+  const prior = client()
+  const doctor = prior.doctor.bind(prior)
+  prior.doctor = async (o) => ({ ...(await doctor(o)), reportEvidence: undefined })
+  await assert.rejects(checkFleet(prior, spec, approval), { code: 'reports_unavailable' })
+  await assert.rejects(runFleet(prior, { ...options, ...attached }), { code: 'reports_unavailable' })
+  assert.equal((await checkFleet(c, spec, approval)).matched, 3)
+  assert.equal((await runFleet(c, { ...options, ...attached, maxJobs: 3 })).accepted, 3)
+  await assert.rejects(runFleet(c, options), { code: 'journal_scope' })
+})
+
+test('reports require the exact API grant, workspace, project and actor, with distinct final reports', async () => {
+  const { client, project, cred } = await setup()
+  const c = client()
+  const { leases } = await c.claim({ slots: [slots[0]] }, { key: crypto.randomUUID() })
+  const [item] = reportItems(leases)
+  const report = { op: 'work.step', ...item }
+  const route = '/api/v1/reports'
+  const pins = { 'x-poggle-project': project, 'x-poggle-actor': c.actor }
+  const request = (commands = [report], headers = pins, token = cred.token, workspace = org) =>
+    api.post(route, { commands }, token, workspace, headers)
+  const reader = await api.grant(project, 'Monitor', ['read'])
+  const checks = [
+    [await request([report], {}, 'demo.owner'), 403],
+    [await request([report], { ...pins, 'x-poggle-actor': reader.grant.actor }, reader.secret), 403],
+    [await request([report], {}), 409],
+    [await request([report], pins, cred.token, ''), 409],
+    [await request([report], { ...pins, 'x-poggle-project': 'different' }), 409],
+    [await request([report], { ...pins, 'x-poggle-actor': 'agent:different' }), 409],
+    [await request([], pins), 400],
+    [await request(Array(17).fill(report)), 400],
+    [await request([report, { ...report, key: 'other-key-1' }]), 400],
+    [await request([report, { ...report, input: { ...item.input, session: 'other-session' } }]), 400],
+    [await request([report, { op: 'attestation', input: { id: 'other-run' } }]), 400],
+    [await request([{ ...report, input: { ...item.input, action: 'checkpoint' } }]), 400],
+    [await request([report], { ...pins, 'idempotency-key': 'single-key' }), 400],
+  ]
+  for (const [r, expected] of checks) assert.equal(r.status, expected, JSON.stringify(r.body.error))
+  await assert.rejects(c.receipt(item.key), { code: 'not_found' })
+  const ok = await request()
+  assert.equal(ok.status, 200)
+  assert.equal(ok.body.data.evidence[0].status, 200)
+  assert.ok(!Object.hasOwn(ok.body.data.evidence[0].data.record, 'artifact'))
+})
+
+test('retries observe a fresh independent decision and never rewrite the original receipt', async () => {
+  const { client } = await setup(2, { review: true })
+  const c = client()
+  const { leases } = await c.claim({ slots: slots.slice(0, 2) }, { key: crypto.randomUUID() })
+  const items = reportItems(leases)
+  const bad = { ...items[1], input: { ...items[1].input, session: 'unknown-session' } }
+  const [first, second] = await c.reportMany([items[0], bad], attached)
+  assert.equal(second.status, 'rejected')
+  assert.equal(second.reason.key, bad.key)
+  assert.equal(first.status, 'fulfilled')
+  assert.equal(first.claims.accepted, false)
+  assert.equal(first.value.state, 'review')
+  const { run, task, version: expected } = first.value
+  const decision = await api.send(
+    'work.review',
+    { run, task, expected, decision: 'accept', reason: 'Compared result and standard.' },
+    'demo.reviewer',
+  )
+  assert.equal(decision.state, 'accepted')
+  const [retry, sibling] = await c.reportMany(items, attached)
+  assert.deepEqual(retry.value, first.value)
+  assert.equal(retry.claims.run, run)
+  assert.equal(retry.claims.accepted, true)
+  assert.equal(retry.claims.independent, true)
+  assert.equal(sibling.claims.accepted, false)
+  assert.deepEqual((await c.receipt(items[0].key)).result, first.value)
+  assert.equal((await c.read('runs')).items.length, 2)
+  const [mismatch] = await c.reportMany(
+    [{ ...items[0], expect: { inputs_digest: '0'.repeat(64) } }],
+    attached,
+  )
+  assert.equal(mismatch.reason.code, 'evidence_mismatch')
+  await assert.rejects(c.reportMany([items[0], { ...items[0], key: crypto.randomUUID() }], attached), {
+    code: 'duplicate_report',
+  })
+})
+
+test('only submitted work has evidence. A block, handoff or failed grade gets no acceptance', async () => {
+  const { client, options, plan } = await setup(1, { review: true })
+  await plan(['Block', 'Transfer', 'Wrong'].map((title) => ({ ...base, title })))
+  let reads = 0,
+    proofs = 0,
+    reports = 0
+  const summary = await runFleet(
+    client({
+      fetch: async (u, o) => {
+        const sent = JSON.parse(o.body)
+        const commands = sent.commands ?? [sent]
+        if (commands.some((c) => c.op === 'attestation')) reads++
+        const r = await dispatch(u, o)
+        if (u.endsWith('/reports')) {
+          const { data } = await r.clone().json()
+          for (const [i, row] of data.evidence.entries()) {
+            reports++
+            assert.ok(!Object.hasOwn(commands[i], 'expect'))
+            if (commands[i].input.action === 'submit') {
+              assert.equal(row.status, 200)
+              proofs++
+            } else assert.equal(row, null)
+          }
+        }
+        return r
+      },
+    }),
+    {
+      ...options,
+      ...attached,
+      slots: [...slots, slots[0]],
+      maxJobs: 4,
+      perform: async ({ title }) => {
+        if (title === 'Block' || title === 'Transfer')
+          return {
+            action: title === 'Block' ? 'block' : 'handoff',
+            progress: 'Needs review',
+            next: 'Inspect records',
+          }
+        return title === 'Wrong' ? { ...answer, artifact: { output: 'different' } } : answer
+      },
+    },
+  )
+  assert.deepEqual(
+    [summary.review, summary.queued, summary.blocked, summary.accepted, summary.checked],
+    [1, 1, 2, 0, 2],
+  )
+  assert.deepEqual([reads, reports, proofs], [0, 4, 2])
+})
+for (const failure of [
+  'lost response',
+  'absent proof',
+  'bad signature',
+  'wrong artifact',
+  'no public key',
+]) {
+  test(
+    'hold on ' + failure + ', recover by the original receipt even after rollback, never rerun',
+    async () => {
+      const { client, options, path, cred } = await setup()
+      let invoked = 0,
+        writes = 0,
+        checks = 0,
+        rolledBack = false
+      const c = client({
+        fetch: async (u, o) => {
+          const body = JSON.parse(o.body)
+          if (body.key || body.commands?.some((x) => x.key)) writes++
+          if ((body.commands ?? [body]).some((x) => x.op === 'attestation')) checks++
+          const reply = await dispatch(u, o)
+          if (rolledBack && body.op === 'proof.key') {
+            const state = await reply.json()
+            delete state.data.reportEvidence
+            return Response.json(state)
+          }
+          if (!u.endsWith('/reports')) return reply
+          const state = await reply.json()
+          const row = state.data.evidence[0]
+          if (failure === 'lost response') throw new TypeError('reply lost after commit')
+          if (failure === 'absent proof') state.data.evidence[0] = null
+          if (failure === 'bad signature') row.data.proof.receipt = 'invalid'
+          if (failure === 'wrong artifact') row.data.record.artifact = answer.artifact
+          if (failure === 'no public key') state.data.signing = null
+          return Response.json(state)
+        },
+      })
+      const cfg = {
+        ...options,
+        ...attached,
+        perform: async () => {
+          invoked++
+          return answer
+        },
+        maxJobs: 1,
+      }
+      const result = await runFleet(c, cfg)
+      assert.equal(result.pending, 1, JSON.stringify(result))
+      assert.deepEqual(
+        [result.accepted, result.checked, result.reason, checks, invoked],
+        [0, 0, 'attention', 0, 1],
+      )
+      assert.equal((await inspectFleet(path)).jobs[0].phase, 'prepared')
+      const count = writes
+      rolledBack = true
+      await assert.rejects(runFleet(c, cfg), { code: 'reports_unavailable' })
+      const recovered = await reconcileFleet(c, cfg)
+      assert.deepEqual(
+        [recovered.reconciled, recovered.accepted, recovered.pending, writes, invoked, checks],
+        [1, 1, 0, count, 1, 1],
+      )
+      assert.equal((await reconcileFleet(c, cfg)).reconciled, 0)
+      const database = await readFile(path)
+      for (const secret of [cred.token, answer.progress, answer.artifact.output, base.title])
+        assert.equal(database.includes(Buffer.from(secret)), false)
+    },
+  )
+}
+
+test('one unverifiable observation cannot change or suppress a valid sibling, even after retry', async () => {
+  const { client } = await setup(3)
+  let first,
+    tries = 0
+  const journal = []
+  const c = client({
+    attempts: 2,
+    onWrite: (meta) => journal.push(meta),
+    fetch: async (u, o) => {
+      const reply = await dispatch(u, o)
+      if (!u.endsWith('/reports')) return reply
+      const result = await reply.json()
+      if (!tries++) {
+        first = o.body
+        throw new TypeError('closed')
+      }
+      assert.equal(first, o.body)
+      assert.ok(result.data.results.every((row) => row.replayed))
+      result.data.evidence[1] = result.data.evidence[0]
+      return Response.json(result)
+    },
+  })
+  const { leases } = await c.claim({ slots }, { key: crypto.randomUUID() })
+  const items = reportItems(leases)
+  const results = await c.reportMany(items, attached)
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['fulfilled', 'rejected', 'fulfilled'],
+  )
+  assert.equal(results[1].reason.key, items[1].key)
+  assert.equal(results[1].reason.code, 'invalid_attestation')
+  assert.ok(results[0].claims.accepted && results[2].claims.accepted)
+  assert.equal(tries, 2)
+  assert.equal(journal.length, 4)
+  assert.equal((await c.read('runs')).items.length, 3)
+})
+
+test('sixteen decisions share one key read and oversized batches split without echoing attachments', async () => {
+  const { client } = await setup(32)
+  const sizes = []
+  const c = client({
+    fetch: async (u, o) => {
+      const r = await dispatch(u, o)
+      if (u.endsWith('/reports')) {
+        const commands = JSON.parse(o.body).commands
+        assert.ok(Buffer.byteLength(o.body) <= 512 * 1024)
+        const reply = await r.clone().json()
+        assert.equal(reply.data.signing.data.keys.length, 1)
+        assert.ok(
+          reply.data.evidence.every(
+            (row) => row.status === 200 && !Object.hasOwn(row.data.record, 'artifact'),
+          ),
+        )
+        sizes.push(commands.length)
+      }
+      return r
+    },
+  })
+  const take = () =>
+    c.claim({ slots: Array.from({ length: 16 }, () => slots[0]) }, { key: crypto.randomUUID() })
+  const first = await c.reportMany(reportItems((await take()).leases), attached)
+  assert.ok(first.every((row) => row.claims?.accepted))
+  assert.deepEqual(sizes, [16])
+  const second = reportItems((await take()).leases)
+  for (const [i, row] of second.entries())
+    row.input.artifact = { outputs: { result: answer.artifact.output, detail: 'λ'.repeat(45000) + i } }
+  const confirmed = await c.reportMany(second, attached)
+  assert.equal(confirmed.length, 16)
+  assert.ok(confirmed.every((row) => row.claims?.accepted))
+  assert.ok(sizes.length > 2)
+  assert.equal(
+    sizes.reduce((n, x) => n + x),
+    32,
+  )
+  assert.equal(new Set(confirmed.map((row) => row.claims.output_digest)).size, 16)
+})

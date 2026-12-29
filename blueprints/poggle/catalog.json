@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 25,
+  "revision": 26,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1153,6 +1153,22 @@
       "source": "workers/platform/sdk/registration.mjs",
       "commands": [
         "activation.local"
+      ]
+    },
+    {
+      "id": "80",
+      "group": "agents",
+      "title": "Verify each submission",
+      "state": "connector",
+      "description": "Use the approved route for signed evidence. A project API host can verify the committed result in the same response. Keep each report key and reconcile missing evidence without rerunning work.",
+      "route": "settings/agents",
+      "guide": "submission-checks",
+      "source": "workers/platform/src/submissions.ts",
+      "commands": [
+        "work.step",
+        "attestation",
+        "proof.key",
+        "receipt"
       ]
     }
   ]

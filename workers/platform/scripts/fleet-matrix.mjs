@@ -18,6 +18,16 @@ import {
 import { http, org, runtime } from '../test/runtime.mjs'
 const [total = 256, hosts = 4, width = 8, slowMs = 100] = process.argv.slice(2).map(Number)
 const mode = process.env.FLEET_MODE ?? 'pool'
+const route = process.env.FLEET_ROUTE ?? 'api'
+const observe = process.env.FLEET_OBSERVE ?? 'separate'
+const attached = observe === 'attached'
+assert.ok(observe === 'separate' || (attached && route === 'api' && mode === 'pool'))
+const evidence = attached ? { observe } : {}
+const detailBytes = Number(process.env.FLEET_DETAIL_BYTES ?? 0)
+assert.ok(Number.isSafeInteger(detailBytes) && detailBytes >= 0 && detailBytes <= 64000)
+assert.ok(['api', 'mcp'].includes(route))
+const roundTripMs = Number(process.env.FLEET_RTT ?? 0)
+assert.ok(Number.isInteger(roundTripMs) && roundTripMs >= 0 && roundTripMs <= 1000)
 assert.ok(['pool', 'waves'].includes(mode))
 assert.ok([total, hosts, width, slowMs].every(Number.isSafeInteger))
 assert.ok(
@@ -53,7 +63,7 @@ const groups = Array.from({ length: mix }, (_, i) => ({
 const m = await runtime({ artifact: process.env.EDGE_BUNDLE ?? 'dist/index.js' })
 const dir = await mkdtemp(join(tmpdir(), 'poggle-trial-'))
 const { send, grant } = http(m)
-const metrics = { requests: 0, commands: 0, claims: 0, checks: 0, reports: 0, tx: 0, rx: 0 }
+const metrics = { requests: 0, attached: 0, commands: 0, claims: 0, checks: 0, reports: 0, tx: 0, rx: 0 }
 const latency = [],
   elapsed = (ms) => Math.round(ms * 100) / 100
 const quantile = (numbers, q) =>
@@ -63,14 +73,43 @@ async function transport(url, opts) {
   const r = JSON.parse(opts.body)
   metrics.requests++
   metrics.tx += Buffer.byteLength(opts.body)
-  for (const c of r.commands ?? [r]) {
+  // Count operations behind each transport, including MCP discovery.
+  let commands = r.commands ?? [r]
+  if (r.jsonrpc) {
+    const { name, arguments: args } = r.params ?? {}
+    const op =
+      name === 'claim' ? 'work.claim' : name === 'report' ? 'work.step' : name === 'view' ? args.view : name
+    commands =
+      r.method !== 'tools/call'
+        ? []
+        : op === 'batch'
+          ? args.input.queries.map((q) => ({ op: q.view }))
+          : [{ op }]
+  }
+  for (const c of commands) {
     metrics.commands++
     if (c.op === 'work.step') metrics.reports++
     else if (c.op === 'work.claim') metrics.claims++
     else if (c.op === 'attestation') metrics.checks++
   }
+  if (roundTripMs) await delay(Math.floor(roundTripMs / 2))
   const reply = await m.dispatchFetch(url, { ...opts, redirect: 'manual' })
   const body = await reply.arrayBuffer()
+  if (new URL(url).pathname === '/api/v1/reports' && reply.ok) {
+    assert.ok(attached)
+    const { data } = JSON.parse(Buffer.from(body).toString())
+    assert.equal(data.evidence.length, commands.length)
+    for (const row of data.evidence) {
+      assert.equal(row?.status, 200)
+      assert.ok(!Object.hasOwn(row.data.record, 'artifact'))
+      metrics.checks++
+      metrics.attached++
+      metrics.commands++
+    }
+    assert.equal(data.signing.status, 200)
+    metrics.commands++
+  }
+  if (roundTripMs) await delay(Math.ceil(roundTripMs / 2))
   metrics.rx += body.byteLength
   latency.push(performance.now() - at)
   return new Response(body, { status: reply.status, headers: reply.headers })
@@ -154,7 +193,7 @@ try {
   }
   const grants = []
   for (let i = 0; i < hosts; i++) grants.push(await grant(project, 'Worker ' + i, ['read', 'work']))
-  const base = { org, project, fetch: transport, timeoutMs: 60000, attempts: 1 }
+  const base = { org, project, transport: route, fetch: transport, timeoutMs: 60000, attempts: 1 }
   const { fingerprint: pin } = await new Poggle({ ...base, token: grants[0].secret }).doctor()
   for (const k of Object.keys(metrics)) metrics[k] = 0
   latency.length = 0
@@ -179,10 +218,16 @@ try {
     assert.equal(net, spec.truth)
     if (slowMs && spec.slow) await delay(slowMs, undefined, { signal: ctx.signal })
     busy.delete(job.session)
+    // Optional deterministic ledger attachment. Only the total is graded,
+    // but the signature and the local digest must cover the whole result.
+    const output = net + (spec.corrupt ? 1 : 0)
+    const ledger = detailBytes
+      ? job.brief.repeat(Math.ceil(detailBytes / job.brief.length)).slice(0, detailBytes)
+      : null
     return {
       action: 'submit',
       progress: 'Reconciled 24 ledger lines.',
-      artifact: { output: net + (spec.corrupt ? 1 : 0) },
+      artifact: ledger ? { outputs: { total: output, ledger } } : { output },
       usage: { tokens: 0, cents: 0 },
     }
   }
@@ -201,7 +246,7 @@ try {
     grants.map(async ({ secret: token }, i) => {
       const client = new Poggle({ ...base, token, pin })
       const slots = Array.from({ length: width }, () => ({ skills: ['ledger'] }))
-      let options = { slots, match: { suites: pins }, perform }
+      let options = { slots, match: { suites: pins }, perform, ...evidence }
       if (mix) {
         const suite = pins[i % 8]
         const plan = {
@@ -210,7 +255,8 @@ try {
           project,
           team: null,
           profile: 'ledger-v1',
-          transport: 'api',
+          transport: route,
+          ...evidence,
           suite,
           groups,
           maxJobs: total,
@@ -218,6 +264,7 @@ try {
         }
         const approval = { profilePin: await fleetProfileDigest(plan) }
         const preview = await checkFleet(client, plan, approval)
+        assert.equal(preview.observe, evidence.observe)
         assert.equal(preview.requested, Math.min(width, 16))
         assert.equal(
           preview.matched,
@@ -263,6 +310,7 @@ try {
   assert.equal(runs.size, total)
   assert.equal(metrics.reports, total)
   assert.equal(metrics.checks, total)
+  assert.equal(metrics.attached, attached ? total : 0)
   assert.equal(tally.blocked, Math.ceil(total / 31))
   assert.equal(tally.review, Math.ceil(total / 37) - Math.ceil(total / (31 * 37)))
   for (const { id } of controls) {
@@ -273,6 +321,10 @@ try {
     JSON.stringify(
       {
         mode,
+        route,
+        observe,
+        roundTripMs,
+        detailBytes,
         ...(mix ? { groupsPerHost: mix, profileVersion: 2, standards: 8 } : {}),
         total,
         hosts,

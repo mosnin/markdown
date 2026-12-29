@@ -69,6 +69,7 @@ import { ServiceAccess } from './activation'
 import { Connections } from './connections'
 import Monitoring from './monitoring'
 import { FleetSetup, AgentResources } from './fleet'
+import { runnerEnvironment } from './fleet-groups'
 import { ProjectPreferences } from './search-settings'
 
 const pages: [string, string, LucideIcon][] = [
@@ -1017,6 +1018,8 @@ function RunnerConfig() {
   const { ws, project, go, route } = useApp()
   const [mode, set] = useState(route.params.tab === 'fleet' ? 'fleet' : 'mcp')
   const [via, choose] = useState(route.params.mode === 'admetos' ? 'team' : 'direct')
+  const [api, setApi] = useState(false)
+  const [attached, attach] = useState(false)
   const [selection, pick] = useState<string | undefined>(
     () => ws.projects.find((p) => p.status === 'active' && p.id === route.params.scope)?.id,
   )
@@ -1024,6 +1027,7 @@ function RunnerConfig() {
   const current = projects.find((p) => p.id === (selection ?? project?.id))
   const gateway = ws.actor.gateway
   const team = via === 'team'
+  const transport = team ? 'admetos' : api ? 'api' : 'mcp'
   const slug = gateway?.slug
   const available = !!(slug && slug !== 'apps' && /^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(slug))
   const teamReady = available && gateway?.registeredEndpoint && gateway.listed && gateway.read
@@ -1061,12 +1065,14 @@ function RunnerConfig() {
       2,
     ),
     codex: '[mcp_servers.' + key + ']\nurl = "' + url + '"\nbearer_token_env_var = "' + token + '"',
-    node: [
-      'POGGLE_TRANSPORT=' + (team ? 'admetos' : 'mcp'),
-      ...(team ? ['POGGLE_TEAM=' + slug] : []),
-      'POGGLE_ORG=' + ws.actor.org,
-      'POGGLE_PROJECT=' + current?.id,
-    ].join('\n'),
+    node: current
+      ? runnerEnvironment({
+          transport,
+          team: team ? (slug ?? null) : null,
+          org: ws.actor.org,
+          project: current.id,
+        })
+      : '',
     api: JSON.stringify(payload, null, 2),
   }
   const procedure = procedures[mode]!
@@ -1078,7 +1084,13 @@ function RunnerConfig() {
           <Segments
             label="Runner connection"
             value={via}
-            change={choose}
+            change={(value) => {
+              if (value !== via) {
+                setApi(false)
+                attach(false)
+                choose(value)
+              }
+            }}
             options={[
               ['direct', 'Direct'],
               ['team', 'Admetos team'],
@@ -1090,8 +1102,50 @@ function RunnerConfig() {
             <Select
               label="Runner project"
               value={current?.id ?? ''}
-              change={pick}
+              change={(value) => {
+                attach(false)
+                pick(value)
+              }}
               options={[['', 'Choose project'], ...projects.map((p): [string, string] => [p.id, p.name])]}
+            />
+          </Setting>
+        )}
+        {!team && (mode === 'node' || mode === 'fleet') && current && (
+          <Setting
+            title="Transport"
+            detail={api ? 'Use the project API on this runner.' : 'Use the direct Poggle MCP endpoint.'}
+          >
+            <Segments
+              label="Project transport"
+              value={transport}
+              options={[
+                ['mcp', 'Project MCP'],
+                ['api', 'Project API'],
+              ]}
+              change={(next) => {
+                setApi(next === 'api')
+                if (next !== 'api') attach(false)
+              }}
+            />
+          </Setting>
+        )}
+        {mode === 'fleet' && transport === 'api' && current && (
+          <Setting
+            title="Signed evidence"
+            detail={
+              attached
+                ? 'Verify each committed result in the report response. Keep the original output until the check passes.'
+                : 'Read each signed result after the report returns.'
+            }
+          >
+            <Segments
+              label="Signed evidence"
+              value={attached ? 'attached' : 'separate'}
+              options={[
+                ['separate', 'Separate read'],
+                ['attached', 'With report'],
+              ]}
+              change={(next) => attach(next === 'attached')}
             />
           </Setting>
         )}
@@ -1130,6 +1184,8 @@ function RunnerConfig() {
           key={[current.id, via, slug].join('/')}
           project={current}
           team={team ? slug : undefined}
+          api={transport === 'api'}
+          attached={attached}
         />
       ) : canShow ? (
         <>

@@ -7,6 +7,8 @@ description: Operate a bounded Poggle worker pool with project grants, skill and
 
 Use Node 24+ and the downloaded Poggle kit. Read poggle-gateway for the authorized route. Set project, workspace, actor and an independently checked `POGGLE_KEY_PIN` in the host. Use only `read` and `work` unless this executor needs a separately approved capability. Keep executor code, routes, credentials and pins outside task content.
 
+For a direct project API grant, poggle-submissions explains how to verify committed results in the same response. The default uses a separate signed read. Keep MCP decisions and reads separate. A change in delivery mode needs a reviewed profile and a new journal.
+
 ```js
 import { fromEnvironment, runFleet } from './poggle/scripts/poggle.mjs'
 import { countRows, suiteDigest, stateFile } from './approved-host.mjs'

@@ -44,6 +44,7 @@ export const directory = {
     discover: ['Choose a tool and check access', '69 43 40 58 62 67', 'map gateway poggle'],
     gateway: ['Run through the Admetos team gateway', '62 53 43 40 67', 'gateway poggle'],
     notify: ['Deliver events and reconcile receipts', '44 41 12 42 47', 'delivery'],
+    submitchecked: ['Verify each submission', '80 63 75 62 05', 'submissions fleet connection'],
     reviewplan: [
       'Review cross-product reads before dispatch',
       '77 65 75 62 09',
@@ -198,4 +199,12 @@ export const titles = {
   serviceDrill: 'Registration through the team gateway',
   releaseHandoff: 'Deployment and fingerprint comparison',
   serviceSkill: 'Review by an external host',
+  submitScope: 'Project API access and scope',
+  submitBatch: 'Committed evidence lookup',
+  submitPin: 'Reviewed delivery mode',
+  submitVerify: 'Full record verification',
+  submitRecovery: 'Recovery after a missing reply',
+  submitReceipt: 'Later independent decisions',
+  submitMatrix: 'Transport and ledger simulation',
+  submitHost: 'Host evidence and recovery instructions',
 }

@@ -26,6 +26,8 @@ export function rank(key: string, title: string, role: string | undefined, words
 // term improves discovery only. It does not turn a path into an available tool.
 export const aliases: Record<string, string> = {
   delegate: 'create project manage start tasks plan assign jobs autonomous agents team budget claim report',
+  submitchecked:
+    'submission reports attached signed evidence verify each report post commit faster separate read reports_unavailable reportMany latency',
   mixfleet:
     'fleet-coverage check-fleet specialist specialists multiple skills groups share backup staffing outage loss profile fingerprint first batch preview',
   fleet: 'recover executor recovery restart crash leases parallel workers concurrency slots queue retry',

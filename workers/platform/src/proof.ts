@@ -81,9 +81,18 @@ export class ProofSigner {
       })
     return this.current
   }
-  async jwk() {
+  // The public key is fixed for this object instance. Coalesce concurrent
+  // exports without sharing a tenant key or caching a signed decision.
+  private published?: ReturnType<ProofSigner['publish']>
+  jwk() {
+    return (this.published ??= this.publish().catch((error) => {
+      this.published = undefined
+      throw error
+    }))
+  }
+  private async publish() {
     const key = await exportJWK((await this.load()).publicKey)
-    return {
+    return Object.freeze({
       kty: key.kty,
       crv: key.crv,
       x: key.x,
@@ -91,7 +100,7 @@ export class ProofSigner {
       kid: await calculateJwkThumbprint(key),
       use: 'sig',
       alg: 'ES256',
-    }
+    })
   }
   // A signed historical record uses a separate media type and a fixed
   // audience. It never conveys fresh acceptance or authority to execute.

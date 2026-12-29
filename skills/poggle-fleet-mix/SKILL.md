@@ -7,7 +7,7 @@ description: Check capacity by skill across a Poggle fleet, verify a reviewed ho
 
 Use the downloaded kit on the supervisor’s approved Node 24+ host. Keep task instructions, credentials and executors separate. For a new connection read poggle-gateway and poggle-connection first.
 
-1. In Settings → Agent setup → Fleet, choose the project, route, executor profile and standard. Under Mixed skills enter one group for each distinct skill set. Each slot can perform any one of the group’s skills. Review slot totals, job and time limits, team, project, suite digest and executor version. Check the operator’s fingerprint under Verify on the runner. Store that value independently as `POGGLE_FLEET_PIN`.
+1. In Settings → Agent setup → Fleet, choose the project, route, executor profile and standard. Under Mixed skills enter one group for each distinct skill set. Each slot can perform any one of the group’s skills. Review slot totals, job and time limits, team, project, suite digest and executor version. For project API runners also check the signed evidence choice with poggle-submissions. Check the operator’s fingerprint under Verify on the runner. Store that value independently as `POGGLE_FLEET_PIN`.
 2. Download the JSON profile into a private directory. Use this offline check before asking the project for work. Run commands from the unpacked kit directory.
 
 ~~~sh

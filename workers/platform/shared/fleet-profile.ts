@@ -6,6 +6,7 @@ export type FleetProfile = {
   project: string
   transport: 'mcp' | 'admetos' | 'api'
   team: string | null
+  observe?: 'attached'
   profile: string
   suite: { slug: string; digest: string }
   maxJobs: number

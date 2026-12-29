@@ -77,7 +77,17 @@ function FirstBatch({ value }: { value: Specification }) {
     </Load>
   )
 }
-export function FleetSetup({ project, team }: { project: Project; team?: string }) {
+export function FleetSetup({
+  project,
+  team,
+  api = false,
+  attached = false,
+}: {
+  project: Project
+  team?: string
+  api?: boolean
+  attached?: boolean
+}) {
   const { ws } = useApp()
   const limit = Math.min(128, ws.policy.maxPerActor, ws.policy.maxActive, project.max_active)
   const [profile, setProfile] = useState('')
@@ -268,7 +278,8 @@ export function FleetSetup({ project, team }: { project: Project; team?: string 
               : { type: 'poggle.fleet.v1' as const, skill, slots: Number(slots) }),
             project: project.id,
             org: ws.actor.org,
-            transport: team ? 'admetos' : 'mcp',
+            transport: team ? 'admetos' : api ? 'api' : 'mcp',
+            ...(api && !team && attached ? { observe: 'attached' as const } : {}),
             team: team ?? null,
             profile,
             maxJobs: Number(jobs),
@@ -297,6 +308,7 @@ export function AgentResources({ personal }: { personal: boolean }) {
         ['Review a product read plan', 'source-review'],
         ['Compare product records', 'products'],
         ['Plan a mixed fleet', 'fleet-mix'],
+        ['Verify each submission', 'submissions'],
         ['Run and recover a fleet', 'fleet'],
         ['Download Node client', '/skills/poggle/scripts/poggle.mjs'],
         ['File checksums', '/skills/SHA256SUMS.txt'],

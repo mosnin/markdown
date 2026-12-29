@@ -1,3 +1,4 @@
+import { submitAndObserve, supportsReports } from './submissions'
 import { compareCollection, type ReceiptList } from '../shared/collection'
 import { releaseId } from '../shared/connection'
 import { readerModel } from '../shared/reading'
@@ -132,6 +133,9 @@ export class Workspace extends DurableObject<Env> {
     } catch (e) {
       return failure(e)
     }
+  }
+  async submissions(actor: Principal, items: unknown[]) {
+    return submitAndObserve(items, (batch) => this.commands(actor, batch))
   }
   async commands(actor: Principal, items: unknown[]): Promise<Outcome[]> {
     const engine = this.open(actor.org)
@@ -301,7 +305,11 @@ export class Workspace extends DurableObject<Env> {
                       }
                     : op === 'proof'
                       ? await this.signer.attest(r.data, false, readable)
-                      : { keys: [await this.signer.jwk()], version: this.env.RELEASE?.id ?? null },
+                      : {
+                          keys: [await this.signer.jwk()],
+                          version: this.env.RELEASE?.id ?? null,
+                          ...(supportsReports(actor) ? { reportEvidence: true } : {}),
+                        },
           }
         } catch {
           return failure(

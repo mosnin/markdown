@@ -1002,6 +1002,50 @@
     ]
   },
   {
+    "id": "submitchecked",
+    "title": "Verify each submission",
+    "group": "agents",
+    "role": "Supervisor and project runner",
+    "trigger": "A project fleet needs verified submissions with fewer network trips.",
+    "goal": "Check each commitment against the original assignment before advancing work.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Project",
+      "Runner connection",
+      "Preferences",
+      "Standard",
+      "Dispatch",
+      "Bounded fleet profile",
+      "Review how evidence returns",
+      "Session",
+      "Team approval status",
+      "Scoped read batch",
+      "Durable assignment journal",
+      "Observe committed reports",
+      "Evaluation",
+      "Decision",
+      "Verify the complete result",
+      "Recovered evidence"
+    ],
+    "proof": "The local artifact, approved inputs and pinned signing key match a current, accepted decision.",
+    "interruption": "A response is lost, a key changes or the signed result needs review.",
+    "stop": "Keep the original receipt and journal. Release no dependent work on a pending result.",
+    "resume": "Reconcile by the original key and use a fresh signed read. Request independent review when needed.",
+    "capabilities": [
+      "80",
+      "63",
+      "75",
+      "62",
+      "05"
+    ],
+    "skills": [
+      "poggle-submissions",
+      "poggle-fleet",
+      "poggle-connection"
+    ]
+  },
+  {
     "id": "reviewplan",
     "title": "Review cross-product reads before dispatch",
     "group": "agents",

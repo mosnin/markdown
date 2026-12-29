@@ -72,6 +72,10 @@ For a release, reconcile [the Product Pro inputs](../../blueprints/poggle/ACTIVE
 
 ### Host contract
 
+[Verify each submission](../../skills/poggle-submissions/SKILL.md) covers signed reports for an approved direct project API host. With `observe: "attached"`, a host sends up to 16 independently keyed final `work.step` commands to `POST /api/v1/reports` with all three scope headers. The service returns ordered write outcomes, post-commit observations and one public key result. It removes the artifact from each returned record. The kit restores the exact submitted value and checks the full signed record against the workspace pin and local expectations. Each retry observes the original run again. Keep the separate read default on MCP. Reconcile interrupted responses using the original journal. Changing delivery mode changes both the fleet fingerprint and journal scope.
+
+For an isolated transport comparison after a release build, run `FLEET_SKILLS=16 FLEET_RTT=60 npm run fleet -- 2048 8 16 150`. Repeat with `FLEET_OBSERVE=attached` or `FLEET_ROUTE=mcp`. Set `FLEET_DETAIL_BYTES=48000` to include a synthetic attachment in each result. The script checks all decisions against known outcomes and counts client requests and bytes. Added latency is simulated. The test does not measure hosted throughput or inference cost.
+
 Use a short-lived grant, its matching route, and a separately checked signing-key fingerprint. Read [the fleet skill](../../skills/poggle-fleet/SKILL.md). In Agent setup choose Fleet, pick a standard and download the profile. Use [mixed skills](../../skills/poggle-fleet-mix/SKILL.md) for specialist groups. Review the whole profile and transfer its fingerprint independently. On the host run `fleet-coverage --summary` offline and `check-fleet --summary` with the runner’s credentials. Both read the file from stdin. Bind it to a reviewed host implementation. The file carries no authority and no executable code.
 
 ~~~js

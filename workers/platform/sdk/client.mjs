@@ -185,6 +185,10 @@ function readResult(row) {
     throw new PoggleError(row?.error?.code || 'read_unavailable', row?.status, recoveryHints(row?.error))
   return row.data
 }
+// Only locally verified claims cross the lease boundary. A field in a
+// report response cannot substitute for the host's attestation check.
+const verifiedSubmission = Symbol('verifiedSubmission')
+export const submittedClaims = (row) => row?.[verifiedSubmission]
 export class Poggle {
   #credential
   #mcp
@@ -362,10 +366,12 @@ export class Poggle {
         : f.permissions.includes('read'),
       'scope_required',
     )
-    let fingerprint
+    let fingerprint,
+      reportEvidence = false
     if (!witness) {
       const keys = await this.read('proof.key', {}, { signal })
       try {
+        reportEvidence = this.transport === 'api' && keys?.reportEvidence === true
         const chosen = this.#pin ? keys.keys.find((k) => k.kid === this.#pin) : keys.keys[0]
         fingerprint = (await trustedSigningKey(chosen, this.#pin)).kid
       } catch {
@@ -381,6 +387,7 @@ export class Poggle {
       permissions: f.permissions,
       expiresAt: new Date(f.expires).toISOString(),
       ...(witness ? {} : { fingerprint, pinned: !!this.#pin }),
+      ...(reportEvidence ? { reportEvidence } : {}),
     }
   }
   // The request never overrides host configuration. An exact proof can be
@@ -595,11 +602,74 @@ export class Poggle {
   report(input, options) {
     return this.write('work.step', input, options)
   }
+  async #settleReport(reply, j, { command: { key, input }, expect }, attached) {
+    const row = reply.results[j]
+    if (
+      row?.status !== 200 ||
+      row.error ||
+      row.data?.session !== input.session ||
+      row.data?.task !== input.task
+    )
+      return {
+        status: 'rejected',
+        reason: new PoggleError(row?.error?.code ?? 'transport_uncertain', row?.status, {
+          key,
+          ...recoveryHints(row?.error),
+        }),
+      }
+    const result = { status: 'fulfilled', value: row.data }
+    if (!attached) return result
+    try {
+      if (input.action !== 'submit') {
+        guard(!row.data.run && reply.evidence[j] === null, 'invalid_report_receipt')
+        return result
+      }
+      const bundle = readResult(reply.evidence[j])
+      guard(
+        checkScope(row.data.run) && asObject(bundle?.record) && !Object.hasOwn(bundle.record, 'artifact'),
+        'invalid_attestation',
+      )
+      const binding = {
+        task: input.task,
+        assignment: input.session,
+        agent: this.actor,
+        grade: row.data.verdict,
+      }
+      for (const [name, value] of Object.entries(binding))
+        guard(!Object.hasOwn(expect, name) || expect[name] === value, 'evidence_mismatch')
+      const { claims } = await this.#verifyBundle(
+        row.data.run,
+        {
+          proof: bundle.proof,
+          record: { ...bundle.record, artifact: input.artifact },
+        },
+        readResult(reply.signing),
+        this.#pin,
+        { ...expect, ...binding },
+      )
+      return { ...result, claims: Object.freeze(claims) }
+    } catch (e) {
+      return {
+        status: 'rejected',
+        reason: new PoggleError(e instanceof PoggleError ? e.code : 'invalid_attestation', e?.status, {
+          key,
+        }),
+      }
+    }
+  }
   // A transport envelope only. Every item has its own transaction, replay
   // key, status and receipt. Never combine approval takes or tool dispatches.
-  async reportMany(reports, { signal } = {}) {
+  async reportMany(reports, { signal, observe = 'separate' } = {}) {
+    guard(['attached', 'separate'].includes(observe), 'invalid_observation')
+    const attached = observe === 'attached'
+    if (attached) {
+      guard(this.transport === 'api' && !this.#mcp, 'invalid_transport')
+      guard(this.#pin && /^[a-zA-Z0-9_-]{43}$/.test(this.#pin), 'key_pin_required')
+    }
     guard(Array.isArray(reports) && reports.length >= 1 && reports.length <= 16, 'invalid_batch')
     guard(new Set(reports.map((r) => r?.key)).size === reports.length, 'duplicate_key')
+    if (attached)
+      guard(new Set(reports.map((r) => r?.input?.session)).size === reports.length, 'duplicate_report')
     const groups = []
     const results = []
     let current = [],
@@ -616,7 +686,11 @@ export class Poggle {
           current = []
           bytes = 20
         }
-        current.push({ i, command })
+        // Copy the local expectations alongside the exact wire image. Never
+        // send the expectations or derive them from the response.
+        const expect = attached ? structuredClone(r.expect ?? {}) : undefined
+        if (attached) guard(asObject(expect), 'invalid_report')
+        current.push({ i, command, expect })
         bytes += n
       } catch (e) {
         results[i] = {
@@ -630,32 +704,28 @@ export class Poggle {
     await Promise.all(
       groups.map(async (group) => {
         try {
-          if (group.length === 1) {
+          if (group.length === 1 && !attached) {
             const [{ i, command }] = group
             const value = await this.report(command.input, { key: command.key, signal })
             results[i] = { status: 'fulfilled', value }
             return
           }
-          const reply = await this.#request('/batch', { commands: group.map((r) => r.command) }, { signal })
-          guard(reply?.results?.length === group.length, 'invalid_batch')
-          for (const [j, { i, command }] of group.entries()) {
-            const row = reply.results[j]
-            if (
-              row?.status === 200 &&
-              row.data?.session === command.input.session &&
-              row.data?.task === command.input.task &&
-              !row.error
+          const reply = await this.#request(
+            attached ? '/reports' : '/batch',
+            { commands: group.map((r) => r.command) },
+            { signal },
+          )
+          guard(Array.isArray(reply?.results) && reply.results.length === group.length, 'invalid_batch')
+          if (attached)
+            guard(
+              Array.isArray(reply.evidence) && reply.evidence.length === group.length,
+              'invalid_attestation',
             )
-              results[i] = { status: 'fulfilled', value: row.data }
-            else
-              results[i] = {
-                status: 'rejected',
-                reason: new PoggleError(row?.error?.code ?? 'transport_uncertain', row?.status, {
-                  key: command.key,
-                  ...recoveryHints(row?.error),
-                }),
-              }
-          }
+          await Promise.all(
+            group.map(async (item, j) => {
+              results[item.i] = await this.#settleReport(reply, j, item, attached)
+            }),
+          )
         } catch (e) {
           for (const { i, command } of group) {
             const err = reportError(e, command.key)
@@ -1724,7 +1794,7 @@ function waveEvidence(client, signal, memo) {
     return structuredClone(result)
   }
 }
-function waveReporter(client, signal, remaining) {
+function waveReporter(client, signal, remaining, observe = 'separate') {
   let pending = [],
     timer
   const flush = async () => {
@@ -1738,26 +1808,31 @@ function waveReporter(client, signal, remaining) {
     })
     if (!entries.length) return
     try {
-      if (entries.length === 1) {
+      if (entries.length === 1 && observe !== 'attached') {
         const [x] = entries
         x.resolve(await client.report(x.input, { key: x.key, signal: x.signal }))
         return
       }
       const results = await client.reportMany(
-        entries.map(({ input, key }) => ({ input, key })),
-        { signal },
+        entries.map(({ input, key, expect }) => ({ input, key, expect })),
+        { signal, observe },
       )
       for (const [i, result] of results.entries()) {
-        if (result.status === 'fulfilled') entries[i].resolve(result.value)
+        if (result.status === 'fulfilled')
+          entries[i].resolve(
+            observe === 'attached' && result.claims
+              ? { ...result.value, [verifiedSubmission]: result.claims }
+              : result.value,
+          )
         else entries[i].reject(result.reason)
       }
     } catch (error) {
       for (const x of entries) x.reject(error)
     }
   }
-  return (input, { key, signal }) =>
+  return (input, { key, signal, expect }) =>
     new Promise((resolve, reject) => {
-      pending.push({ input, key, signal, resolve, reject })
+      pending.push({ input, key, signal, expect, resolve, reject })
       // Allow local digest completions to arrive together. Never hold a
       // finished job for the duration of another job's model or tool call.
       if (--remaining === 0) queueMicrotask(flush)
@@ -1766,11 +1841,11 @@ function waveReporter(client, signal, remaining) {
 }
 // Internal to the Node host. Keep coalescing claim-local, so simultaneous
 // submissions share a round trip without waiting for slow siblings.
-export function leaseRunner(client, { signal, heartbeatMs, maxRunMs, count, beforeReport }) {
+export function leaseRunner(client, { signal, heartbeatMs, maxRunMs, count, beforeReport, observe }) {
   const inputs = new Map(),
     readInput = waveReader(client, signal),
     readEvidence = waveEvidence(client, signal),
-    submit = waveReporter(client, signal, count)
+    submit = waveReporter(client, signal, count, observe)
   return (job, perform) =>
     executeLease(client, job, perform, {
       inputs,
@@ -1781,8 +1856,8 @@ export function leaseRunner(client, { signal, heartbeatMs, maxRunMs, count, befo
       maxRunMs,
       fleet: true,
       publish: async (data, opts) => {
-        await beforeReport(job, data, opts.key)
-        return submit(data, opts)
+        const expect = await beforeReport(job, data, opts.key)
+        return submit(data, { ...opts, expect })
       },
     })
 }

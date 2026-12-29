@@ -130,7 +130,12 @@ async function checkRunnerConfig(p, project, small = false) {
   await expect(snippet).toContainText('POGGLE_TRANSPORT=mcp')
   await expect(snippet).toContainText('POGGLE_PROJECT=' + project)
   await expect(snippet).not.toContainText('TOKEN=')
+  await click(p, 'Project API')
+  await expect(snippet).toContainText('POGGLE_TRANSPORT=api')
+  const apiEnvironment = await snippet.innerText()
   await click(p, 'Admetos team')
+  await expect(button(p, 'Project API')).toHaveCount(0)
+  await expect(button(p, 'With report')).toHaveCount(0)
   await expect(snippet).toContainText('POGGLE_TEAM=admetos')
   await expect(snippet).toContainText('POGGLE_ORG=org_acme')
   await expect(p.getByText(/no confirmed team connection/)).toBeVisible()
@@ -261,6 +266,58 @@ async function checkRunnerConfig(p, project, small = false) {
     await shot(p, 'small-fleet-mix')
     await p.setViewportSize({ width: 390, height: 844 })
   } else await shot(p, 'fleet-mix-review')
+  await expect(button(p, 'With report')).toHaveCount(0)
+  await click(p, 'Project API')
+  await expect(button(p, 'Separate read')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.locator('.fleet-env')).toHaveText(apiEnvironment)
+  const getProfile = async () => {
+    const file = p.waitForEvent('download')
+    await downloadProfile.click()
+    return JSON.parse(readFileSync(await (await file).path(), 'utf8'))
+  }
+  const separate = await getProfile()
+  assert.deepEqual(separate, { ...mixed, transport: 'api' })
+  await click(p, 'With report')
+  await button(p, 'With report').evaluate((n) => n.scrollIntoView({ block: 'center' }))
+  await fit(p, 'attached evidence controls')
+  await shot(p, small ? 'mobile-reports' : 'reports')
+  if (small) {
+    await p.setViewportSize({ width: 320, height: 680 })
+    await fit(p, 'minimum phone report controls')
+    const line = await p.locator('.runner-controls .setting-row').last().locator('p').boundingBox()
+    assert.ok(line.height < 74, 'Evidence explanation must fit the phone width')
+    await shot(p, 'small-reports')
+    await p.setViewportSize({ width: 390, height: 844 })
+  }
+  const apiPlan = await getProfile()
+  assert.deepEqual(apiPlan, { ...separate, observe: 'attached' })
+  const approved = await fleetProfileDigest(apiPlan)
+  assert.notEqual(approved, profilePin)
+  assert.notEqual(approved, await fleetProfileDigest(separate))
+  const projectClient = new Poggle({
+    transport: 'api',
+    token: 'short-lived-synthetic-fixture',
+    project,
+    org: 'org_acme',
+  })
+  const active = await approvedFleetOptions(projectClient, apiPlan, { profilePin: approved })
+  assert.equal(active.observe, 'attached')
+  await expect(panel.locator('.fleet-handoff')).toContainText(approved)
+  await expect(panel.locator('.fleet-handoff')).toContainText('attached')
+  await expect(panel.locator('.fleet-handoff')).toContainText('--env-file=runner.env')
+  await expect(panel.locator('.fleet-handoff a')).toHaveAttribute(
+    'href',
+    'https://docs.admetos.si/poggle/submission-checks',
+  )
+  await panel.locator('.fleet-handoff').evaluate((n) => n.scrollIntoView({ block: 'center' }))
+  await fit(p, 'attached runner handoff')
+  await shot(p, small ? 'mobile-report-handoff' : 'report-handoff')
+  await click(p, 'Project MCP')
+  await expect(button(p, 'With report')).toHaveCount(0)
+  await expect(panel.locator('.fleet-handoff')).toContainText(profilePin)
+  await click(p, 'Project API')
+  await expect(button(p, 'Separate read')).toHaveAttribute('aria-pressed', 'true')
+  await click(p, 'Project MCP')
   await click(panel, 'Remove group 1')
   await expect(field(panel, 'Group 1 skills')).toHaveValue('verify, ledger')
   await click(panel, 'One skill')
@@ -277,6 +334,7 @@ async function checkRunnerConfig(p, project, small = false) {
   await fit(p, 'project configuration')
   for (const [name, path] of [
     ['Plan a mixed fleet', 'fleet-mix'],
+    ['Verify each submission', 'submissions'],
     ['Review a product read plan', 'source-review'],
   ]) {
     await expect(p.getByRole('link', { name })).toHaveAttribute(
