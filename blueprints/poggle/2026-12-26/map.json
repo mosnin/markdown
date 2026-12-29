@@ -111102,7 +111102,7 @@
     "open": [],
     "response": {
       "critique": "Workspace managers need a way to compare observed Poggle activity with the Admetos copy without exposing a project or treating absent measurements as a healthy system.",
-      "reference": "Poggle a43b5267e7c164f5b642e60488f3d10a9fa25ef0 with Admetos ed84f4dcbfdcd66bab549a0f4e60d4e24c5556e8",
+      "reference": "Poggle ff40a8de0c9a47abe2e29ad4a5055a8b21cd6153 with Admetos ed84f4dcbfdcd66bab549a0f4e60d4e24c5556e8",
       "change": "Read only closed UTC minutes. Check the manager on both sides of a private receipt comparison and show workload, outcome and usage totals only when the observed minutes agree.",
       "recheck": "Switch workspaces. Change a role, remove a binding or alter a retained window. Check that totals disappear, restore the history and verify a full day against Monitoring."
     }

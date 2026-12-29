@@ -10,7 +10,7 @@
     ],
     "external_action_authorized": false,
     "revision": 28,
-    "blueprint_sha256": "afb50f6f28e01d714a15c971e8b24e6bf6933efcdcba0ed2fa33386710cac866",
+    "blueprint_sha256": "15512ceb1fa12a344e4f8210bc8f7f09bd5f5d7370c5fa982fcd020f96a0abd1",
     "nodes": 97,
     "flows": 45,
     "facts": 156,
