@@ -1,0 +1,54 @@
+{
+  "mode": "pool",
+  "route": "api",
+  "observe": "separate",
+  "roundTripMs": 60,
+  "detailBytes": 0,
+  "groupsPerHost": 16,
+  "profileVersion": 2,
+  "standards": 8,
+  "total": 2048,
+  "hosts": 8,
+  "width": 16,
+  "slowMs": 150,
+  "refillMs": 90,
+  "elapsedMs": 10253.26,
+  "jobsPerSecond": 199.74,
+  "syntheticLedgerLines": 49152,
+  "peakCallbacks": 17,
+  "peakInFlight": 128,
+  "tally": {
+    "accepted": 1927,
+    "blocked": 67,
+    "review": 54
+  },
+  "controls": 4,
+  "modelTokens": 0,
+  "metrics": {
+    "requests": 561,
+    "attached": 0,
+    "commands": 4528,
+    "claims": 136,
+    "checks": 2048,
+    "reports": 2048,
+    "tx": 865295,
+    "rx": 10203523
+  },
+  "p50Ms": 131.93,
+  "p95Ms": 400.21,
+  "perJob": {
+    "requests": 0.27,
+    "bytes": 5405
+  },
+  "hostsCompleted": [
+    256,
+    256,
+    256,
+    256,
+    256,
+    256,
+    256,
+    256
+  ],
+  "journalBytes": 2408448
+}
