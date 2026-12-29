@@ -2550,9 +2550,80 @@ async function checkActivation({ project }) {
   await click(p, 'Connect agent')
   await field(dialog(p), 'Agent name').fill('Managed agent')
   await expect(dialog(p).locator('input[name="subject"]')).toHaveCount(0)
-  await formSubmitGrant(p)
+  const secret = await formSubmitGrant(p)
+  const actor = (await p.evaluate(() => navigator.clipboard.readText())).split('POGGLE_ACTOR=')[1]
+  const { Poggle } = await import('../generated/site/skills/poggle/scripts/poggle.mjs')
+  const keyResult = await p.request.post(origin + '/api/v1/command', {
+    headers: { origin, 'x-poggle-client': 'workspace', 'x-poggle-workspace': 'org_acme' },
+    data: { op: 'proof.key', input: {} },
+  })
+  const pin = (await keyResult.json()).data.keys[0].kid
   await report(p, '1 on file')
   await expect(field(p, 'Access project')).toHaveValue(id)
+  const host = (transport) =>
+    new Poggle({
+      org: 'org_acme',
+      project: id,
+      actor,
+      pin,
+      transport,
+      token: secret,
+      fetch: async (url, opts) => {
+        const path = new URL(url).pathname
+        const response = await p.request.post(origin + (path === '/mcp/apps/poggle' ? '/api/mcp' : path), {
+          headers: opts.headers,
+          data: opts.body,
+        })
+        return new Response(await response.body(), {
+          status: response.status(),
+          headers: response.headers(),
+        })
+      },
+    })
+  const testRunner = async (page, wire, name) => {
+    if (page !== p) await go(page, 'settings/activation?path=direct&scope=' + id)
+    await click(page, 'Verify a runner')
+    const d = dialog(page)
+    await expect(field(d, 'Project grant').locator('option')).toHaveCount(2)
+    await field(d, 'Project grant').selectOption({ index: 1 })
+    await field(d, 'Runner interface').selectOption(wire)
+    await fit(page, 'pick ' + name)
+    await shot(page, 'connection-' + name + '-select')
+    await click(d, 'Create request')
+    await expect(button(d, 'Save request.json')).toBeVisible()
+    const downloading = page.waitForEvent('download')
+    await click(d, 'Save request.json')
+    const file = await downloading
+    const bytes = readFileSync(await file.path(), 'utf8')
+    await file.delete()
+    assert.doesNotMatch(bytes, /org_acme|pga_|prj_|demo\.|Managed agent/)
+    assert.ok(!bytes.includes(secret))
+    const request = JSON.parse(bytes)
+    assert.equal(request.wire, wire)
+    const reply = await host(wire).checkAccess(request)
+    const textbox = field(d, '3. Paste the signed response')
+    await fit(page, 'issue ' + name)
+    await shot(page, 'connection-' + name + '-request')
+    await textbox.fill('{"receipt":"expired"}')
+    await click(d, 'Verify receipt')
+    await expect(d.getByRole('alert')).toContainText('Could not confirm')
+    await expect(textbox).toHaveValue('')
+    await textbox.fill(JSON.stringify(reply))
+    await click(d, 'Verify receipt')
+    await expect(d.getByRole('status')).toContainText('Connection verified')
+    await fit(page, 'verified ' + name)
+    await shot(page, 'connection-' + name + '-verified')
+    await click(d, 'Done')
+    await expect(d).toBeHidden()
+  }
+  await testRunner(p, 'mcp', 'wide')
+  await testRunner(phone, 'api', 'phone')
+  await phone.setViewportSize({ width: 320, height: 720 })
+  await testRunner(phone, 'mcp', 'narrow')
+  await phone.setViewportSize({ width: 390, height: 844 })
+  stage(
+    'grant selection, signed runner check from the published kit, local proof review and active project check on three widths',
+  )
   await click(p, 'Open agent setup')
   await expect(p.locator('pre.code-block').first()).toContainText('POGGLE_TOKEN')
   await go(phone, key + '&path=graph')

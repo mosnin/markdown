@@ -5509,3 +5509,46 @@ dialog::backdrop {
 .reader-lines>div{display:grid;grid-template-columns:32px 1fr;padding:5px 10px;white-space:pre-wrap;color:var(--muted);font-size:12px}
 .reader-lines>div[data-selected=true]{background:var(--input);color:inherit;font-weight:500}
 .reader-lines code{font-size:11px;font-weight:400;align-self:start}
+
+
+.service-next .runner-start { margin-left: 8px; }
+.runner-check {
+  --runner-gutter: 23px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 18px;
+  padding-top: 12px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.runner-check > :not(.dialog-footer) { margin-inline: var(--runner-gutter); min-width: 0; }
+.runner-check p { margin-block: 4px 0; color: var(--muted); }
+.runner-check p.warning { color: var(--warning); }
+.runner-check b { font-weight: 550; color: var(--text); overflow-wrap: anywhere; }
+.runner-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.runner-fields .field { flex: 1 1 145px; min-width: 0; }
+.runner-fields .field:first-child { flex: 1.6 1 210px; }
+.runner-fields select { width: 100%; text-overflow: ellipsis; }
+.runner-heading, .runner-tools, .runner-confirmed {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+}
+.runner-heading { justify-content: space-between; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.runner-tools { margin-top: 9px; }
+.runner-check .service-command { gap: 6px; flex-wrap: nowrap; }
+.runner-check .service-command code { min-width: 0; overflow-wrap: anywhere; }
+.runner-check .service-command button { flex: none; }
+.runner-check textarea { max-width: 100%; min-height: 68px; overflow-wrap: anywhere; font: 12px/1.55 var(--mono); }
+.runner-check .dialog-footer { margin-top: 0; }
+@media (max-width: 680px) {
+  .runner-check { --runner-gutter: 17px; gap: 15px; padding-top: 9px; }
+}
+.runner-confirmed { color: var(--success); font-weight: 550; }
+@media (max-width: 380px) {
+  .service-next .runner-start { display: block; margin-left: 0; }
+  .runner-check { gap: 14px; }
+}

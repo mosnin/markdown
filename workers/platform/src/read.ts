@@ -1,3 +1,4 @@
+import { connectionProof } from './connection'
 import { readerStatus } from './reader-config'
 import { readerSkill } from '../shared/reading'
 import { operationBinding } from './mcp'
@@ -708,6 +709,8 @@ export function read(c: Context, op: string, input: unknown, meaning?: Meaning):
     }
     case 'result.page':
       return resultPage(c, input, (run) => read(c, 'attestation', { id: run })!)
+    case 'connection.proof':
+      return connectionProof(c, input)
     case 'proof.key': {
       parse(z.strictObject({}), input)
       return { org: c.actor.org }

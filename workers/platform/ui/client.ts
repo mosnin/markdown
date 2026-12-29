@@ -142,7 +142,7 @@ export class Client {
   async write(op: string, input: Row, key: string = crypto.randomUUID()) {
     return this.transport('/api/v1/command', { op, input, key })
   }
-  grants(action: 'create' | 'revoke' | 'list' | 'audit', args: Row = {}) {
+  grants(action: 'create' | 'revoke' | 'list' | 'audit' | 'runners', args: Row = {}) {
     return this.transport('/api/v1/grants', { action, ...args }, action !== 'create')
   }
   async library(action: string, args: Row = {}, write = false): Promise<Row> {

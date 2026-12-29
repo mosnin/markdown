@@ -6,6 +6,7 @@ import {
   reconcileResult,
   ResultError,
 } from '../shared/result-archive.ts'
+import { checkRequest, verifyConnection } from '../shared/connection-proof.ts'
 import { verifyCapacity } from '../shared/capacity-replay.ts'
 import { checkChain } from '../shared/chain.ts'
 import { ProjectTransport } from './mcp.mjs'
@@ -50,6 +51,7 @@ export function resultSummary(report) {
 }
 export const endpoint = 'https://poggle.admetos.si/api/v1'
 const reads = new Set([
+  'connection.proof',
   'effects',
   'effect',
   'effect.proof',
@@ -124,6 +126,7 @@ const writes = new Set([
   'session.record',
 ])
 const withProject = new Set([
+  'connection.proof',
   'result.page',
   'fleet.preview',
   'effects',
@@ -191,6 +194,7 @@ export class Poggle {
   #actor
   #pin
   #onWrite
+  #approvedActor
   #offset = 0
   constructor({
     token,
@@ -241,6 +245,7 @@ export class Poggle {
     this.#timeout = timeoutMs
     this.#attempts = attempts
     this.#actor = actor
+    this.#approvedActor = actor
     this.#onWrite = onWrite
     this.#pin = pin
     Object.defineProperties(this, {
@@ -376,6 +381,42 @@ export class Poggle {
       permissions: f.permissions,
       expiresAt: new Date(f.expires).toISOString(),
       ...(witness ? {} : { fingerprint, pinned: !!this.#pin }),
+    }
+  }
+  // The request never overrides host configuration. An exact proof can be
+  // returned to the administrator without sending a bearer or work metadata.
+  async checkAccess(request, { signal } = {}) {
+    guard(
+      this.#approvedActor &&
+        this.#actor === this.#approvedActor &&
+        this.#pin &&
+        /^[A-Za-z0-9_-]{43}$/.test(this.#pin),
+      'host_pins_required',
+    )
+    guard(asObject(request), 'invalid_input')
+    const scope = {
+      org: this.org,
+      project: this.project,
+      actor: this.#actor,
+      via: this.transport === 'admetos' ? request.via : 'direct',
+      wire: this.transport === 'api' ? 'api' : 'mcp',
+      permissions: request.permissions,
+      version: request.version,
+    }
+    guard(this.transport !== 'admetos' || ['user', 'agent'].includes(scope.via), 'connection_changed')
+    try {
+      await checkRequest(request, scope, this.now())
+    } catch {
+      throw new PoggleError('connection_changed')
+    }
+    const { at, nonce, binding } = request
+    const response = await this.read('connection.proof', { at, nonce, binding }, { signal })
+    try {
+      const { receipt, key } = response
+      await verifyConnection(receipt, key, this.#pin, request, scope, this.now())
+      return { receipt }
+    } catch {
+      throw new PoggleError('connection_unconfirmed')
     }
   }
   async approvalStatus(handle, options = {}) {

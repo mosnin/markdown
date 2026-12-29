@@ -322,6 +322,16 @@ function Snapshot({ path, id }: { path: Pathway; id?: string }) {
           >
             Open agent setup
           </Button>
+          {id && data.local.project === 'active' && !data.local.paused && data.local.allowAgents && (
+            <Button
+              small
+              variant="primary"
+              className="runner-start"
+              onClick={() => open('verifyRunner', { project: id, org: ws.actor.org, path })}
+            >
+              Verify a runner
+            </Button>
+          )}
         </div>
       ) : (
         <div className="service-next">

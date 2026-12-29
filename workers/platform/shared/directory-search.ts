@@ -62,6 +62,8 @@ export const aliases: Record<string, string> = {
   projected: 'neo4j database graph snapshot projection',
   govern:
     'workspace switch settings preferences profile appearance notifications sound sounds theme density customize limits cost usage',
+  confirmrunner:
+    'runner verification check access key pin challenge grant host identity connection proof receipt before dispatch',
   enroll:
     'accounts service access registration install permissions auth authentication grants login sign in connect agents mcp token',
   checkscope: 'events publish read scope service authorization',

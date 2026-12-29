@@ -1093,6 +1093,42 @@
     ]
   },
   {
+    "id": "confirmrunner",
+    "title": "Verify a runner before dispatch",
+    "group": "access",
+    "role": "Workspace administrator and runner operator",
+    "trigger": "An authorized project needs a new runner on one deployed connection.",
+    "goal": "Confirm the intended identity and route before a limited assignment.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Service access",
+      "Project",
+      "Product handoff",
+      "Runner connection",
+      "Prepare a connection check",
+      "Check the deployed runner",
+      "Review the signed observation"
+    ],
+    "proof": "The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant.",
+    "interruption": "The grant changes, the deployment moves, the proof is altered or the challenge expires.",
+    "stop": "Keep work on hold. Never forward a token, switch routes or count the receipt as approval.",
+    "resume": "Review the active authority, project, key and release with the operator. Restart the check on the selected route.",
+    "capabilities": [
+      "75",
+      "67",
+      "43",
+      "62",
+      "40"
+    ],
+    "skills": [
+      "poggle-connection",
+      "poggle-gateway",
+      "poggle-verify"
+    ]
+  },
+  {
     "id": "enroll",
     "title": "Check access for a new runner",
     "group": "access",

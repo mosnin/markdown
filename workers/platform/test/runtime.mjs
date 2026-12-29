@@ -5,6 +5,7 @@ import { resolve, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 export const origin = 'https://poggle.admetos.si'
 export const org = 'org_acme'
+export const testVersion = 'e177ed59-3525-44fb-a5a6-df4e241f2031'
 export async function runtime({ persist, artifact, access, extra = [], secrets = {}, model } = {}) {
   const ms = artifact
     ? readFileSync(artifact, 'utf8')
@@ -38,7 +39,11 @@ export async function runtime({ persist, artifact, access, extra = [], secrets =
           ...config,
           name: 'poggle-platform',
           script: ms,
-          bindings: { PROOF_WRAPPER: Buffer.alloc(32, 0x33).toString('base64'), ...secrets },
+          bindings: {
+            PROOF_WRAPPER: Buffer.alloc(32, 0x33).toString('base64'),
+            RELEASE: { id: testVersion },
+            ...secrets,
+          },
           durableObjects: { WORKSPACES: { className: 'Workspace', useSQLite: true } },
           serviceBindings: {
             ...(model ? { AI: { name: 'test-embedding', entrypoint: 'Inference' } } : {}),

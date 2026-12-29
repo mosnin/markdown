@@ -36,6 +36,10 @@ npm run verify:release
 
 ## Hosted evidence reader
 
+Use [the connection procedure](../../skills/poggle-connection/SKILL.md) for a release and grant check without taking work. An owner or admin initiates the check in Service access. The kit requires a configured actor and independent workspace key pin. The public Worker and workspace object require the Cloudflare RELEASE version metadata binding. Direct API and direct MCP evidence retain the compact form. A delegated gateway returns RFC 7515 flattened JSON documents with unencoded UTF-8 payloads for result, source, schedule and archive evidence. The current kit verifies both formats. The application never treats these documents as credentials.
+
+Use the [private deployment check](https://github.com/mosnin/Admetos/tree/codex/poggle-integrations/platform/apps/poggle-access/ops) to compare the served build, Worker versions and routing, account bindings and a closed telemetry window. Keep the resulting report private. A configuration check cannot approve an installation, grant or workload.
+
 Use [the reader procedure](../../skills/poggle-reader/SKILL.md) to verify a task. The workspace limit is zero by default. Activating a revision requires a human to approve sending specific note bodies and a fixed question to Workers AI. Select only shared material appropriate for that service. The deployed AI binding also serves embedding search and opt-in dictation. The reader requests no tools and sets `store:false`. Check the provider's data-processing terms for the workspace before enabling it.
 
 The reader allows four in-flight calls, one automatic attempt per step and a maximum of 5,000 starts per UTC day. Other workspace, project, token and resource limits still apply. A separate person must judge the result. A missing answer, unsupported selection, unavailable provider, changed input or 25-second timeout cannot release a dependent task. Check the signed result and every quoted line again before acceptance.

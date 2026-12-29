@@ -44,6 +44,7 @@ import {
   StepDialog,
   TaskForm,
 } from './planners'
+import { ConnectionDialog } from './connection-dialog'
 import { ResultsDialog } from './results-dialog'
 import { AccessDialog, CheckDialog, RevokeDialog, SuiteDialog } from './assurance'
 
@@ -51,6 +52,8 @@ export default function Dialogs() {
   const { popup } = useApp()
   const d = popup.data || {}
   switch (popup.type) {
+    case 'verifyRunner':
+      return <ConnectionDialog data={d} />
     case 'resultsFile':
       return <ResultsDialog data={d} />
     case 'flowAction':

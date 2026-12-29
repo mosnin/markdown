@@ -120,6 +120,7 @@ export type Modal =
   | 'incident'
   | 'check'
   | 'resultsFile'
+  | 'verifyRunner'
   | 'access'
   | 'assign'
   | 'revoke'

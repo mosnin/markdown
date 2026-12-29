@@ -59,6 +59,7 @@ if (existsSync('../../skills')) {
     'poggle-processors',
     'poggle-reader',
     'poggle-gateway',
+    'poggle-connection',
     'poggle-fleet',
     'poggle-graph',
     'poggle-products',

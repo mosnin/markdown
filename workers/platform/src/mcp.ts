@@ -66,6 +66,7 @@ const views = [
   'receipt',
   'proof',
   'proof.key',
+  'connection.proof',
   'result.page',
   'attestation',
 ] as const
@@ -462,6 +463,7 @@ const declared: Definition[] = [
           'delivery',
           'workflows',
           'capacity',
+          'connection',
           'limits',
           'changes',
           'rollout',
@@ -518,6 +520,8 @@ const guides: Record<string, string> = {
     'Read streams {} or stream {id,limit:1}. Only if ready, deliver take {key,id,cursor}. Use the SDK for delivery. Require authorizedOnce and verify digest over batch before useBefore. Accept events with a durable idempotent receiver only. Then deliver confirm {key,id,ticket,digest,accepted} with the exact ordered ids or fail {key,id,ticket,digest,reason} using unavailable, mismatch or unknown. Reuse keys only with identical arguments. Never treat a consumer report as proof of an external effect.',
   effects:
     'Read effects {limit:3} then effect {id,limit:1}. Match the approved digest and exact condition. Call observe_effect {key,id,digest,session?} under verify, with your assignment session for a task. Only a current verified observation can pass. Read effect.proof {id:observation} and verify with a trusted workspace key. With report submit, attach observations:{caseKey:id} beside the reproducible artifact. Standalone verify uses {observation:id} as the case value. Unknown or expired means wait for evidence. A matching record does not attribute the change to you.',
+  connection:
+    'Check the exact runner without claiming work. A manager opens Settings > Service access and creates a request for the grant. Keep actor and signing key pins in the host. Run check-access with the request on stdin. Verify the returned receipt in the same tab within two minutes. One connection.proof read signs only active project scope. Stop on any mismatch. This does not authorize a write.',
   capacity:
     'View workflow.capacity {id,revision,scenario:{withinMinutes,workers,witnesses,reviewers}} alone. Use distinct qualified people and worker sponsors. Add detail:true on the host. A fits result is a model, not a reservation. Check digest, assumptions, holds and stamp. For a checked manual start call plan {key,workflow:{id,revision,occurrence,capacity:{at,stamp,scenario},input?}} before validUntil. Keep inputs identical on retry. Never omit a failed check. Read workflow.capacity {run} for history. See /skills/poggle-capacity/SKILL.md.',
   workflows:
@@ -603,7 +607,9 @@ export function operationBinding(op: string, grant?: Principal['permissions']) {
     tool: direct.name,
     required,
     ...(op === 'workflow.start' ? { field: 'workflow' } : {}),
-    ...(op === 'result.page' || op === 'workflow.capacity' ? { standalone: true } : {}),
+    ...(op === 'result.page' || op === 'workflow.capacity' || op === 'connection.proof'
+      ? { standalone: true }
+      : {}),
     ...(grant ? { missing: required.filter((p) => !grant.includes(p)) } : {}),
   }
 }

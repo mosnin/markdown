@@ -9,6 +9,7 @@ import { inspectFleet } from './fleet.mjs'
 export { fleetOptions, inspectFleet, runFleet, reconcileFleet, retireFleet } from './fleet.mjs'
 import { compareSources, sourceSummary } from './products.mjs'
 export { AdmetosSources, sourceOptions, compareSources, sourceSummary } from './products.mjs'
+export { connectionRequest, verifyConnection } from '../shared/connection-proof.ts'
 export { openInbox } from './inbox.mjs'
 export {
   Poggle,
@@ -34,6 +35,7 @@ POGGLE_TEAM and a separate ADMETOS_MCP_TOKEN. There is no fallback to a project 
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
 node poggle.mjs doctor [witness]
+node poggle.mjs check-access < request.json
 node poggle.mjs fleet-status JOURNAL_PATH
 node poggle.mjs compare-sources [--summary] < approved-plan.json
 node poggle.mjs focus [after]
@@ -95,7 +97,10 @@ export async function runCommand(client, argv, stdin, options = {}) {
   const [verb, arg, ...rest] = argv
   if (
     (['extract-results', 'export-rubric'].includes(verb) ? rest.length !== 1 || !rest[0] : rest.length) ||
-    (!arg && !['focus', 'witness-focus', 'doctor', 'compare-sources', 'check-rubrics'].includes(verb))
+    (!arg &&
+      !['focus', 'witness-focus', 'doctor', 'check-access', 'compare-sources', 'check-rubrics'].includes(
+        verb,
+      ))
   )
     throw new PoggleError('usage')
   switch (verb) {
@@ -150,6 +155,9 @@ export async function runCommand(client, argv, stdin, options = {}) {
     }
     case 'fleet-status':
       return inspectFleet(arg)
+    case 'check-access':
+      if (arg !== undefined) throw new PoggleError('usage')
+      return client.checkAccess(await jsonInput(stdin))
     case 'doctor':
       if (arg !== undefined && arg !== 'witness') throw new PoggleError('usage')
       return client.doctor({ witness: arg === 'witness' })

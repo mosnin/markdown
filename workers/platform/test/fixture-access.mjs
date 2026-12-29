@@ -66,6 +66,8 @@ export class Fixture extends WorkerEntrypoint {
       grantVersion: 1,
       role: 'agent',
       actor: g.actor,
+      subject: g.subject,
+      expires: g.expires,
       name: g.name,
       permissions: g.permissions,
       project: g.project,
@@ -191,6 +193,32 @@ export class Fixture extends WorkerEntrypoint {
       if (!grant) return fail()
       grant.revoked = Date.now()
       return ok({ grant })
+    }
+    if (input.action === 'runners') {
+      const matches = Array.from(grants.values()).filter(
+        (g) =>
+          (!input.id || g.id === input.id) &&
+          g.project === input.project &&
+          g.permissions.includes('read') &&
+          !g.revoked &&
+          g.expires > Date.now() &&
+          (input.connection === 'direct'
+            ? !g.subject
+            : input.connection === 'agent'
+              ? g.subject?.startsWith('agent:')
+              : g.subject === value.actor),
+      )
+      if (input.id && !matches.length) return { ok: false, code: 'grant_not_found', status: 404 }
+      return ok({
+        items: matches.map(({ id, name, actor, expires, permissions }) => ({
+          id,
+          name,
+          actor,
+          expires,
+          permissions,
+        })),
+        next: null,
+      })
     }
     if (input.action === 'audit') return ok({ items: [], next: null })
     return ok({ items: Array.from(grants.values()), next: null })

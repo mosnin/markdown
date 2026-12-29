@@ -1,5 +1,6 @@
 // Rebuild a historical schedule from a separately pinned workflow. Receipts
 // describe a start decision only, never completion or live availability.
+import { readSignedRecord } from './signed-record.ts'
 import { compactVerify, importJWK } from 'jose'
 import { trustedSigningKey, digestJson } from './attest.ts'
 import { calendar, capacityType, capacityIssuer, capacityAudience } from './capacity.ts'
@@ -20,20 +21,20 @@ export async function verifyCapacity(receipt: Row, workflow: Row, expected: Expe
   function confirm(test: unknown): asserts test {
     if (!test) throw Error('The launch does not match the expected schedule.')
   }
-  confirm(
-    typeof pin === 'string' &&
-      /^[a-zA-Z0-9_-]{43}$/.test(pin) &&
-      typeof proof?.receipt === 'string' &&
-      proof.receipt.length <= 2048,
-  )
+  confirm(typeof pin === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(pin) && !!proof?.receipt)
   const trusted = await trustedSigningKey(proof.key, pin)
-  const { payload, protectedHeader: h } = await compactVerify(
-    proof.receipt,
-    await importJWK(trusted, 'ES256'),
-    { algorithms: ['ES256'] },
-  )
-  confirm(h.typ === capacityType && h.kid === pin && h.alg === 'ES256' && Object.keys(h).length === 3)
-  const claims = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload))
+  const signingKey = await importJWK(trusted, 'ES256')
+  const read = async () => {
+    if (typeof proof.receipt !== 'string')
+      return readSignedRecord(proof.receipt, signingKey, pin, capacityType, 2048)
+    confirm(proof.receipt.length <= 2048)
+    const { payload, protectedHeader: h } = await compactVerify(proof.receipt, signingKey, {
+      algorithms: ['ES256'],
+    })
+    confirm(h.typ === capacityType && h.kid === pin && h.alg === 'ES256' && Object.keys(h).length === 3)
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload))
+  }
+  const claims = await read()
   confirm(
     claims.issuer === capacityIssuer &&
       claims.audience === capacityAudience &&

@@ -27,6 +27,7 @@ export type Principal = {
   browser: boolean
   grantVersion?: number
   surface?: 'ui' | 'api' | 'mcp'
+  release?: string
   project?: string
   expires: number
   personal?: boolean

@@ -50,7 +50,7 @@ async function readiness(env: Env) {
     availability = { ok: passed, until: Date.now() + (passed ? 30000 : 3000) }
   }
   return Response.json(
-    { service: 'poggle', status: availability.ok ? 'ready' : 'degraded' },
+    { service: 'poggle', status: availability.ok ? 'ready' : 'degraded', version: env.RELEASE?.id ?? null },
     { status: availability.ok ? 200 : 503 },
   )
 }
@@ -402,6 +402,9 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     verb(r, 'POST')
     canManage(actor)
     const data = await readBody(r, 4096)
+    if (data.action === 'runners') {
+      check(hint === actor.org, 409, 'workspace_changed', 'Confirm your workspace.')
+    }
     if (data.action === 'create') {
       check(hint === actor.org, 409, 'workspace_changed', 'Confirm your workspace.')
       const project = await one({ op: 'focus', input: { project: data.project } })

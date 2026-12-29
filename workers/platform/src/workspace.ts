@@ -133,6 +133,7 @@ export class Workspace extends DurableObject<Env> {
   }
   async commands(actor: Principal, items: unknown[]): Promise<Outcome[]> {
     const engine = this.open(actor.org)
+    actor = { ...actor, release: this.env.RELEASE?.id }
     const updates: Notice[] = []
     const hybrid = (item: unknown) =>
       (item as Row)?.op === 'search' && (item as Row)?.input?.mode === 'hybrid'
@@ -201,6 +202,8 @@ export class Workspace extends DurableObject<Env> {
           (item as Row)?.input?.action === 'take'
         if (take && items.length !== 1)
           throw new Problem(400, 'standalone_required', 'Take an approval with one standalone request.')
+        if (items.length !== 1 && (item as Row)?.op === 'connection.proof')
+          throw new Problem(400, 'standalone_required', 'Check one connection at a time.')
         if (items.length !== 1 && (item as Row)?.op === 'workflow.capacity')
           throw new Problem(400, 'standalone_required', 'Request one workflow capacity check at a time.')
         if (items.length !== 1 && (item as Row)?.op === 'result.page')
@@ -254,6 +257,9 @@ export class Workspace extends DurableObject<Env> {
     }
     // Sign only the engine's authorized, server-generated read receipt. The
     // payload carries the original observation time, even if a write follows.
+    // The delegated connection uses readable signed documents. A compact
+    // JWT is deliberately not a deliverable credential on the team gateway.
+    const readable = actor.surface === 'mcp' && !!actor.subject
     return Promise.all(
       result.map(async (r, i): Promise<Outcome> => {
         if ('error' in r) return r
@@ -264,31 +270,36 @@ export class Workspace extends DurableObject<Env> {
           op !== 'result.page' &&
           op !== 'proof' &&
           op !== 'proof.key' &&
+          op !== 'connection.proof' &&
           op !== 'attestation' &&
           op !== 'effect.proof'
         )
           return r
         try {
+          if (op === 'connection.proof') return { ...r, data: await this.signer.connection(r.data) }
           return {
             ...r,
             data: capacity
-              ? { ...r.data, proof: await this.signer.capacity(r.data) }
+              ? { ...r.data, proof: await this.signer.capacity(r.data, readable) }
               : op === 'result.page'
                 ? {
-                    ...(await this.signer.result(r.data.page)),
+                    ...(await this.signer.result(r.data.page, readable)),
                     ...(r.data.page.included ? { artifact: r.data.artifact } : {}),
                   }
                 : op === 'effect.proof'
                   ? {
                       record: r.data.record,
                       definition: r.data.definition,
-                      proof: await this.signer.attest(r.data.claims, true),
+                      proof: await this.signer.attest(r.data.claims, true, readable),
                     }
                   : op === 'attestation'
-                    ? { record: r.data.record, proof: await this.signer.attest(r.data.claims) }
+                    ? {
+                        record: r.data.record,
+                        proof: await this.signer.attest(r.data.claims, false, readable),
+                      }
                     : op === 'proof'
-                      ? await this.signer.attest(r.data)
-                      : { keys: [await this.signer.jwk()] },
+                      ? await this.signer.attest(r.data, false, readable)
+                      : { keys: [await this.signer.jwk()], version: this.env.RELEASE?.id ?? null },
           }
         } catch {
           return failure(

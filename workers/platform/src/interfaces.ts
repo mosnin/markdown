@@ -105,6 +105,7 @@ export interface AccessBinding {
   monitor(auth: Auth, minutes: number, org?: string): Promise<Reply<Row>>
 }
 export interface Env {
+  RELEASE?: WorkerVersionMetadata
   WORKSPACES: {
     getByName(name: string): {
       voice(actor: Principal, version: number, key: string, duration: number): Promise<Outcome>
@@ -196,6 +197,7 @@ export function operation(name: string): Operation {
       return 'witness'
     case 'proof':
     case 'receipt':
+    case 'connection.proof':
     case 'proof.key':
     case 'result.page':
     case 'attestation':

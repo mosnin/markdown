@@ -11,6 +11,7 @@ import { catalog } from '../shared/catalog.ts'
 import { parseZip } from '../../../src/lib/zip.ts'
 
 const production = process.argv[2] === '--production'
+const startedAt = Date.now()
 assert.ok(process.argv.length === 2 || (production && process.argv.length === 3))
 assert.equal(origin, 'https://poggle.admetos.si')
 const m = production ? null : await runtime({ artifact: 'dist/index.js' })
@@ -26,6 +27,9 @@ async function json(path) {
   return r.json()
 }
 try {
+  const { version, status } = await json('/api/ready')
+  assert.equal(status, 'ready')
+  assert.match(version, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)
   const key = 'generated/site/skills'
   const files = (await readdir(key, { recursive: true, withFileTypes: true }))
     .filter((x) => x.isFile())
@@ -72,7 +76,6 @@ try {
   assert.equal(index.revision, catalog.revision)
   assert.equal(hash(JSON.stringify(index)), hash(await readFile('generated/site/poggle-blueprint.json')))
   assert.equal((await json('/api/health')).status, 'serving')
-  assert.equal((await json('/api/ready')).status, 'ready')
   assert.deepEqual(await json('/.well-known/poggle-map.json'), catalog)
   assert.deepEqual(await json('/.well-known/admetos-app.json'), JSON.parse(JSON.stringify(manifest)))
   const info = await json('/.well-known/mcp-server')
@@ -101,8 +104,14 @@ try {
     assert.equal(dest.searchParams.get('redirect_uri'), origin + '/auth/callback')
     assert.ok(dest.searchParams.get('state') && dest.searchParams.get('code_challenge'))
   }
+  const last = await json('/api/ready')
+  assert.equal(last.status, 'ready')
+  assert.equal(last.version, version, 'Deployment changed during release verification')
   console.log(
     JSON.stringify({
+      version,
+      startedAt,
+      verifiedAt: Date.now(),
       site: production ? 'production' : 'loopback',
       catalog: catalog.revision,
       records: catalog.records.length,

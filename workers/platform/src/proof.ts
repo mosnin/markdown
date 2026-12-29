@@ -1,4 +1,6 @@
-import { CompactSign, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import { effectRecordType, verificationRecordType, type SignedRecord } from '../shared/signed-record'
+import { CompactSign, FlattenedSign, exportJWK, SignJWT, calculateJwkThumbprint } from 'jose'
+import { connectionType } from '../shared/connection'
 import { resultType, type ResultPage } from '../shared/result-format'
 import { canonical, digest, type Row } from './model'
 import { capacityType, capacityIssuer, capacityAudience } from '../shared/capacity'
@@ -86,38 +88,64 @@ export class ProofSigner {
   }
   // A signed historical record uses a separate media type and a fixed
   // audience. It never conveys fresh acceptance or authority to execute.
-  async result(page: ResultPage) {
-    const key = await this.jwk()
-    const signed = await new CompactSign(new TextEncoder().encode(JSON.stringify(page)))
-      .setProtectedHeader({ typ: resultType, alg: 'ES256', kid: key.kid })
+  private async document(data: Row, type: string, kid: string): Promise<SignedRecord> {
+    const payload = canonical(data)
+    const { protected: header, signature } = await new FlattenedSign(new TextEncoder().encode(payload))
+      .setProtectedHeader({ typ: type, kid, alg: 'ES256', b64: false, crit: ['b64'] })
       .sign((await this.load()).privateKey)
+    if (!header) throw Error('Missing protected header')
+    return { protected: header, payload, signature }
+  }
+  async result(page: ResultPage, readable = false) {
+    const key = await this.jwk()
+    const signed = readable
+      ? await this.document(page, resultType, key.kid)
+      : await new CompactSign(new TextEncoder().encode(JSON.stringify(page)))
+          .setProtectedHeader({ typ: resultType, alg: 'ES256', kid: key.kid })
+          .sign((await this.load()).privateKey)
     return { page: signed, ...(page.first ? { key } : {}) }
   }
   // Sign the stored, admitted scenario only. A live estimate is unsigned.
-  async capacity(record: Row) {
+  async capacity(record: Row, readable = false) {
     const key = await this.jwk()
     const claims = { issuer: capacityIssuer, audience: capacityAudience, digest: digest(canonical(record)) }
-    const receipt = await new CompactSign(new TextEncoder().encode(JSON.stringify(claims)))
-      .setProtectedHeader({ typ: capacityType, alg: 'ES256', kid: key.kid })
-      .sign((await this.load()).privateKey)
+    const receipt = readable
+      ? await this.document(claims, capacityType, key.kid)
+      : await new CompactSign(new TextEncoder().encode(JSON.stringify(claims)))
+          .setProtectedHeader({ typ: capacityType, alg: 'ES256', kid: key.kid })
+          .sign((await this.load()).privateKey)
     return { receipt, key }
   }
-  async attest(claims: Row, effect = false) {
+  async connection(record: Row) {
+    const key = await this.jwk()
+    const receipt = await this.document(record, connectionType, key.kid)
+    return { key, receipt }
+  }
+  async attest(claims: Row, effect = false, readable = false) {
     const issued = Math.floor(claims.as_of / 1000)
     const key = await this.jwk()
+    const issuer = 'https://poggle.admetos.si'
+    const audience = effect ? 'urn:admetos:poggle:effect-check' : 'urn:admetos:verification'
+    const subject = effect
+      ? 'urn:admetos:poggle:effect_check:' + claims.observation
+      : 'urn:admetos:poggle:run:' + claims.run
+    if (readable) {
+      const receipt = await this.document(
+        { ...claims, iss: issuer, aud: audience, sub: subject, iat: issued, exp: issued + 300 },
+        effect ? effectRecordType : verificationRecordType,
+        key.kid,
+      )
+      return { receipt, expires: (issued + 300) * 1000 }
+    }
     const receipt = await new SignJWT(claims)
       .setProtectedHeader({
         typ: effect ? 'poggle-effect+jwt' : 'poggle-proof+jwt',
         alg: 'ES256',
         kid: key.kid,
       })
-      .setIssuer('https://poggle.admetos.si')
-      .setAudience(effect ? 'urn:admetos:poggle:effect-check' : 'urn:admetos:verification')
-      .setSubject(
-        effect
-          ? 'urn:admetos:poggle:effect_check:' + claims.observation
-          : 'urn:admetos:poggle:run:' + claims.run,
-      )
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setSubject(subject)
       .setIssuedAt(issued)
       .setExpirationTime(issued + 300)
       .sign((await this.load()).privateKey)

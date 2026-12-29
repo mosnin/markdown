@@ -1,3 +1,4 @@
+import { readSignedRecord, type SignedRecord } from './signed-record.ts'
 import { compactVerify, importJWK, type JWK } from 'jose'
 import { trustedSigningKey, digestJson } from './attest.ts'
 import {
@@ -13,7 +14,12 @@ import {
   type ResultLink,
 } from './result-format.ts'
 
-export type ResultFile = { format: typeof resultFormat; key: JWK; pages: string[]; artifact?: unknown }
+export type ResultFile = {
+  format: typeof resultFormat
+  key: JWK
+  pages: (string | SignedRecord)[]
+  artifact?: unknown
+}
 export type ExpectedResult = {
   org: string
   project: string
@@ -119,15 +125,22 @@ async function verifier(key: JWK, pin: string) {
   }
 }
 type VerifyKey = Awaited<ReturnType<typeof verifier>>
-async function authenticate(signed: string, key: VerifyKey, expected: ExpectedResult) {
-  ensure(typeof signed === 'string' && signed.length > 0 && signed.length <= 131072)
+async function authenticate(signed: string | SignedRecord, key: VerifyKey, expected: ExpectedResult) {
+  if (typeof signed === 'string') ensure(signed.length > 0 && signed.length <= 131072)
   let p: ResultPage
   try {
-    const { payload, protectedHeader: h } = await compactVerify(signed, key, { algorithms: ['ES256'] })
-    ensure(
-      h.typ === resultType && h.kid === expected.pin && h.alg === 'ES256' && only(h, ['kid', 'typ', 'alg']),
-    )
-    p = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload))
+    if (typeof signed !== 'string')
+      p = await readSignedRecord(signed, key, expected.pin, resultType, 131072)
+    else {
+      const { payload, protectedHeader: h } = await compactVerify(signed, key, { algorithms: ['ES256'] })
+      ensure(
+        h.typ === resultType &&
+          h.kid === expected.pin &&
+          h.alg === 'ES256' &&
+          only(h, ['kid', 'typ', 'alg']),
+      )
+      p = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload))
+    }
   } catch {
     throw new ResultError('invalid_result_signature')
   }
@@ -345,7 +358,7 @@ export async function collectResultFile(
       }),
     )
     for (const { signed, page } of pages) {
-      size += signed.length + 3
+      size += bytes(signed) + 1
       ensure(size <= byteLimit, 'archive_limit')
       graph.add(page)
       file.pages.push(signed)

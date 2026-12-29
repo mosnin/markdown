@@ -1,3 +1,9 @@
+import {
+  readSignedRecord,
+  effectRecordType,
+  verificationRecordType,
+  type SignedRecord,
+} from './signed-record.ts'
 import { readerActor, readerContract, readerBudget } from './reading.ts'
 // Shared by the browser and the optional Node integration. Keys must be read
 // via the authenticated Poggle origin or pinned separately, never from the JWT.
@@ -24,7 +30,7 @@ export async function digestJson(value: unknown) {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(hash, (x) => x.toString(16).padStart(2, '0')).join('')
 }
-async function signingKey(receipt: string, trustedKeys: JWK[], pin?: string) {
+async function signingKey(receipt: string | SignedRecord, trustedKeys: JWK[], pin?: string) {
   const header = decodeProtectedHeader(receipt)
   return trustedSigningKey(
     trustedKeys.find((k) => k.kid === header.kid),
@@ -47,6 +53,45 @@ export async function trustedSigningKey(key?: JWK, pin?: string) {
   return { ...key, kid: key.kid }
 }
 
+// All live claims have the same identity, lifetime and record requirements.
+// A team connection carries transparent evidence in a separate JWS media
+// type. The direct JSON Web Token path keeps its original JOSE validation.
+async function verifiedClaims(
+  receipt: string | SignedRecord,
+  key: JWK & { kid: string },
+  options: {
+    issuer: string
+    audience: string
+    subject: string
+    typ: 'poggle-effect+jwt' | 'poggle-proof+jwt'
+    algorithms: string[]
+    maxTokenAge: number
+    currentDate: Date
+    requiredClaims: string[]
+  },
+) {
+  const verifyKey = await importJWK(key, 'ES256')
+  if (typeof receipt === 'string') return jwtVerify(receipt, verifyKey, options)
+  const type = options.typ === 'poggle-effect+jwt' ? effectRecordType : verificationRecordType
+  const payload = await readSignedRecord(receipt, verifyKey, key.kid, type)
+  const now = Math.floor(options.currentDate.getTime() / 1000)
+  if (
+    !Number.isSafeInteger(now) ||
+    !Number.isSafeInteger(payload.iat) ||
+    !Number.isSafeInteger(payload.exp) ||
+    now < payload.iat ||
+    now >= payload.exp ||
+    payload.exp !== payload.iat + options.maxTokenAge ||
+    payload.nbf !== undefined ||
+    payload.iss !== options.issuer ||
+    payload.aud !== options.audience ||
+    payload.sub !== options.subject ||
+    !options.requiredClaims.every((k) => Object.hasOwn(payload, k))
+  )
+    throw Error('The evidence document is expired or belongs to another decision.')
+  return { payload: payload as import('jose').JWTPayload }
+}
+
 // This receipt has its own type and audience. It binds the exact
 // expectation, observation, original read time and status at issuance.
 export async function checkEffectProof(
@@ -65,7 +110,7 @@ export async function checkEffectProof(
 ) {
   const { record: r, definition: d, proof } = response
   const key = await signingKey(proof.receipt, trustedKeys, scope.pin)
-  const { payload: p } = await jwtVerify(proof.receipt, await importJWK(key, 'ES256'), {
+  const { payload: p } = await verifiedClaims(proof.receipt, key, {
     algorithms: ['ES256'],
     issuer: 'https://poggle.admetos.si',
     audience: 'urn:admetos:poggle:effect-check',
@@ -150,14 +195,14 @@ export async function checkEffectProof(
   }
 }
 export async function checkAttestation(
-  receipt: string,
+  receipt: string | SignedRecord,
   trustedKeys: JWK[],
   scope: { org: string; project: string; run: string; pin?: string },
   record?: RecordData,
   now = new Date(),
 ) {
   const key = await signingKey(receipt, trustedKeys, scope.pin)
-  const { payload: p } = await jwtVerify(receipt, await importJWK(key, 'ES256'), {
+  const { payload: p } = await verifiedClaims(receipt, key, {
     algorithms: ['ES256'],
     issuer: 'https://poggle.admetos.si',
     audience: 'urn:admetos:verification',
