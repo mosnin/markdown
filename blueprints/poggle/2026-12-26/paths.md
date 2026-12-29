@@ -1,4 +1,4 @@
-# poggle · blueprint 20
+# poggle · blueprint 21
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1258,6 +1258,46 @@ flowchart TD
 
 **Admetos** · a signed-in workspace member or an authorized project host → the selected project and workflow revision. Keep the launch on hold until the required authorization is confirmed.
 
+## Confirm the intended identity and route before a limited assignment. · Workspace administrator and runner operator
+
+**confirmrunner** · An authorized project needs a new runner on one deployed connection.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Service access"]
+  n2 --> n3
+  n4["Poggle · Project"]
+  n3 --> n4
+  n5["Poggle · Product handoff"]
+  n4 --> n5
+  n6["Poggle · Runner connection"]
+  n5 --> n6
+  n7["Poggle · Prepare a connection check"]
+  n6 --> n7
+  n8["Poggle · Check the deployed runner"]
+  n7 --> n8
+  n9["Poggle · Review the signed observation"]
+  n8 --> n9
+  n9 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm the intended identity and route before a limited assignment."]
+  q -->|"unconfirmed"| b1["Keep work on hold. Never forward a token, switch routes or count the receipt as approval."]
+~~~
+
+**Interruption** · The grant changes, the deployment moves, the proof is altered or the challenge expires. Keep work on hold. Never forward a token, switch routes or count the receipt as approval. Review the active authority, project, key and release with the operator. Restart the check on the selected route.
+
+**Proof** · The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant.
+
+**confirmed** · The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant. → Confirm the intended identity and route before a limited assignment.
+
+**unconfirmed** · The grant changes, the deployment moves, the proof is altered or the challenge expires. → Keep work on hold. Never forward a token, switch routes or count the receipt as approval.
+
+**Admetos** · the signed-in manager and assigned project host → the original request in Service access. Require a fresh authorization and stop dispatch on uncertainty.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1410,7 +1450,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway, triage, enroll, checkscope, discover · 11 entries
+**product.access** · govern, respond, notify, gateway, triage, enroll, confirmrunner, checkscope, discover · 12 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1455,7 +1495,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit, capacity · 63 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit, capacity · 64 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1515,7 +1555,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 28 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 29 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1650,7 +1690,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 37 entries
+**edge.path** · discover · 38 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1720,5 +1760,35 @@ flowchart TD
   b -->|"Confirmed"| c["The pinned workflow, historical check and workspace signature agree with an independently validated placement."]
   b -->|"Interrupted"| d["A reviewer is unavailable, the snapshot expires, policy changes or the schedule cannot be verified."]
   d --> e["Reconcile any prior occurrence. Inspect current limits and check a revised scenario. Confirm availability and independent sponsors."]
+  e --> b
+~~~
+
+## An authorized project needs a new runner on one deployed connection. · Workspace administrator and runner operator
+
+**edge.connection** · confirmrunner · 2 entries
+
+Both devices check the intended authority independently. Keep credentials, work and identifying inputs off the transfer.
+
+~~~mermaid
+flowchart TD
+  a["An authorized project needs a new runner on one deployed connection."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant."]
+  b -->|"Interrupted"| d["The grant changes, the deployment moves, the proof is altered or the challenge expires."]
+  d --> e["Review the active authority, project, key and release with the operator. Restart the check on the selected route."]
+  e --> b
+~~~
+
+## An authorized project needs a new runner on one deployed connection. · Workspace administrator and runner operator
+
+**edge.runnercheck** · confirmrunner · 1 entries
+
+Check only the selected runner and current build. Never transfer tokens or use a receipt to authorize a task.
+
+~~~mermaid
+flowchart TD
+  a["An authorized project needs a new runner on one deployed connection."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant."]
+  b -->|"Interrupted"| d["The grant changes, the deployment moves, the proof is altered or the challenge expires."]
+  d --> e["Review the active authority, project, key and release with the operator. Restart the check on the selected route."]
   e --> b
 ~~~

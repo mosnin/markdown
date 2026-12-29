@@ -1,6 +1,6 @@
 # Poggle product map
 
-**28 December 2026 · Revision 20 · Engineering inventory · Owner design review open**
+**29 December 2026 · Revision 21 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -16,7 +16,10 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | --- | --- | --- |
 | Work paths | [Directory](../../workers/platform/scripts/path-directory.mjs), [reader](../../workers/platform/ui/map-reader.tsx), [compact queries](../../workers/platform/shared/paths.ts) and [agent skill](../../skills/poggle-map/SKILL.md) | Choose a job, read the role and evidence, then use the recovery step if interrupted. The signed-in and offline readers share the same revision. Live scopes, service health and approval decisions are separate. |
 | Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
-| Service access | [Admin checks](../../workers/platform/ui/activation.tsx), [private receiver](https://github.com/mosnin/Admetos/blob/5168528/platform/apps/poggle-access/src/activation.ts), [operator guide](https://docs.admetos.si/poggle/activation) | Compare the registration, installation, current sign-in, tool policies and project work grants. Verify gateway metadata or one Events scope. A service check cannot authorize a runner or establish delivery. |
+| Service access | [Admin checks](../../workers/platform/ui/activation.tsx), [private receiver](https://github.com/mosnin/Admetos/blob/2ee76b6/platform/apps/poggle-access/src/activation.ts), [operator guide](https://docs.admetos.si/poggle/activation) | Compare the registration, installation, current sign-in, tool policies and project work grants. Verify gateway metadata or one Events scope. A service check cannot authorize a runner or establish delivery. |
+| Deployment review | [Read-only deployment checks](https://github.com/mosnin/Admetos/tree/2ee76b6/platform/apps/poggle-access/ops) and [served release](../../workers/platform/scripts/verify-release.mjs) | Compare the public build and release version with Cloudflare. Require a closed identity window in Admetos. Check direct, fleet, hosted, delegated, Events and Operate prerequisites separately. Only an authorized workspace can complete acceptance. |
+| Runner confirmation | [Grant and release check](../../workers/platform/src/connection.ts), [host verification](../../workers/platform/shared/connection-proof.ts) and [operator procedure](../../skills/poggle-connection/SKILL.md) | A manager and host can verify one project read before dispatch. The authorized route, grant, permission set, actor and release must match. Stop on expiry, revocation or a changed key. A receipt conveys no authority. |
+| Team evidence | [Signed documents](../../workers/platform/shared/signed-record.ts), [decision checks](../../workers/platform/shared/attest.ts) and [local Admetos trial](https://github.com/mosnin/Admetos/blob/2ee76b6/platform/apps/poggle-access/test/worker.test.ts) | The host can verify readable evidence on the governed path. Local tests use two Accounts users and a delegated host with independent review. Confirm production installation and issuance before a team launch. |
 | Project workspace | [Edge application](../../workers/platform/src/index.ts) and [one Durable Object per organization](../../workers/platform/src/workspace.ts) | The public Worker serves the application, tools and release kit. The private Worker resolves identity and records aggregate telemetry. Signed-in browser checks use isolated identities and the compiled application. |
 | Work | [Planner](../../workers/platform/src/planning.ts), [leases](../../workers/platform/src/work.ts), [input graph](../../workers/platform/src/context.ts) | Plan an acyclic batch, reserve shared targets, report cumulative usage, hand off and reject expired work. A host runs the actual executor. |
 | Repeated work | [Workflow revisions](../../workers/platform/src/workflows.ts), [scheduler](../../workers/platform/src/engine.ts), [graph verifier](../../workers/platform/shared/attest.ts) | Human approval covers a finite number of starts and an exact definition. Manual, interval and accepted-result triggers issue immutable graphs. Connected hosts execute steps. Reports distinguish automatic passes from human decisions. |
@@ -45,7 +48,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 73 nodes, 37 decision paths, 95 evidence records and 616 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 76 nodes, 38 decision paths, 100 evidence records and 623 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
