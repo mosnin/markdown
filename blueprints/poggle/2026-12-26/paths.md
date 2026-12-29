@@ -1,4 +1,4 @@
-# poggle · blueprint 25
+# poggle · blueprint 26
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1454,6 +1454,62 @@ flowchart TD
 
 **Admetos** · the public product and reviewed declaration fingerprint → the current registration and installation status in Poggle. Stop for a platform operator. No direct access is granted.
 
+## Check each commitment against the original assignment before advancing work. · Supervisor and project runner
+
+**submitchecked** · A project fleet needs verified submissions with fewer network trips.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Project"]
+  n1 --> n2
+  n3["Poggle · Runner connection"]
+  n2 --> n3
+  n4["Poggle · Preferences"]
+  n3 --> n4
+  n5["Poggle · Standard"]
+  n4 --> n5
+  n6["Poggle · Dispatch"]
+  n5 --> n6
+  n7["Poggle · Bounded fleet profile"]
+  n6 --> n7
+  n8["Poggle · Review how evidence returns"]
+  n7 --> n8
+  n9["Poggle · Session"]
+  n8 --> n9
+  n10["Poggle · Team approval status"]
+  n9 --> n10
+  n11["Poggle · Scoped read batch"]
+  n10 --> n11
+  n12["Poggle · Durable assignment journal"]
+  n11 --> n12
+  n13["Poggle · Observe committed reports"]
+  n12 --> n13
+  n14["Poggle · Evaluation"]
+  n13 --> n14
+  n15["Poggle · Decision"]
+  n14 --> n15
+  n16["Poggle · Verify the complete result"]
+  n15 --> n16
+  n17["Poggle · Recovered evidence"]
+  n16 --> n17
+  n17 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Check each commitment against the original assignment before advancing work."]
+  q -->|"unconfirmed"| b1["Keep the original receipt and journal. Release no dependent work on a pending result."]
+~~~
+
+**Interruption** · A response is lost, a key changes or the signed result needs review. Keep the original receipt and journal. Release no dependent work on a pending result. Reconcile by the original key and use a fresh signed read. Request independent review when needed.
+
+**Proof** · The local artifact, approved inputs and pinned signing key match a current, accepted decision.
+
+**confirmed** · The local artifact, approved inputs and pinned signing key match a current, accepted decision. → Check each commitment against the original assignment before advancing work.
+
+**unconfirmed** · A response is lost, a key changes or the signed result needs review. → Keep the original receipt and journal. Release no dependent work on a pending result.
+
+**Admetos** · approved project identity, host permissions and workspace → the project runner with its pinned evidence choice and original journal. Hold on a change of identity or grant. Never switch transport during recovery.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1531,7 +1587,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, mixfleet, selectevidence, capacity · 14 entries
+**product.work** · delegate, respond, witness, supervise, repeat, calculate, fleet, mixfleet, submitchecked, selectevidence, capacity · 14 entries
 
 Locate projects and sessions by capability ID and inspect the current delivery boundary.
 
@@ -1576,7 +1632,7 @@ flowchart TD
 
 ## A task has a submitted result and an approved rubric. · Reviewer or verification agent
 
-**product.assurance** · score, review, witness, grade, operate, join, attest, replay, trace, projected, compare, capture, revisit, selectevidence · 17 entries
+**product.assurance** · score, review, witness, grade, submitchecked, operate, join, attest, replay, trace, projected, compare, capture, revisit, selectevidence · 17 entries
 
 Locate evidence and decisions by capability ID and inspect the current delivery boundary.
 
@@ -1591,7 +1647,7 @@ flowchart TD
 
 ## A project needs multiple independent outputs · Coordinator
 
-**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, mixfleet, compare, reviewplan, oneread, enroll · 17 entries
+**product.agents** · delegate, discover, govern, supervise, repeat, join, notify, attest, calculate, replay, gateway, fleet, mixfleet, submitchecked, compare, reviewplan, oneread, enroll · 18 entries
 
 Locate agents and integrations by capability ID and inspect the current delivery boundary.
 
@@ -1621,7 +1677,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify, triage, reconcile, enroll, checkscope · 34 entries
+**edge.route** · govern, discover, respond, notify, triage, reconcile, enroll, checkscope · 35 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1846,7 +1902,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 42 entries
+**edge.path** · discover · 43 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -2051,5 +2107,35 @@ flowchart TD
   b -->|"Confirmed"| c["The declaration matches, the service is current and the selected workspace separately approves the tools it needs."]
   b -->|"Interrupted"| d["The operator, deployment, registration, installation or tool approval is unavailable or changed."]
   d --> e["Compare a fresh release, finish operator review and open Service access in the exact workspace again."]
+  e --> b
+~~~
+
+## A project fleet needs verified submissions with fewer network trips. · Supervisor and project runner
+
+**edge.submission** · submitchecked · 3 entries
+
+Restrict the route, preserve individual write keys and read committed evidence.
+
+~~~mermaid
+flowchart TD
+  a["A project fleet needs verified submissions with fewer network trips."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The local artifact, approved inputs and pinned signing key match a current, accepted decision."]
+  b -->|"Interrupted"| d["A response is lost, a key changes or the signed result needs review."]
+  d --> e["Reconcile by the original key and use a fresh signed read. Request independent review when needed."]
+  e --> b
+~~~
+
+## A project fleet needs verified submissions with fewer network trips. · Supervisor and project runner
+
+**edge.observation** · submitchecked · 2 entries
+
+Verify each signed decision against the exact local artifact and original expectations.
+
+~~~mermaid
+flowchart TD
+  a["A project fleet needs verified submissions with fewer network trips."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["The local artifact, approved inputs and pinned signing key match a current, accepted decision."]
+  b -->|"Interrupted"| d["A response is lost, a key changes or the signed result needs review."]
+  d --> e["Reconcile by the original key and use a fresh signed read. Request independent review when needed."]
   e --> b
 ~~~
