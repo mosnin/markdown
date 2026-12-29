@@ -12,7 +12,7 @@ import {
   type Pathway,
   type Remediation,
 } from './activation-model'
-import { serviceReturn, type Activation, type Probe } from '../shared/activation'
+import { serviceReview, serviceReturn, type Activation, type Probe } from '../shared/activation'
 
 const operator = 'https://admetos.si/operator/apps'
 const manifest = 'https://poggle.admetos.si/.well-known/admetos-app.json'
@@ -151,6 +151,7 @@ function Snapshot({ path, id }: { path: Pathway; id?: string }) {
       />
     )
   const { rows, unmet, passed, runner, probe, testable } = requirements(data, path)
+  const reviewLink = serviceReview(data.manifestPin)
   const slug = ws.actor.gateway?.slug
   const manage = slug
     ? 'https://admetos.si/orgs/' + encodeURIComponent(slug)
@@ -158,7 +159,7 @@ function Snapshot({ path, id }: { path: Pathway; id?: string }) {
   const action = (a: Remediation | undefined) => {
     switch (a) {
       case 'operator':
-        return <Link href={operator}>Operator review</Link>
+        return <Link href={reviewLink ?? operator}>Operator review</Link>
       case 'install':
         return data.registration === 'current' && slug ? (
           <Link href={'https://admetos.si/install?app=poggle&org=' + encodeURIComponent(slug)}>
@@ -278,6 +279,23 @@ function Snapshot({ path, id }: { path: Pathway; id?: string }) {
           <div className="service-data">
             <span>Application manifest</span>
             <Identifier id={manifest} full />
+            {reviewLink && data.manifestPin && (
+              <>
+                <span>Manifest fingerprint</span>
+                <Identifier id={data.manifestPin} full />
+                <div className="service-handoff">
+                  <div>
+                    <Link href={reviewLink}>Review in Admetos</Link>
+                    <Copy value={reviewLink} label="Copy operator link" />
+                  </div>
+                  <p>
+                    A platform operator can compare this release before registration. If Admetos asks for an
+                    origin, use <code>https://poggle.admetos.si</code>. Keep the browser sign-in client in
+                    place.
+                  </p>
+                </div>
+              </>
+            )}
             <span>Expected tool policy digest</span>
             <Identifier id={data.tools.digest} full />
             <span>Declared tools</span>

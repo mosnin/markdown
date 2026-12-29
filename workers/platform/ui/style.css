@@ -5682,3 +5682,9 @@ dialog::backdrop {
 .fleet-coverage li div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px}
 .fleet-coverage li small {display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .fleet-coverage li code {font-size:11.5px;color:var(--body)}
+
+
+.service-handoff {grid-column:1/-1; border-block:1px solid var(--line); padding-block:10px}
+.service-handoff > div {display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap}
+.service-handoff p {margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.5}
+.service-handoff code {overflow-wrap:anywhere; color:var(--body)}

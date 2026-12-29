@@ -36,7 +36,7 @@ test('catalog ties capabilities to source, current routes and real commands', ()
         op,
       )
   }
-  for (let i = 1; i <= 78; i++) assert.ok(names.has(String(i).padStart(2, '0')))
+  for (let i = 1; i <= 79; i++) assert.ok(names.has(String(i).padStart(2, '0')))
   assert.equal(
     findCapabilities({ q: 'service access' }).some((r) => r.id === '67'),
     true,
@@ -97,9 +97,12 @@ test('work paths resolve every capability and skill and pin follow-up reads to o
     offset = r.next
   } while (offset)
   assert.equal(ids.size, first.total)
-  assert.ok(ids.size >= 41)
+  assert.ok(ids.size >= 42)
   assert.equal(caps.size, catalog.records.length)
-  assert.equal(skills.size, 26)
+  assert.equal(skills.size, 27)
+  for (const q of ['check-manifest', 'operator registration', 'public declaration', 'service client'])
+    assert.equal(page({ q, limit: 1 }).items[0].id, 'registration')
+  assert.equal(page({ id: 'registration' }).items[0].skills[0], 'poggle-registration')
   for (const q of ['fleet-coverage', 'check-fleet', 'specialists', 'skills outage'])
     assert.equal(page({ q, limit: 1 }).items[0].id, 'mixfleet')
   assert.equal(page({ id: 'mixfleet' }).items[0].skills[0], 'poggle-fleet-mix')

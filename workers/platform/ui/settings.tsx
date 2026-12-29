@@ -1015,7 +1015,7 @@ function Policy() {
 const endpoint = 'https://admetos.si/mcp/apps/poggle'
 function RunnerConfig() {
   const { ws, project, go, route } = useApp()
-  const [mode, set] = useState('mcp')
+  const [mode, set] = useState(route.params.tab === 'fleet' ? 'fleet' : 'mcp')
   const [via, choose] = useState(route.params.mode === 'admetos' ? 'team' : 'direct')
   const [selection, pick] = useState<string | undefined>(
     () => ws.projects.find((p) => p.status === 'active' && p.id === route.params.scope)?.id,
@@ -1254,7 +1254,9 @@ function AgentSetup() {
           ]}
         />
       </Block>
-      <RunnerConfig key={JSON.stringify([ws.actor.org, route.params.scope, route.params.mode])} />
+      <RunnerConfig
+        key={JSON.stringify([ws.actor.org, route.params.scope, route.params.mode, route.params.tab])}
+      />
       {gateway && (
         <Block
           title="Admetos MCP catalog"

@@ -1166,6 +1166,39 @@
     ]
   },
   {
+    "id": "registration",
+    "title": "Review the service client",
+    "group": "access",
+    "role": "Workspace manager and Admetos operator",
+    "trigger": "A shared service is missing or its declaration changed.",
+    "goal": "Establish the approved service and confirm the workspace choice before assigning a runner.",
+    "steps": [
+      "Admetos account",
+      "Access control",
+      "Preferences",
+      "Service access",
+      "Check the service declaration",
+      "Review Poggle in Accounts",
+      "Project",
+      "Check the selected workspace"
+    ],
+    "proof": "The declaration matches, the service is current and the selected workspace separately approves the tools it needs.",
+    "interruption": "The operator, deployment, registration, installation or tool approval is unavailable or changed.",
+    "stop": "Keep browser sign-in intact. Do not send work to an unconfirmed gateway.",
+    "resume": "Compare a fresh release, finish operator review and open Service access in the exact workspace again.",
+    "capabilities": [
+      "79",
+      "67",
+      "75",
+      "62"
+    ],
+    "skills": [
+      "poggle-registration",
+      "poggle-connection",
+      "poggle-gateway"
+    ]
+  },
+  {
     "id": "confirmrunner",
     "title": "Verify a runner before dispatch",
     "group": "access",

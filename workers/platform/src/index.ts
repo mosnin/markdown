@@ -1,7 +1,7 @@
 import { compareCollection, interval } from '../shared/collection'
 import { serviceReturn } from '../shared/activation'
 import { transcribe } from './voice'
-import { check, digest, Problem, type Principal, type Row } from './model'
+import { canonical, check, digest, Problem, type Principal, type Row } from './model'
 import { catalog } from '../shared/catalog'
 import { manifest, rpc } from './mcp'
 import { authPage } from './login'
@@ -23,6 +23,9 @@ import { operation, observations, type Timed, type Env, type Outcome } from './i
 import { failure } from './workspace'
 export { Workspace } from './workspace'
 
+// Fingerprint the actual wire document. This is public release metadata,
+// independent of the tool policy digest and the workspace signing key.
+const manifestPin = digest(canonical(JSON.parse(JSON.stringify(manifest))))
 const appHost = 'poggle.admetos.si'
 const mcpPaths = ['/mcp', '/api/mcp', '/mcp/apps/poggle']
 const success = (data: unknown, status = 200) => Response.json({ data }, { status })
@@ -175,7 +178,7 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
   }
   if (p === '/.well-known/admetos-app.json') {
     verb(r, 'GET')
-    return Response.json(manifest)
+    return Response.json(manifest, { headers: { 'x-poggle-manifest-sha256': manifestPin } })
   }
   if (p === '/.well-known/mcp-server') {
     verb(r, 'GET')
@@ -366,7 +369,7 @@ async function route(env: Env, r: Request, t: Timed): Promise<Response> {
     // The signed-in client cannot supply the expected declarations, workspace,
     // organization slug or service address. Use this release's manifest.
     const report = unwrap(await env.ACCESS.activation(auth, actor.org, manifest, project ?? null, probe))
-    return success({ ...report, local: local.data })
+    return success({ ...report, manifestPin, local: local.data })
   }
   if (p === '/api/v1/connections') {
     t.name = 'connections'

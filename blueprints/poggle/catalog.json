@@ -1,6 +1,6 @@
 {
   "format": "poggle-platform/1",
-  "revision": 24,
+  "revision": 25,
   "date": "2026-12-29",
   "home": "https://poggle.admetos.si",
   "docs": "https://docs.admetos.si/poggle",
@@ -1140,6 +1140,19 @@
       "source": "workers/platform/shared/skill-coverage.ts",
       "commands": [
         "fleet.preview"
+      ]
+    },
+    {
+      "id": "79",
+      "group": "access",
+      "title": "Review the Poggle service client",
+      "state": "connector",
+      "description": "Compare the live service manifest with the reviewed kit. Send the public fingerprint to an Admetos operator. Each workspace controls installation, approved tools and project grants.",
+      "route": "settings/activation",
+      "guide": "registration",
+      "source": "workers/platform/sdk/registration.mjs",
+      "commands": [
+        "activation.local"
       ]
     }
   ]

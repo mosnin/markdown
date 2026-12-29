@@ -60,6 +60,7 @@ if (existsSync('../../skills')) {
     'poggle-reader',
     'poggle-gateway',
     'poggle-connection',
+    'poggle-registration',
     'poggle-collection',
     'poggle-fleet',
     'poggle-fleet-mix',

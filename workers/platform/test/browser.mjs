@@ -117,6 +117,9 @@ async function fit(p, at) {
   )
 }
 async function checkRunnerConfig(p, project, small = false) {
+  await go(p, 'settings/agents?tab=fleet&scope=' + project)
+  await expect(field(p, 'Executor profile')).toBeVisible()
+  await expect(field(p, 'Runner project')).toHaveValue(project)
   await go(p, 'settings/agents')
   const snippet = p.locator('pre.code-block').first()
   await expect(snippet).toContainText('POGGLE_TOKEN')
@@ -2753,6 +2756,23 @@ async function checkActivation({ project }) {
   await p.locator('.service-details summary').click()
   await fit(p, 'expected tools')
   await expect(p.locator('.service-data')).toContainText('view, claim, report')
+  const manifestPin = (await p.request.get(origin + '/.well-known/admetos-app.json')).headers()[
+    'x-poggle-manifest-sha256'
+  ]
+  assert.match(manifestPin, /^[a-f0-9]{64}$/)
+  const review = 'https://admetos.si/operator/apps?product=poggle&pin=' + manifestPin
+  await expect(p.locator('.service-data')).toContainText(manifestPin)
+  await expect(p.getByRole('link', { name: 'Review in Admetos' })).toHaveAttribute('href', review)
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  await click(p, 'Copy operator link')
+  assert.equal(await p.evaluate(() => navigator.clipboard.readText()), review)
+  await p.locator('.service-handoff').evaluate((n) => n.scrollIntoView({ block: 'center' }))
+  await shot(p, 'operator-handoff')
+  await p.setViewportSize({ width: 320, height: 740 })
+  await fit(p, 'operator details at narrow width')
+  await p.locator('.service-handoff').evaluate((n) => n.scrollIntoView({ block: 'center' }))
+  await shot(p, 'operator-handoff-narrow')
+  await p.setViewportSize({ width: 1440, height: 940 })
   await click(p, 'Open agent setup')
   await click(p, 'Node')
   await expect(p.locator('pre.code-block').first()).toContainText('POGGLE_ORG=org_acme')
@@ -2784,6 +2804,7 @@ async function checkActivation({ project }) {
   assert.equal(record.path, 'graph')
   assert.equal(record.passed, 4)
   assert.equal(record.tools.expected.length, 14)
+  assert.equal(record.manifestPin, manifestPin)
   assert.doesNotMatch(bytes, /org_acme|user:|__Host-|prj_|pga_|owner|demo\./)
   await file.delete()
   await fit(p, 'service read check')

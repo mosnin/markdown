@@ -30,7 +30,14 @@ export interface AccessPlan {
     operate: boolean
   }
 }
+export function serviceReview(value: unknown) {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+    ? 'https://admetos.si/operator/apps?product=poggle&pin=' + value
+    : null
+}
+
 export type Activation = AccessPlan & {
+  manifestPin?: string
   local: { paused: boolean; allowAgents: boolean; project: string | null }
 }
 

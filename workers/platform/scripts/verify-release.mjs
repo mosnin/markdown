@@ -6,6 +6,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { origin, runtime } from '../test/runtime.mjs'
+import { reviewedManifest, checkManifest } from '../sdk/registration.mjs'
+import { canonical } from '../src/model.ts'
 import { manifest } from '../src/mcp.ts'
 import { catalog } from '../shared/catalog.ts'
 import { parseZip } from '../../../src/lib/zip.ts'
@@ -77,7 +79,17 @@ try {
   assert.equal(hash(JSON.stringify(index)), hash(await readFile('generated/site/poggle-blueprint.json')))
   assert.equal((await json('/api/health')).status, 'serving')
   assert.deepEqual(await json('/.well-known/poggle-map.json'), catalog)
-  assert.deepEqual(await json('/.well-known/admetos-app.json'), JSON.parse(JSON.stringify(manifest)))
+  const published = await get('/.well-known/admetos-app.json')
+  assert.equal(published.status, 200)
+  const releaseManifest = await published.json()
+  assert.deepEqual(releaseManifest, JSON.parse(JSON.stringify(manifest)))
+  const manifestPin = hash(canonical(releaseManifest))
+  assert.equal(manifestPin, reviewedManifest, 'Compare service policies before accepting a changed release')
+  assert.equal(published.headers.get('x-poggle-manifest-sha256'), manifestPin)
+  assert.equal(
+    (await checkManifest({ manifestPin, fetcher: async (url, opts) => get(url, opts) })).status,
+    'matched',
+  )
   const info = await json('/.well-known/mcp-server')
   assert.equal(info.url, manifest.mcp.url)
   assert.equal(info.instructions, 'https://docs.admetos.si/poggle/gateway')
@@ -118,6 +130,7 @@ try {
       tools: manifest.mcp.tools.length,
       skills,
       files: files.length,
+      manifest: manifestPin,
       kit: hash(archive),
       map: hash(snapshot),
       paths: index.paths.length,

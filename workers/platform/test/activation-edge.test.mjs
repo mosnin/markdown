@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { canonical } from '../src/model.ts'
+import { serviceReview } from '../shared/activation.ts'
 import { http, org, origin, runtime } from './runtime.mjs'
 import { defaultsFor, requirements, exportCheck } from '../ui/activation-model.ts'
 
@@ -25,6 +28,17 @@ test('service access binds a current browser manager and takes no client-supplie
   assert.equal(selected.status, 200)
   assert.deepEqual(x.local, { paused: false, allowAgents: true, project: 'active' })
   assert.deepEqual(x.counts, { direct: 1, agent: 0, user: 0, witness: 1 })
+  const live = await m.dispatchFetch(origin + '/.well-known/admetos-app.json')
+  assert.equal(live.status, 200)
+  const pin = createHash('sha256')
+    .update(canonical(await live.json()))
+    .digest('hex')
+  assert.equal(live.headers.get('x-poggle-manifest-sha256'), pin)
+  assert.equal(x.manifestPin, pin)
+  assert.notEqual(pin, x.tools.digest)
+  assert.equal(serviceReview(x.manifestPin), 'https://admetos.si/operator/apps?product=poggle&pin=' + pin)
+  for (const bad of [undefined, null, 4, {}, [pin], pin + '?other', pin.toUpperCase()])
+    assert.equal(serviceReview(bad), null)
   assert.equal(x.tools.expected.length, 14)
   assert.equal(x.discovery, 'unchecked')
   for (const term of [org, secret, project, 'Connection check', 'user:', 'verifier', 'demo.', 'pga_'])
@@ -44,6 +58,7 @@ test('service access binds a current browser manager and takes no client-supplie
     { org },
     { slug: 'other' },
     { manifest: {} },
+    { manifestPin: pin },
     { project, tools: [] },
     { probe: 'graph', scope: 'events:publish' },
     { url: 'https://example.invalid' },
@@ -79,6 +94,7 @@ test('service access binds a current browser manager and takes no client-supplie
     const result = requirements(report, key)
     assert.equal(result.unmet, undefined)
     const exported = exportCheck(report, key)
+    assert.equal(exported.manifestPin, key === 'direct' ? undefined : pin)
     assert.equal(exported.grants, 1)
     assert.equal(exported.passed, result.rows.length)
     for (const term of [secret, project, org]) assert.ok(!JSON.stringify(exported).includes(term))

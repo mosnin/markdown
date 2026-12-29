@@ -257,6 +257,10 @@ POGGLE_FLOW=incidents EDGE_BUNDLE=dist/index.js npm run test:ui
 
 ### Service access
 
+For a service registration, follow [the release review](../../skills/poggle-registration/SKILL.md). With an independently reviewed `POGGLE_MANIFEST_PIN`, run `node poggle/scripts/poggle.mjs check-manifest --summary` from the extracted kit. This performs one public read with a ten-second timeout and a 64 KiB limit. It never signs in. The operator link in the full result carries only the product and the public fingerprint. The signing key fingerprint and Worker version are separate values.
+
+The Worker computes the manifest SHA-256 over the canonical JSON received on the wire, including omitted optional fields only when present. Review `src/mcp.ts`, object declarations, scopes and the changed manifest before changing `reviewedManifest` in `sdk/registration.mjs`. Release verification requires the pinned value, served header, computed body and compiled source to agree. Reject a hold, including a previous release still serving from the edge. Rerun the check after propagation.
+
 Workspace owners and administrators can open **Settings → Service access** to check the requirements for a project token, a personal delegation, a Govern agent or the two Events scopes. The [setup guide](https://docs.admetos.si/poggle/activation) separates the platform operator, workspace administrator and runner host steps. An existing browser sign-in cannot establish a service registration.
 
 - A passive snapshot never requests service credentials. Select a scope to ask Admetos Accounts for fresh authorization, or check public gateway metadata for the signed-in team. These checks do not send work, fetch a business record or grant permissions.

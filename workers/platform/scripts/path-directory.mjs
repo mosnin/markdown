@@ -55,6 +55,7 @@ export const directory = {
   },
   access: {
     govern: ['Set workspace policy and preferences', '48 45 55 46 50 52 70', 'map'],
+    registration: ['Review the service client', '79 67 75 62', 'registration connection gateway'],
     confirmrunner: ['Verify a runner before dispatch', '75 67 43 62 40', 'connection gateway verify'],
     enroll: ['Check access for a new runner', '67 43 40 45 53 70', 'gateway fleet'],
     checkscope: ['Confirm an Events permission', '67 09 59 44', 'effects delivery'],
@@ -189,4 +190,12 @@ export const titles = {
   groupOracle: 'Full queue comparison',
   groupRunner: 'Preview with the assigned grant',
   groupGateway: 'Shared gateway and revoked access',
+  serviceManifest: 'Published service declaration',
+  serviceAccount: 'Admetos operator review',
+  serviceRouting: 'Workspace service setup',
+  servicePin: 'Independent release check',
+  serviceRoles: 'Service registration and workspace consent',
+  serviceDrill: 'Registration through the team gateway',
+  releaseHandoff: 'Deployment and fingerprint comparison',
+  serviceSkill: 'Review by an external host',
 }

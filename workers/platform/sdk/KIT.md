@@ -13,6 +13,7 @@ Use the skills independently. Load only the file for the current job. The CLI an
 | Trace a change or check an entire chain | [poggle-graph](poggle-graph/SKILL.md) |
 | Mix specialists, test coverage offline and check a runner’s first batch | [poggle-fleet-mix](poggle-fleet-mix/SKILL.md) |
 | Keep slots busy and recover after a crash | [poggle-fleet](poggle-fleet/SKILL.md) |
+| Compare the public release before operator registration | [poggle-registration](poggle-registration/SKILL.md) |
 | Connect a runner or check a held gateway decision | [poggle-gateway](poggle-gateway/SKILL.md) |
 | Plan, claim, checkpoint or hand off | [poggle](poggle/SKILL.md) |
 | Execute an approved workflow and verify every result | [poggle-workflows](poggle-workflows/SKILL.md) |

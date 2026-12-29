@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { checkManifest } from './registration.mjs'
+export { checkManifest }
 import { verifyCollection } from '../shared/collection-proof.ts'
 export { verifyCollection }
 import { parseMaterial } from '../shared/material.ts'
@@ -66,6 +68,7 @@ POGGLE_SOURCE_MAX_READS (0..1024) caps business reads, including graph pages. Di
 inspect-sources checks metadata only. --checked requires independent POGGLE_SOURCE_PIN and POGGLE_KEY_PIN.
 Keys identify logical writes. Preserve the exact input and key until reconciled.
 
+node poggle.mjs check-manifest [--summary] (public declaration only, requires POGGLE_MANIFEST_PIN)
 node poggle.mjs doctor [witness]
 node poggle.mjs check-access < request.json
 node poggle.mjs verify-collection END_MS MINUTES < comparison.json
@@ -140,6 +143,7 @@ export async function runCommand(client, argv, stdin, options = {}) {
         'focus',
         'witness-focus',
         'doctor',
+        'check-manifest',
         'check-access',
         'check-fleet',
         'fleet-coverage',
@@ -150,6 +154,14 @@ export async function runCommand(client, argv, stdin, options = {}) {
   )
     throw new PoggleError('usage')
   switch (verb) {
+    case 'check-manifest':
+      if (arg !== undefined && arg !== '--summary') throw new PoggleError('usage')
+      return checkManifest({
+        manifestPin: options.manifestPin,
+        summary: arg === '--summary',
+        fetcher: options.fetcher,
+        signal: options.signal,
+      })
     case 'extract-results':
     case 'verify-results':
     case 'recheck-results':
@@ -426,6 +438,7 @@ if (
       const c =
         (argv[0] === 'inspect-sources' && argv[1] === '--local') ||
         [
+          'check-manifest',
           'fleet-status',
           'fleet-coverage',
           'verify-results',
@@ -435,6 +448,7 @@ if (
           ? undefined
           : fromEnvironment()
       const result = await runCommand(c, argv, process.stdin, {
+        manifestPin: process.env.POGGLE_MANIFEST_PIN,
         pin: process.env.POGGLE_KEY_PIN,
         release: process.env.POGGLE_RELEASE,
         profilePin: process.env.POGGLE_FLEET_PIN,
@@ -449,7 +463,8 @@ if (
       if (['check-rubric', 'export-rubric'].includes(argv[0]) && !passedRubric(result)) process.exitCode = 2
       if (argv[0] === 'check-fleet' && result.reason !== 'ready') process.exitCode = 2
       if (argv[0] === 'check-rubrics' && result.total !== result.passed) process.exitCode = 2
-      if (argv[0] === 'verify-collection' && result.status !== 'matched') process.exitCode = 2
+      if (['verify-collection', 'check-manifest'].includes(argv[0]) && result.status !== 'matched')
+        process.exitCode = 2
       if (argv[0] === 'inspect-sources' && (result.supported === false || result.withinBudget === false))
         process.exitCode = 2
       if (argv[0] === 'compare-sources' && !result.matched) process.exitCode = 2

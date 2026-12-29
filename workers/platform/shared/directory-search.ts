@@ -56,6 +56,8 @@ export const aliases: Record<string, string> = {
   revisit: 'verify archive offline live recheck signature file output extract',
   attest: 'external effects verify observation source condition',
   discover: 'search map navigation features capability commands directory skills browse',
+  registration:
+    'check-manifest service registration client operator admetos declaration public pin fingerprint review installation',
   gateway: 'shared team mcp server scopes connect approval policy',
   notify: 'events subscriber delivery notifications stream receivers',
   compare:

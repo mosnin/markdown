@@ -1,4 +1,4 @@
-import type { Activation, Probe } from '../shared/activation'
+import { serviceReview, type Activation, type Probe } from '../shared/activation'
 
 export const routes = {
   agent: 'Govern agent through Admetos MCP',
@@ -304,6 +304,7 @@ export function exportCheck(r: Activation, path: Pathway) {
     at: r.at,
     passed,
     checks: rows.map(({ name, status, label }) => ({ name, status, label })),
+    ...(path !== 'direct' && serviceReview(r.manifestPin) ? { manifestPin: r.manifestPin } : {}),
     ...(path !== 'direct' && { tools: { expected, aligned, digest, changes, pending } }),
     ...(r.counts && (path === 'direct' || path === 'agent' || path === 'user')
       ? { grants: r.counts[path] }
