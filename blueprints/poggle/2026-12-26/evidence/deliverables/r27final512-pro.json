@@ -1,0 +1,16 @@
+{
+  "source_sha256": "f77eb9f64fdfe951e4d3a2d8a9338e7f44037ed38995b3537c0b466a9e6e0bcb",
+  "case_sha256": "624a9cd35da675db28f1438608be12769d51ad44d5125dcf5de8e38b66303823",
+  "combined": {
+    "selected": 512,
+    "records": 560,
+    "edges": 12864
+  },
+  "separate": {
+    "selected": 512,
+    "records": 25088,
+    "edges": 307200
+  },
+  "shortByOne": "hold",
+  "individualFit": true
+}
