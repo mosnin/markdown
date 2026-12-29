@@ -1,4 +1,4 @@
-# poggle · blueprint 21
+# poggle · blueprint 22
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1298,6 +1298,42 @@ flowchart TD
 
 **Admetos** · the signed-in manager and assigned project host → the original request in Service access. Require a fresh authorization and stop dispatch on uncertainty.
 
+## Confirm agreement for the observed minutes and record the coverage limits. · Workspace administrator and evidence reviewer
+
+**reconcile** · An incident or cost review depends on stored Admetos telemetry.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Poggle · Preferences"]
+  n1 --> n2
+  n3["Poggle · Activity"]
+  n2 --> n3
+  n4["Poggle · Monitoring"]
+  n3 --> n4
+  n5["Poggle · Check a closed period"]
+  n4 --> n5
+  n6["Poggle · Save the checked report"]
+  n5 --> n6
+  n7["Poggle · Verify the period offline"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Confirm agreement for the observed minutes and record the coverage limits."]
+  q -->|"unconfirmed"| b1["Withhold the decision. Preserve the original period and records privately."]
+~~~
+
+**Interruption** · A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs. Withhold the decision. Preserve the original period and records privately. Read the queue and refresh. Check persistent differences with the Admetos operator, then verify a new report against approved inputs.
+
+**Proof** · A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently.
+
+**confirmed** · A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently. → Confirm agreement for the observed minutes and record the coverage limits.
+
+**unconfirmed** · A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs. → Withhold the decision. Preserve the original period and records privately.
+
+**Admetos** · current workspace and manager membership → the authorized Monitoring view. Require a fresh sign-in before loading any history.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1450,7 +1486,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, respond, notify, gateway, triage, enroll, confirmrunner, checkscope, discover · 12 entries
+**product.access** · govern, respond, notify, gateway, triage, reconcile, enroll, confirmrunner, checkscope, discover · 13 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1465,7 +1501,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify, triage, enroll, checkscope · 33 entries
+**edge.route** · govern, discover, respond, notify, triage, reconcile, enroll, checkscope · 34 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1495,7 +1531,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, enroll, checkscope, capture, revisit, capacity · 64 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, reconcile, enroll, checkscope, capture, revisit, capacity · 64 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1525,7 +1561,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, enroll, checkscope, capture, revisit · 38 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, reconcile, enroll, checkscope, capture, revisit · 38 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1555,7 +1591,7 @@ flowchart TD
 
 ## A runner must work on an installed project under team policy · Team operator
 
-**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence · 29 entries
+**edge.runner** · gateway, delegate, replay, fleet, trace, compare, capture, revisit, score, selectevidence, reconcile · 30 entries
 
 Command-line clients expose explicit transports and keep receipts and held decisions independent.
 
@@ -1690,7 +1726,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 38 entries
+**edge.path** · discover · 39 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -1790,5 +1826,35 @@ flowchart TD
   b -->|"Confirmed"| c["The configured runner and administrator independently verify one fresh, scoped read and the administrator rechecks the grant."]
   b -->|"Interrupted"| d["The grant changes, the deployment moves, the proof is altered or the challenge expires."]
   d --> e["Review the active authority, project, key and release with the operator. Restart the check on the selected route."]
+  e --> b
+~~~
+
+## An incident or cost review depends on stored Admetos telemetry. · Workspace administrator and evidence reviewer
+
+**edge.reconciliation** · reconcile · 1 entries
+
+Compare independent readings without exposing per-window digests.
+
+~~~mermaid
+flowchart TD
+  a["An incident or cost review depends on stored Admetos telemetry."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently."]
+  b -->|"Interrupted"| d["A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs."]
+  d --> e["Read the queue and refresh. Check persistent differences with the Admetos operator, then verify a new report against approved inputs."]
+  e --> b
+~~~
+
+## An incident or cost review depends on stored Admetos telemetry. · Workspace administrator and evidence reviewer
+
+**edge.report** · reconcile · 1 entries
+
+Bind the signed historical report to the expected period and workspace key.
+
+~~~mermaid
+flowchart TD
+  a["An incident or cost review depends on stored Admetos telemetry."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A signed comparison matches the trusted key and selected period. All observed minutes match. The reviewer checks unobserved time independently."]
+  b -->|"Interrupted"| d["A delivery is outstanding, history is incomplete, the stores disagree or the key or time differs."]
+  d --> e["Read the queue and refresh. Check persistent differences with the Admetos operator, then verify a new report against approved inputs."]
   e --> b
 ~~~
