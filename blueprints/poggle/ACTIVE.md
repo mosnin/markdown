@@ -1,6 +1,6 @@
 # Poggle product map
 
-**29 December 2026 · Revision 27 · Engineering inventory · Owner design review open**
+**29 December 2026 · Revision 28 · Engineering inventory · Owner design review open**
 
 Can someone take over a project, tell which conclusions still hold and complete only the affected work? A personal note, an independently verified result and authority to act are separate things.
 
@@ -18,7 +18,8 @@ Can someone take over a project, tell which conclusions still hold and complete 
 | Access | Admetos Accounts, active membership, project grants | Production redirects to the issuer with PKCE. Local integration tests exercise Accounts, grant withdrawal, installation, delegated MCP and a separate archive consent. A production member session still has to confirm a workspace launch. |
 | Service registration | [Release comparison](../../workers/platform/sdk/registration.mjs), [guided Accounts review](https://github.com/mosnin/Admetos/blob/f34d6a3/platform/apps/accounts/src/poggle-service.ts), [agent skill](../../skills/poggle-registration/SKILL.md) and [guide](https://docs.admetos.si/poggle/registration) | Compare the kit and declaration with an approved fingerprint before a verified operator confirms the service. The guided review checks the current release twice. Workspace installation, tool approval and project grants are separate decisions. |
 | Service access | [Admin checks](../../workers/platform/ui/activation.tsx), [private receiver](https://github.com/mosnin/Admetos/blob/2ee76b6/platform/apps/poggle-access/src/activation.ts), [operator guide](https://docs.admetos.si/poggle/activation) | Compare the registration, installation, current sign-in, tool policies and project work grants. Verify gateway metadata or one Events scope. A service check cannot authorize a runner or establish delivery. |
-| Deployment review | [Read-only deployment checks](https://github.com/mosnin/Admetos/tree/f34d6a3/platform/apps/poggle-access/ops) and [served release](../../workers/platform/scripts/verify-release.mjs) | Compare the public build and release version with Cloudflare. Require a closed identity window in Admetos. Check direct, fleet, hosted, delegated, Events and Operate prerequisites separately. Only an authorized workspace can complete acceptance. |
+| Deployment review | [Read-only deployment checks](https://github.com/mosnin/Admetos/tree/ed84f4d/platform/apps/poggle-access/ops) and [served release](../../workers/platform/scripts/verify-release.mjs) | Compare the public build and release version with Cloudflare. Require a closed identity window in Admetos. Check direct, fleet, manager reports, hosted, delegated, Events and Operate prerequisites separately. Only an authorized workspace can complete acceptance. |
+| Workspace health | [Accounts view](https://github.com/mosnin/Admetos/blob/ed84f4d/platform/apps/accounts/src/poggle-health.ts), [meter reader](https://github.com/mosnin/Admetos/blob/ed84f4d/platform/apps/poggle-access/src/workspace-meters.ts) and [private receipt comparison](../../workers/platform/src/index.ts) | Owners and administrators compare 1, 6 or 24 hours of closed minutes from Admetos Products. Totals require matching receipts and unchanged authority. Inspect gaps separately. This view omits individual activity and does not establish billing, uptime or acceptance. |
 | Receipt history | [Local acknowledgements](../../workers/platform/src/telemetry.ts), [Admetos history](https://github.com/mosnin/Admetos/blob/149acaf/platform/apps/poggle-access/src/metrics.ts), [comparison](../../workers/platform/shared/collection.ts) and [offline procedure](../../skills/poggle-collection/SKILL.md) | Owners and admins compare 1, 6 or 24 hours of closed minutes. Signed copies show observed agreement and coverage gaps. Independent evidence is required for uptime, cost reconciliation and output decisions. |
 | Runner confirmation | [Grant and release check](../../workers/platform/src/connection.ts), [host verification](../../workers/platform/shared/connection-proof.ts) and [operator procedure](../../skills/poggle-connection/SKILL.md) | A manager and host can verify one project read before dispatch. The authorized route, grant, permission set, actor and release must match. Stop on expiry, revocation or a changed key. A receipt conveys no authority. |
 | Team evidence | [Signed documents](../../workers/platform/shared/signed-record.ts), [decision checks](../../workers/platform/shared/attest.ts) and [local Admetos trial](https://github.com/mosnin/Admetos/blob/2ee76b6/platform/apps/poggle-access/test/worker.test.ts) | The host can verify readable evidence on the governed path. Local tests use two Accounts users and a delegated host with independent review. Confirm production installation and issuance before a team launch. |
@@ -54,7 +55,7 @@ Use `view {"view":"paths","input":{"q":"dependency","limit":1}}` for a work path
 
 Use `view {"view":"catalog","input":{"q":"witness","limit":2}}` to search from a granted project client. Request `{"view":"catalog","input":{"id":"51"}}` for one entry. The catalog is a routing aid. Use `focus`, current permissions and the approved tool list for authorization.
 
-The Product Pro audit covers 94 nodes, 44 decision paths, 147 evidence records and 679 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
+The Product Pro audit covers 97 nodes, 45 decision paths, 156 evidence records and 684 references, including 215 original records. The owner design decision is open. Review the [test methods and limits](2026-12-26/exercises.md) before planning capacity.
 
 ## Existing systems
 
@@ -193,6 +194,12 @@ flowchart TD
     S --> T["Durable history, live changes, notifications"]
     K --> T
     T --> F["Admetos monitoring and scoped reports"]
+    A --> HM["Owner or administrator selects a workspace and period"]
+    HM --> HC["Compare closed minutes in Poggle and Admetos"]
+    F --> HC
+    HC -->|Incomplete or changed| HU["Withhold figures and inspect receipt history"]
+    HC -->|Matched| HR["Review the recorded outcomes and usage in Accounts"]
+    HR -->|Open Monitoring| F
 ~~~
 
 | Owner | Authoritative record | Boundary |
@@ -256,6 +263,8 @@ The machine audit removed individual obligations from the draft and checked whet
 22. Check a pinned submission profile through the approved project API. Compare signed decisions against the separate read. Stop on an uncertain result, then recover by the original key after a service rollback. Revoke the grant and confirm the runner stops.
 
 23. Review a selection with shared prerequisites. Check the signed history without credentials. Compare it with live work, raise the reproduction requirement and withdraw read access. Measure separate and combined reads with the same input graph and check the counts independently.
+
+24. Choose the same duration on two workspaces. Check the UTC boundaries, recorded minutes and usage totals in Admetos. Simulate a delayed acknowledgement, changed membership and an incomplete restoration in a disposable environment. Confirm that unverified totals are withheld and only the selected workspace returns to Monitoring.
 
 ## Maintain the map
 

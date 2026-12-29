@@ -1,4 +1,4 @@
-# poggle · blueprint 27
+# poggle · blueprint 28
 
 Can a new reviewer trust this exact result and resume only the work that changed?
 
@@ -1548,6 +1548,44 @@ flowchart TD
 
 **Admetos** · selected organization, project and approved read access → the reviewer comparing one approved selection with current signed decisions. Keep the local history private. Require fresh authorization before comparing live.
 
+## Decide which current activity and estimates can inform the workspace review. · Workspace owner or administrator
+
+**workspacehealth** · An administrator needs recent Poggle outcomes in the Admetos product dashboard.
+
+~~~mermaid
+flowchart TD
+  n0["Admetos · Admetos account"]
+  n1["Poggle · Access control"]
+  n0 --> n1
+  n2["Admetos · Choose the workspace and period"]
+  n1 --> n2
+  n3["Poggle · Activity"]
+  n2 --> n3
+  n4["Poggle · Monitoring"]
+  n3 --> n4
+  n5["Poggle · Check a closed period"]
+  n4 --> n5
+  n6["Poggle · Check both receipt histories"]
+  n5 --> n6
+  n7["Poggle · Review the workspace totals"]
+  n6 --> n7
+  n7 --> q{"What changed?"}
+  q -->|"confirmed"| b0["Decide which current activity and estimates can inform the workspace review."]
+  q -->|"unconfirmed"| b1["Withhold totals. Never infer zero work, availability, billing or result quality from missing minutes."]
+~~~
+
+**Interruption** · The manager changed, the report expired or an observation is waiting, incomplete or inconsistent. Withhold totals. Never infer zero work, availability, billing or result quality from missing minutes. Refresh after a minute closes. Inspect Receipt comparison, preserve the affected period and confirm both services before using new totals.
+
+**Proof** · A current manager sees the correct workspace and duration. Only totals for matched minutes appear. The end and coverage are checked before handoff.
+
+**confirmed** · A current manager sees the correct workspace and duration. Only totals for matched minutes appear. The end and coverage are checked before handoff. → Decide which current activity and estimates can inform the workspace review.
+
+**unconfirmed** · The manager changed, the report expired or an observation is waiting, incomplete or inconsistent. → Withhold totals. Never infer zero work, availability, billing or result quality from missing minutes.
+
+**Admetos** · selected workspace and active manager membership → Admetos Products for the selected Poggle workspace and duration. Require fresh sign-in and manager authority.
+
+**Admetos** · workspace selection and allowed duration only → Poggle Monitoring with the selected range and a new closed end. Keep missing figures unavailable. Verify the workspace before comparing again.
+
 ## A new team or client joins · Workspace owner
 
 **identity** · govern, exit · 35 entries
@@ -1700,7 +1738,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**product.access** · govern, registration, respond, notify, gateway, triage, reconcile, enroll, confirmrunner, checkscope, discover · 14 entries
+**product.access** · govern, registration, respond, notify, gateway, triage, reconcile, workspacehealth, enroll, confirmrunner, checkscope, discover · 15 entries
 
 Locate access and operations by capability ID and inspect the current delivery boundary.
 
@@ -1715,7 +1753,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.route** · govern, discover, respond, notify, triage, reconcile, enroll, checkscope · 35 entries
+**edge.route** · govern, discover, respond, notify, triage, reconcile, workspacehealth, enroll, checkscope · 36 entries
 
 Public, session and agent routes check different forms of authority.
 
@@ -1745,7 +1783,7 @@ flowchart TD
 
 ## Submitted result · Reviewer
 
-**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, reconcile, enroll, checkscope, capture, revisit, deliveries, capacity · 64 entries
+**edge.view** · review, respond, delegate, discover, join, notify, attest, replay, fleet, trace, projected, triage, reconcile, workspacehealth, enroll, checkscope, capture, revisit, deliveries, capacity · 64 entries
 
 Read bounded records and current evidence. Witness grants are isolated.
 
@@ -1775,7 +1813,7 @@ flowchart TD
 
 ## A new team or client joins · Workspace owner
 
-**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, reconcile, enroll, checkscope, capture, revisit, deliveries · 38 entries
+**edge.page** · govern, delegate, write, publish, review, repeat, notify, attest, triage, reconcile, workspacehealth, enroll, checkscope, capture, revisit, deliveries · 38 entries
 
 Workspace links open the current record after identity checks.
 
@@ -1940,7 +1978,7 @@ flowchart TD
 
 ## An unfamiliar operation · Agent host
 
-**edge.path** · discover · 44 entries
+**edge.path** · discover · 45 entries
 
 Find the role and required evidence for one operating path. All grants and actual outcomes are checked independently.
 
@@ -2045,7 +2083,7 @@ flowchart TD
 
 ## An incident or cost review depends on stored Admetos telemetry. · Workspace administrator and evidence reviewer
 
-**edge.reconciliation** · reconcile · 1 entries
+**edge.reconciliation** · reconcile, workspacehealth · 1 entries
 
 Compare independent readings without exposing per-window digests.
 
@@ -2205,5 +2243,35 @@ flowchart TD
   b -->|"Confirmed"| c["One project revision covers all selected results and prerequisites, every rule is satisfied and the live decision has not expired."]
   b -->|"Interrupted"| d["A signature, task, version, digest or page differs. Required evidence is missing or live access has ended."]
   d --> e["Confirm the original selection, current permissions and missing evidence. Rerun from the first page and compare with saved history."]
+  e --> b
+~~~
+
+## An administrator needs recent Poggle outcomes in the Admetos product dashboard. · Workspace owner or administrator
+
+**edge.meters** · workspacehealth · 1 entries
+
+Allow the private meter to compare local receipts without exposing the workspace history.
+
+~~~mermaid
+flowchart TD
+  a["An administrator needs recent Poggle outcomes in the Admetos product dashboard."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A current manager sees the correct workspace and duration. Only totals for matched minutes appear. The end and coverage are checked before handoff."]
+  b -->|"Interrupted"| d["The manager changed, the report expired or an observation is waiting, incomplete or inconsistent."]
+  d --> e["Refresh after a minute closes. Inspect Receipt comparison, preserve the affected period and confirm both services before using new totals."]
+  e --> b
+~~~
+
+## An administrator needs recent Poggle outcomes in the Admetos product dashboard. · Workspace owner or administrator
+
+**edge.receiptwindow** · workspacehealth · 1 entries
+
+Read only local acknowledgements for the selected duration and closed end.
+
+~~~mermaid
+flowchart TD
+  a["An administrator needs recent Poggle outcomes in the Admetos product dashboard."] --> b{"Poggle"}
+  b -->|"Confirmed"| c["A current manager sees the correct workspace and duration. Only totals for matched minutes appear. The end and coverage are checked before handoff."]
+  b -->|"Interrupted"| d["The manager changed, the report expired or an observation is waiting, incomplete or inconsistent."]
+  d --> e["Refresh after a minute closes. Inspect Receipt comparison, preserve the affected period and confirm both services before using new totals."]
   e --> b
 ~~~
