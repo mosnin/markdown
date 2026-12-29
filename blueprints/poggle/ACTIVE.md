@@ -96,6 +96,10 @@ flowchart TD
     H["People, agents and product clients"] --> X["Admetos authorization per operation"]
     X --> TM{"Approved route?"}
     A --> SC["Review registration, installation, consent and work grants"]
+    SC -->|Service missing or changed| SP["Compare reviewed kit, release and public declaration"]
+    SP --> SA["Platform operator confirms the service in Accounts"]
+    SA --> SI["Workspace manager checks installation and approved tools"]
+    SI --> SC
     SC -->|Team| SG["Check tool policies and public gateway metadata"]
     SG --> SH["Confirm exact principal and signing key on the runner"]
     SC -->|Project token| SH
@@ -235,6 +239,10 @@ The machine audit removed individual obligations from the draft and checked whet
 18. Confirm a runner against a specific project, key and build. Compare closed telemetry windows with Admetos. Hold on partial delivery or a mismatch and confirm the receipt again after recovery.
 
 19. Select several targets. Price the exact plan before contacting any service and stop for a changed input or unsupported company summary. Interrupt shared relationship pages and compare every answer with a separate read. Confirm only approved work with a signed condition.
+
+20. Check the mixed fleet against the loss of a slot or a whole skill group. Verify the ordered profile and test a busy queue before taking work. Compare each outcome against the assigned standard.
+
+21. Compare a public service release with the independent kit. Confirm the declaration in a disposable operator session. Stop on a changed document or client, then verify that a new registration leaves workspace access untouched.
 
 ## Maintain the map
 

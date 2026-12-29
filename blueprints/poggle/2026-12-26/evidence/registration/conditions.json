@@ -1,0 +1,15 @@
+{
+    "synthetic": true,
+    "scenarios": 262144,
+    "decisions": 1572864,
+    "configurationChecked": {
+        "platform": 2048,
+        "fleet": 1024,
+        "hosted": 1024,
+        "team": 32,
+        "events": 256,
+        "operate": 128
+    },
+    "workspaceApprovals": 0,
+    "elapsedMs": 6807
+}

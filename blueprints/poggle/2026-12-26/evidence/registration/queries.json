@@ -1,0 +1,159 @@
+{
+  "revision": 25,
+  "source": "2d6152393db026443c3cc625e640c70d4b14fe33",
+  "unit": "o200k_base response tokens",
+  "transports": {
+    "api": {
+      "reads": 501,
+      "requests": 34,
+      "sizes": {
+        "search": {
+          "n": 42,
+          "mean": 35.4,
+          "median": 35,
+          "p95": 39,
+          "max": 40
+        },
+        "full": {
+          "n": 42,
+          "mean": 233,
+          "median": 236,
+          "p95": 299,
+          "max": 318
+        },
+        "start": {
+          "n": 42,
+          "mean": 67.4,
+          "median": 67,
+          "p95": 81,
+          "max": 89
+        },
+        "decision": {
+          "n": 42,
+          "mean": 57.2,
+          "median": 57,
+          "p95": 74,
+          "max": 75
+        },
+        "recovery": {
+          "n": 42,
+          "mean": 66.1,
+          "median": 65,
+          "p95": 89,
+          "max": 102
+        },
+        "skills": {
+          "n": 27,
+          "mean": 35.4,
+          "median": 35,
+          "p95": 39,
+          "max": 40
+        },
+        "capability": {
+          "n": 79,
+          "mean": 131.7,
+          "median": 125,
+          "p95": 205,
+          "max": 216
+        },
+        "related": {
+          "n": 79,
+          "mean": 35.3,
+          "median": 35,
+          "p95": 40,
+          "max": 40
+        },
+        "operation": {
+          "n": 106,
+          "mean": 29.9,
+          "median": 31,
+          "p95": 40,
+          "max": 48
+        },
+        "firstCapabilityForOperation": {
+          "n": 106,
+          "mean": 151,
+          "median": 143,
+          "p95": 211,
+          "max": 216
+        }
+      }
+    },
+    "mcp": {
+      "reads": 501,
+      "requests": 37,
+      "sizes": {
+        "search": {
+          "n": 42,
+          "mean": 35.4,
+          "median": 35,
+          "p95": 39,
+          "max": 40
+        },
+        "full": {
+          "n": 42,
+          "mean": 233,
+          "median": 236,
+          "p95": 299,
+          "max": 318
+        },
+        "start": {
+          "n": 42,
+          "mean": 67.4,
+          "median": 67,
+          "p95": 81,
+          "max": 89
+        },
+        "decision": {
+          "n": 42,
+          "mean": 57.2,
+          "median": 57,
+          "p95": 74,
+          "max": 75
+        },
+        "recovery": {
+          "n": 42,
+          "mean": 66.1,
+          "median": 65,
+          "p95": 89,
+          "max": 102
+        },
+        "skills": {
+          "n": 27,
+          "mean": 35.4,
+          "median": 35,
+          "p95": 39,
+          "max": 40
+        },
+        "capability": {
+          "n": 79,
+          "mean": 131.7,
+          "median": 125,
+          "p95": 205,
+          "max": 216
+        },
+        "related": {
+          "n": 79,
+          "mean": 35.3,
+          "median": 35,
+          "p95": 40,
+          "max": 40
+        },
+        "operation": {
+          "n": 106,
+          "mean": 29.9,
+          "median": 31,
+          "p95": 40,
+          "max": 48
+        },
+        "firstCapabilityForOperation": {
+          "n": 106,
+          "mean": 151,
+          "median": 143,
+          "p95": 211,
+          "max": 216
+        }
+      }
+    }
+  }
+}
