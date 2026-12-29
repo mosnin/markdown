@@ -98301,7 +98301,7 @@
     "open": [],
     "response": {
       "critique": "Fleet verification already checks every decision, but a distant runner has to open a second request and receive its own output again. A shorter route must preserve the assignment, approval and independent checks.",
-      "reference": "Poggle 28dfcacf67a31e1a1880520e4b63f0cfa09342c1 and Pro 23e4c8c9caebb5eb4f16c8cd4dcd903e766eca32",
+      "reference": "Poggle 3f7c1d40cfa4e36da39b5845c7d9e5bd921cfac7 and Pro 23e4c8c9caebb5eb4f16c8cd4dcd903e766eca32",
       "change": "Allow a reviewed direct project API profile to receive evidence from a read after commit. Reconstruct the full result from the exact submitted output, leave MCP on separate reads and reserve acceptance for current signed decisions.",
       "recheck": "Compare mixed ledgers through the three routes. Check a dropped response, a missing signature, a bad sibling, independent review, a server rollback and journal recovery without execution."
     }
